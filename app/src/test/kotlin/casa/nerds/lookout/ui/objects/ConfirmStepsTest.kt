@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.data.NotUnlockedException
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.WriteGate
@@ -29,8 +30,8 @@ class ConfirmStepsTest {
   /** What happened, in order: "unlock", then "dry <name>" or "send <name>" for each request that reached the cluster. */
   private val log = mutableListOf<String>()
 
-  private val write: suspend (WriteAction, Boolean, Unlocked?) -> Sent = { action, dryRun, unlocked ->
-    gate.write(action, dryRun, unlocked, now = NOW) {
+  private val write: suspend (WriteAction, Boolean, Proof?) -> Sent = { action, dryRun, proof ->
+    gate.write(dryRun, proof, now = NOW) {
       log += (if (dryRun) "dry " else "send ") + action.name
       Sent("PATCH", "/apis/apps/v1/namespaces/${action.namespace}/deployments/${action.name}", null)
     }
@@ -95,9 +96,10 @@ class ConfirmStepsTest {
   }
 
   @Test
-  fun aDeleteNeverGoesWithoutAProofAndAProofSendsOnce() = runTest {
-    // A sheet that skipped the unlock: the gate refuses.
+  fun aChangeNeverGoesWithoutAProofAndAProofSendsOnce() = runTest {
+    // A sheet that skipped the unlock: the gate refuses, a delete as any other change.
     assertTrue(runCatching { write(delete, false, null) }.exceptionOrNull() is NotUnlockedException)
+    assertTrue(runCatching { write(restart, false, null) }.exceptionOrNull() is NotUnlockedException)
     val proof = Unlocked(NOW)
     val steps = ConfirmSteps(write) { proof }
     steps.send(delete)

@@ -6,7 +6,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
@@ -179,9 +179,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
     source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
-  /** Sends [action] to the cluster this object was read from, or checks it with a dry run; a delete takes [unlocked]. */
-  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent {
-    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, unlocked)
+  /** Sends [action] to the cluster this object was read from with [proof] of the device unlock, or checks it with a dry run. */
+  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
+    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, proof)
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
   }

@@ -133,13 +133,15 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 class ClusterData(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
-  key: String,
+  private val key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
   helmSnapshots: Snapshots<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
+  /** The shell window of the app, which a confirmed operation opens on a container of this cluster. */
+  private val shells: ShellWindow,
   /** The in-app demo cluster: canned answers, no writes, and no types that hold secrets. */
   val demo: Boolean = false,
   /** Makes the Talos client of a context: over TLS to its endpoint, or the demo's canned machines. */
@@ -156,18 +158,26 @@ class ClusterData(
 
   /**
    * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a
-   * read-only cluster. A delete is sent only with [unlocked], a fresh proof of the device unlock.
+   * read-only cluster. A change is sent only with [proof]: a fresh [Unlocked] or the
+   * [Confirmed] operation it is part of.
    * A failure on the way to the server or of its credentials is told as a read's is
    * ([ReadFailure]); what the API server refuses keeps its words.
    */
-  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent =
+  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent =
     try {
-      gate.write(action, dryRun, unlocked) { kube().writes.apply(action, dryRun) }
+      gate.write(dryRun, proof) { kube().writes.apply(action, dryRun) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       throw writeFailure(e, failure(e))
     }
+
+  /**
+   * Runs [operation] as one operation confirmed with [proof], a fresh [Unlocked] taken here: its
+   * changes, sent with the [Confirmed] it is given, pass while it runs and not after. Refused on
+   * a read-only cluster before the proof is taken.
+   */
+  suspend fun <T> confirmed(proof: Proof?, operation: suspend (Confirmed) -> T): T = gate.confirmed(proof) { operation(it) }
 
   /**
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
@@ -194,32 +204,44 @@ class ClusterData(
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
       write = ::write,
+      confirm = ::confirmed,
     )
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
 
-  private val sessions = ExecSessions(gate) { kube().exec }
+  private fun covers(target: ExecTarget) = shells.covers(ShellPlace(key, target))
+
+  private fun opened(target: ExecTarget, confirmed: Confirmed) = shells.open(ShellPlace(key, target), confirmed)
+
+  private val sessions = ExecSessions(gate, ::covers) { kube().exec }
+
+  /**
+   * Opens the shell window of [target] with [proof]: its shell runs commands until the window
+   * ends. Refused on a read-only cluster before the proof is taken.
+   */
+  suspend fun unlockShell(target: ExecTarget, proof: Proof?) = gate.confirmed(proof) { opened(target, it) }
 
   /**
    * Opens a line-mode shell session in [target], each line run as `shell + line`. Its commands
-   * skip the queue: a person waits on each one. Refused on a read-only cluster.
+   * skip the queue: a person waits on each one. Refused on a read-only cluster and outside the
+   * shell window of [target].
    */
   fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
 
-  /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
+  /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster and outside the shell window of [target]. */
   suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
 
-  /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write]. */
-  val debug = DebugContainers(gate) { kube().debug }
+  /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write] and opens its shell window. */
+  val debug = DebugContainers(gate, ::opened) { kube().debug }
 
-  /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write]. */
-  val nodeShells = NodeShells(gate) { kube().nodeShell }
+  /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write] and opens its shell window. */
+  val nodeShells = NodeShells(gate, ::opened) { kube().nodeShell }
 
-  /** Port-forwards to pods of this cluster; starting one and every connection made to it pass the same gate as [write]. */
+  /** Port-forwards to pods of this cluster; starting one passes the same gate as [write], every connection made to it the read-only gate. */
   val forwards = ClusterForwards(key, gate) { kube().portForward }
 
-  /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
-  val talosDebug = TalosDebugShells(gate, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+  /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling passes the same gate as [write] and opens the machine's shell window, running needs it open. */
+  val talosDebug = TalosDebugShells(gate, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
 
   /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write]. */
   val talosWrites = TalosWrites(gate) { talos().send(it) }
@@ -468,12 +490,12 @@ class ClusterData(
   }
 
   /**
-   * The request [write] is to the Alertmanager in use, sent when [send]: Alertmanager has no
-   * dry run, so the other case only builds it to be shown. Passes the same gate as [write]:
-   * refused, shown or sent, on a read-only cluster.
+   * The request [write] is to the Alertmanager in use, sent when [send] with [proof]:
+   * Alertmanager has no dry run, so the other case only builds it to be shown. Passes the same
+   * gate as [write]: refused, shown or sent, on a read-only cluster.
    */
-  suspend fun alertWrite(write: AlertWrite, send: Boolean): Sent =
-    gate.pass {
+  suspend fun alertWrite(write: AlertWrite, send: Boolean, proof: Proof?): Sent =
+    gate.write(dryRun = !send, proof = proof) {
       val kube = kube()
       val request = Silences.request(alertmanager(kube), write)
       if (send) kube.writes.toService(request) else request

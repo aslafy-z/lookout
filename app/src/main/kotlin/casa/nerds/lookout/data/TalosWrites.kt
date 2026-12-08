@@ -9,21 +9,23 @@ import kotlinx.coroutines.CancellationException
 /**
  * The changes Lookout asks of one cluster's Talos machines: a service restart, a reboot, etcd
  * leadership handed over. The Talos API has no dry run. Each call passes the [gate], so a
- * read-only cluster refuses it before anything is sent.
+ * read-only cluster refuses it before anything is sent, and so does a call without a proof of
+ * the device unlock.
  */
 class TalosWrites(private val gate: WriteGate, private val call: suspend (TalosOp) -> ByteArray) {
   /**
-   * Sends [op] to its machine and gives the answer in a few words. Fails in a few words too, a
+   * Sends [op] to its machine with [proof], a fresh [Unlocked] or the [Confirmed] operation it
+   * is the last step of, and gives the answer in a few words. Fails in a few words too, a
    * refusal naming the roles that may ask.
    */
-  suspend fun send(op: TalosOp): Txt {
-    gate.check()
-    try {
-      return TalosOps.answer(op, call(op))
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      throw TxtException(TalosOps.failure(e))
+  suspend fun send(op: TalosOp, proof: Proof?): Txt =
+    gate.write(dryRun = false, proof = proof) {
+      try {
+        TalosOps.answer(op, call(op))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        throw TxtException(TalosOps.failure(e))
+      }
     }
-  }
 }

@@ -23,7 +23,7 @@ class TalosWritesTest {
 
   @Test
   fun aCallIsSentAndItsAnswerToldInAFewWords() = runTest {
-    val said = writes().send(TalosOp.Reboot("10.5.0.3"))
+    val said = writes().send(TalosOp.Reboot("10.5.0.3"), freshProof())
     assertEquals("The machine accepted the reboot", said.en())
     assertEquals(listOf<TalosOp>(TalosOp.Reboot("10.5.0.3")), called)
   }
@@ -31,7 +31,7 @@ class TalosWritesTest {
   @Test
   fun aReadOnlyClusterRefusesBeforeAnythingIsSent() = runTest {
     readOnly = true
-    val e = runCatching { writes().send(TalosOp.ServiceRestart("10.5.0.3", "kubelet")) }.exceptionOrNull()
+    val e = runCatching { writes().send(TalosOp.ServiceRestart("10.5.0.3", "kubelet"), freshProof()) }.exceptionOrNull()
     assertTrue(e is ReadOnlyException)
     assertTrue(called.isEmpty())
   }
@@ -39,8 +39,18 @@ class TalosWritesTest {
   @Test
   fun aRefusalIsToldInAFewWords() = runTest {
     answer = { throw GrpcException(7, "rpc error: code = PermissionDenied desc = not authorized") }
-    val e = runCatching { writes().send(TalosOp.ForfeitLeadership(null)) }.exceptionOrNull()
+    val e = runCatching { writes().send(TalosOp.ForfeitLeadership(null), freshProof()) }.exceptionOrNull()
     assertTrue(e is IllegalStateException)
     assertTrue(e!!.en().contains("os:admin or os:operator"))
+  }
+
+  @Test
+  fun aCallIsSentOnlyWithAFreshProofTakenOnce() = runTest {
+    assertTrue(runCatching { writes().send(TalosOp.Reboot("10.5.0.3"), null) }.exceptionOrNull() is NotUnlockedException)
+    assertTrue(called.isEmpty())
+    val used = freshProof()
+    writes().send(TalosOp.Reboot("10.5.0.3"), used)
+    assertTrue(runCatching { writes().send(TalosOp.Reboot("10.5.0.3"), used) }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(1, called.size)
   }
 }

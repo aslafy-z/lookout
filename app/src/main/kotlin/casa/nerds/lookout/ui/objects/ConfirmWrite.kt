@@ -26,7 +26,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.rememberUpdatedState
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +68,7 @@ import casa.nerds.lookout.ui.theme.Corners
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Unlocked?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var action by remember { mutableStateOf(initial) }

@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import kotlinx.coroutines.runBlocking
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.After
@@ -107,10 +108,12 @@ class PortForwardsTest {
 
   private fun running() = forwards.running.value
 
+  private fun ClusterForwards.startNow(forwards: PortForwards, target: ForwardTarget, localPort: Int?) = runBlocking { start(forwards, target, freshProof(), localPort) }
+
   @Test
   fun aConnectionToTheLocalPortIsRelayedToThePodsPort() {
     server.enqueue(node())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
 
     assertEquals(listOf(forward), running())
     assertEquals("home", forward.cluster)
@@ -140,7 +143,7 @@ class PortForwardsTest {
   fun eachConnectionGetsATunnelOfItsOwn() {
     server.enqueue(node())
     server.enqueue(node())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { one ->
       connect(forward).use { two ->
         one.say("one")
@@ -156,7 +159,7 @@ class PortForwardsTest {
   @Test
   fun whatThePodAnswersStillArrivesAfterTheLocalSideIsDoneSending() {
     server.enqueue(node())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { socket ->
       socket.say("bye")
       socket.shutdownOutput()
@@ -170,7 +173,7 @@ class PortForwardsTest {
     val patient = PortForwards(lingerMs = 10_000)
     try {
       server.enqueue(node(answerAfterMs = 400, thenClose = true))
-      val forward = ClusterForwards("file/home", WriteGate { false }) { KubePortForward(server.url("").toString().trimEnd('/'), OkHttpClient()) }.start(patient, target, localPort = 0)
+      val forward = ClusterForwards("file/home", WriteGate { false }) { KubePortForward(server.url("").toString().trimEnd('/'), OkHttpClient()) }.startNow(patient, target, localPort = 0)
       connect(forward).use { socket ->
         socket.say("late")
         socket.shutdownOutput()
@@ -185,7 +188,7 @@ class PortForwardsTest {
   @Test
   fun theListenerIsOnTheLoopbackAddressOnly() {
     server.enqueue(node())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     val outside = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.asSequence() }.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
     assumeTrue("This machine has no address but its loopback", outside != null)
     assertThrows(IOException::class.java) { Socket().use { it.connect(InetSocketAddress(outside, forward.localPort), 2_000) } }
@@ -195,7 +198,7 @@ class PortForwardsTest {
   @Test
   fun anErrorOfTheNodeClosesTheConnectionAndIsKeptAsTheProblem() {
     server.enqueue(node(error = "failed to connect to localhost:8080 inside namespace: connection refused"))
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
     eventually { running().single().problem == "failed to connect to localhost:8080 inside namespace: connection refused" }
     assertEquals(0, running().single().open)
@@ -204,7 +207,7 @@ class PortForwardsTest {
   @Test
   fun aRefusedUpgradeClosesTheConnectionWithTheApiServersAnswer() {
     server.enqueue(MockResponse.Builder().code(403).body("""{"kind":"Status","message":"pods \"web-1\" is forbidden: cannot create resource \"pods/portforward\""}""").build())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
     eventually { running().single().problem == "pods \"web-1\" is forbidden: cannot create resource \"pods/portforward\"" }
   }
@@ -212,7 +215,7 @@ class PortForwardsTest {
   @Test
   fun anotherProtocolThanTheOneAskedIsRefused() {
     server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {}).addHeader("Sec-WebSocket-Protocol", "v5.channel.k8s.io").build())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
     eventually { running().single().problem?.contains("v5.channel.k8s.io") == true }
   }
@@ -220,7 +223,7 @@ class PortForwardsTest {
   @Test
   fun stoppingClosesTheListenerAndEveryConnection() {
     server.enqueue(node())
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     connect(forward).use { socket ->
       socket.say("hi")
       assertEquals("echo:hi", socket.hear(7))
@@ -234,14 +237,14 @@ class PortForwardsTest {
   @Test
   fun aReadOnlyClusterRefusesBeforeAPortIsOpened() {
     readOnly = true
-    assertThrows(ReadOnlyException::class.java) { cluster().start(forwards, target, localPort = 0) }
+    assertThrows(ReadOnlyException::class.java) { cluster().startNow(forwards, target, localPort = 0) }
     assertEquals(emptyList<PortForward>(), running())
     assertEquals(0, server.requestCount)
   }
 
   @Test
   fun aClusterSetReadOnlyEndsItsForwardAtTheNextConnection() {
-    val forward = cluster().start(forwards, target, localPort = 0)
+    val forward = cluster().startNow(forwards, target, localPort = 0)
     readOnly = true
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
     eventually { running().isEmpty() }
@@ -252,27 +255,37 @@ class PortForwardsTest {
   @Test
   fun theLocalPortIsTheOneAskedThenTheTargetsThenAnyFreeOne() {
     val free = ServerSocket(0).use { it.localPort }
-    val asked = cluster().start(forwards, target, localPort = free)
+    val asked = cluster().startNow(forwards, target, localPort = free)
     assertEquals(free, asked.localPort)
     // The port asked for is taken now: the system picks another.
-    val again = cluster().start(forwards, target.copy(port = 80), localPort = free)
+    val again = cluster().startNow(forwards, target.copy(port = 80), localPort = free)
     assertTrue(again.localPort != free && again.localPort >= 1024)
     assertEquals(listOf(asked.id, again.id), running().map { it.id })
   }
 
   @Test
   fun aForwardAskedThroughAServiceIsNamedAfterIt() {
-    val forward = cluster().start(forwards, ForwardTarget("media", "web-1", 8080, service = "web", servicePort = 80), localPort = 0)
+    val forward = cluster().startNow(forwards, ForwardTarget("media", "web-1", 8080, service = "web", servicePort = 80), localPort = 0)
     assertEquals("svc/web:80", forward.name)
     assertNull(forward.url)
   }
 
   @Test
   fun removingAClusterStopsItsForwardsOnly() {
-    val mine = cluster().start(forwards, target, localPort = 0)
-    val other = ClusterForwards("other/lab", WriteGate { false }) { throw IllegalStateException("never asked") }.start(forwards, target, localPort = 0)
+    val mine = cluster().startNow(forwards, target, localPort = 0)
+    val other = ClusterForwards("other/lab", WriteGate { false }) { throw IllegalStateException("never asked") }.startNow(forwards, target, localPort = 0)
     forwards.stopClusters(listOf("file/home"))
     assertEquals(listOf(other.id), running().map { it.id })
     assertFalse(running().any { it.id == mine.id })
+  }
+
+  @Test
+  fun aForwardStartsOnlyWithAFreshProofTakenOnce() {
+    assertThrows(NotUnlockedException::class.java) { runBlocking { cluster().start(forwards, target, null, localPort = 0) } }
+    val used = freshProof()
+    runBlocking { cluster().start(forwards, target, used, localPort = 0) }
+    assertThrows(NotUnlockedException::class.java) { runBlocking { cluster().start(forwards, target, used, localPort = 0) } }
+    assertEquals(1, running().size)
+    assertEquals(0, server.requestCount)
   }
 }

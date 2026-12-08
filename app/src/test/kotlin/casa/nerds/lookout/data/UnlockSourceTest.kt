@@ -4,7 +4,7 @@ import casa.nerds.lookout.text.MainSources
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Only the device unlock makes the proof a delete is sent with: no other source may build one. */
+/** Only the device unlock makes the proof every change is sent with: no other source may build one. */
 class UnlockSourceTest {
 
   @Test

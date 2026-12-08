@@ -17,6 +17,17 @@ import kotlin.concurrent.thread
 class ImportActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    take(intent)
+  }
+
+  /** Another share while this one is still being read: it is read too, and the last one read waits. */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    take(intent)
+  }
+
+  private fun take(intent: Intent) {
     val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
     when (val handed = HandedOver.of(intent.action, intent.getCharSequenceExtra(Intent.EXTRA_TEXT), stream?.toString(), intent.dataString)) {
       is HandedOver.Text -> deliver(Incoming.ofBytes(handed.text.toByteArray()))

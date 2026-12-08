@@ -104,7 +104,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
     if (running == null || reuse != null || !filled) return@LaunchedEffect
     // The fields are being typed: the API server is asked once they stand still.
     delay(CHECK_AFTER_MS)
-    runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true) }
+    runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true, proof = null) }
       .onSuccess {
         request = it
         check = context.getString(R.string.write_dry_run_ok)
@@ -201,17 +201,14 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
-                if (!app.shell.covers(place)) {
-                  requireUnlock(context, title, "$node · ${cluster.context}")
-                  app.shell.unlock(place)
-                }
+                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, "$node · ${cluster.context}"))
                 onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
                 val created = name
-                requireUnlock(context, title, "$node · ${cluster.context}")
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false)
+                // The creation opens the new pod's shell window too: its shell opens without a second prompt.
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, "$node · ${cluster.context}"))
                 suffix = KubeNodeShell.newSuffix()
                 stuck = null
                 starting = created
@@ -223,8 +220,6 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
                 }
                 // Kept once they gave a pod that runs: a mistyped image is not offered again.
                 app.shellSettings.setNodeShell(cluster.key, ns, chosen)
-                // The owner has just confirmed for this pod: its shell opens without a second prompt.
-                app.shell.unlock(ShellPlace(cluster.key, ExecTarget(ns, created, KubeNodeShell.CONTAINER)))
                 onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
               }
             } catch (e: Exception) {
