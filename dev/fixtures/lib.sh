@@ -50,6 +50,8 @@ postgresql.cnpg.io v1 Backup backups Namespaced
 gateway.networking.k8s.io v1 GatewayClass gatewayclasses Cluster
 gateway.networking.k8s.io v1 Gateway gateways Namespaced
 gateway.networking.k8s.io v1 HTTPRoute httproutes Namespaced
+cilium.io v2 CiliumNetworkPolicy ciliumnetworkpolicies Namespaced
+cilium.io v2 CiliumClusterwideNetworkPolicy ciliumclusterwidenetworkpolicies Cluster
 kustomize.toolkit.fluxcd.io v1 Kustomization kustomizations Namespaced
 helm.toolkit.fluxcd.io v2 HelmRelease helmreleases Namespaced
 source.toolkit.fluxcd.io v1 GitRepository gitrepositories Namespaced
