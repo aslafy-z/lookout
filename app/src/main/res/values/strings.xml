@@ -279,7 +279,6 @@
     <string name="object_see_all_count">See all (%1$d)</string>
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
-    <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
@@ -1960,6 +1959,37 @@
     <string name="intg_parent_accepted">accepted</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
+    <string name="gw_no_route">No route attaches to it.</string>
+    <string name="gw_grant_allows">%1$s of %2$s may point at %3$s here</string>
+    <string name="gw_grant_allows_named">%1$s of %2$s may point at %3$s %4$s here</string>
+    <string name="gw_grant_unused">Not used</string>
+    <plurals name="gw_grant_used">
+        <item quantity="one">Used by %1$d object</item>
+        <item quantity="other">Used by %1$d objects</item>
+    </plurals>
+    <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <string name="label_allows">Allows</string>
+    <string name="stat_used_by">used by</string>
+    <string name="stat_grant_from">from</string>
+    <string name="list_used_by">Used by</string>
+    <string name="endpoint_not_ready">not ready</string>
+    <string name="endpoint_terminating">terminating</string>
+    <string name="endpoint_terminating_serving">terminating, still serving</string>
+    <string name="endpoint_hint_zone">zone %1$s</string>
+    <string name="endpoint_hint_node">node %1$s</string>
+    <plurals name="endpoint_slice_ready">
+        <item quantity="one">%1$d of %2$d endpoint ready</item>
+        <item quantity="other">%1$d of %2$d endpoints ready</item>
+    </plurals>
+    <string name="list_endpoint_slices">Endpoint slices</string>
+    <string name="object_endpoints_not_ready">Not ready</string>
+    <string name="label_node">Node</string>
+    <string name="label_hints">Hints</string>
+    <string name="label_address_type">Address type</string>
+    <string name="label_managed_by">Managed by</string>
+    <string name="stat_ready">ready</string>
+    <string name="stat_terminating">terminating</string>
     <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
         <item quantity="one">%1$d replica</item>

@@ -295,7 +295,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
-  Services (endpoints and their pods, ports), PVCs (who mounts them, and how
+  Services (how many endpoints are ready, its EndpointSlices one row each,
+  and the endpoints that are not ready with their pods; ports),
+  EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
+  each endpoint with its pod, node, zone and hints, and its state in words
+  when it is not ready: "not ready", "terminating", "terminating, still
+  serving"; a legacy Endpoints object opens on the plain page with a chip
+  to its Service, whose slices hold the same addresses), PVCs (who mounts them, and how
   full the volume is: a bar of what is used of its filesystem, amber from
   85 %, with the bytes, the inodes where the filesystem counts them, the
   bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
@@ -349,15 +355,30 @@ opens on it, marked with the time it was read, while fresh data loads.
   group: cert-manager Certificates (Ready, time to expiry and renewal, names,
   issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
   (primary, instances, last backup, WAL archiving) and Backups; Gateways
-  (listeners with their state, attached routes), GatewayClasses and what each
-  gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
+  (listeners with their state, and the routes of every kind that attach,
+  each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
+  GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
+  gateway said, accepted and backends resolved in plain words, each rule to
+  its backends with their weights, a gRPC rule by service and method; a
+  backend in another namespace that no ReferenceGrant there allows is
+  amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
+  of home", with RefNotPermitted when the gateway said it); ReferenceGrants
+  (what each lets in, "HTTPRoutes of apps may point at Services here", and
+  the routes and Gateways that point into its namespace through it). The
+  Gateway API pages know the versions of its experimental channel v1.7.0:
+  v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
+  v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and
+  UDPRoute, v1 and v1beta1 for ReferenceGrant. Such a page reads its object
+  in a version it knows even when a newer one is served, and a kind served
+  only in a version it does not know opens on the plain page, with one gray
+  line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
   (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
-  more than 5 rows (pods, the endpoints of a Service, the entries of a kind)
+  more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
   or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
   mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
