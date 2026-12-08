@@ -1,0 +1,39 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMScrapeConfig",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMScrapeConfig\",\"metadata\":{\"annotations\":{},\"name\":\"vm-static-nodes\",\"namespace\":\"mon-demo\"},\"spec\":{\"scrape_interval\":\"30s\",\"staticConfigs\":[{\"targets\":[\"shop.mon-demo.svc:9100\"]}]}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-static-nodes",
+  "namespace": "mon-demo",
+  "resourceVersion": "1516",
+  "uid": "655ca9ca-ca3c-4e1e-93cf-72543d0f9181"
+ },
+ "spec": {
+  "scrape_interval": "30s",
+  "staticConfigs": [
+   {
+    "targets": [
+     "shop.mon-demo.svc:9100"
+    ]
+   }
+  ]
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:55Z",
+    "lastUpdateTime": "2026-12-08T01:01:55Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

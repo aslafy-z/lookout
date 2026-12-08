@@ -11,8 +11,18 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.KindVersions
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Monitoring
+import casa.nerds.lookout.kube.MonitoringContext
+import casa.nerds.lookout.kube.MonitoringPages
+import casa.nerds.lookout.kube.NamespaceScope
+import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -139,6 +149,10 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** One line in the secondary color at the top of the Overview: a kind shown on the generic page because its version is not known to its designed one. */
+  val note: Txt? = null,
+  /** The ServiceMonitors, PodMonitors and VM scrapes that pick a Service or a Pod. */
+  val scrapedBy: List<Entry> = emptyList(),
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -282,8 +296,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          val kind = data.kindOf(key.kind, key.group) ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          // A designed page reads its object in a version it knows; served only in others, the kind gets the generic page.
+          val pick = KindVersions.pick(kind.type.group, kind.kind, kind.versions)
+          val type = if (pick is KindVersions.Pick.Known) kind.type.copy(version = pick.version) else kind.type
+          val found = app.integrations.found.value.orEmpty()
+          val monitoring = found.any { it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR }
+          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type, pick, found, monitoring) } }
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
@@ -307,8 +326,22 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+  /**
+   * Reads the object of [type] in the version [pick] chose, and what its page shows around it.
+   * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
+   * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
+   */
+  private suspend fun load(client: KubeClient, type: ResourceType, pick: KindVersions.Pick, found: List<Integration>, monitoring: Boolean): ObjectDetail = coroutineScope {
     val ns = key.namespace
+    val scrapes =
+      async {
+        if (!monitoring || type.group.isNotEmpty() || (key.kind != "Service" && key.kind != "Pod")) emptyList()
+        else
+          Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.filter { Monitoring.selects(it) == key.kind }.map { group to it } }
+            .map { (group, kind) -> async { runCatching { MonitoringReads.list(client, group, kind).map { kind to it } }.getOrDefault(emptyList()) } }
+            .awaitAll()
+            .flatten()
+      }
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
@@ -366,6 +399,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var note: Txt? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -463,8 +497,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-        // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))?.let { designed ->
+        // Kinds of the integrations without a screen get their own page, with its reading of the state,
+        // when the object is served in a version that page knows.
+        if (pick is KindVersions.Pick.Unknown) note = txt(R.string.object_version_unknown, "${type.group}/${pick.served}")
+        val around = if (pick is KindVersions.Pick.Unknown) null else monitoringContext(client, type, raw, found)
+        around?.second?.let { selected ->
+          pods = ObjectLists.pods(selected)
+        }
+        val designed =
+          when {
+            pick is KindVersions.Pick.Unknown -> null
+            around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
+            else -> IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))
+          }
+        designed?.let { designed ->
           page = designed
           designed.headline?.let {
             headline = it
@@ -514,6 +560,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       deleting = deleting,
       managedBy = managedBy,
       actions = actions,
+      note = note,
+      scrapedBy = if (type.group.isEmpty()) MonitoringPages.scrapedBy(raw, key.kind, scrapes.await()) else emptyList(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
@@ -533,6 +581,59 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       .distinct()
       .map { (namespace, name) -> async { runCatching { client.raw(gateway.path(namespace, name)) }.getOrNull() } }
       .mapNotNull { it.await() }
+  }
+
+  /**
+   * What the page of a monitoring kind reads around its object, with the pods of a server; null
+   * for any other kind. A monitor reads what its selector picks and the targets of the scrapers;
+   * a server the objects it may select, its pods and its claims; a VMAuth its VMUsers. A read
+   * that fails leaves its part out.
+   */
+  private suspend fun monitoringContext(client: KubeClient, type: ResourceType, obj: JsonObject, found: List<Integration>): Pair<MonitoringContext, List<KubePod>?>? = coroutineScope {
+    val group = type.group
+    val kind = key.kind
+    val ns = key.namespace
+    if (group != Monitoring.PROMETHEUS && group != Monitoring.VM) return@coroutineScope null
+    if (Monitoring.SCRAPE_KINDS[group]?.contains(kind) == true) {
+      val report = async { runCatching { MonitoringReads.report(client, MonitoringReads.scrapers(client, found)) }.getOrNull() }
+      val picked =
+        async {
+          val selects = Monitoring.selects(kind) ?: return@async null
+          val selector = LabelSelectors.query(obj.path("spec", "selector"))
+          runCatching {
+              val candidates =
+                when (selects) {
+                  "Node" -> MonitoringReads.selected(client, "/api/v1/nodes", selector)
+                  else -> {
+                    val plural = if (selects == "Service") "services" else "pods"
+                    when (val scope = Monitoring.scope(obj)) {
+                      is NamespaceScope.Own -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, scope.namespace), selector)
+                      is NamespaceScope.Named -> scope.names.flatMap { n -> runCatching { MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }.getOrDefault(emptyList()) }
+                      NamespaceScope.Any -> client.access.list(Listed("", plural)) { n -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }
+                    }
+                  }
+                }
+              MonitoringPages.picked(obj, kind, candidates)
+            }
+            .getOrNull()
+        }
+      return@coroutineScope MonitoringContext(picked = picked.await(), report = report.await()) to null
+    }
+    if (group == Monitoring.PROMETHEUS && MonitoringPages.selectors(kind).isNotEmpty()) {
+      val selector = MonitoringPages.podSelector(kind, obj)
+      val pods = async { if (ns == null) null else runCatching { client.listPods(ns, selector).items }.getOrNull() }
+      val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(client, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.path("metadata", "name")?.str() }.sorted() }.getOrDefault(emptyList()) }
+      val namespaces = async { MonitoringReads.namespaceLabels(client) }
+      val candidates = MonitoringPages.selectors(kind).map { (k, _, _) -> async { k to runCatching { MonitoringReads.list(client, group, k) }.getOrDefault(emptyList()) } }.awaitAll().toMap()
+      val running = pods.await()
+      val version = running?.firstNotNullOfOrNull { it.metadata.labels["app.kubernetes.io/version"] }?.let { if (it.startsWith("v")) it else "v$it" }
+      return@coroutineScope MonitoringContext(selections = MonitoringPages.selections(kind, obj, candidates, namespaces.await()), claims = claims.await(), runningVersion = version) to running
+    }
+    if (group == Monitoring.VM && kind == "VMAuth") {
+      val users = async { runCatching { MonitoringReads.list(client, group, "VMUser") }.getOrDefault(emptyList()) }
+      return@coroutineScope MonitoringContext(selections = listOf(MonitoringPages.vmAuthSelection(obj, users.await(), MonitoringReads.namespaceLabels(client)))) to null
+    }
+    if (MonitoringPages.of(group, kind, obj) != null) MonitoringContext() to null else null
   }
 
   companion object {

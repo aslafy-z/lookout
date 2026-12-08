@@ -1,0 +1,45 @@
+{
+ "apiVersion": "monitoring.coreos.com/v1",
+ "kind": "ServiceMonitor",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"monitoring.coreos.com/v1\",\"kind\":\"ServiceMonitor\",\"metadata\":{\"annotations\":{},\"labels\":{\"release\":\"main\"},\"name\":\"web\",\"namespace\":\"mon-demo\"},\"spec\":{\"endpoints\":[{\"interval\":\"15s\",\"path\":\"/metrics\",\"port\":\"metrics\",\"relabelings\":[{\"action\":\"replace\",\"replacement\":\"front\",\"targetLabel\":\"tier\"}]},{\"interval\":\"30s\",\"path\":\"/metrics\",\"port\":\"http\",\"scheme\":\"http\"}],\"selector\":{\"matchLabels\":{\"team\":\"web\"}}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:29Z",
+  "generation": 1,
+  "labels": {
+   "release": "main"
+  },
+  "name": "web",
+  "namespace": "mon-demo",
+  "resourceVersion": "807",
+  "uid": "1454cfd4-91f5-49d5-b74c-bdd9b160134a"
+ },
+ "spec": {
+  "endpoints": [
+   {
+    "interval": "15s",
+    "path": "/metrics",
+    "port": "metrics",
+    "relabelings": [
+     {
+      "action": "replace",
+      "replacement": "front",
+      "targetLabel": "tier"
+     }
+    ]
+   },
+   {
+    "interval": "30s",
+    "path": "/metrics",
+    "port": "http",
+    "scheme": "http"
+   }
+  ],
+  "selector": {
+   "matchLabels": {
+    "team": "web"
+   }
+  }
+ }
+}

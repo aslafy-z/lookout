@@ -261,6 +261,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
+            d.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
@@ -369,7 +370,9 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
 
 /** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } +
+      (page?.entries.orEmpty() + page?.sections.orEmpty().flatMap { it.entries } + scrapedBy).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } })
+    .toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -428,6 +431,17 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     }
+    // Lists of their own (what a monitor selects, its endpoints, its targets), each under its title.
+    page.sections.forEachIndexed { i, section ->
+      val id = "section-$i"
+      val open = id in unfolded
+      val entries = section.entries
+      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, section.search, open, counted = false, { onUnfold(id) }, navigate) }) else null
+      item(key = id) { SectionTitle(section.title.text(), trailing = more) }
+      if (entries.isEmpty()) section.empty?.let { empty -> item(key = "$id-empty") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      val glyphs = entries.any { it.ok != null }
+      rowList("$id-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+    }
   }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
@@ -453,6 +467,10 @@ private fun LazyListScope.kindOverview(
     item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints), trailing = more) }
     if (eps.isEmpty()) item(key = "no-endpoints") { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
+  }
+  if (d.scrapedBy.isNotEmpty()) {
+    item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
+    rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
 }
 

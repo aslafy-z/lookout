@@ -1,0 +1,46 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMServiceScrape",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMServiceScrape\",\"metadata\":{\"annotations\":{},\"name\":\"vm-web\",\"namespace\":\"mon-demo\"},\"spec\":{\"endpoints\":[{\"interval\":\"15s\",\"path\":\"/metrics\",\"port\":\"metrics\"},{\"port\":\"http\"}],\"selector\":{\"matchLabels\":{\"team\":\"web\"}}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-web",
+  "namespace": "mon-demo",
+  "resourceVersion": "1509",
+  "uid": "817af617-78ff-4e51-90e2-69b1ea887ca5"
+ },
+ "spec": {
+  "endpoints": [
+   {
+    "interval": "15s",
+    "path": "/metrics",
+    "port": "metrics"
+   },
+   {
+    "port": "http"
+   }
+  ],
+  "selector": {
+   "matchLabels": {
+    "team": "web"
+   }
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:54Z",
+    "lastUpdateTime": "2026-12-08T01:01:54Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

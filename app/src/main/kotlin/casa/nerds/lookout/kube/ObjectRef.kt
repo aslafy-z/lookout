@@ -47,7 +47,8 @@ object ResourceTypes {
 
 /**
  * An object as YAML for reading, written by [YamlWrite] as the editor's text is. Secret values are
- * replaced, never shown: its data, and the copy of it `kubectl apply` leaves in an annotation.
+ * replaced, never shown: its data, and the copy of it `kubectl apply` leaves in an annotation. So
+ * are the password and bearer token a VictoriaMetrics VMUser may hold in its spec.
  */
 object YamlView {
 
@@ -57,7 +58,14 @@ object YamlView {
    * yaml` leaves it out.
    */
   fun render(obj: JsonObject, redact: Boolean = true): String {
-    val shown = if (redact && (obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
+    val kind = (obj["kind"] as? JsonPrimitive)?.contentOrNull
+    val shown =
+      when {
+        !redact -> obj
+        kind == "Secret" -> redactSecret(obj)
+        kind == "VMUser" && (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty().startsWith(VM_GROUP) -> redactUser(obj)
+        else -> obj
+      }
     val metadata = shown["metadata"] as? JsonObject
     return YamlWrite.text(if (metadata != null && "managedFields" in metadata) JsonObject(shown + ("metadata" to JsonObject(metadata - "managedFields"))) else shown)
   }
@@ -71,6 +79,16 @@ object YamlView {
         if ((key == "data" || key == "stringData") && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(HIDDEN) }) else value
       }
     )
+
+  private fun redactUser(obj: JsonObject): JsonObject {
+    val spec = obj["spec"] as? JsonObject ?: return withoutApplied(obj)
+    return JsonObject(withoutApplied(obj) + ("spec" to JsonObject(spec.mapValues { (key, value) -> if (key in USER_SECRETS && value is JsonPrimitive) JsonPrimitive(HIDDEN) else value })))
+  }
+
+  /** The fields of a VMUser's spec that hold a credential in clear. */
+  private val USER_SECRETS = setOf("password", "bearerToken")
+
+  private const val VM_GROUP = "operator.victoriametrics.com/"
 
   /** [obj] with the manifest `kubectl apply` last sent, kept in an annotation, replaced by a word: a Secret's holds its values in clear. */
   fun withoutApplied(obj: JsonObject): JsonObject {

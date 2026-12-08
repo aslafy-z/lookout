@@ -22,6 +22,8 @@ enum class IntegrationKind(val title: String) {
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
+  PROMETHEUS_OPERATOR("Prometheus operator"),
+  VM_OPERATOR("VictoriaMetrics operator"),
   TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
@@ -68,6 +70,8 @@ object Discovery {
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
+      "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,
+      "operator.victoriametrics.com" to IntegrationKind.VM_OPERATOR,
     )
 
   /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */
