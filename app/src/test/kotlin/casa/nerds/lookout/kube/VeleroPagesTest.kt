@@ -66,7 +66,7 @@ class VeleroPagesTest {
   fun aBackupVeleroRefused() {
     val page = VeleroPages.backup(named("backups", "offsite-try"), now = now).en()
     assertEquals("Not valid", page.headline)
-    assertTrue(page.problem!!, page.problem!!.startsWith("backup can't be created because backup storage location offsite is currently in read-only mode\n"))
+    assertTrue(page.problem!!, page.problem.startsWith("backup can't be created because backup storage location offsite is currently in read-only mode\n"))
     assertEquals("location" to Ref("BackupStorageLocation", "velero", "offsite", "velero.io"), page.links.first())
   }
 
@@ -150,7 +150,7 @@ class VeleroPagesTest {
     assertEquals("3 min ago · 2026-12-08T05:16:08Z", ok.rows.first { it.first == "Last sync" }.second)
     val down = VeleroPages.location(named("backupstoragelocations", "offsite"), now).en()
     assertEquals("Unavailable", down.headline)
-    assertTrue(down.problem!!, down.problem!!.contains("NoSuchBucket"))
+    assertTrue(down.problem!!, down.problem.contains("NoSuchBucket"))
     assertEquals(Stat("ReadOnly", "access"), down.stats[1])
     assertEquals("missing-bucket/lab", down.rows.first { it.first == "Bucket" }.second)
   }

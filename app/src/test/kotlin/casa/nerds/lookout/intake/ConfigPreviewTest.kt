@@ -67,7 +67,7 @@ class ConfigPreviewTest {
   fun aContextThatCannotWorkSaysWhy() {
     val cloud = (ConfigPreview.of(kubeconfig) as ConfigPreview.Kube).contexts[1]
     assertNull(cloud.where)
-    assertTrue(cloud.problem!!.en(), "aws" in cloud.problem!!.en())
+    assertTrue(cloud.problem!!.en(), "aws" in cloud.problem.en())
   }
 
   @Test

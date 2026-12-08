@@ -296,7 +296,7 @@ class ClusterData(
       }
     direct.getOrNull()?.let { return it }
     val first = direct.exceptionOrNull()
-    if (first is CancellationException || first is TxtException) throw first!!
+    if (first is CancellationException || first is TxtException) throw first
     val host = VeleroFiles.host(url)
     val proxy = VeleroFiles.proxyPath(url) ?: throw TxtException(txt(R.string.velero_file_unreachable, host, VeleroFiles.command(file)))
     val proxied =

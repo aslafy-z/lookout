@@ -158,7 +158,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       for (part in parts) {
         when (part) {
           ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }
-          ClusterPart.SIGN_IN_ROW -> (cloudStatus as? OidcStatus.SignedIn)?.let { status -> cloud?.let { item { CloudSignedInRows(it, status, onSignIn = { cloudSigningIn = true }, onSignOut = cloudSignOut) } } }
+          ClusterPart.SIGN_IN_ROW -> (cloudStatus as? OidcStatus.SignedIn)?.let { status -> cloud.let { item { CloudSignedInRows(it, status, onSignIn = { cloudSigningIn = true }, onSignOut = cloudSignOut) } } }
           ClusterPart.OIDC_FACTS -> if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
           ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
           ClusterPart.VERSIONS ->
@@ -218,7 +218,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
-        signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session?.signOut() } } } },
+        signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session.signOut() } } } },
         // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
