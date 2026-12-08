@@ -256,7 +256,7 @@ class KubeWritesTest {
     server.takeRequest()
     assertEquals("$mapPath?fieldManager=lookout&fieldValidation=Strict", server.takeRequest().target)
     assertTrue(sent.body!!.contains("""{"op":"test","path":"/metadata/resourceVersion","value":"57"}"""))
-    assertTrue(!sent.body!!.contains("observed"))
+    assertTrue(!sent.body.contains("observed"))
   }
 
   @Test

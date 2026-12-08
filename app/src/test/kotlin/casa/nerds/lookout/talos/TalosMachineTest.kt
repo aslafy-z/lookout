@@ -281,7 +281,7 @@ class TalosMachineTest {
     assertEquals(TalosPath.File("/etc/os-release", 9, FileContent.Text("ID=talos\n", 9, false)), f)
     val big = TalosMachine.file("/var/log/big", 1L shl 20, ByteArray(TalosFileGate.READ_CAP + 100) { 'a'.code.toByte() }, complete = false) as TalosPath.File
     assertEquals(TalosFileGate.READ_CAP, (big.content as FileContent.Text).bytes)
-    assertTrue((big.content as FileContent.Text).truncated)
+    assertTrue(big.content.truncated)
   }
 
   @Test

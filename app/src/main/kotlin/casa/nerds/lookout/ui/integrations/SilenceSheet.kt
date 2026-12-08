@@ -30,7 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
@@ -237,7 +237,7 @@ private fun AlertWriteSheet(
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
-  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -271,7 +271,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
+              val _ = write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
               onDone(done)
             } catch (e: Exception) {
               error = e.message

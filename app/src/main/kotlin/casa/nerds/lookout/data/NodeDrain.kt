@@ -121,7 +121,7 @@ class NodeDrain(
           val check =
             limit.withPermit {
               try {
-                write(evict(pod), true, null)
+                val _ = write(evict(pod), true, null)
                 DrainCheck(ok = true)
               } catch (e: CancellationException) {
                 throw e
@@ -152,7 +152,7 @@ class NodeDrain(
   private suspend fun run(withBare: Boolean, confirmed: Confirmed) {
     val plan = _state.value.plan ?: plan()
     if (!_state.value.cordoned) {
-      write(WriteAction.Cordon(node, cordon = true), false, confirmed)
+      val _ = write(WriteAction.Cordon(node, cordon = true), false, confirmed)
       _state.update { it.copy(cordoned = true) }
     }
     val targets = plan.targets(withBare)
@@ -170,7 +170,7 @@ class NodeDrain(
     set(pod, PodDrain(DrainStep.EVICTING))
     val after =
       try {
-        write(evict(pod), false, confirmed)
+        val _ = write(evict(pod), false, confirmed)
         PodDrain(DrainStep.LEAVING)
       } catch (e: CancellationException) {
         // Whether the request left is unknown: asked again, a pod that went answers 404.

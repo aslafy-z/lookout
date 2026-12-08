@@ -71,7 +71,7 @@ class StsTest {
       )
     )
     val e = assertThrows(CredentialsRefused::class.java) { sts.callerArn(EksToken.token(keys, "c", "us-east-1", at, endpoint), "c") }
-    assertTrue(e.message!!.contains("InvalidClientTokenId: The security token included in the request is invalid."))
+    assertTrue(e.message.contains("InvalidClientTokenId: The security token included in the request is invalid."))
   }
 
   @Test

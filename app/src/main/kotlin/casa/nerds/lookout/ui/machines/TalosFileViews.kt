@@ -31,7 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -113,7 +113,7 @@ fun PathLine(path: String, onGoTo: () -> Unit) {
 fun GoToSheet(path: String, onDismiss: () -> Unit, onGo: (String) -> Unit) {
   val above = remember(path) { TalosFiles.crumbs(path).dropLast(1).reversed() }
   var typed by rememberSaveable(path) { mutableStateOf(path) }
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.files_go_to), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -291,7 +291,7 @@ private val secureHolders = WeakHashMap<Window, Int>()
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileSheet(target: FileTarget, onDownload: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       FileFacts(target, Modifier.padding(bottom = 8.dp))
       Button(onClick = onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.files_download)) }

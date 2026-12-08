@@ -12,7 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +69,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DebugTargetPicker(containers: List<String>, onPick: (String?) -> Unit) {
-  ModalBottomSheet(onDismissRequest = { onPick(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = { onPick(null) }, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.debug_title), style = MaterialTheme.typography.headlineSmall)
       Text(stringResource(R.string.debug_pick), style = MaterialTheme.typography.bodyMedium)

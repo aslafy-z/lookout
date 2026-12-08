@@ -111,6 +111,6 @@ class TalosEventsFeedTest {
     assertEquals(many.take(TalosEventsFeed.MAX_MACHINES).map { it.second }.toSet(), opened.toSet())
     val first = state.events!!.filter { it.machine == "m01" }
     assertEquals("10.0.0.1-20", first.first().event.id)
-    assertNull(state.events!!.firstOrNull { it.machine == "m13" })
+    assertNull(state.events.firstOrNull { it.machine == "m13" })
   }
 }

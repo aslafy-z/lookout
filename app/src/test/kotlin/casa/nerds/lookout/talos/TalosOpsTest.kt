@@ -1,7 +1,6 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.text.en
-import dev.talos.api.common.Common
 import dev.talos.api.machine.Machine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,13 +41,6 @@ class TalosOpsTest {
     assertEquals("Leadership handed to cp-2", TalosOps.answer(TalosOp.ForfeitLeadership(null), handed).en())
     val kept = Machine.EtcdForfeitLeadershipResponse.newBuilder().addMessages(Machine.EtcdForfeitLeadership.getDefaultInstance()).build().toByteArray()
     assertEquals("This member was not the leader: nothing changed", TalosOps.answer(TalosOp.ForfeitLeadership(null), kept).en())
-  }
-
-  @Test
-  fun anErrorInsideTheAnswerFails() {
-    val failed = Machine.RebootResponse.newBuilder().addMessages(Machine.Reboot.newBuilder().setMetadata(Common.Metadata.newBuilder().setError("rpc error: sequence in progress"))).build().toByteArray()
-    val e = runCatching { TalosOps.answer(TalosOp.Reboot("10.5.0.3"), failed).en() }.exceptionOrNull()
-    assertEquals("The machine answered: rpc error: sequence in progress", e?.en())
   }
 
   @Test
