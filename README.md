@@ -152,7 +152,7 @@ for example over a VPN, or through the kubeconfig's `proxy-url` (HTTP, HTTPS
 or SOCKS5); `tls-server-name` covers a server reached by an address its
 certificate does not name. A kubeconfig that relies on an exec plugin or an
 external credential helper cannot work on a phone; use one with embedded
-certificates or a token. The exceptions are kubelogin (`kubectl oidc-login`),
+certificates or a token. The exceptions are [kubelogin](https://github.com/int128/kubelogin),
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
 given once on the phone, see [OIDC sign-in and Cloud sign-in](docs/features.md).
@@ -191,7 +191,7 @@ a generic page.
 | Kubeconfig user | How Lookout signs in |
 |---|---|
 | Client certificate, token | As written in the kubeconfig |
-| kubelogin (`kubectl oidc-login`) | At the OIDC issuer itself: a device code, else the browser with PKCE |
+| [kubelogin](https://github.com/int128/kubelogin) | At the OIDC issuer itself: a device code, else the browser with PKCE |
 | EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the phone; the token is made and renewed on the phone |
 | Any other exec plugin or credential helper | Not supported: use embedded certificates or a token |
 
