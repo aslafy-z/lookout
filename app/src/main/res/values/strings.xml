@@ -2615,6 +2615,7 @@
     <string name="object_guards">Autoscaler and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
     <string name="guard_budget">disruption budget</string>
+    <string name="guard_row">%1$s · %2$s</string>
     <plurals name="hpa_row_sets">
         <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
         <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>

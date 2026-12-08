@@ -135,7 +135,7 @@ object Autoscalers {
   fun row(hpa: JsonObject): Entry {
     val name = hpa.at("metadata", "name")?.text().orEmpty()
     val state = state(hpa)
-    return Entry(name, joined(" · ", txt(R.string.guard_autoscaler), state.line), ok = true.takeUnless { state.trouble }, look = state.trouble, target = Ref("HorizontalPodAutoscaler", hpa.at("metadata", "namespace")?.text(), name))
+    return Entry(name, txt(R.string.guard_row, txt(R.string.guard_autoscaler), state.line), ok = true.takeUnless { state.trouble }, look = state.trouble, target = Ref("HorizontalPodAutoscaler", hpa.at("metadata", "namespace")?.text(), name))
   }
 
   fun state(hpa: JsonObject, metrics: List<AutoscalerMetric> = metrics(hpa)): State {
@@ -216,7 +216,7 @@ object Budgets {
   fun row(pdb: JsonObject): Entry {
     val name = pdb.at("metadata", "name")?.text().orEmpty()
     val blocked = blocks(pdb)
-    return Entry(name, joined(" · ", txt(R.string.guard_budget), headline(pdb)), ok = true.takeUnless { blocked }, look = blocked, target = Ref("PodDisruptionBudget", pdb.at("metadata", "namespace")?.text(), name))
+    return Entry(name, txt(R.string.guard_row, txt(R.string.guard_budget), headline(pdb)), ok = true.takeUnless { blocked }, look = blocked, target = Ref("PodDisruptionBudget", pdb.at("metadata", "namespace")?.text(), name))
   }
 
   /** What [pdb] says of itself, the one place its words are decided: its page's headline and the line of its row on a workload's page. */
