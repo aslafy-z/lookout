@@ -10,8 +10,7 @@
 # 100 + this workflow's run number (the 100 keeps it above the codes 1 to 37
 # of the former edge.yml). A build made later therefore installs over any
 # earlier one, edge or stable, and the updater offers a release only when its
-# code is higher than the installed one. A pull request's APK (ci.yml) takes the
-# code after the newest run of this workflow, so the next release installs over it.
+# code is higher than the installed one.
 #
 # Each release carries version.json (versionCode, versionName, channel, apk,
 # sha256, size, signer), and SHA256SUMS. The updater reads all but signer.
