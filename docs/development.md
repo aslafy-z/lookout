@@ -214,7 +214,13 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 clears its data, explores the demo from the introduction and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
 restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
-`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`. The
+`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`.
+Then it starts the app again with the `demo_machines` extra, which makes a
+debug build list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
+five pools, three zones, two nodes not ready, one cordoned, one under disk
+pressure), and takes the Machines tab of that large cluster:
+`machines-large` (rows by pool), `machines-large-zone`,
+`machines-large-grid`, then `search-pool` and `pool-label`. The
 demo's data was captured at one moment (`capturedAt` of
 `assets/demo/cluster.json`): the app is started with that instant as the
 demo's clock (the `demo_now` extra, read by debug builds only) and the
@@ -624,6 +630,27 @@ count 10 times the JVM time for a mid-range one (an assumption, not
 measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
+
+### Numbers of 2026-12-08: Machines of a large cluster
+
+The Machines tab groups a cluster of more than 12 machines by pool.
+`bench:scale` has three new rows over 500 made-up nodes (`DemoFleet`), one
+run on a loaded laptop (load average near 35): "Machines: 500 nodes as
+machines with their pools, by label", 11.7 ms (budget 100, 2548 KiB),
+"Machines: 500 nodes given their pools by name", 11.0 ms (budget 100, 508
+KiB), both at each new node list and off the main thread, and "Machines:
+500 machines grouped by pool and folded, per change of the list", 1.06 ms
+(budget 2, 19 KiB; worst run 3.5 ms), on the main thread when the list
+changes, not at each frame.
+
+The profile build takes the `demo_machines` extra too
+(`adb shell am start -n casa.nerds.lookout/.MainActivity --ei demo_machines 494`),
+to measure the tab on the emulator. The frames read that day say nothing:
+with the host at a load of 35 the emulator drew every frame late in every
+variant, the cards of before included (frame time p50 150 to 450 ms; the
+tab settled 1.3 to 2.0 s after the tap as rows and as a grid, 0.9 to 3.7 s
+as cards, with 200 and with 500 machines alike). To do again on a quiet
+host.
 
 ### Numbers of 2026-12-08: Services and a CronJob's runs
 
