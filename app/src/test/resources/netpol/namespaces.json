@@ -1,0 +1,78 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "default"
+    },
+    "name": "default"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "kube-node-lease"
+    },
+    "name": "kube-node-lease"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "kube-public"
+    },
+    "name": "kube-public"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "kube-system"
+    },
+    "name": "kube-system"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "local-path-storage"
+    },
+    "name": "local-path-storage"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "netpol-ops",
+     "team": "ops"
+    },
+    "name": "netpol-ops"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Namespace",
+   "metadata": {
+    "labels": {
+     "kubernetes.io/metadata.name": "netpol-shop",
+     "team": "shop"
+    },
+    "name": "netpol-shop"
+   }
+  }
+ ],
+ "kind": "List"
+}

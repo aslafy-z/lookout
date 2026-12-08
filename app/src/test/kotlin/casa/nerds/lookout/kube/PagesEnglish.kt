@@ -16,8 +16,10 @@ data class KindPageEn(
   val problem: String?,
   val links: List<Pair<String, Ref>>,
   val urls: Map<String, String> = emptyMap(),
+  val search: String? = null,
   val lists: List<Pair<String, List<EntryEn>>> = emptyList(),
   val sections: List<SectionEn> = emptyList(),
+  val empty: String? = null,
 )
 
 data class SectionEn(val title: String, val entries: List<EntryEn>, val search: String? = null, val empty: String? = null)
@@ -54,8 +56,10 @@ fun Trouble(message: String, failing: Boolean) = TroubleEn(message, failing)
 fun KindPage.en() =
   KindPageEn(
     stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, values.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second }, urls.mapKeys { it.key.en() },
-    lists.map { l -> l.title.en() to l.entries.map { it.en() } },
-    lists.map { it.en() },
+    search = search,
+    lists = lists.map { l -> l.title.en() to l.entries.map { it.en() } },
+    sections = lists.map { it.en() },
+    empty = empty?.en(),
   )
 
 fun EntryList.en() = SectionEn(title.en(), entries.map { it.en() }, search, empty?.en())

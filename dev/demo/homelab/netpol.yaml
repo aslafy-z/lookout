@@ -1,0 +1,114 @@
+# Network policies of the homelab: Kubernetes NetworkPolicies, and Cilium's own kinds, as a
+# Talos homelab on Cilium writes them. Nothing enforces them in the demo: they are read.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-ingress, namespace: media}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-gateway, namespace: media}
+spec:
+  podSelector:
+    matchExpressions:
+    - {key: app.kubernetes.io/name, operator: In, values: [jellyfin, immich-server]}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: gateway}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: envoy-main}}
+    ports: [{protocol: TCP, port: 8096}, {protocol: TCP, port: 2283}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: immich-internal, namespace: media}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: immich-valkey}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: immich-server}}}]
+    ports: [{protocol: TCP, port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: pg-main, namespace: databases}
+spec:
+  podSelector: {matchLabels: {cnpg.io/cluster: pg-main}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {cnpg.io/cluster: pg-main}}}]
+    ports: [{protocol: TCP, port: postgresql}, {protocol: TCP, port: 8000}]
+  - from:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: media}}
+      podSelector: {matchLabels: {app.kubernetes.io/name: immich-server}}
+    ports: [{protocol: TCP, port: postgresql}]
+  - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}}]
+    ports: [{protocol: TCP, port: 8000}]
+  - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]
+    ports: [{protocol: TCP, port: metrics}]
+  egress:
+  - to: [{podSelector: {matchLabels: {cnpg.io/cluster: pg-main}}}]
+    ports: [{protocol: TCP, port: 5432}]
+  - to: [{ipBlock: {cidr: 192.168.1.0/24}}]
+    ports: [{protocol: TCP, port: 9000}]
+  - to:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      podSelector: {matchLabels: {k8s-app: kube-dns}}
+    ports: [{protocol: UDP, port: 53}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: home-assistant, namespace: home}
+spec:
+  description: Home Assistant behind the gateway, talking to MQTT and the weather service
+  endpointSelector: {matchLabels: {app.kubernetes.io/name: home-assistant}}
+  ingress:
+  - fromEndpoints:
+    - matchLabels: {k8s:io.kubernetes.pod.namespace: gateway, app.kubernetes.io/name: envoy-main}
+    toPorts:
+    - ports: [{port: "8123", protocol: TCP}]
+      rules:
+        http: [{method: GET}, {method: POST, path: /api/.*}]
+  - fromCIDRSet: [{cidr: 192.168.1.0/24, except: [192.168.1.240/32]}]
+    toPorts: [{ports: [{port: "8123", protocol: TCP}]}]
+  egress:
+  - toEndpoints: [{matchLabels: {app.kubernetes.io/name: mosquitto}}]
+    toPorts: [{ports: [{port: "1883", protocol: TCP}]}]
+  - toEndpoints:
+    - matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s:k8s-app: kube-dns}
+    toPorts:
+    - ports: [{port: "53", protocol: ANY}]
+      rules:
+        dns: [{matchPattern: "*.open-meteo.com"}]
+  - toFQDNs: [{matchPattern: "*.open-meteo.com"}]
+    toPorts: [{ports: [{port: "443", protocol: TCP}]}]
+  egressDeny:
+  - toEntities: [world]
+    toPorts: [{ports: [{port: "25", protocol: TCP}]}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: mosquitto, namespace: home}
+spec:
+  endpointSelector: {matchLabels: {app.kubernetes.io/name: mosquitto}}
+  ingress:
+  - fromEndpoints: [{matchLabels: {app.kubernetes.io/name: home-assistant}}, {matchLabels: {app.kubernetes.io/name: zigbee2mqtt}}]
+    toPorts: [{ports: [{port: "1883", protocol: TCP}]}]
+---
+# Every pod may ask DNS, without turning any default deny on.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata: {name: allow-dns}
+spec:
+  description: DNS for every pod, without a default deny
+  endpointSelector: {}
+  enableDefaultDeny: {ingress: false, egress: false}
+  egress:
+  - toEndpoints:
+    - matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s:k8s-app: kube-dns}
+    toPorts:
+    - ports: [{port: "53", protocol: ANY}]
+      rules:
+        dns: [{matchPattern: "*"}]

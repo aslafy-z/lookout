@@ -278,6 +278,10 @@ Each line opens on its detail. The full description of every screen is in
   Any other kind gets a generic page. A workload names its autoscaler and
   the budgets over its pods; a namespace shows its quotas used against
   their caps.
+- Network policies of Kubernetes, Cilium and Calico on one page: the pods a
+  policy selects, whether it denies by default, and each rule in words
+  ("Allows TCP 8080 from pods app=web in namespace shop"). A pod lists the
+  policies that apply to it and what they leave of its traffic.
 - Gateway API pages: Gateways with every route attached, HTTP, gRPC, TLS,
   TCP and UDP routes with their backends and weights, and ReferenceGrants
   with the routes that rely on them; a backend no grant allows is flagged.

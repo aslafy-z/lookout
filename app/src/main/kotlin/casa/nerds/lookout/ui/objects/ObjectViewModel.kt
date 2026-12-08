@@ -57,6 +57,11 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
+import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.PodInfo
+import casa.nerds.lookout.kube.PodPolicies
+import casa.nerds.lookout.kube.Policy
+import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.ObjectEdits
@@ -190,6 +195,8 @@ data class ObjectDetail(
   val argoProject: ArgoProjectView? = null,
   /** An object of an integration whose Overview Lookout designed (an Argo CD app, a CephCluster, a Ceph pool), as read. */
   val designed: DesignedObject? = null,
+  /** The network policies that pick a Pod; null where none could be read. */
+  val policies: PodPolicies? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -355,11 +362,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val at = KnownVersions.pageRead(served, data::versionOf)
           val found = app.integrations.found.value.orEmpty()
           val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
+          val policyTypes = if (key.kind == "Pod" && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
-          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring) } }
+          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
@@ -393,9 +401,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
    * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
    * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
+   * [policyTypes] are the kinds of network policy a pod's page asks for.
    */
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
+    // The policies that could pick a pod: of its namespace, and those of the whole cluster.
+    val policyLists = policyTypes.map { t -> async { runCatching { client.raw(listPath(t, ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } } }
+    val podNamespace = async { if (ns != null && policyTypes.any { it.group != NetworkPolicies.KUBERNETES }) runCatching { client.raw("/api/v1/namespaces/$ns") }.getOrNull() else null }
     val scrapes =
       async {
         if (!monitoring || type.group.isNotEmpty() || (key.kind != "Service" && key.kind != "Pod")) emptyList()
@@ -483,6 +495,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var quotas: List<QuotaUse> = emptyList()
     var podLabels: Map<String, String>? = null
     var servicesAt = 0
+    var policies: PodPolicies? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -499,6 +512,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links += templateLinks(raw, key.kind, ns)
         podLabels = p.metadata.labels
         servicesAt = links.size
+        val read = policyLists.map { it.await() }
+        if (ns != null && read.any { it != null }) {
+          val nsLabels = podNamespace.await()?.let { (it.path("metadata", "labels") as? JsonObject)?.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() } }.orEmpty()
+          PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels) }
+        }
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
         val selected = workloadPods.await()
@@ -616,6 +634,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
         around?.second?.let { selected -> pods = ObjectLists.pods(selected) }
@@ -634,6 +653,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
               GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
             }
+            policy != null -> policyPage(client, policy)
             else -> IntegrationPages.of(type.group, key.kind, raw)
           }
         // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
@@ -706,6 +726,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      policies = policies,
       argoProject = argoProject,
       designed = designedObject,
       guards = guards,
@@ -721,6 +742,33 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
     )
     Read(detail, podLabels, servicesAt)
+  }
+
+  /**
+   * The page of a network policy, with the pods it picks and reaches: those of its namespace, or
+   * of the whole cluster when it looks past it, and the labels of namespaces when it picks them.
+   * Pods that cannot be read leave its lists of pods empty, which the page says.
+   */
+  private suspend fun policyPage(client: KubeClient, policy: Policy): KindPage = coroutineScope {
+    val all = NetworkPolicyPages.needsAllPods(policy) || policy.namespace == null
+    val pods = async { runCatching { client.raw(if (all) "/api/v1/pods" else "/api/v1/namespaces/${policy.namespace}/pods") }.getOrNull()?.let(PodInfo::of) }
+    val namespaces = async { if (NetworkPolicyPages.needsNamespaces(policy)) runCatching { client.raw("/api/v1/namespaces") }.getOrNull() else null }
+    NetworkPolicyPages.page(policy, pods.await(), NetworkPolicyPages.namespaceLabels(namespaces.await()))
+  }
+
+  /**
+   * The kinds of network policy this cluster serves in a version Lookout reads, for a pod's page.
+   * Calico's API server serves its policies under projectcalico.org; without it, they are read
+   * from its CRDs, never both.
+   */
+  private suspend fun policyTypes(data: ClusterData): List<ResourceType> {
+    val found =
+      NetworkPolicies.POD_KINDS.mapNotNull { (group, kind) ->
+        val version = runCatching { data.versionOf(group, kind) }.getOrNull() ?: return@mapNotNull null
+        runCatching { data.kindOf(kind, group) }.getOrNull()?.takeIf { it.type.group == group }?.type?.copy(version = version)
+      }
+    val api = found.any { it.group == NetworkPolicies.CALICO }
+    return found.filter { !(api && it.group == NetworkPolicies.CALICO_CRD) }
   }
 
   /**
@@ -850,6 +898,12 @@ private fun JsonObject.path(vararg keys: String): JsonElement? {
 }
 
 private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+/** The list of [type] in [namespace], or across the cluster for a kind of none. */
+private fun listPath(type: ResourceType, namespace: String?): String {
+  val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
+  return if (type.namespaced && namespace != null) "$prefix/namespaces/$namespace/${type.plural}" else "$prefix/${type.plural}"
+}
 
 /** The items of a list as the API server answers it; none when it was not read. */
 private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
