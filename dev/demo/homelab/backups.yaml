@@ -1,0 +1,152 @@
+# Velero backs the homelab up to an S3 bucket: a nightly backup of the applications with their
+# volumes and an hourly one of the home automation's configuration, all of them fine. No
+# server runs: the objects carry the status Velero writes. The schedules run @every: the app
+# moves the demo's times with its clock, which a time of day in a cron would not follow.
+apiVersion: v1
+kind: Namespace
+metadata: {name: velero}
+---
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata: {name: default, namespace: velero}
+spec:
+  provider: aws
+  default: true
+  objectStorage: {bucket: homelab-backups, prefix: lab}
+  config: {region: eu-west-3, s3Url: "https://s3.eu-west-3.amazonaws.com"}
+status:
+  phase: Available
+  lastValidationTime: "@-1m@"
+  lastSyncedTime: "@-1m@"
+---
+apiVersion: velero.io/v1
+kind: VolumeSnapshotLocation
+metadata: {name: default, namespace: velero}
+spec:
+  provider: aws
+  config: {region: eu-west-3}
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: nightly, namespace: velero}
+spec:
+  schedule: "@every 24h"
+  template:
+    includedNamespaces: [media, home, databases]
+    excludedResources: [events]
+    defaultVolumesToFsBackup: true
+    storageLocation: default
+    ttl: 720h0m0s
+status:
+  phase: Enabled
+  lastBackup: "@-881m@"
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: home-config, namespace: velero}
+spec:
+  schedule: "@every 1h"
+  template:
+    includedNamespaces: [home]
+    excludedResources: [secrets]
+    storageLocation: default
+    ttl: 168h0m0s
+status:
+  phase: Enabled
+  lastBackup: "@-26m@"
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: nightly-20261206020002
+  namespace: velero
+  labels: {velero.io/schedule-name: nightly, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [media, home, databases]
+  excludedResources: [events]
+  defaultVolumesToFsBackup: true
+  storageLocation: default
+  ttl: 720h0m0s
+status:
+  phase: Completed
+  formatVersion: 1.1.0
+  startTimestamp: "@-2321m@"
+  completionTimestamp: "@-2314m@"
+  expiration: "@+28d@"
+  progress: {itemsBackedUp: 387, totalItems: 387}
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: nightly-20261207020001
+  namespace: velero
+  labels: {velero.io/schedule-name: nightly, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [media, home, databases]
+  excludedResources: [events]
+  defaultVolumesToFsBackup: true
+  storageLocation: default
+  ttl: 720h0m0s
+status:
+  phase: Completed
+  formatVersion: 1.1.0
+  startTimestamp: "@-881m@"
+  completionTimestamp: "@-874m@"
+  expiration: "@+29d@"
+  progress: {itemsBackedUp: 391, totalItems: 391}
+  warnings: 1
+---
+apiVersion: velero.io/v1
+kind: PodVolumeBackup
+metadata:
+  name: nightly-20261207020001-4kq8d
+  namespace: velero
+  labels: {velero.io/backup-name: nightly-20261207020001}
+spec:
+  backupStorageLocation: default
+  node: worker-1
+  pod: {kind: Pod, name: home-assistant-0, namespace: home}
+  volume: config
+  uploaderType: kopia
+status:
+  phase: Completed
+  startTimestamp: "@-881m@"
+  completionTimestamp: "@-876m@"
+  progress: {bytesDone: 734003200, totalBytes: 734003200}
+---
+apiVersion: velero.io/v1
+kind: PodVolumeBackup
+metadata:
+  name: nightly-20261207020001-9mzt2
+  namespace: velero
+  labels: {velero.io/backup-name: nightly-20261207020001}
+spec:
+  backupStorageLocation: default
+  node: worker-2
+  pod: {kind: Pod, name: pg-main-1, namespace: databases}
+  volume: pgdata
+  uploaderType: kopia
+status:
+  phase: Completed
+  startTimestamp: "@-881m@"
+  completionTimestamp: "@-876m@"
+  progress: {bytesDone: 2147483648, totalBytes: 2147483648}
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: home-config-20261207161501
+  namespace: velero
+  labels: {velero.io/schedule-name: home-config, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [home]
+  excludedResources: [secrets]
+  storageLocation: default
+  ttl: 168h0m0s
+status:
+  phase: Completed
+  formatVersion: 1.1.0
+  startTimestamp: "@-26m@"
+  completionTimestamp: "@-25m@"
+  expiration: "@+7d@"
+  progress: {itemsBackedUp: 41, totalItems: 41}

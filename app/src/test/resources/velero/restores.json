@@ -1,0 +1,97 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Restore",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:00:56Z",
+    "finalizers": [
+     "restores.velero.io/external-resources-finalizer"
+    ],
+    "name": "media-copy",
+    "namespace": "velero",
+    "uid": "2fac6721-8083-44c5-a206-33305c0e4ad5"
+   },
+   "spec": {
+    "backupName": "media-fs2",
+    "csiSnapshotTimeout": "30m0s",
+    "excludedResources": [
+     "nodes",
+     "events",
+     "events.events.k8s.io",
+     "backups.velero.io",
+     "restores.velero.io",
+     "resticrepositories.velero.io",
+     "csinodes.storage.k8s.io",
+     "volumeattachments.storage.k8s.io",
+     "backuprepositories.velero.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "*"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "namespaceMapping": {
+     "media": "media-copy"
+    },
+    "uploaderConfig": {}
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:01:03Z",
+    "hookStatus": {},
+    "phase": "Completed",
+    "progress": {
+     "itemsRestored": 9,
+     "totalItems": 9
+    },
+    "startTimestamp": "2026-12-08T05:00:56Z",
+    "warnings": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Restore",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:00:55Z",
+    "finalizers": [
+     "restores.velero.io/external-resources-finalizer"
+    ],
+    "name": "media-fs2-20261208060055",
+    "namespace": "velero",
+    "uid": "d48d3e10-e1c3-49d9-b8ef-e4fc6a0553a8"
+   },
+   "spec": {
+    "backupName": "media-fs2",
+    "csiSnapshotTimeout": "30m0s",
+    "excludedResources": [
+     "nodes",
+     "events",
+     "events.events.k8s.io",
+     "backups.velero.io",
+     "restores.velero.io",
+     "resticrepositories.velero.io",
+     "csinodes.storage.k8s.io",
+     "volumeattachments.storage.k8s.io",
+     "backuprepositories.velero.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "*"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "uploaderConfig": {}
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:00:56Z",
+    "hookStatus": {},
+    "phase": "Completed",
+    "progress": {
+     "itemsRestored": 8,
+     "totalItems": 8
+    },
+    "startTimestamp": "2026-12-08T05:00:55Z",
+    "warnings": 5
+   }
+  }
+ ]
+}

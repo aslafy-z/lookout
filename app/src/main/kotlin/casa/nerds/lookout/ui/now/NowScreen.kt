@@ -112,6 +112,8 @@ import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
@@ -706,6 +708,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
+    is AttentionItem.Velero ->
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_velero_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.kind, item.namespace, item.name, VeleroPages.GROUP))
+      }
     is AttentionItem.HelmRelease -> {
       val detail =
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
@@ -803,6 +809,20 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
+    ReasonClass.VELERO ->
+      stringResource(
+        when (group.trouble) {
+          VeleroTrouble.BACKUP_FAILED -> R.string.now_group_velero_backup_failed
+          VeleroTrouble.BACKUP_PARTIAL -> R.string.now_group_velero_backup_partial
+          VeleroTrouble.LOCATION -> R.string.now_group_velero_location
+          VeleroTrouble.SCHEDULE_INVALID -> R.string.now_group_velero_schedule_invalid
+          VeleroTrouble.SCHEDULE_LATE -> R.string.now_group_velero_schedule_late
+          VeleroTrouble.LAST_FAILED -> R.string.now_group_velero_last_failed
+          VeleroTrouble.RESTORE_STUCK -> R.string.now_group_velero_restore_stuck
+          else -> R.string.now_group_velero_restore_failed
+        },
+        n,
+      )
     ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
     ReasonClass.GITOPS ->
       when {

@@ -1,0 +1,20 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "VolumeSnapshotLocation",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "default",
+    "namespace": "velero",
+    "uid": "1b28e0c0-1713-42d8-b401-36d45d76d472"
+   },
+   "spec": {
+    "config": {
+     "region": "minio"
+    },
+    "provider": "aws"
+   }
+  }
+ ]
+}

@@ -1,0 +1,103 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Schedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "broken",
+    "namespace": "velero",
+    "uid": "14ec1982-a3b5-405a-8afb-5803bb497829"
+   },
+   "spec": {
+    "schedule": "61 * * * *",
+    "skipImmediately": false,
+    "template": {
+     "includedNamespaces": [
+      "home"
+     ]
+    }
+   },
+   "status": {
+    "phase": "FailedValidation",
+    "validationErrors": [
+     "invalid schedule: end of range (61) above maximum (59): \"61\""
+    ]
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Schedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "daily",
+    "namespace": "velero",
+    "uid": "9234c7e2-b041-47d8-898e-a041bdfd5c75"
+   },
+   "spec": {
+    "schedule": "0 2 * * *",
+    "skipImmediately": false,
+    "template": {
+     "defaultVolumesToFsBackup": false,
+     "includedNamespaces": [
+      "media",
+      "home"
+     ],
+     "ttl": "720h0m0s"
+    }
+   },
+   "status": {
+    "lastBackup": "2026-12-08T05:15:08Z",
+    "phase": "Enabled"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Schedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "hourly-home",
+    "namespace": "velero",
+    "uid": "5a1d5714-15d1-4e6a-ac59-b52cd0832cfa"
+   },
+   "spec": {
+    "schedule": "@every 1h",
+    "skipImmediately": false,
+    "template": {
+     "excludedResources": [
+      "secrets"
+     ],
+     "includedNamespaces": [
+      "home"
+     ],
+     "ttl": "72h0m0s"
+    }
+   },
+   "status": {
+    "lastBackup": "2026-12-08T05:16:08Z",
+    "phase": "Enabled"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Schedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "weekly-offsite",
+    "namespace": "velero",
+    "uid": "e479d78d-9fa7-462f-86c3-b4e9ec7ff17e"
+   },
+   "spec": {
+    "paused": true,
+    "schedule": "30 3 * * 0",
+    "template": {
+     "includedNamespaces": [
+      "*"
+     ],
+     "storageLocation": "offsite",
+     "ttl": "2160h0m0s"
+    }
+   }
+  }
+ ]
+}

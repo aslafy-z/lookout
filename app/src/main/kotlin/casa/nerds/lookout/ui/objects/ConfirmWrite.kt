@@ -49,6 +49,7 @@ import casa.nerds.lookout.kube.ObjectChangedException
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
@@ -138,6 +139,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
             }
           }
           is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.VeleroBackupNow -> Text(stringResource(R.string.write_velero_backup_name, a.backup), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.VeleroRestore -> Text(stringResource(R.string.write_velero_restore_name, a.restore), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.VeleroDownload -> Text(stringResource(R.string.write_velero_download_name, a.request), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -286,13 +291,27 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause else R.string.write_rollout_resume
     is WriteAction.Edit, is WriteAction.EditYaml -> R.string.edit
     is WriteAction.Create -> R.string.create_yaml
+    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now
+    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause else R.string.write_velero_unpause
+    is WriteAction.VeleroRestore -> R.string.write_velero_restore
+    is WriteAction.VeleroDeleteBackup -> R.string.delete
+    is WriteAction.VeleroDownload -> veleroLabel(a)
+  }
+
+/** The word on the button that reads a file of Velero, by the file. */
+@StringRes
+fun veleroLabel(a: WriteAction.VeleroDownload): Int =
+  when (a.targets.first()) {
+    VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.now_logs
+    VeleroFiles.BACKUP_RESOURCE_LIST -> R.string.write_velero_contents
+    else -> R.string.write_velero_results
   }
 
 /** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
-fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause
+fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || a is WriteAction.VeleroDeleteBackup
 
 /** Where the button that starts [a] sits among a page's actions. */
-fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
+fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell || a is WriteAction.VeleroDeleteBackup) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
 internal fun titleOf(a: WriteAction) =
   when (a) {
@@ -318,6 +337,16 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
     is WriteAction.EditYaml -> R.string.write_yaml_title
     is WriteAction.Create -> R.string.create_title
+    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now_title
+    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_title else R.string.write_velero_unpause_title
+    is WriteAction.VeleroRestore -> R.string.write_velero_restore_title
+    is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_title
+    is WriteAction.VeleroDownload ->
+      when (a.targets.first()) {
+        VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.write_velero_logs_title
+        VeleroFiles.BACKUP_RESOURCE_LIST -> R.string.write_velero_contents_title
+        else -> R.string.write_velero_results_title
+      }
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
@@ -341,6 +370,8 @@ private fun detailOf(a: WriteAction): Int? =
     is WriteAction.ArgoSync -> R.string.write_argo_sync_detail
     is WriteAction.ArgoRollback -> R.string.write_argo_rollback_detail
     is WriteAction.Rollback -> R.string.write_rollback_detail
+    is WriteAction.VeleroRestore -> R.string.write_velero_restore_detail
+    is WriteAction.VeleroDownload -> R.string.write_velero_download_detail
     else -> null
   }
 
@@ -368,6 +399,11 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Create -> R.string.create_effect
+    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now_effect
+    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_effect else R.string.write_velero_unpause_effect
+    is WriteAction.VeleroRestore -> R.string.write_velero_restore_effect
+    is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_effect
+    is WriteAction.VeleroDownload -> R.string.write_velero_download_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect

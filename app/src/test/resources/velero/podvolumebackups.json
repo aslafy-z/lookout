@@ -1,0 +1,476 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:00:23Z",
+    "generateName": "daily-20261208050023-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208050023",
+     "velero.io/backup-uid": "4f0cd37a-2483-4c68-891e-46f6dd0ef8fe"
+    },
+    "name": "daily-20261208050023-sdjt7",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208050023",
+      "uid": "4f0cd37a-2483-4c68-891e-46f6dd0ef8fe"
+     }
+    ],
+    "uid": "c9272509-de33-4fe9-a854-368e110fc32a"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208050023",
+     "backup-uid": "4f0cd37a-2483-4c68-891e-46f6dd0ef8fe",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:00:23Z",
+    "completionTimestamp": "2026-12-08T05:00:25Z",
+    "incrementalBytes": 0,
+    "path": "/c9272509-de33-4fe9-a854-368e110fc32a",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "e5d6a9198900639d14c89f94e31df686",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:00:24Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:01:46Z",
+    "generateName": "daily-20261208050145-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208050145",
+     "velero.io/backup-uid": "ba7a1215-4c88-45ab-95c5-8590edcf1ab1"
+    },
+    "name": "daily-20261208050145-dcdf2",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208050145",
+      "uid": "ba7a1215-4c88-45ab-95c5-8590edcf1ab1"
+     }
+    ],
+    "uid": "66a4f635-4079-498b-aea4-b3d6f5529331"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208050145",
+     "backup-uid": "ba7a1215-4c88-45ab-95c5-8590edcf1ab1",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:01:46Z",
+    "completionTimestamp": "2026-12-08T05:01:49Z",
+    "incrementalBytes": 0,
+    "path": "/66a4f635-4079-498b-aea4-b3d6f5529331",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "860e8c3254d84a38cb7cdb9e1349f85c",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:01:46Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:03:08Z",
+    "generateName": "daily-20261208050308-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208050308",
+     "velero.io/backup-uid": "32faf327-21db-4188-bd58-bd2ec5f87451"
+    },
+    "name": "daily-20261208050308-2qddb",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208050308",
+      "uid": "32faf327-21db-4188-bd58-bd2ec5f87451"
+     }
+    ],
+    "uid": "6529165c-1b7d-4449-8643-7a5169e3a922"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208050308",
+     "backup-uid": "32faf327-21db-4188-bd58-bd2ec5f87451",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:03:08Z",
+    "completionTimestamp": "2026-12-08T05:03:12Z",
+    "incrementalBytes": -8388611,
+    "path": "/6529165c-1b7d-4449-8643-7a5169e3a922",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "28fa86e11014bd01f446b29adf8e28f5",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:03:09Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:06:09Z",
+    "generateName": "daily-20261208050608-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208050608",
+     "velero.io/backup-uid": "c423888f-6e64-4410-b5a6-da50ab157e0d"
+    },
+    "name": "daily-20261208050608-fqbmd",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208050608",
+      "uid": "c423888f-6e64-4410-b5a6-da50ab157e0d"
+     }
+    ],
+    "uid": "924c7f11-5a73-45f4-9757-21b9585c1201"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208050608",
+     "backup-uid": "c423888f-6e64-4410-b5a6-da50ab157e0d",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:06:09Z",
+    "completionTimestamp": "2026-12-08T05:06:12Z",
+    "incrementalBytes": 0,
+    "path": "/924c7f11-5a73-45f4-9757-21b9585c1201",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "da39bfea4d62f9b929848ebd7d940ccc",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:06:10Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:09:08Z",
+    "generateName": "daily-20261208050908-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208050908",
+     "velero.io/backup-uid": "40695931-56ff-4038-a32d-5f5944c5da7f"
+    },
+    "name": "daily-20261208050908-fn7fm",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208050908",
+      "uid": "40695931-56ff-4038-a32d-5f5944c5da7f"
+     }
+    ],
+    "uid": "96f33a95-434a-497c-b4d7-2dbc5bbaeefb"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208050908",
+     "backup-uid": "40695931-56ff-4038-a32d-5f5944c5da7f",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:09:08Z",
+    "completionTimestamp": "2026-12-08T05:09:11Z",
+    "incrementalBytes": -8388611,
+    "path": "/96f33a95-434a-497c-b4d7-2dbc5bbaeefb",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "1dcaa80a376cba8240a0dadd132e33ee",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:09:09Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:12:08Z",
+    "generateName": "daily-20261208051208-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208051208",
+     "velero.io/backup-uid": "2ca0f97b-57f6-4d19-88ed-5001568bf247"
+    },
+    "name": "daily-20261208051208-s6rwt",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208051208",
+      "uid": "2ca0f97b-57f6-4d19-88ed-5001568bf247"
+     }
+    ],
+    "uid": "3489b7b0-df94-411e-98c6-4b5b44eb0421"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208051208",
+     "backup-uid": "2ca0f97b-57f6-4d19-88ed-5001568bf247",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:12:08Z",
+    "completionTimestamp": "2026-12-08T05:12:11Z",
+    "incrementalBytes": 0,
+    "path": "/3489b7b0-df94-411e-98c6-4b5b44eb0421",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "084cc7ae7dba8b33226d7d513fd511a5",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:12:09Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:15:09Z",
+    "generateName": "daily-20261208051508-",
+    "labels": {
+     "velero.io/backup-name": "daily-20261208051508",
+     "velero.io/backup-uid": "f30151c2-4925-4ba8-92dc-1dd631009a0e"
+    },
+    "name": "daily-20261208051508-nznxn",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "daily-20261208051508",
+      "uid": "f30151c2-4925-4ba8-92dc-1dd631009a0e"
+     }
+    ],
+    "uid": "24b0e045-1389-4ec3-bbb1-d8ac1b7b1b77"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "daily-20261208051508",
+     "backup-uid": "f30151c2-4925-4ba8-92dc-1dd631009a0e",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:15:09Z",
+    "completionTimestamp": "2026-12-08T05:15:14Z",
+    "incrementalBytes": 0,
+    "path": "/24b0e045-1389-4ec3-bbb1-d8ac1b7b1b77",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "23d91bbd97add46383787d7827f96865",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:15:10Z"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeBackup",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:00:06Z",
+    "generateName": "media-fs2-",
+    "labels": {
+     "velero.io/backup-name": "media-fs2",
+     "velero.io/backup-uid": "12c872fe-b264-4b39-b7fd-fd34a947a858"
+    },
+    "name": "media-fs2-htd5j",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Backup",
+      "name": "media-fs2",
+      "uid": "12c872fe-b264-4b39-b7fd-fd34a947a858"
+     }
+    ],
+    "uid": "27265f88-5d8a-49e2-875c-a12aa9382574"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "node": "ve-velero-control-plane",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media",
+     "uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c"
+    },
+    "repoIdentifier": "",
+    "tags": {
+     "backup": "media-fs2",
+     "backup-uid": "12c872fe-b264-4b39-b7fd-fd34a947a858",
+     "ns": "media",
+     "pod": "jellyfin-59cd98c786-f7vsn",
+     "pod-uid": "547747af-f3db-46d2-ae65-15df7d5f6b1c",
+     "volume": "cache"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:00:06Z",
+    "completionTimestamp": "2026-12-08T05:00:09Z",
+    "incrementalBytes": 8388611,
+    "path": "/27265f88-5d8a-49e2-875c-a12aa9382574",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "snapshotID": "54a4dc693b64c6cd530e8abfb12fc75c",
+    "sourceSize": 8388611,
+    "startTimestamp": "2026-12-08T05:00:07Z"
+   }
+  }
+ ]
+}

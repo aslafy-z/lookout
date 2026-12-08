@@ -23,6 +23,7 @@ object ReasonClass {
   const val CLAIM = "claim"
   const val VOLUME = "volume"
   const val FLUX = "flux"
+  const val VELERO = "velero"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
@@ -101,6 +102,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
+      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO)
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
@@ -148,6 +150,7 @@ val AttentionItem.trouble: String
       is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
+      is AttentionItem.Velero -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
       // The worst thing about the app: its health, then its sync, then the type of the error Argo CD

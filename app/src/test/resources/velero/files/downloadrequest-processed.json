@@ -1,0 +1,24 @@
+{
+ "apiVersion": "velero.io/v1",
+ "kind": "DownloadRequest",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"velero.io/v1\",\"kind\":\"DownloadRequest\",\"metadata\":{\"annotations\":{},\"name\":\"media-ok-ve-8341\",\"namespace\":\"velero\"},\"spec\":{\"target\":{\"kind\":\"BackupLog\",\"name\":\"media-ok\"}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T12:03:10Z",
+  "name": "media-ok-ve-8341",
+  "namespace": "velero",
+  "uid": "36b39b07-8167-4dc1-b4d9-7f43ded51823"
+ },
+ "spec": {
+  "target": {
+   "kind": "BackupLog",
+   "name": "media-ok"
+  }
+ },
+ "status": {
+  "downloadURL": "http://minio.velero.svc:9000/velero/backups/media-ok/media-ok-logs.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=minio%2F20261208%2Fminio%2Fs3%2Faws4_request&X-Amz-Date=20261208T120310Z&X-Amz-Expires=600&X-Amz-SignedHeaders=host&x-id=GetObject&X-Amz-Signature=d865c8d562a52ca8736463cb9e35a053b7fb6798d195ddd5017511e5249cf8d8",
+  "expiration": "2026-12-08T12:13:10Z",
+  "phase": "Processed"
+ }
+}
