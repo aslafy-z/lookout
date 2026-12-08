@@ -21,6 +21,7 @@ import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
+import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -142,6 +143,9 @@ private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): Li
       Link(txt(label), r.name, ObjectKey(r.kind, r.namespace, r.name))
     }
 
+/** The Kustomization or HelmRelease that manages an object; [namespace] is null when its label leaves it out. */
+data class FluxOwner(val kind: String, val name: String, val namespace: String?)
+
 data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
@@ -152,8 +156,10 @@ data class ObjectDetail(
   val gitOpsOwner: String?,
   /** What that app does with a live edit; null when the app could not be read. */
   val gitOpsDrift: ArgoDrift? = null,
-  /** The Flux object that manages it: its kind and name. */
-  val fluxOwner: Pair<String, String>? = null,
+  /** The Flux object that manages it. */
+  val fluxOwner: FluxOwner? = null,
+  /** What that Flux object does with a live edit; null when it could not be read. */
+  val fluxDrift: FluxDrift? = null,
   val links: List<Link>,
   val pod: KubePod?,
   /** The containers of a Pod, each with what its spec says and how it runs. */
@@ -544,6 +550,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val gitOps = argoApp(labels, annotations)
+    val flux = fluxOwner(labels)
+    // The Flux object that manages this one says by its spec what becomes of a live edit.
+    val fluxRead =
+      async {
+        val owner = flux ?: return@async null
+        val group = if (owner.kind == "Kustomization") IntegrationPages.FLUX_KUSTOMIZE else IntegrationPages.FLUX_HELM
+        val version = versionOf(group, owner.kind) ?: return@async null
+        val plural = FluxDrift.plural(owner.kind) ?: return@async null
+        val namespace = owner.namespace ?: ns ?: return@async null
+        runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it) }
+      }
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
@@ -803,7 +820,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       problem = problem,
       needsLook = needsLook,
       gitOpsOwner = gitOps,
-      fluxOwner = fluxOwner(labels),
+      fluxOwner = flux,
+      fluxDrift = fluxRead.await(),
       links = links,
       pod = pod,
       containers = containers,
@@ -1021,10 +1039,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }
         ?: labels["argocd.argoproj.io/instance"]
 
-    /** Flux labels what a Kustomization applies and what a HelmRelease installs with the name of that object. */
-    fun fluxOwner(labels: Map<String, String>): Pair<String, String>? =
-      labels["kustomize.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "Kustomization" to it }
-        ?: labels["helm.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "HelmRelease" to it }
+    /** Flux labels what a Kustomization applies and what a HelmRelease installs with the name and namespace of that object. */
+    fun fluxOwner(labels: Map<String, String>): FluxOwner? {
+      fun owner(kind: String, prefix: String) = labels["$prefix/name"]?.takeIf { it.isNotEmpty() }?.let { FluxOwner(kind, it, labels["$prefix/namespace"]?.takeIf { ns -> ns.isNotEmpty() }) }
+      return owner("Kustomization", "kustomize.toolkit.fluxcd.io") ?: owner("HelmRelease", "helm.toolkit.fluxcd.io")
+    }
   }
 }
 

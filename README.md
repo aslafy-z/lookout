@@ -258,7 +258,8 @@ Each line opens on its detail. The full description of every screen is in
 - When the Kubernetes API does not answer, Machines lists the machines from
   the Talos API alone (role, Talos version, health, etcd membership), each
   opening its page, and etcd still opens. Without a leader, etcd lists no
-  member: each control plane then tells of its own.
+  member: each control plane then tells of its own, and Now's etcd tile
+  counts those that answer.
 - Per machine, from the Talos API: load, CPU and memory right now, mounts
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.

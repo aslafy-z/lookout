@@ -140,8 +140,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       return@Column
     }
     val now = System.currentTimeMillis() / 1000
-    // Talos is told by the nodes or by a pairing: nothing shows while discovery has not answered.
-    val talos = talosPaired(app, cluster.key) != null || integrations.talos
+    // Talos is told by the nodes, by nodes that cannot be read, or by a pairing: nothing shows while
+    // discovery has not answered.
+    val talos = talosPaired(app, cluster.key) != null || integrations.mayRunTalos
     val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, talos = talos, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
     // Deletes the stored credentials, not only the token.

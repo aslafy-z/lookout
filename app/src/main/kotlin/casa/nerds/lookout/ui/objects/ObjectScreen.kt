@@ -99,6 +99,7 @@ import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
+import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
@@ -314,7 +315,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           banners = {
             if (owner != null) {
               Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(gitOpsLine(d), owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                Text(gitOpsLine(d, owner).text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
@@ -679,15 +680,23 @@ private fun madeNotice(made: ObjectKey): Int =
   }
 
 /**
- * The banner of an object Argo CD or Flux manages: what becomes of a live edit. Argo CD reverts
- * one only with self-heal; Flux applies its source again at each reconcile.
+ * The banner of an object Argo CD or Flux manages, named [owner]: what becomes of a live edit.
+ * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
+ * and of a HelmRelease with drift detection on; another HelmRelease keeps it until an upgrade.
  */
-internal fun gitOpsLine(d: ObjectDetail): Int =
-  if (d.gitOpsOwner == null) R.string.object_gitops_owner
-  else
+internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
+  if (d.gitOpsOwner != null)
     when (d.gitOpsDrift) {
-      ArgoDrift.REVERTED -> R.string.object_gitops_owner
-      ArgoDrift.NEXT_SYNC -> R.string.object_gitops_owner_next_sync
-      ArgoDrift.MANUAL -> R.string.object_gitops_owner_manual
-      null -> R.string.object_gitops_owner_unknown
+      ArgoDrift.REVERTED -> txt(R.string.object_gitops_owner, owner)
+      ArgoDrift.NEXT_SYNC -> txt(R.string.object_gitops_owner_next_sync, owner)
+      ArgoDrift.MANUAL -> txt(R.string.object_gitops_owner_manual, owner)
+      null -> txt(R.string.object_gitops_owner_unknown, owner)
+    }
+  else
+    when (val drift = d.fluxDrift) {
+      is FluxDrift.Reverted -> txt(R.string.object_gitops_owner_flux_reverted, owner, drift.interval)
+      FluxDrift.Warned -> txt(R.string.object_gitops_owner_flux_warned, owner)
+      FluxDrift.NextUpgrade -> txt(R.string.object_gitops_owner_flux_upgrade, owner)
+      FluxDrift.Suspended -> txt(R.string.object_gitops_owner_flux_suspended, owner)
+      null -> txt(R.string.object_gitops_owner_unknown, owner)
     }

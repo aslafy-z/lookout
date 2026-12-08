@@ -19,11 +19,11 @@ class ArgoProgressTest {
   private val old = "1111111111111111111111111111111111111111"
   private val new = "2222222222222222222222222222222222222222"
 
-  private fun app(annotations: String = "", reconciledAt: String = "2026-12-08T14:59:00Z", sync: String = "Synced", revision: String = old, operation: String? = null, state: String? = null, resources: String = LIVE) =
+  private fun app(annotations: String = "", reconciledAt: String = "2026-12-08T14:59:00Z", sync: String = "Synced", revision: String = old, operation: String? = null, state: String? = null, resources: String = LIVE, policy: String? = null) =
     json.decodeFromString(
       ArgoApp.serializer(),
       """{"metadata":{"name":"demo","namespace":"argocd","annotations":{$annotations}},
-        ${operation?.let { """"operation":$it,""" }.orEmpty()}
+        ${operation?.let { """"operation":$it,""" }.orEmpty()}${policy?.let { """"spec":{"syncPolicy":$it},""" }.orEmpty()}
         "status":{"reconciledAt":"$reconciledAt","sync":{"status":"$sync","revision":"$revision"},"health":{"status":"Healthy"},
           "resources":[$resources]${state?.let { ""","operationState":$it""" }.orEmpty()}}}""",
     )
@@ -50,6 +50,33 @@ class ArgoProgressTest {
   fun aRefreshIsDoneOnceTheAppWasComparedAgainAndSaysWhatChanged() {
     val compared = app(annotations = refreshing, reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new)
     assertEquals(ArgoRefreshState.Done("OutOfSync", new, changed = true), ArgoProgress.refresh(compared, ask(hard = true), asked.plusSeconds(2)))
+  }
+
+  @Test
+  fun aRefreshThatFindsAnAutoSyncAppOutOfSyncWaitsForTheSyncThatFollows() {
+    val auto = """{"automated":{"selfHeal":true}}"""
+    val ask = ArgoProgress.ask(app(state = DONE, policy = auto), hard = false, asked)
+    val done = asked.plusSeconds(2)
+    val found = app(reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new, state = DONE, policy = auto)
+    assertTrue(ArgoProgress.inFlight(found, ask, done, doneAt = done))
+    assertTrue(ArgoProgress.inFlight(found, ask, done.plus(ArgoProgress.AUTO_SYNC_WAIT).minusSeconds(1), doneAt = done))
+    // No sync came: the page goes back to its poll.
+    assertFalse(ArgoProgress.inFlight(found, ask, done.plus(ArgoProgress.AUTO_SYNC_WAIT), doneAt = done))
+    // The sync started: it is followed as an operation, and once it ended the wait is over.
+    assertTrue(ArgoProgress.inFlight(app(reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new, operation = "{}", state = DONE, policy = auto), ask, done, doneAt = done))
+    val synced = app(reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new, state = WAVE_ONE.replace("Running", "Failed"), policy = auto)
+    assertFalse(ArgoProgress.inFlight(synced, ask, done.plusSeconds(5), doneAt = done))
+  }
+
+  @Test
+  fun aRefreshThatFindsAnAppOutOfSyncWithoutAutoSyncEnds() {
+    val done = asked.plusSeconds(2)
+    assertFalse(ArgoProgress.inFlight(app(reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new), ask(), done, doneAt = done))
+    // Argo CD 3 keeps the settings of an auto-sync it turned off.
+    val off = """{"automated":{"enabled":false,"selfHeal":true}}"""
+    assertFalse(ArgoProgress.inFlight(app(reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new, policy = off), ask(), done, doneAt = done))
+    // Auto-sync on, but the app is in sync: nothing follows.
+    assertFalse(ArgoProgress.inFlight(app(reconciledAt = "2026-12-08T15:00:01Z", policy = """{"automated":{}}"""), ask(), done, doneAt = done))
   }
 
   @Test

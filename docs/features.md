@@ -1008,7 +1008,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   window allows them).
   What is under way on the app leads its Overview, live: the app is
   watched while a sync is asked or runs, started from the page or by
-  auto-sync, or while a refresh asked from the page is not done, then the
+  auto-sync, or while a refresh asked from the page is not done (and, when
+  it finds an app with auto-sync OutOfSync, for 20 s more while no sync has
+  started, so the sync Argo CD starts then shows at once), then the
   page goes back to its poll (where the cluster refuses the watch, it is
   read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
   resources synced" with a bar, the hooks that run (PreSync, PostSync) or
@@ -1173,10 +1175,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   it fails with "no leader" after several seconds, so it is given 4 s, and
   each control plane the cluster discovered is then asked for its own
   member's status (`TalosClient.etcdViews`). The etcd screen says so above
-  the cards; a member that does not answer keeps its card. A control
-  plane's page links to etcd by name.
+  the cards; a member that does not answer keeps its card. Now's etcd tile
+  reads the members the same way: without a leader it counts those that
+  answer, amber, as "etcd members, no leader". A control plane's page links
+  to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
-  node reports Talos or a talosconfig is paired (none while discovery has
+  node reports Talos, the nodes cannot be read (none was ever read: the
+  API down when the cluster was added, or their list refused) or a
+  talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
@@ -1614,7 +1620,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig, and an optional talosconfig once the cluster's nodes report
-  Talos (or explore the demo cluster), then
+  Talos or none could be read yet, the API down or their list refused (or
+  explore the demo cluster), then
   the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
@@ -2074,9 +2081,10 @@ own tool does:
   history: the `operation` that `argocd app rollback` has the server write
   (that entry's revision and source, or each of them for an app with several
   sources, applied without hooks, with the app's own sync options; Prune and
-  Dry run as options). It is refused with the reason while auto-sync is on,
-  which would undo it, while an operation runs, and for an entry that kept
-  no source.
+  Dry run as options). It is refused with the reason while auto-sync is on
+  (an `automated` block without Argo CD 3's `enabled: false`), which would
+  undo it, while an operation runs, and for an entry that kept no source.
+  The app's Overview shows its "auto-sync" pill on the same rule.
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.
@@ -2162,8 +2170,14 @@ confirmation sheet of a change to it warns that the change may be undone.
 For Argo CD the banner follows the app's sync policy: live edits get
 reverted with self-heal on, show as drift until the next sync with
 auto-sync alone, and until someone syncs without auto-sync (or with
-`automated.enabled: false`). When the app cannot be read, it names the
-owner only.
+`automated.enabled: false`). For Flux it follows the spec of the
+Kustomization or HelmRelease the labels name (read with the page): a
+Kustomization applies its source again at each reconcile, so live edits get
+reverted then, every `spec.interval`; a HelmRelease does the same only with
+`spec.driftDetection.mode: enabled`, shows them as drift until the next
+upgrade with `warn`, and otherwise keeps them until the next upgrade; while
+either is suspended, live edits stay until it resumes. When the owner cannot
+be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

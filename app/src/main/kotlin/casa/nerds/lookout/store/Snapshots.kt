@@ -33,7 +33,9 @@ data class NowSummary(
   /** Ceph's health without its `HEALTH_` prefix, and how full it is in percent; null until read. */
   val cephHealth: String? = null,
   val cephFill: Int? = null,
+  /** etcd's members, or those that answer when etcd has no leader ([etcdNoLeader]); null until read. */
   val etcdMembers: Int? = null,
+  val etcdNoLeader: Boolean = false,
   /** Helm releases, and how many of them are deployed; null until read. */
   val helmDeployed: Int? = null,
   val helmReleases: Int? = null,
