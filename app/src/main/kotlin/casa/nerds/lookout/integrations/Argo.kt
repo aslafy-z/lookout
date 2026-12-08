@@ -147,6 +147,33 @@ object Argo {
    */
   fun short(revision: String): String = HASH.matchEntire(revision)?.let { it.groupValues[1] + it.groupValues[2].take(7) } ?: revision
 
+  /**
+   * The page of a Git source for a browser: its repository, or the commit [revision] where the
+   * host is one whose address of a commit is known. Null for a Helm chart, an OCI source, and
+   * an address that is neither http(s) nor the ssh form of a Git address.
+   */
+  fun web(source: ArgoSource, revision: String? = null): String? {
+    if (source.chart != null) return null
+    val address = source.repoURL.trim()
+    val (host, path) =
+      (SCP.matchEntire(address) ?: WEB.matchEntire(address))?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim('/').removeSuffix(".git") } ?: return null
+    if (path.isEmpty()) return null
+    val repository = "https://$host/$path"
+    val commit = revision?.takeIf { COMMIT.matches(it) } ?: return repository
+    return when (host) {
+      "github.com", "codeberg.org" -> "$repository/commit/$commit"
+      "gitlab.com" -> "$repository/-/commit/$commit"
+      else -> repository
+    }
+  }
+
+  /** `git@host:path`, the form ssh takes without a scheme. */
+  private val SCP = Regex("""[\w.-]+@([\w.-]+):(?!/)(.+)""")
+
+  /** `https://host/path`, `http://` or `ssh://`, with whatever user and port stand before the path. */
+  private val WEB = Regex("""(?:https?|ssh)://(?:[^@/]+@)?([\w.-]+)(?::\d+)?/(.+)""")
+  private val COMMIT = Regex("[0-9a-f]{40}")
+
   /** A Git commit, or a digest with its algorithm in front. */
   private val HASH = Regex("([a-z0-9]+:)?([0-9a-f]{40,})")
 

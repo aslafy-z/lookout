@@ -334,7 +334,8 @@ Each line opens on its detail. The full description of every screen is in
   and the manifest in a YAML tab, hidden the same way.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source), its resources by kind, each opening its object, and its history,
+  source, which opens in the browser), its resources by kind, each opening
+  its object, and its history,
   on its object page with Events and YAML, as a CephCluster and a Ceph
   pool have.
   An AppProject's page says in words what its apps may deploy and where,

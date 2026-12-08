@@ -57,7 +57,10 @@ import casa.nerds.lookout.integrations.ArgoResourceGroup
 import casa.nerds.lookout.integrations.ArgoSourceLine
 import casa.nerds.lookout.integrations.ArgoSyncResource
 import casa.nerds.lookout.navigation.ObjectKey
+import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.openBrowser
+import casa.nerds.lookout.ui.objects.OpenInBrowser
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
@@ -229,6 +232,7 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
 @Composable
 private fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
+  val context = LocalContext.current
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
@@ -241,6 +245,7 @@ private fun SourceCard(line: ArgoSourceLine) {
           )
         }
       }
+      Argo.web(s, line.revision)?.let { url -> OpenInBrowser(url) { openBrowser(context, it) } }
       CopyButton(stringResource(R.string.argo_revision)) { line.revision ?: s.targetRevision.orEmpty() }
     }
   }
@@ -386,6 +391,7 @@ private fun Fact(label: String, value: String) {
 /** A deployed revision in full with the source it is of, and a button that copies the revision. */
 @Composable
 private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
+  val context = LocalContext.current
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
@@ -397,6 +403,7 @@ private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
           Text(revision ?: stringResource(R.string.argo_unknown), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
         }
       }
+      line?.source?.let { Argo.web(it, revision) }?.let { url -> OpenInBrowser(url) { openBrowser(context, it) } }
       if (revision != null) CopyButton(stringResource(R.string.argo_revision)) { revision }
     }
   }
