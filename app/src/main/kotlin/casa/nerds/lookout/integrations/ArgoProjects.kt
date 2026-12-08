@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.text.Txt
@@ -29,24 +30,22 @@ data class ArgoProjectView(val roles: List<Entry>, val scope: ArgoProjectScope?)
 data class ArgoAppProject(val name: String, val namespace: String, val block: SyncBlock?)
 
 /**
- * The page of an Argo CD AppProject, in the one version Lookout knows: argoproj.io/v1alpha1. Every
- * field is read where it is and left out when it is not, so a field Argo CD adds changes nothing;
- * an AppProject of another version gets no designed page, only a line saying so.
+ * The page of an Argo CD AppProject, at a version [KnownVersions] lists for it. Every field is
+ * read where it is and left out when it is not, so a field Argo CD adds changes nothing; an
+ * AppProject of another version gets no designed page.
  */
 object ArgoProjects {
-  const val GROUP = "argoproj.io"
+  const val GROUP = KnownVersions.ARGO
   const val KIND = "AppProject"
-  const val VERSION = "v1alpha1"
-  private const val API_VERSION = "$GROUP/$VERSION"
 
-  /** Whether [obj] is in the version this page knows. */
-  fun knows(obj: JsonObject): Boolean = obj.text("apiVersion") == API_VERSION
+  /** Whether [obj] is at a version this page knows; one without `apiVersion` was read at such a version. */
+  fun knows(obj: JsonObject): Boolean {
+    val apiVersion = obj.text("apiVersion") ?: return true
+    return apiVersion.substringBefore('/') == GROUP && KnownVersions.pick(GROUP, KIND, listOf(apiVersion.substringAfter('/'))) != null
+  }
 
-  /** Whether the group's discovery document (`/apis/argoproj.io`) serves the known version, newer ones served or not. */
-  fun servesKnown(group: JsonObject): Boolean = (group["versions"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.text("version") == VERSION }
-
-  /** The path of the AppProjects named [name] in every namespace, in the known version. */
-  fun namedPath(name: String): String = "/apis/$GROUP/$VERSION/appprojects?fieldSelector=" + java.net.URLEncoder.encode("metadata.name=$name", "UTF-8")
+  /** The path of the AppProjects named [name] in every namespace, at [version]. */
+  fun namedPath(version: String, name: String): String = "/apis/$GROUP/$version/appprojects?fieldSelector=" + java.net.URLEncoder.encode("metadata.name=$name", "UTF-8")
 
   /** The project [name] of an app in [appNamespace], from a list of AppProjects: the one beside the app first. */
   fun pick(list: JsonObject, name: String, appNamespace: String): JsonObject? {
@@ -68,9 +67,9 @@ object ArgoProjects {
       .filter { a -> a.spec.project == scope.name && (a.metadata.namespace == scope.namespace || scope.sourceNamespaces.any { globMatches(it, a.metadata.namespace) }) }
       .sortedWith(compareBy<ArgoApp> { Argo.rank(it) }.thenBy { it.metadata.name }.thenBy { it.metadata.namespace })
 
-  /** The page of an AppProject: a line alone when its version is not the known one. */
-  fun page(obj: JsonObject, now: Instant = Instant.now()): KindPage {
-    if (!knows(obj)) return KindPage(note = txt(R.string.page_version_unknown, obj.text("apiVersion") ?: KIND))
+  /** The page of an AppProject; null at a version this page does not know. */
+  fun page(obj: JsonObject, now: Instant = Instant.now()): KindPage? {
+    if (!knows(obj)) return null
     val spec = obj.at("spec") as? JsonObject ?: JsonObject(emptyMap())
     val windows = SyncWindow.of(obj)
     val open = windows.filter { it.active(now) }
@@ -102,7 +101,7 @@ object ArgoProjects {
     )
   }
 
-  /** The roles of an AppProject and, with [withApps], what tells its apps; null when its version is not the known one. */
+  /** The roles of an AppProject and, with [withApps], what tells its apps; null at a version this page does not know. */
   fun view(obj: JsonObject, withApps: Boolean): ArgoProjectView? {
     if (!knows(obj)) return null
     val spec = obj.at("spec") as? JsonObject

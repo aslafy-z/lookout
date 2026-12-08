@@ -51,6 +51,7 @@ import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.components.ActionBar
@@ -215,13 +216,14 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val argoApp =
     rememberRead("argo-app|${key.namespace}/${key.name}") {
-      kube().get(IntegrationWrites.argoPath(key.namespace, key.name), ArgoApp.serializer())
+      val version = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
+      kube().get(IntegrationWrites.argoPath(version, key.namespace, key.name), ArgoApp.serializer())
     }
   val current = argoApp?.let { it.state.collectAsStateWithLifecycle().value.value }
   // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
   val projectName = current?.spec?.project.orEmpty()
   val projects =
-    rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else kube().raw(ArgoProjects.namedPath(projectName)) }
+    rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
       ?.let { it.state.collectAsStateWithLifecycle().value.value }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }

@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -27,12 +29,14 @@ class ArgoProjectsTest {
 
   private fun rows(page: KindPage): Map<String, String> = page.rows.associate { (k, v) -> k.en() to v.en() }
 
+  private fun page(obj: JsonObject, at: Instant): KindPage = ArgoProjects.page(obj, at)!!
+
   private fun app(name: String, project: String, namespace: String = "lk-appproj", destNamespace: String = "media", server: String = "https://kubernetes.default.svc", destName: String? = null) =
     ArgoApp(ArgoMeta(name, namespace), ArgoSpec(project = project, destination = ArgoDestination(server, destName, destNamespace)))
 
   @Test
   fun tenantsTellsItsSourcesDestinationsAndKindsInWords() {
-    val page = ArgoProjects.page(tenants, now)
+    val page = page(tenants, now)
     val rows = rows(page)
     assertEquals("Team applications, deployed from the tenants repositories", rows["Description"])
     assertEquals("https://github.com/example/shop.git\nhttps://charts.example.com/*", rows["Source repositories"])
@@ -43,12 +47,11 @@ class ArgoProjectsTest {
     assertEquals("Monitored, a warning on the app · 1 ignored", rows["Orphaned resources"])
     assertEquals("Commits signed with one of 2 keys", rows["Signature keys"])
     assertEquals("Deny window open", page.headline?.en())
-    assertNull(page.note)
   }
 
   @Test
   fun syncWindowsSayWhetherTheyAreOpenNow() {
-    val page = ArgoProjects.page(tenants, now)
+    val page = page(tenants, now)
     assertEquals("Sync windows 2", page.listTitle?.en())
     val (deny, allow) = page.entries
     assertEquals("deny * * * * *", deny.title)
@@ -58,12 +61,12 @@ class ArgoProjectsTest {
     assertEquals("Open now, closes in 7 h · lasts 8h · Europe/Paris", allow.detail?.en())
     assertEquals(listOf("Namespaces" to "media", "Clusters" to "in-cluster", "Applies to" to "apps that match every list"), allow.facts.map { (k, v) -> k.en() to v.en() })
     // An hour earlier the allow window has not opened yet.
-    assertEquals("Opens in 30 min · lasts 8h · Europe/Paris", ArgoProjects.page(tenants, Instant.parse("2026-12-08T20:30:00Z")).entries[1].detail?.en())
+    assertEquals("Opens in 30 min · lasts 8h · Europe/Paris", page(tenants, Instant.parse("2026-12-08T20:30:00Z")).entries[1].detail?.en())
   }
 
   @Test
   fun anOpenProjectMayCreateAnything() {
-    val page = ArgoProjects.page(open, now)
+    val page = page(open, now)
     val rows = rows(page)
     assertEquals("Any repository", rows["Source repositories"])
     assertEquals("* · *", rows["Destinations"])
@@ -99,14 +102,14 @@ class ArgoProjectsTest {
         .replace("\"namespace\": \"media\",", "\"namespace\": \"media\", \"futureDestinationField\": 3,")
     val grownTenants = (Json.parseToJsonElement(grown).jsonObject["items"] as JsonArray).map { it.jsonObject }.first { it["metadata"]!!.jsonObject["name"] == JsonPrimitive("tenants") }
     assertTrue(grownTenants.toString().contains("futureWindowField"))
-    assertEquals(ArgoProjects.page(tenants, now), ArgoProjects.page(grownTenants, now))
+    assertEquals(page(tenants, now), page(grownTenants, now))
     assertEquals(ArgoProjects.view(tenants, true), ArgoProjects.view(grownTenants, true))
   }
 
   @Test
   fun aProjectWithNothingSetStillHasItsPage() {
     val bare = Json.parseToJsonElement("""{"apiVersion":"argoproj.io/v1alpha1","kind":"AppProject","metadata":{"name":"bare","namespace":"argocd"}}""").jsonObject
-    val rows = rows(ArgoProjects.page(bare, now))
+    val rows = rows(page(bare, now))
     assertEquals("none", rows["Source repositories"])
     assertEquals("none", rows["Destinations"])
     assertEquals("May create no cluster-scoped kind", rows["Cluster-scoped kinds"])
@@ -115,22 +118,27 @@ class ArgoProjectsTest {
   }
 
   @Test
-  fun aVersionThePageDoesNotKnowFallsBackToTheGenericPage() {
+  fun aVersionThePageDoesNotKnowFallsBackToTheGenericPage() = kotlinx.coroutines.test.runTest {
     val newer = JsonObject(tenants + ("apiVersion" to JsonPrimitive("argoproj.io/v1beta1")))
-    val page = ArgoProjects.page(newer, now)
-    assertEquals(KindPage(note = page.note), page)
-    assertEquals("This page does not know argoproj.io/v1beta1 yet.", page.note?.en())
+    assertNull(ArgoProjects.page(newer, now))
     assertNull(ArgoProjects.view(newer, true))
+    assertNull(ArgoProjects.forApp(app("shop", "tenants"), newer, now)?.block)
+    // Served only at that version, the object page reads it as served, on the generic page with a line that says so.
+    val served = ResourceType(ArgoProjects.KIND, ArgoProjects.GROUP, "v1beta1", "appprojects", namespaced = true)
+    val read = KnownVersions.pageRead(served) { g, k -> KnownVersions.pick(g, k, listOf("v1beta1")) }
+    assertFalse(read.designed)
+    assertEquals("Lookout's page for AppProject does not know version v1beta1 yet; showing the object as it is.", read.note!!.en())
   }
 
   @Test
   fun theKnownVersionIsReadWhenServedEvenWithANewerOne() {
     val group = Json.parseToJsonElement(javaClass.getResource("/argo/group.json")!!.readText()).jsonObject
-    assertTrue(ArgoProjects.servesKnown(group))
-    val both = Json.parseToJsonElement("""{"kind":"APIGroup","name":"argoproj.io","versions":[{"groupVersion":"argoproj.io/v1beta1","version":"v1beta1"},{"groupVersion":"argoproj.io/v1alpha1","version":"v1alpha1"}],"preferredVersion":{"version":"v1beta1"}}""").jsonObject
-    assertTrue(ArgoProjects.servesKnown(both))
-    val newerOnly = Json.parseToJsonElement("""{"kind":"APIGroup","name":"argoproj.io","versions":[{"groupVersion":"argoproj.io/v1beta1","version":"v1beta1"}]}""").jsonObject
-    assertFalse(ArgoProjects.servesKnown(newerOnly))
+    val served = (group["versions"] as JsonArray).map { (it.jsonObject["version"] as JsonPrimitive).content }
+    assertEquals("v1alpha1", KnownVersions.pick(ArgoProjects.GROUP, ArgoProjects.KIND, served))
+    assertEquals("v1alpha1", KnownVersions.pick(ArgoProjects.GROUP, ArgoProjects.KIND, listOf("v1beta1", "v1alpha1")))
+    assertNull(KnownVersions.pick(ArgoProjects.GROUP, ArgoProjects.KIND, listOf("v1beta1")))
+    // An object read from a list may come without its apiVersion: it was read at the known one.
+    assertTrue(ArgoProjects.knows(JsonObject(tenants - "apiVersion")))
   }
 
   @Test

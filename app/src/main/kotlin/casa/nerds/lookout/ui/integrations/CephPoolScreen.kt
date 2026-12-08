@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.CephCondition
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPoolPage
@@ -38,6 +39,7 @@ import casa.nerds.lookout.integrations.CephPoolUsage
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.CephReads
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.CephClusterKey
 import casa.nerds.lookout.navigation.CephPoolKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -85,7 +87,7 @@ fun CephPoolScreen(key: CephPoolKey, onBack: () -> Unit, navigate: (NavKey) -> U
         Note(stringResource(R.string.ceph_pool_unknown_kind, key.kind), Modifier.padding(16.dp))
         return@WhenOn
       }
-      LoadContent(rememberRead("ceph-pool|${key.kind}|${key.namespace}|${key.name}") { CephReads.pool(kube(), kind, key.namespace, key.name) }) { obj ->
+      LoadContent(rememberRead("ceph-pool|${key.kind}|${key.namespace}|${key.name}") { CephReads.pool(kube(), KnownVersions.needed(kind.kind, versionOf(Ceph.GROUP, kind.kind)), kind, key.namespace, key.name) }) { obj ->
         val view by produceState<PoolView?>(null, obj) { value = withContext(Dispatchers.Default) { PoolView(CephPools.page(kind, obj), CephPools.row(kind, obj)) } }
         view?.let { PoolContent(key, kind, obj, it, navigate) }
       }
