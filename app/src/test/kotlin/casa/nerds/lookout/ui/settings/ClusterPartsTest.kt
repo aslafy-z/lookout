@@ -6,6 +6,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.settings.ClusterPart.ACCESS
 import casa.nerds.lookout.ui.settings.ClusterPart.INTEGRATIONS
+import casa.nerds.lookout.ui.settings.ClusterPart.MACHINES
 import casa.nerds.lookout.ui.settings.ClusterPart.NODE_SHELLS
 import casa.nerds.lookout.ui.settings.ClusterPart.NOT_IN_USE
 import casa.nerds.lookout.ui.settings.ClusterPart.OIDC_FACTS
@@ -56,8 +57,8 @@ class ClusterPartsTest {
 
   @Test
   fun onlyATalosClusterHasATalosRow() {
-    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
-    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
+    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
     // Told by the nodes or a pairing, whatever the cloud: a paired cluster keeps it when its nodes do not answer.
     assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now, talos = true))
     assertTrue(TALOS in ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = true))
@@ -67,14 +68,14 @@ class ClusterPartsTest {
 
   @Test
   fun otherClustersKeepTheirPage() {
-    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true))
+    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true))
     assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now, talos = true))
-    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now, talos = true))
+    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now, talos = true))
     assertFalse(ClusterParts.signedOut(null, null, now))
   }
 
   @Test
   fun theDemoHasNoTalosToPair() {
-    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true, demo = true))
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true, demo = true))
   }
 }

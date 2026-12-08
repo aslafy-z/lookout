@@ -54,6 +54,9 @@ enum class ClusterPart {
   ACCESS,
   VERSIONS,
   INTEGRATIONS,
+
+  /** How the Machines tab groups the nodes of this cluster. */
+  MACHINES,
   NOT_IN_USE,
   SAFETY,
   NODE_SHELLS,
@@ -80,6 +83,7 @@ object ClusterParts {
         add(ClusterPart.ACCESS)
         add(ClusterPart.VERSIONS)
         add(ClusterPart.INTEGRATIONS)
+        add(ClusterPart.MACHINES)
         // The demo reaches no machine: it has no talosconfig to pair.
         if (talos && !demo) add(ClusterPart.TALOS)
       }

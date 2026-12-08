@@ -9,7 +9,12 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
+import casa.nerds.lookout.kube.Fold
+import casa.nerds.lookout.store.MachinesView
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.kube.NodeUsage
@@ -61,6 +66,10 @@ sealed interface FleetUiState {
     val findings: List<FleetFinding> = emptyList(),
     /** The credentials may not list nodes: the screen says so in place of the machines. */
     val noNodeAccess: Boolean = false,
+    /** How the person looks at the machines of this cluster. */
+    val view: MachinesView = MachinesView(),
+    /** The groups the person folded or unfolded, by the key of each; the others fold by themselves (`FleetLayout.fold`). */
+    val folds: Map<String, Fold> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
@@ -81,6 +90,29 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   private var last: Pair<String, FleetUiState.Ready>? = null
   private val _pulling = MutableStateFlow(false)
   val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+
+  /** The cluster shown, for what the person changes about its view. */
+  private var shown: String? = null
+  private val folds = MutableStateFlow<Map<String, Fold>>(emptyMap())
+
+  /** Groups the machines of the cluster shown by [grouping] from now on; what was folded is of the grouping before. */
+  fun group(grouping: FleetGrouping) {
+    val cluster = shown ?: return
+    folds.value = emptyMap()
+    app.machinesViews.change(cluster) { it.copy(grouping = grouping) }
+  }
+
+  /** Draws the machines of the cluster shown as a grid of cells, or back as rows. */
+  fun grid(on: Boolean) {
+    val cluster = shown ?: return
+    folds.value = emptyMap()
+    app.machinesViews.change(cluster) { it.copy(grid = on) }
+  }
+
+  /** Shows [fold] of the group [key] until the grouping changes; null lets it fold by itself again. */
+  fun fold(key: String, fold: Fold?) {
+    folds.value = if (fold == null) folds.value - key else folds.value + (key to fold)
+  }
 
   fun refresh() {
     _pulling.value = true
@@ -105,8 +137,13 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
               trySend(current)
             }
             send(current)
+            shown = cluster.key
+            folds.value = emptyMap()
+            launch { app.machinesViews.views.map { it[cluster.key] ?: MachinesView() }.distinctUntilChanged().collect { v -> update { it.copy(view = v) } } }
+            launch { folds.collect { f -> update { it.copy(folds = f) } } }
             val data = app.data(cluster)
-            follow(data, ::update)
+            val poolLabel = app.machinesViews.views.map { it[cluster.key]?.poolLabel }.distinctUntilChanged()
+            follow(data, poolLabel, ::update)
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
@@ -127,14 +164,14 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FleetUiState.Starting)
 
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
-  private fun CoroutineScope.follow(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+  private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
       combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
-        val fresh = withContext(Dispatchers.Default) { Instant.now().let { now -> nodes.map { Fleet.machine(it, now) } } }
+      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
+        val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
         update { s ->
           val before = s.machines.orEmpty().associateBy { it.name }
           val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError, load1 = b.load1, cpus = b.cpus, health = b.health) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }

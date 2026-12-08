@@ -151,7 +151,8 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 class ClusterData(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
-  private val key: String,
+  /** The key of the cluster these reads are of (`StoredCluster.key`). */
+  val key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
   helmSnapshots: Snapshots<HelmSnapshot>,
   private val integrations: Integrations,

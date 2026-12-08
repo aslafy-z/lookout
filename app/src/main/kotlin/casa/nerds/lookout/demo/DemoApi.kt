@@ -25,9 +25,19 @@ import okhttp3.HttpUrl
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
  * A Service held answers the query of a log history as VictoriaLogs does, from the lines held.
  * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
- * even pretended. While [quiet] says so, the answers are those of [DemoQuiet].
+ * even pretended. While [quiet] says so, the answers are those of [DemoQuiet]. With [machines]
+ * above zero the node list holds that many made-up nodes more.
  */
-class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val clock: () -> Instant = Instant::now) {
+class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
+
+  /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
+  private var fleet: Pair<Int, List<JsonObject>> = 0 to emptyList()
+
+  private fun fleet(): List<JsonObject> {
+    val count = machines()
+    if (fleet.first != count) fleet = count to DemoFleet.nodes(count, data.capturedAt)
+    return fleet.second
+  }
 
   /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
   data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
@@ -61,7 +71,8 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     val plural = parts.firstOrNull() ?: return notFound()
     val name = parts.getOrNull(1)
     val sub = parts.drop(2)
-    val objects = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
+    val listed = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
+    val objects = if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) {

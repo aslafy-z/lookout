@@ -152,7 +152,7 @@ for example over a VPN, or through the kubeconfig's `proxy-url` (HTTP, HTTPS
 or SOCKS5); `tls-server-name` covers a server reached by an address its
 certificate does not name. A kubeconfig that relies on an exec plugin or an
 external credential helper cannot work on a phone; use one with embedded
-certificates or a token. The exceptions are kubelogin (`kubectl oidc-login`),
+certificates or a token. The exceptions are [kubelogin](https://github.com/int128/kubelogin),
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
 given once on the phone, see [OIDC sign-in and Cloud sign-in](docs/features.md).
@@ -168,16 +168,36 @@ ones that add screens can be turned off per cluster.
 |---|---|
 | Metrics | VictoriaMetrics, Mimir, Prometheus, the Prometheus and VictoriaMetrics operators |
 | Logs | VictoriaLogs, Loki |
-| Alerts | Alertmanager |
+| Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
 | Routing | Gateway API |
+| Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
-| Autoscaling | Vertical Pod Autoscaler (`autoscaling.k8s.io/v1`) |
+| Autoscaling | Vertical Pod Autoscaler |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
+
+Kubernetes's own kinds have designed pages too: Deployments, StatefulSets,
+DaemonSets, Pods, Services, EndpointSlices, Ingresses, Nodes, PVCs,
+ConfigMaps, Secrets, CronJobs, Jobs, HorizontalPodAutoscalers,
+PodDisruptionBudgets and Namespaces. Any other kind, CRDs included, opens on
+a generic page.
+
+## Sign-in
+
+| Kubeconfig user | How Lookout signs in |
+|---|---|
+| Client certificate, token | As written in the kubeconfig |
+| [kubelogin](https://github.com/int128/kubelogin) | At the OIDC issuer itself: a device code, else the browser with PKCE |
+| EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the phone; the token is made and renewed on the phone |
+| Any other exec plugin or credential helper | Not supported: use embedded certificates or a token |
+
+The API server is reached directly or over a VPN, through the kubeconfig's
+`proxy-url` (HTTP, HTTPS or SOCKS5) when it sets one. Details in
+[First steps](#first-steps) and [docs/features.md](docs/features.md).
 
 ## What it does
 
