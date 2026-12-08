@@ -921,6 +921,9 @@ gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xarg
 adb -s <serial> install -r /tmp/pr-apk/*.apk
 ```
 
+A pull request's APK cannot install over an edge build, which is signed with
+the release key (see "Signing"): uninstall edge first.
+
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels:
 
