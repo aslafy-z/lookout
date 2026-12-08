@@ -228,6 +228,12 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
+A local build follows no channel, so it never shows the update toast by
+itself. For its pictures, a debug build started with the `update_preview`
+extra (`available`, `downloading` at 40 % or `installing`) shows that state
+of a made-up edge release:
+`adb shell am start -n casa.nerds.lookout/.MainActivity --es update_preview downloading`.
+
 With `--readme` (`mise run screenshots`) it also writes the screenshots the
 README is drawn from (`docs/screenshots/`, half size) and runs
 `dev/screenshots/compose.py`, which draws `docs/assets/hero-*` and
