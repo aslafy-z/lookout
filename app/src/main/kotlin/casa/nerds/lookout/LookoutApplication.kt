@@ -37,6 +37,7 @@ import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInWay
 import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
+import casa.nerds.lookout.store.AwsProfileStore
 import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
@@ -56,6 +57,7 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import java.time.Instant
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
+import casa.nerds.lookout.update.UpdateTestSource
 import casa.nerds.lookout.update.Updater
 import casa.nerds.lookout.widget.NowWidgets
 import java.io.File
@@ -191,6 +193,9 @@ class LookoutApplication : Application() {
 
   private val cloudCredentials by lazy { CloudCredentialStore(this) }
 
+  /** The AWS profiles imported from `~/.aws`, which the sign-in sheet of an EKS cluster starts from. */
+  val awsProfiles by lazy { AwsProfileStore(this) }
+
   /** The cloud sessions of the clusters whose exec plugin Lookout stands in for, and the cloud sign-in that runs. */
   val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), OIDC_RETURN, ::signedIn) }
 
@@ -234,8 +239,9 @@ class LookoutApplication : Application() {
     lock = AppLock(this)
     theme = ThemeSetting(this)
     onboarding = Onboarding.of(this)
-    updates = UpdateSettings(this)
-    updater = Updater(this, appScope, updates, UpdateClient(baseHttp, online = ::online))
+    val testSource = UpdateTestSource.read(this)
+    updates = UpdateSettings(this, testSource)
+    updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online))
     updater.start()
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
@@ -257,6 +263,7 @@ class LookoutApplication : Application() {
       onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
     }
     appScope.launch { talos.load() }
+    appScope.launch { awsProfiles.load() }
     appScope.launch { NowWidgets.follow(this@LookoutApplication) }
     appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
     // A cluster set read-only loses its port-forwards at once: their open connections end with them.
@@ -319,20 +326,20 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * The moment the demo cluster moves its times to, in place of the clock: set by a debug build
-   * started with the `demo_now` extra, so screenshots read the same at every run.
+   * The moment the demo cluster moves its times to, in place of the clock: set by the `demo_now`
+   * extra, so screenshots read the same at every run. Only the demo cluster reads it.
    */
   @Volatile var demoNow: Instant? = null
 
   private val demoClock = { demoNow ?: Instant.now() }
 
   /**
-   * How many made-up nodes the demo cluster lists after its own: set by a debug or a profile
-   * build started with the `demo_machines` extra, to look at the Machines tab of a large cluster.
+   * How many made-up nodes the demo cluster lists after its own: set by the `demo_machines`
+   * extra, to look at the Machines tab of a large cluster. Only the demo cluster reads it.
    */
   @Volatile var demoMachines: Int = 0
 
-  /** Whether the demo cluster is on a day when nothing needs a person: set by a debug build started with the `demo_quiet` extra, for the pictures of a quiet Now. */
+  /** Whether the demo cluster is on a day when nothing needs a person: set by the `demo_quiet` extra, for the pictures of a quiet Now. Only the demo cluster reads it. */
   @Volatile var demoQuiet: Boolean = false
 
   /** What the demo cluster answers, read from the app's assets on its first call. */

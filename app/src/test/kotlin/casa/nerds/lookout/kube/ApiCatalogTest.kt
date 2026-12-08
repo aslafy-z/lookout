@@ -64,9 +64,56 @@ class ApiCatalogTest {
   }
 
   @Test
+  fun aKindServedOnlyInAnOlderVersionIsListedWithEveryVersionItIsServedIn() {
+    val doc =
+      json(
+        """
+        {"kind":"APIGroupDiscoveryList","items":[
+          {"metadata":{"name":"monitoring.coreos.com"},"versions":[
+            {"version":"v1","resources":[{"resource":"servicemonitors","responseKind":{"kind":"ServiceMonitor"},"scope":"Namespaced","verbs":["list"]}]},
+            {"version":"v1beta1","resources":[{"resource":"alertmanagerconfigs","responseKind":{"kind":"AlertmanagerConfig"},"scope":"Namespaced","verbs":["list"]}]},
+            {"version":"v1alpha1","resources":[
+              {"resource":"scrapeconfigs","responseKind":{"kind":"ScrapeConfig"},"scope":"Namespaced","verbs":["list"]},
+              {"resource":"alertmanagerconfigs","responseKind":{"kind":"AlertmanagerConfig"},"scope":"Namespaced","verbs":["list"]}
+            ]}
+          ]}
+        ]}
+        """
+      )
+    val kinds = ApiCatalog.fromAggregated(doc)!!.associateBy { it.kind }
+    assertEquals(listOf("ServiceMonitor", "AlertmanagerConfig", "ScrapeConfig"), kinds.keys.toList())
+    assertEquals("v1alpha1", kinds.getValue("ScrapeConfig").type.version)
+    assertEquals("v1beta1", kinds.getValue("AlertmanagerConfig").type.version)
+    assertEquals(listOf("v1beta1", "v1alpha1"), kinds.getValue("AlertmanagerConfig").versions)
+  }
+
+  @Test
   fun anotherAnswerFallsBackToPerGroupDiscovery() {
     assertNull(ApiCatalog.fromAggregated(json("""{"kind":"APIGroupList","groups":[]}""")))
     val list = json("""{"resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["list"]},{"name":"widgets/status","kind":"Widget","verbs":["get"]}]}""")
     assertEquals(listOf("widgets"), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural })
+  }
+
+  @Test
+  fun aKindKnowsEveryVersionItIsServedIn() {
+    val doc =
+      json(
+        """
+        {"kind":"APIGroupDiscoveryList","items":[
+          {"metadata":{"name":"cilium.io"},"versions":[
+            {"version":"v3","resources":[{"resource":"ciliumnetworkpolicies","responseKind":{"kind":"CiliumNetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]},
+            {"version":"v2","resources":[{"resource":"ciliumnetworkpolicies","responseKind":{"kind":"CiliumNetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}
+          ]},
+          {"metadata":{"name":"projectcalico.org"},"versions":[{"version":"v3","resources":[{"resource":"networkpolicies","responseKind":{"kind":"NetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}]},
+          {"metadata":{"name":"networking.k8s.io"},"versions":[{"version":"v1","resources":[{"resource":"networkpolicies","responseKind":{"kind":"NetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}]}
+        ]}
+        """
+      )
+    val kinds = ApiCatalog(ApiCatalog.fromAggregated(doc)!!)
+    val cilium = kinds.find("CiliumNetworkPolicy", "cilium.io")!!
+    assertEquals("v3", cilium.type.version)
+    assertEquals(listOf("v3", "v2"), cilium.versions)
+    // Calico's NetworkPolicy has a group as long as Kubernetes's: the kind without a group is Kubernetes's.
+    assertEquals("networking.k8s.io", kinds.find("NetworkPolicy", null)!!.type.group)
   }
 }

@@ -145,10 +145,17 @@ class LinksTest {
 
   @Test
   fun objectsOfAnIntegrationOpenItsScreen() {
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(ArgoAppKey("argocd", "media"))), Links.route(LinkTarget.Object("Application", "argocd", "media", "argoproj.io")))
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephClusterKey("rook-ceph"))), Links.route(LinkTarget.Object("CephCluster", "rook-ceph", "rook-ceph")))
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephPoolKey("CephBlockPool", "rook-ceph", "safe-fast"))), Links.route(LinkTarget.Object("CephBlockPool", "rook-ceph", "safe-fast", "ceph.rook.io")))
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
+    val vmAlertmanager = ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(vmAlertmanager)), Links.route(LinkTarget.Object(vmAlertmanager.kind, vmAlertmanager.namespace, vmAlertmanager.name, vmAlertmanager.group)))
+  }
+
+  @Test
+  fun argoAppsAndCephObjectsOpenTheirObjectPage() {
+    val app = ObjectKey("Application", "argocd", "media", "argoproj.io")
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(app)), Links.route(LinkTarget.Object(app.kind, app.namespace, app.name, app.group)))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("CephCluster", "rook-ceph", "rook-ceph"))), Links.route(LinkTarget.Object("CephCluster", "rook-ceph", "rook-ceph")))
+    val pool = ObjectKey("CephBlockPool", "rook-ceph", "safe-fast", "ceph.rook.io")
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(pool)), Links.route(LinkTarget.Object(pool.kind, pool.namespace, pool.name, pool.group)))
   }
 
   @Test

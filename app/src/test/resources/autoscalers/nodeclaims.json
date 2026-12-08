@@ -1,0 +1,325 @@
+{
+ "apiVersion": "karpenter.sh/v1",
+ "items": [
+  {
+   "apiVersion": "karpenter.sh/v1",
+   "kind": "NodeClaim",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "labels": {
+     "karpenter.sh/capacity-type": "spot",
+     "karpenter.sh/nodepool": "default",
+     "kubernetes.io/arch": "amd64",
+     "node.kubernetes.io/instance-type": "m6i.2xlarge",
+     "topology.kubernetes.io/zone": "eu-west-1a"
+    },
+    "name": "default-7x2kq",
+    "resourceVersion": "2024",
+    "uid": "066f4928-25d8-4e69-b321-9f14b598bea8"
+   },
+   "spec": {
+    "expireAfter": "720h",
+    "nodeClassRef": {
+     "group": "karpenter.k8s.aws",
+     "kind": "EC2NodeClass",
+     "name": "default"
+    },
+    "requirements": [
+     {
+      "key": "karpenter.sh/nodepool",
+      "operator": "In",
+      "values": [
+       "default"
+      ]
+     },
+     {
+      "key": "node.kubernetes.io/instance-type",
+      "operator": "In",
+      "values": [
+       "m6i.2xlarge",
+       "m7i.2xlarge"
+      ]
+     }
+    ],
+    "resources": {
+     "requests": {
+      "cpu": "6500m",
+      "memory": "22Gi",
+      "pods": "18"
+     }
+    }
+   },
+   "status": {
+    "allocatable": {
+     "cpu": "7910m",
+     "ephemeral-storage": "72Gi",
+     "memory": "30Gi",
+     "pods": "58"
+    },
+    "capacity": {
+     "cpu": "8",
+     "ephemeral-storage": "80Gi",
+     "memory": "32Gi",
+     "pods": "58"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-26T05:10:25Z",
+      "message": "",
+      "reason": "Launched",
+      "status": "True",
+      "type": "Launched"
+     },
+     {
+      "lastTransitionTime": "2026-11-26T05:10:25Z",
+      "message": "",
+      "reason": "Registered",
+      "status": "True",
+      "type": "Registered"
+     },
+     {
+      "lastTransitionTime": "2026-11-26T05:10:25Z",
+      "message": "",
+      "reason": "Initialized",
+      "status": "True",
+      "type": "Initialized"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T04:30:25Z",
+      "message": "",
+      "reason": "Consolidatable",
+      "status": "True",
+      "type": "Consolidatable"
+     },
+     {
+      "lastTransitionTime": "2026-11-26T05:10:25Z",
+      "message": "",
+      "reason": "Ready",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "imageID": "ami-0a1b2c3d4e5f60718",
+    "nodeName": "na-autoscalers-control-plane",
+    "providerID": "aws:///eu-west-1a/i-0123456789abcdef0"
+   }
+  },
+  {
+   "apiVersion": "karpenter.sh/v1",
+   "kind": "NodeClaim",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "labels": {
+     "karpenter.sh/capacity-type": "spot",
+     "karpenter.sh/nodepool": "default",
+     "node.kubernetes.io/instance-type": "m6i.xlarge",
+     "topology.kubernetes.io/zone": "eu-west-1a"
+    },
+    "name": "default-b3n6r",
+    "resourceVersion": "2027",
+    "uid": "1d190b74-7163-49fa-a5bb-6fca705629dd"
+   },
+   "spec": {
+    "expireAfter": "720h",
+    "nodeClassRef": {
+     "group": "karpenter.k8s.aws",
+     "kind": "EC2NodeClass",
+     "name": "default"
+    },
+    "requirements": [
+     {
+      "key": "karpenter.sh/nodepool",
+      "operator": "In",
+      "values": [
+       "default"
+      ]
+     }
+    ]
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-08T04:56:25Z",
+      "message": "",
+      "reason": "Launched",
+      "status": "True",
+      "type": "Launched"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T04:56:25Z",
+      "message": "Node not registered with cluster",
+      "reason": "NodeNotFound",
+      "status": "Unknown",
+      "type": "Registered"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T04:56:25Z",
+      "message": "Registered=Unknown",
+      "reason": "AwaitingReconciliation",
+      "status": "Unknown",
+      "type": "Ready"
+     }
+    ],
+    "imageID": "ami-0a1b2c3d4e5f60718",
+    "providerID": "aws:///eu-west-1a/i-0abcdef1234567890"
+   }
+  },
+  {
+   "apiVersion": "karpenter.sh/v1",
+   "kind": "NodeClaim",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "labels": {
+     "karpenter.sh/capacity-type": "on-demand",
+     "karpenter.sh/nodepool": "default",
+     "kubernetes.io/arch": "amd64",
+     "node.kubernetes.io/instance-type": "c6i.4xlarge",
+     "topology.kubernetes.io/zone": "eu-west-1b"
+    },
+    "name": "default-k9w4m",
+    "resourceVersion": "2025",
+    "uid": "88f58ece-82f7-4295-9235-5fce76314e7d"
+   },
+   "spec": {
+    "expireAfter": "720h",
+    "nodeClassRef": {
+     "group": "karpenter.k8s.aws",
+     "kind": "EC2NodeClass",
+     "name": "default"
+    },
+    "requirements": [
+     {
+      "key": "karpenter.sh/nodepool",
+      "operator": "In",
+      "values": [
+       "default"
+      ]
+     }
+    ]
+   },
+   "status": {
+    "allocatable": {
+     "cpu": "15890m",
+     "memory": "29Gi",
+     "pods": "234"
+    },
+    "capacity": {
+     "cpu": "16",
+     "memory": "32Gi",
+     "pods": "234"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-12T05:10:25Z",
+      "message": "",
+      "reason": "Launched",
+      "status": "True",
+      "type": "Launched"
+     },
+     {
+      "lastTransitionTime": "2026-11-12T05:10:25Z",
+      "message": "",
+      "reason": "Registered",
+      "status": "True",
+      "type": "Registered"
+     },
+     {
+      "lastTransitionTime": "2026-11-12T05:10:25Z",
+      "message": "",
+      "reason": "Initialized",
+      "status": "True",
+      "type": "Initialized"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T04:10:25Z",
+      "message": "",
+      "reason": "NodeClassDrift",
+      "status": "True",
+      "type": "Drifted"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T05:06:25Z",
+      "message": "",
+      "reason": "Drifted",
+      "status": "True",
+      "type": "DisruptionReason"
+     },
+     {
+      "lastTransitionTime": "2026-11-12T05:10:25Z",
+      "message": "",
+      "reason": "Ready",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "imageID": "ami-0a1b2c3d4e5f60718",
+    "nodeName": "ip-10-0-2-17.eu-west-1.compute.internal",
+    "providerID": "aws:///eu-west-1b/i-0fedcba9876543210"
+   }
+  },
+  {
+   "apiVersion": "karpenter.sh/v1",
+   "kind": "NodeClaim",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "labels": {
+     "karpenter.sh/nodepool": "default"
+    },
+    "name": "default-p5t8z",
+    "resourceVersion": "2026",
+    "uid": "6827d1c5-7a1e-47c5-9285-c7c203a3e809"
+   },
+   "spec": {
+    "expireAfter": "720h",
+    "nodeClassRef": {
+     "group": "karpenter.k8s.aws",
+     "kind": "EC2NodeClass",
+     "name": "default"
+    },
+    "requirements": [
+     {
+      "key": "karpenter.sh/nodepool",
+      "operator": "In",
+      "values": [
+       "default"
+      ]
+     },
+     {
+      "key": "node.kubernetes.io/instance-type",
+      "operator": "In",
+      "values": [
+       "r7i.8xlarge"
+      ]
+     }
+    ]
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-08T05:02:25Z",
+      "message": "creating instance, insufficient capacity, all requested instance types were unavailable during launch",
+      "reason": "InsufficientCapacityError",
+      "status": "False",
+      "type": "Launched"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T05:02:25Z",
+      "message": "Launched=False",
+      "reason": "NotLaunched",
+      "status": "False",
+      "type": "Ready"
+     }
+    ]
+   }
+  }
+ ],
+ "kind": "NodeClaimList",
+ "metadata": {
+  "continue": "",
+  "resourceVersion": "2055"
+ }
+}

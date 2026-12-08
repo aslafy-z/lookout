@@ -19,6 +19,10 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -64,6 +68,11 @@ object Views {
       if (active(IntegrationKind.ROOK_CEPH)) add(View(raw("Ceph"), CephKey, IntegrationKind.ROOK_CEPH))
       if (active(IntegrationKind.HELM)) add(View(txt(R.string.helm_title), HelmReleasesKey, IntegrationKind.HELM))
       if (active(IntegrationKind.ALERTMANAGER)) add(View(txt(R.string.alerts_title), AlertsKey, IntegrationKind.ALERTMANAGER))
+      if (active(IntegrationKind.KARPENTER)) add(View(txt(R.string.view_node_pools), SearchKey(Search.withKind("", "NodePool")), IntegrationKind.KARPENTER))
+      // Cluster Autoscaler opens on the status it publishes; known by its Service alone, it has none.
+      found.firstOrNull { it.kind == IntegrationKind.CLUSTER_AUTOSCALER && it.id !in disabled && !it.unread }?.namespace?.let { ns ->
+        add(View(raw("Cluster Autoscaler"), ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS), IntegrationKind.CLUSTER_AUTOSCALER))
+      }
       if (etcd != null) add(View(raw("etcd"), etcd, IntegrationKind.TALOS))
     }
   }

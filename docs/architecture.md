@@ -88,7 +88,8 @@ package `casa.nerds.lookout`).
   pods whole, Jobs, PersistentVolumeClaims, one page of warning events, and
   the lists of the integrations Now lists items of that were found and are
   on (Alertmanager's alerts, Argo CD Applications, CephClusters,
-  Certificates, CloudNativePG clusters, Flux objects, Helm release names).
+  Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools
+  and NodeClaims, Cluster Autoscaler's status, Helm release names).
   No watch, no log, no metric, no Talos or etcd call, no discovery: what
   those gave Now stays from the last snapshot. A cluster that fails is
   read less often (its wait doubles after each failure, up to 4 h), and
@@ -233,10 +234,10 @@ package `casa.nerds.lookout`).
   machine, and a call that sends as it receives without reading it.
   `ClusterData` takes the Talos client to make (`makeTalos`), and the demo
   has a talosconfig context of its own whose endpoint never resolves.
-  A debug build started with the `demo_now` extra holds the demo's clock on
-  that instant, for screenshots; with the `demo_machines` extra, a debug or
-  a profile build lists that many made-up nodes after the demo's own
-  (`DemoFleet`), for the Machines tab of a large cluster. `ClusterStore` lists
+  The app started with the `demo_now` extra holds the demo's clock on that
+  instant, for screenshots; with the `demo_machines` extra it lists that
+  many made-up nodes after the demo's own (`DemoFleet`, 2000 at most), for
+  the Machines tab of a large cluster. Only the demo cluster reads them. `ClusterStore` lists
   it (`StoredCluster.demo`, file id `demo`) while a preference says so; no
   file holds it.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
@@ -296,7 +297,9 @@ package `casa.nerds.lookout`).
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily
-  job.
+  job. `UpdateTestSource` reads, from a file only adb can write, a URL that
+  stands for GitHub's releases in a test on an emulator; Android's signature
+  check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
   both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`,

@@ -1,0 +1,110 @@
+{
+ "apiVersion": "monitoring.coreos.com/v1",
+ "kind": "Prometheus",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"monitoring.coreos.com/v1\",\"kind\":\"Prometheus\",\"metadata\":{\"annotations\":{},\"name\":\"main\",\"namespace\":\"mon-demo\"},\"spec\":{\"alerting\":{\"alertmanagers\":[{\"name\":\"alertmanager-operated\",\"namespace\":\"mon-demo\",\"port\":\"web\"}]},\"externalUrl\":\"https://prometheus.example.org\",\"podMonitorNamespaceSelector\":{},\"podMonitorSelector\":{\"matchLabels\":{\"release\":\"main\"}},\"probeSelector\":{\"matchLabels\":{\"release\":\"main\"}},\"replicas\":1,\"retention\":\"7d\",\"retentionSize\":\"900MB\",\"ruleSelector\":{},\"scrapeConfigSelector\":{\"matchLabels\":{\"release\":\"main\"}},\"serviceAccountName\":\"prometheus\",\"serviceMonitorNamespaceSelector\":{\"matchLabels\":{\"monitoring\":\"on\"}},\"serviceMonitorSelector\":{\"matchLabels\":{\"release\":\"main\"}},\"storage\":{\"volumeClaimTemplate\":{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"1Gi\"}}}}},\"version\":\"v3.16.0\"}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:29Z",
+  "generation": 1,
+  "name": "main",
+  "namespace": "mon-demo",
+  "resourceVersion": "1488",
+  "uid": "b0130257-e42f-481f-bfdd-afaebae82ac4"
+ },
+ "spec": {
+  "alerting": {
+   "alertmanagers": [
+    {
+     "name": "alertmanager-operated",
+     "namespace": "mon-demo",
+     "port": "web"
+    }
+   ]
+  },
+  "evaluationInterval": "30s",
+  "externalUrl": "https://prometheus.example.org",
+  "podMonitorNamespaceSelector": {},
+  "podMonitorSelector": {
+   "matchLabels": {
+    "release": "main"
+   }
+  },
+  "portName": "web",
+  "probeSelector": {
+   "matchLabels": {
+    "release": "main"
+   }
+  },
+  "replicas": 1,
+  "retention": "7d",
+  "retentionSize": "900MB",
+  "ruleSelector": {},
+  "scrapeConfigSelector": {
+   "matchLabels": {
+    "release": "main"
+   }
+  },
+  "scrapeInterval": "30s",
+  "serviceAccountName": "prometheus",
+  "serviceMonitorNamespaceSelector": {
+   "matchLabels": {
+    "monitoring": "on"
+   }
+  },
+  "serviceMonitorSelector": {
+   "matchLabels": {
+    "release": "main"
+   }
+  },
+  "shards": 1,
+  "storage": {
+   "volumeClaimTemplate": {
+    "spec": {
+     "resources": {
+      "requests": {
+       "storage": "1Gi"
+      }
+     }
+    }
+   }
+  },
+  "version": "v3.16.0"
+ },
+ "status": {
+  "availableReplicas": 1,
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:50Z",
+    "message": "",
+    "observedGeneration": 1,
+    "reason": "",
+    "status": "True",
+    "type": "Available"
+   },
+   {
+    "lastTransitionTime": "2026-12-08T01:00:29Z",
+    "message": "",
+    "observedGeneration": 1,
+    "reason": "",
+    "status": "True",
+    "type": "Reconciled"
+   }
+  ],
+  "paused": false,
+  "replicas": 1,
+  "selector": "app.kubernetes.io/instance=main,app.kubernetes.io/managed-by=prometheus-operator,app.kubernetes.io/name=prometheus,operator.prometheus.io/name=main,prometheus=main",
+  "shardStatuses": [
+   {
+    "availableReplicas": 1,
+    "replicas": 1,
+    "shardID": "0",
+    "unavailableReplicas": 0,
+    "updatedReplicas": 1
+   }
+  ],
+  "shards": 1,
+  "unavailableReplicas": 0,
+  "updatedReplicas": 1
+ }
+}

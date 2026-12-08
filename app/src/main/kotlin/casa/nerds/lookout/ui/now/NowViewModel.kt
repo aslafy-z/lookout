@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.CronRuns
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Shown
@@ -96,6 +97,10 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** Workloads with a container killed for memory below the target of their VerticalPodAutoscaler. */
+    val vpas: List<AttentionItem> = emptyList(),
+    /** Scrape objects of the Prometheus and VictoriaMetrics operators with targets down or a selector that picks nothing. */
+    val scrapes: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
@@ -103,6 +108,15 @@ sealed interface NowUiState {
     /** Claims whose volume is nearly full, as the kubelets measure them. */
     val volumes: List<AttentionItem> = emptyList(),
     val flux: List<AttentionItem> = emptyList(),
+    /** Karpenter's NodePools that launch nothing and NodeClaims stuck before they are ready, and Cluster Autoscaler's trouble. */
+    val karpenter: List<AttentionItem> = emptyList(),
+    val autoscaler: List<AttentionItem> = emptyList(),
+    /**
+     * Whether Karpenter is in use, and the namespace of Cluster Autoscaler's status when it is in
+     * use and publishes one: each has a tile.
+     */
+    val karpenterOn: Boolean = false,
+    val autoscalerAt: String? = null,
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
     val helm: List<AttentionItem> = emptyList(),
@@ -150,7 +164,7 @@ sealed interface NowUiState {
       get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, kubeconfigCertificate) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate) }
   }
 }
 
@@ -185,7 +199,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -200,7 +214,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes))
                 }
             }
             send(current)
@@ -271,11 +285,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     var warnings: Map<Pair<String, String>, String> = emptyMap()
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
+    var scaleUps: Map<Pair<String, String>, String> = emptyMap()
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
       val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings, scaleUps) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -288,10 +303,13 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
         // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
+        // A pod no node can take says what a node autoscaler did about it.
         val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
-        if (last != warnings || lastOfWorkloads != workloadWarnings) {
+        val autoscaled = withContext(Dispatchers.Default) { ScaleUpEvents.lastOfPods(events) }
+        if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps) {
           warnings = last
           workloadWarnings = lastOfWorkloads
+          scaleUps = autoscaled
           reassess()
         }
       }
@@ -356,7 +374,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Flux and Helm while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm and the monitoring operators while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -364,16 +382,22 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     // Without integrations the rest of Now still shows.
     launch { runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
     launch {
-      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread }?.map { it.kind }?.toSet() }
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread } }
         .filterNotNull()
         .distinctUntilChanged()
-        .collectLatest { inUse ->
+        .collectLatest { active ->
+          val inUse = active.map { it.kind }.toSet()
+          val autoscalerAt = active.firstOrNull { it.kind == IntegrationKind.CLUSTER_AUTOSCALER }?.namespace
           val alerts = IntegrationKind.ALERTMANAGER in inUse
           val argo = IntegrationKind.ARGO_CD in inUse
           val ceph = IntegrationKind.ROOK_CEPH in inUse
           val certificates = IntegrationKind.CERT_MANAGER in inUse
           val databases = IntegrationKind.CLOUDNATIVE_PG in inUse
+          val vpas = IntegrationKind.VERTICAL_POD_AUTOSCALER in inUse
           val flux = IntegrationKind.FLUX in inUse
+          val karpenter = IntegrationKind.KARPENTER in inUse
+          val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
+          val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
           followed(
             listOfNotNull(
@@ -382,7 +406,11 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.cephClusters.takeIf { ceph },
               data.certificates.takeIf { certificates },
               data.databaseTrouble.takeIf { databases },
+              data.vpaTrouble.takeIf { vpas },
               data.fluxTrouble.takeIf { flux },
+              data.karpenterTrouble.takeIf { karpenter },
+              data.autoscalerTrouble.takeIf { autoscaler },
+              data.scrapeTrouble.takeIf { scrapes },
               data.helmReleases.takeIf { helm },
             )
           )
@@ -400,6 +428,11 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                   helmDeployed = m.helmDeployed.takeIf { helm },
                   helmReleases = m.helmReleases.takeIf { helm },
                   helmWarn = m.helmWarn && helm,
+                  nodePoolsOk = m.nodePoolsOk.takeIf { karpenter },
+                  nodePools = m.nodePools.takeIf { karpenter },
+                  autoscalerState = m.autoscalerState.takeIf { autoscaler },
+                  autoscalerGroups = m.autoscalerGroups.takeIf { autoscaler },
+                  autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
@@ -408,9 +441,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
               databases = if (databases) it.databases else emptyList(),
+              vpas = if (vpas) it.vpas else emptyList(),
               flux = if (flux) it.flux else emptyList(),
+              karpenter = if (karpenter) it.karpenter else emptyList(),
+              autoscaler = if (autoscaler) it.autoscaler else emptyList(),
+              scrapes = if (scrapes) it.scrapes else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
+              karpenterOn = karpenter,
+              autoscalerAt = autoscalerAt.takeIf { autoscaler },
               alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
@@ -422,7 +461,21 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (ceph) launch { followCeph(data, update) }
             if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
+            if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items) } } }
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
+            if (karpenter)
+              launch {
+                data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+                  update { it.copy(karpenter = read.items, summary = it.summary.copy(nodePoolsOk = read.poolsOk, nodePools = read.pools)) }
+                }
+              }
+            if (autoscaler)
+              launch {
+                data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)) }
+                }
+              }
+            if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items) } } }
             if (helm) launch { followHelm(data, update) }
           }
         }

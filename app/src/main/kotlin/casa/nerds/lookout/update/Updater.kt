@@ -172,20 +172,9 @@ class Updater(
     scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release, unattended = false) } } }
   }
 
-  /**
-   * Debug builds only, for screenshots of the toast: a local build finds no release, so this
-   * shows a made-up edge release [what] (`available`, `downloading` at 40 %, `installing`, or
-   * `failed`, a download cut by the network).
-   */
-  internal fun preview(what: String) {
-    val release = ReleaseManifest(187, "edge-187-3f2a9c1", Channel.EDGE.id, "lookout-edge.apk", "0".repeat(64), 1)
-    _error.value = if (what == "failed") UpdateError(UpdateError.Step.DOWNLOAD, context.getString(R.string.update_offline)) else null
-    _state.value =
-      when (what) {
-        "downloading" -> UpdateState.Downloading(release, 0.4f)
-        "installing" -> UpdateState.Installing(release)
-        else -> UpdateState.Available(release)
-      }
+  /** Leaves the downloaded release to a tap: the toast and Settings offer it, and the notification says it once. */
+  fun leaveToTap() {
+    (_state.value as? UpdateState.Ready)?.let { notifyReady(it.release, again = false) }
   }
 
   /** Picks up the release found by an earlier process, unless it is the one now running. */
@@ -308,6 +297,13 @@ class Updater(
   companion object {
     /** Opens [MainActivity] on the install of the downloaded release. */
     const val ACTION_INSTALL = "casa.nerds.lookout.action.INSTALL_UPDATE"
+
+    /**
+     * Whether an intent of [action] and [flags] asks for the install: the tap on the notification,
+     * not the same intent replayed when its task is reopened from Recents.
+     */
+    fun asksInstall(action: String?, flags: Int): Boolean = action == ACTION_INSTALL && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
     /** Each return to the app checks again after this long: edge reads one small file, no API call. */
     const val CHECK_EVERY_MS = 10 * 60 * 1000L
     private const val EXTRA_UNATTENDED = "unattended"

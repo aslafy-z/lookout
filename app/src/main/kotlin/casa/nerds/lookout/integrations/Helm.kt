@@ -65,8 +65,9 @@ data class HelmObject(val apiVersion: String, val kind: String, val namespace: S
 /**
  * What one revision stores beyond its labels. [values] are the values given at install or
  * upgrade, as YAML, empty when none were: they may hold credentials, so they are shown only on
- * request and never written to disk. [flux] is the namespace and name of the Flux HelmRelease
- * the objects are labelled with.
+ * request and never written to disk. [manifest] is what the chart rendered, as Helm applied it:
+ * it holds the Secrets the chart makes, so it is shown only on request too. [flux] is the
+ * namespace and name of the Flux HelmRelease the objects are labelled with.
  */
 data class HelmPayload(
   val name: String,
@@ -83,6 +84,7 @@ data class HelmPayload(
   val values: String,
   val objects: List<HelmObject>,
   val flux: Pair<String, String>?,
+  val manifest: String = "",
 ) {
   val summary: HelmSummary
     get() = HelmSummary(chart, chartVersion, appVersion, status)
@@ -288,6 +290,7 @@ object Helm {
       values = release.config?.takeIf { it.isNotEmpty() }?.let(YamlView::plain).orEmpty(),
       objects = objects.map { it.first },
       flux = objects.firstNotNullOfOrNull { (o, labels) -> labels[FLUX_NAME]?.let { (labels[FLUX_NAMESPACE] ?: o.namespace ?: release.namespace) to it } },
+      manifest = release.manifest.trim('\n'),
     )
   }
 

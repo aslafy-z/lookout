@@ -20,13 +20,16 @@ import casa.nerds.lookout.integrations.IntegrationKind
  */
 @Composable
 fun WhenOn(kind: IntegrationKind, content: @Composable () -> Unit) {
+  if (integrationOn(kind)) content()
+  else Text(stringResource(R.string.integration_off, kind.title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+}
+
+/** False once the cluster's integration of [kind] is found and every one of it is turned off. */
+@Composable
+fun integrationOn(kind: IntegrationKind): Boolean {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
   val ofKind = found.orEmpty().filter { it.kind == kind }
-  if (ofKind.isNotEmpty() && ofKind.all { it.id in disabled }) {
-    Text(stringResource(R.string.integration_off, kind.title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-  } else {
-    content()
-  }
+  return ofKind.isEmpty() || ofKind.any { it.id !in disabled }
 }

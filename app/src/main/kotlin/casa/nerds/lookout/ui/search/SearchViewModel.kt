@@ -9,6 +9,8 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.NodePools
@@ -168,7 +170,15 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .map { (data, cat, word) -> data to word?.let { cat?.resolve(it) }?.takeIf { !it.builtIn } }
       .distinctUntilChanged()
       .flatMapLatest { (data, kind) ->
-        if (data == null || kind == null) flowOf(null) else data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error?.sentence) }
+        when {
+          data == null || kind == null -> flowOf(null)
+          // A NodePool's row says in a word why it cannot launch, from what Now reads of Karpenter.
+          kind.type.group == Karpenter.GROUP && kind.type.kind == "NodePool" ->
+            combine(data.objectsOf(kind).state, data.karpenterTrouble.state.map { it.value?.states.orEmpty() }.distinctUntilChanged()) { l, states ->
+              CustomList(kind, l.value?.map { o -> states[o.name]?.let { o.copy(problem = Words.say(it)) } ?: o }, l.error?.sentence)
+            }
+          else -> data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error?.sentence) }
+        }
       }
       .flowOn(Dispatchers.Default)
 

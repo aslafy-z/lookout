@@ -4,6 +4,7 @@ import casa.nerds.lookout.store.FakePrefs
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,5 +47,19 @@ class UpdateSettingsTest {
     assertFalse(s.enabled.value)
     assertEquals(Channel.STABLE, settings(InstalledBuild("1.2.3", 200)).installed.channel)
     assertTrue(settings(InstalledBuild("1.2.3", 200), installer = self).available)
+  }
+
+  @Test
+  fun aLocalBuildGivenATestSourceFollowsEdge() {
+    assertTrue(settings(InstalledBuild("dev", 1, Channel.EDGE), installer = "com.android.shell").available)
+  }
+
+  @Test
+  fun aTestSourceIsAnHttpUrl() {
+    assertEquals("http://127.0.0.1:8765", UpdateTestSource.parse("http://127.0.0.1:8765/\n"))
+    assertEquals("https://example.org/releases", UpdateTestSource.parse("  https://example.org/releases/ "))
+    assertNull(UpdateTestSource.parse(""))
+    assertNull(UpdateTestSource.parse("file:///sdcard/Download/lookout.apk"))
+    assertNull(UpdateTestSource.parse("127.0.0.1:8765"))
   }
 }

@@ -41,8 +41,8 @@ class DiscoveryTest {
 
   @Test
   fun findsOperatorsByApiGroup() {
-    val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io"))
-    assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ROOK_CEPH, IntegrationKind.CERT_MANAGER), found.map { it.kind })
+    val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io", "autoscaling", "autoscaling.k8s.io"))
+    assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ROOK_CEPH, IntegrationKind.CERT_MANAGER, IntegrationKind.VERTICAL_POD_AUTOSCALER), found.map { it.kind })
   }
 
   @Test
@@ -134,5 +134,27 @@ class DiscoveryTest {
     val unread = Discovery.fromHelm(HelmSeen.DENIED).single()
     assertEquals(true, unread.unread)
     assertEquals("cannot list Secrets", unread.detail.en())
+  }
+
+  @Test
+  fun karpenterIsFoundByItsGroupAndReadAtV1() {
+    assertEquals(listOf(IntegrationKind.KARPENTER), Discovery.fromGroups(setOf("karpenter.sh", "karpenter.k8s.aws")).map { it.kind })
+    val old = Discovery.fromGroups(setOf("karpenter.sh"), mapOf("karpenter.sh" to listOf("v1beta1"))).single()
+    assertEquals(true, old.unread)
+    assertEquals(false, Discovery.fromGroups(setOf("karpenter.sh"), mapOf("karpenter.sh" to listOf("v1", "v1beta1"))).single().unread)
+    assertEquals(false, IntegrationKind.KARPENTER.switchable)
+  }
+
+  @Test
+  fun clusterAutoscalerIsFoundByItsStatusElseByItsService() {
+    val byStatus = Discovery.fromAutoscaler(listOf("kube-system"), emptyList()).single()
+    assertEquals(IntegrationKind.CLUSTER_AUTOSCALER, byStatus.kind)
+    assertEquals("kube-system", byStatus.namespace)
+    assertEquals("kube-system/cluster-autoscaler-status", byStatus.detail.en())
+    val chart = ServiceInfo("autoscaler", "lab-aws-cluster-autoscaler", listOf(8085), mapOf("app.kubernetes.io/name" to "aws-cluster-autoscaler"))
+    val byService = Discovery.fromAutoscaler(emptyList(), listOf(ServiceInfo("default", "kubernetes", listOf(443)), chart)).single()
+    assertEquals(null, byService.namespace)
+    assertEquals("autoscaler/lab-aws-cluster-autoscaler, no status published", byService.detail.en())
+    assertEquals(emptyList<Integration>(), Discovery.fromAutoscaler(null, listOf(ServiceInfo("default", "kubernetes", listOf(443)))))
   }
 }

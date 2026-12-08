@@ -1,0 +1,141 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "cilium.io/v2",
+   "kind": "CiliumNetworkPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:08:57Z",
+    "name": "api-l7",
+    "namespace": "netpol-shop"
+   },
+   "spec": {
+    "description": "Only GET /public from the web",
+    "endpointSelector": {
+     "matchLabels": {
+      "app": "api"
+     }
+    },
+    "ingress": [
+     {
+      "fromEndpoints": [
+       {
+        "matchLabels": {
+         "app": "web"
+        }
+       }
+      ],
+      "toPorts": [
+       {
+        "ports": [
+         {
+          "port": "8080",
+          "protocol": "TCP"
+         }
+        ],
+        "rules": {
+         "http": [
+          {
+           "method": "GET",
+           "path": "/public"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "cilium.io/v2",
+   "kind": "CiliumNetworkPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:08:57Z",
+    "name": "web-edge",
+    "namespace": "netpol-shop"
+   },
+   "spec": {
+    "egress": [
+     {
+      "toEndpoints": [
+       {
+        "matchLabels": {
+         "k8s:io.kubernetes.pod.namespace": "kube-system",
+         "k8s:k8s-app": "kube-dns"
+        }
+       }
+      ],
+      "toPorts": [
+       {
+        "ports": [
+         {
+          "port": "53",
+          "protocol": "ANY"
+         }
+        ],
+        "rules": {
+         "dns": [
+          {
+           "matchPattern": "*"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "toFQDNs": [
+       {
+        "matchName": "api.example.com"
+       }
+      ],
+      "toPorts": [
+       {
+        "ports": [
+         {
+          "port": "443",
+          "protocol": "TCP"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "endpointSelector": {
+     "matchLabels": {
+      "app": "web"
+     }
+    },
+    "ingress": [
+     {
+      "fromEntities": [
+       "world",
+       "cluster"
+      ],
+      "toPorts": [
+       {
+        "ports": [
+         {
+          "port": "80",
+          "protocol": "TCP"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "ingressDeny": [
+     {
+      "fromCIDRSet": [
+       {
+        "cidr": "192.0.2.0/24"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "kind": "List"
+}

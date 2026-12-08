@@ -1,0 +1,33 @@
+{
+ "apiVersion": "monitoring.coreos.com/v1alpha1",
+ "kind": "ScrapeConfig",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"monitoring.coreos.com/v1alpha1\",\"kind\":\"ScrapeConfig\",\"metadata\":{\"annotations\":{},\"labels\":{\"release\":\"main\"},\"name\":\"static-nodes\",\"namespace\":\"mon-demo\"},\"spec\":{\"metricsPath\":\"/metrics\",\"scrapeInterval\":\"30s\",\"staticConfigs\":[{\"labels\":{\"source\":\"static\"},\"targets\":[\"shop.mon-demo.svc:9100\",\"10.0.0.250:9100\"]}]}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:29Z",
+  "generation": 1,
+  "labels": {
+   "release": "main"
+  },
+  "name": "static-nodes",
+  "namespace": "mon-demo",
+  "resourceVersion": "821",
+  "uid": "d640b182-fa95-460d-a550-aa4a91d6c001"
+ },
+ "spec": {
+  "metricsPath": "/metrics",
+  "scrapeInterval": "30s",
+  "staticConfigs": [
+   {
+    "labels": {
+     "source": "static"
+    },
+    "targets": [
+     "shop.mon-demo.svc:9100",
+     "10.0.0.250:9100"
+    ]
+   }
+  ]
+ }
+}

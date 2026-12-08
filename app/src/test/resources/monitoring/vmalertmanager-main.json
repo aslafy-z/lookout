@@ -1,0 +1,62 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMAlertmanager",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMAlertmanager\",\"metadata\":{\"annotations\":{},\"name\":\"main\",\"namespace\":\"mon-demo\"},\"spec\":{\"replicaCount\":1,\"selectAllByDefault\":true}}\n"
+  },
+  "creationTimestamp": "2026-12-08T11:09:08Z",
+  "finalizers": [
+   "apps.victoriametrics.com/finalizer"
+  ],
+  "generation": 1,
+  "name": "main",
+  "namespace": "mon-demo",
+  "resourceVersion": "1338",
+  "uid": "0c0c2262-dc44-44a5-b39c-511e7cdcf346"
+ },
+ "spec": {
+  "replicaCount": 1,
+  "selectAllByDefault": true
+ },
+ "status": {
+  "lastAppliedSpec": {
+   "arbitraryFSAccessThroughSMs": {},
+   "configReloaderImage": "victoriametrics/operator:config-reloader-v0.75.2",
+   "configReloaderResources": {
+    "requests": {
+     "cpu": "10m",
+     "memory": "25Mi"
+    }
+   },
+   "disableSelfServiceScrape": false,
+   "dnsPolicy": "ClusterFirst",
+   "image": {
+    "pullPolicy": "IfNotPresent",
+    "repository": "prom/alertmanager",
+    "tag": "v0.34.1"
+   },
+   "port": "9093",
+   "portName": "web",
+   "preStopSleepSeconds": 15,
+   "replicaCount": 1,
+   "resources": {
+    "limits": {
+     "cpu": "100m",
+     "memory": "256Mi"
+    },
+    "requests": {
+     "cpu": "30m",
+     "memory": "56Mi"
+    }
+   },
+   "schedulerName": "default-scheduler",
+   "selectAllByDefault": true,
+   "terminationGracePeriodSeconds": 120,
+   "useDefaultResources": true,
+   "useStrictSecurity": false
+  },
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

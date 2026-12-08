@@ -222,25 +222,26 @@ ANDROID_SERIAL=emulator-5554 mise run shots         # build/shots/<screen>-<them
 ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screenshots and the README images
 ```
 
-`dev/screenshots/shots.py` installs the debug build and, for each theme,
+`dev/screenshots/shots.py` installs the debug build (or `--apk`, such as a
+pull request's release APK from CI) and, for each theme,
 clears its data, explores the demo from the introduction and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
 restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
-`now-quiet`. The last one is Now on a day when nothing needs a person: a
-debug build started with the `demo_quiet` extra (`--ez demo_quiet true`)
+`now-quiet`. The last one is Now on a day when nothing needs a person: the
+app started with the `demo_quiet` extra (`--ez demo_quiet true`)
 answers as `demo/DemoQuiet.kt` says, the same data set without its failing
 workloads, its alerts and its failed Helm revision, with a certificate and a
 volume some way from their limit and a CronJob that runs every hour.
-Then it starts the app once more with the `demo_machines` extra, which makes a
-debug build list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
+Then it starts the app once more with the `demo_machines` extra, which makes
+it list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
 five pools, three zones, two nodes not ready, one cordoned, one under disk
 pressure), and takes the Machines tab of that large cluster:
 `machines-large` (rows by pool), `machines-large-menu`,
 `machines-large-grid`, then `search-pool` and `pool-label`. The
 demo's data was captured at one moment (`capturedAt` of
 `assets/demo/cluster.json`): the app is started with that instant as the
-demo's clock (the `demo_now` extra, read by debug builds only) and the
+demo's clock (the `demo_now` extra) and the
 emulator's clock is set to it, in UTC, before each screen, so ages and times
 read alike at every run. The status bar shows 12:00 with full Wi-Fi and
 battery; animations are off while it runs, and the clock, time zone and
@@ -251,13 +252,12 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
-A local build follows no channel, so it never shows the update toast by
-itself. For its pictures, a debug build started with the `update_preview`
-extra (`available`, `downloading` at 40 %, `installing`, or `failed` for a
-download cut by the network) shows that state
-of a made-up edge release:
-`adb shell am start --activity-single-top -n casa.nerds.lookout/.MainActivity --es update_preview downloading`
-(single top, so a running app takes the extra).
+Any build honours `demo_now` and `demo_quiet`, release builds too: they only
+change what the read-only demo cluster answers, which a real cluster never
+reads, so another app sending them changes nothing else.
+
+The update toast needs a release to offer: "Testing updates on an emulator"
+under "Updates in the app" serves one from the PC.
 
 With `--readme` (`mise run screenshots`) it also writes the screenshots the
 README is drawn from (`docs/screenshots/`, half size) and runs
@@ -300,7 +300,20 @@ stats) and a kube-state-metrics that watches pods, and in the namespace
 `logging` a single-node VictoriaLogs fed by a vlagent that reads the
 container logs of each node (seven days kept, on a 1 Gi claim), so every
 integration screen, kind page, chart, Now item and log history has data. No operator runs: the objects carry
-the status a real one would write, with dates set relative to the load. It
+the status a real one would write, with dates set relative to the load.
+`autoscalers.yaml` and `autoscaling.yaml` hold the node autoscalers:
+Karpenter's NodePools (`default` at its limits, `gpu` whose EC2NodeClass
+finds no subnet), NodeClaims ready, drifted and being replaced, failing to
+launch and never registered, a ProvisioningRequest, a batch in the
+namespace `autoscaling` that no node can take, and a stand-in of Cluster
+Autoscaler in kube-system (a Deployment and a Service named as its chart
+names them, and the status it publishes, with a node group in backoff).
+`autoscalers.sh` writes Cluster Autoscaler's events on the batch's pods;
+events last an hour, so run it again to see them. The status reads as
+silent 10 min after a load, as a Cluster Autoscaler that stopped would:
+load the fixtures again to see it healthy. The pages were checked against
+the upstream CRDs (Karpenter v1.15.2, its AWS provider v1.15.4) on a
+throwaway kind cluster; the fixtures' CRDs are schemaless. It
 also creates namespaces to try the shell in. `shell` has a busybox Deployment
 with two replicas and a `pause` pod, whose image has no shell.
 `shell-restricted` enforces the restricted Pod Security Standard on its `pause`
@@ -315,6 +328,16 @@ tags of the same busybox, which also gives them revisions to roll back to;
 exist, and after a minute its rollout is `ProgressDeadlineExceeded`. A
 ReplicaSet no Deployment owns (`alone`) is there for the page of one that
 can be scaled.
+
+`mise run dev:fixtures:netpol` loads network policies of the three families
+Lookout reads, after the examples of their docs, in the namespaces
+`netpol-shop` (web, api, db) and `netpol-ops` (prometheus): the CRDs of
+Cilium (v1.20.5) and Calico (v3.33.1) come from their upstream releases, and
+neither CNI runs, so kindnet enforces nothing and the objects are only read.
+Calico's `projectcalico.org/v3` needs its API server, which is not installed:
+the Calico fixtures are `crd.projectcalico.org/v1`, of the same shape. The
+unit tests read these objects as the cluster served them
+(`app/src/test/resources/netpol`).
 
 The log store keeps the lines of pods that are gone. To get one, run a pod
 that writes and delete it; its events stay an hour, so it can still be
@@ -681,9 +704,10 @@ KiB), both at each new node list and off the main thread, and "Machines:
 (budget 2, 19 KiB; worst run 3.5 ms), on the main thread when the list
 changes, not at each frame.
 
-The profile build takes the `demo_machines` extra too
-(`adb shell am start -n casa.nerds.lookout/.MainActivity --ei demo_machines 494`),
-to measure the tab on the emulator. The frames read that day say nothing:
+Every build takes the `demo_machines` extra
+(`adb shell am start -n casa.nerds.lookout/.MainActivity --ei demo_machines 494`,
+2000 at most), so the release and the profile builds can be started on a
+large demo to measure the tab on the emulator. The frames read that day say nothing:
 with the host at a load of 35 the emulator drew every frame late in every
 variant, the cards of before included (frame time p50 150 to 450 ms; the
 tab settled 1.3 to 2.0 s after the tap as rows and as a grid, 0.9 to 3.7 s
@@ -855,10 +879,10 @@ index), drawing the lists.
 `.github/workflows/ci.yml` checks every pull request against `main` the
 same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
 the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
-like local builds, and a debug APK as `lookout-pr-<number>-debug`. Only a debug
-build honours the debug-only intent extras (`demo_quiet`, `demo_machines`,
-`update_preview`), so a check that needs one installs the debug APK. To try a
-pull request on an emulator without building it:
+like local builds. That APK takes the demo's intent extras and the test
+source of updates (see "Taking screenshots" and "Testing updates on an
+emulator"), so no check needs a debug build. To try a pull request on an
+emulator without building it:
 
 ```sh
 gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xargs -I{} gh run list -b {} -w CI -L 1 --json databaseId -q '.[0].databaseId')" -n lookout-pr-<number> -D /tmp/pr-apk
@@ -887,7 +911,8 @@ store owns the updates: the Settings card, the toast, the dot on the gear,
 the daily job and the install are all absent.
 
 A build belongs to the channel its versionName shows (`edge-...` or `X.Y.Z`)
-and only follows that one; a local build (`dev`) follows none. Edge reads
+and only follows that one; a local build (`dev`) follows none, but edge
+when a test source is set (below). Edge reads
 `version.json` of the `edge` release; stable asks the GitHub API for the
 highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
 A release is an update when its versionCode is higher than the installed one.
@@ -904,8 +929,14 @@ running build itself, so from the second update on) and the app is not on
 screen, followed by a notification naming the new version. Otherwise a toast
 above the tab bar says it is ready, with Update and a cross; Update turns
 into the download's progress, then a spinner until Android's prompt, and
-comes back with the reason when either fails. Once dismissed,
-that release keeps only a dot on the Settings gear of Now, and the Settings
+comes back with the reason when either fails. The installer opens only
+while Lookout is on screen: when it left during the download, the release
+waits, and the toast, the Settings card and a notification offer the install
+on return. A horizontal swipe past
+its threshold, either way and in every state, dismisses it like the cross;
+a shorter drag springs back. Once dismissed,
+that release keeps only a dot on the Settings gear of Now, while it is
+found, downloads (or failed to), is downloaded or installs, and the Settings
 card installs it. A notification says it too. Android asks to
 confirm that install and, the first time, to allow Lookout to install apps.
 Notifications need the permission asked when the switch is turned on; the
@@ -915,6 +946,39 @@ The SHA-256 guards against a broken download, not against a forged release:
 `version.json` and the APK come from the same place. What an update can be is
 bounded by HTTPS to GitHub, write access to this repository, and Android
 refusing an APK signed with another key (see below for what that key proves).
+
+#### Testing updates on an emulator
+
+A local or pull request build follows no channel, so it never shows the
+update toast by itself. To check the toast through the real check, download
+and install, serve an APK as a newer edge release from the PC, here the
+pull request's APK from CI (see above):
+
+```bash
+ANDROID_SERIAL=emulator-5554 dev/update/serve.py /tmp/pr-apk/app-release.apk --rate 300   # until Ctrl-C
+adb -s emulator-5554 shell am force-stop casa.nerds.lookout   # in another terminal, then open Lookout
+```
+
+`dev/update/serve.py` serves `edge/version.json` (versionCode 999999, the
+APK's size and SHA-256) and `edge/lookout-edge.apk` on port 8765, reaches
+it from the emulator with `adb reverse`, and writes `http://127.0.0.1:8765`
+to `/sdcard/Android/data/casa.nerds.lookout/files/update-source`. Lookout
+reads that file when it starts (`UpdateTestSource`): a build without a
+channel then follows edge, and checks, downloads and installs from that URL
+in place of GitHub. Check for updates in Settings, Updates, or turn them on:
+the toast offers the release. `--rate` (KiB a second) slows the download to
+show its progress, `--cut 0.5` breaks it halfway for a failed download, and
+Update once it is downloaded hands it to Android's installer. Ctrl-C removes
+the file and the reverse; restart the app after.
+
+Only adb writes that file: it is in the app's own external files dir, which
+no other app can write from Android 11. On Android 10 an app with the
+storage permission could, so Lookout ignores the file there. Plain
+HTTP is allowed to the phone's loopback only
+(`res/xml/network_security_config.xml`). Whatever the source serves, Android
+installs an APK only when the installed build's key signed it: a local or CI
+build (`dev/debug.keystore`) takes the APK served, a published build refuses
+one the release key did not sign.
 
 ### Signing
 

@@ -51,6 +51,10 @@ run = "dev/screenshots/take.py"
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
 
+[tasks."dev:fixtures:netpol"]
+description = "Load network policies of Kubernetes, Cilium and Calico (their CRDs at pinned releases, no CNI running) into the kind test cluster ($KUBECONFIG)"
+run = "dev/fixtures/netpol.sh"
+
 [tasks."dev:skeleton"]
 description = "Create every create-editor skeleton of SchemaSkeletonTest, empty values filled, in a server-side dry run on the kind cluster of $KUBECONFIG (GATEWAY_API_CRDS: a directory of Gateway API CRDs to apply first)"
 run = "dev/skeleton/check.sh"

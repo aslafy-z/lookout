@@ -1,0 +1,17 @@
+{
+ "kind": "ConfigMap",
+ "apiVersion": "v1",
+ "metadata": {
+  "name": "cluster-autoscaler-status",
+  "namespace": "kube-system",
+  "uid": "ccb1a3a2-affc-4121-834a-99535f42db26",
+  "resourceVersion": "2002",
+  "creationTimestamp": "2026-12-08T05:10:25Z",
+  "annotations": {
+   "cluster-autoscaler.kubernetes.io/last-updated": "2026-12-08T05:10:25Z"
+  }
+ },
+ "data": {
+  "status": "time: \"2026-12-08T05:10:25Z\"\nautoscalerStatus: Running\nclusterWide:\n  health:\n    status: Healthy\n    nodeCounts:\n      registered:\n        total: 7\n        ready: 6\n        notStarted: 1\n        unready:\n          total: 0\n          resourceUnready: 0\n      longUnregistered: 0\n      unregistered: 0\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-11-18T05:10:25Z\"\n  scaleUp:\n    status: InProgress\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T05:07:25Z\"\n  scaleDown:\n    status: CandidatesPresent\n    candidates: 1\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T04:58:25Z\"\nnodeGroups:\n- name: eks-general-a\n  health:\n    status: Healthy\n    nodeCounts:\n      registered:\n        total: 4\n        ready: 3\n        notStarted: 1\n        unready:\n          total: 0\n          resourceUnready: 0\n      longUnregistered: 0\n      unregistered: 0\n    cloudProviderTarget: 5\n    minSize: 2\n    maxSize: 10\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-11-18T05:10:25Z\"\n  scaleUp:\n    status: InProgress\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T05:07:25Z\"\n  scaleDown:\n    status: NoCandidates\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T05:07:25Z\"\n- name: eks-general-b\n  health:\n    status: Healthy\n    nodeCounts:\n      registered:\n        total: 3\n        ready: 3\n        notStarted: 0\n        unready:\n          total: 0\n          resourceUnready: 0\n      longUnregistered: 0\n      unregistered: 0\n    cloudProviderTarget: 3\n    minSize: 2\n    maxSize: 3\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-11-18T05:10:25Z\"\n  scaleUp:\n    status: NoActivity\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-06T05:10:25Z\"\n  scaleDown:\n    status: CandidatesPresent\n    candidates: 1\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T04:58:25Z\"\n- name: eks-gpu\n  health:\n    status: Healthy\n    nodeCounts:\n      registered:\n        total: 0\n        ready: 0\n        notStarted: 0\n        unready:\n          total: 0\n          resourceUnready: 0\n      longUnregistered: 0\n      unregistered: 0\n    cloudProviderTarget: 0\n    minSize: 0\n    maxSize: 2\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-11-18T05:10:25Z\"\n  scaleUp:\n    status: Backoff\n    backoffInfo:\n      errorCode: InsufficientInstanceCapacity\n      errorMessage: We currently do not have sufficient g5.xlarge capacity in the Availability Zone you requested (eu-west-1a).\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-12-08T05:04:25Z\"\n  scaleDown:\n    status: NoCandidates\n    lastProbeTime: \"2026-12-08T05:10:25Z\"\n    lastTransitionTime: \"2026-11-18T05:10:25Z\"\n"
+ }
+}

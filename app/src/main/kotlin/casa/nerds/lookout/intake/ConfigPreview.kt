@@ -1,12 +1,15 @@
 package casa.nerds.lookout.intake
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.aws.AwsConfig
+import casa.nerds.lookout.cloud.aws.AwsWay
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 
 /**
@@ -26,6 +29,16 @@ sealed interface ConfigPreview {
 
   class Talos(val text: String, val contexts: List<Line>) : ConfigPreview
 
+  /**
+   * The AWS CLI's config or credentials file, or both: [config] as read, a line per profile with
+   * the way it signs in or why a phone cannot, and [note] on the lines that were skipped.
+   */
+  class Aws(val config: AwsConfig, val contexts: List<Line>, val note: Txt? = null) : ConfigPreview {
+    /** How many profiles hold an access key, which the import keeps. */
+    val keys: Int
+      get() = config.withKeys.size
+  }
+
   /** Nothing to add: [why], the [fix] when there is one, and the parser's own words in [detail]. */
   class Refused(val why: Txt, val fix: Txt? = null, val detail: String? = null) : ConfigPreview
 
@@ -33,7 +46,7 @@ sealed interface ConfigPreview {
    * A context by its [name], with [where] it leads (a server, endpoints) or the [problem] that
    * keeps it from working and its [fix]. [rancher] is the way it takes to a cluster of Rancher.
    */
-  data class Line(val name: String, val where: String?, val problem: Txt?, val fix: Txt? = null, val rancher: RancherRoute? = null) {
+  data class Line(val name: String, val where: String?, val problem: Txt?, val fix: Txt? = null, val rancher: RancherRoute? = null, val about: Txt? = null) {
     /** That way, in plain words. */
     val route: Txt?
       get() = rancher?.words
@@ -45,6 +58,7 @@ sealed interface ConfigPreview {
         when (PastedConfig.of(text)) {
           PastedConfig.KUBECONFIG -> kubeconfig(text)
           PastedConfig.TALOSCONFIG -> talosconfig(text)
+          PastedConfig.AWS -> aws(text)
           PastedConfig.UNKNOWN -> Refused(txt(R.string.import_unknown))
         }
       } catch (e: ConfigException) {
@@ -72,6 +86,22 @@ sealed interface ConfigPreview {
         },
       )
     }
+
+    private fun aws(text: String): ConfigPreview {
+      val (config, skipped) = AwsConfig.parse(text)
+      if (config.names.isEmpty()) return Refused(txt(R.string.aws_no_profile), txt(R.string.aws_no_profile_fix))
+      val note = skipped.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.aws_skipped_lines, it.size, it.joinToString(", ")) }
+      return Aws(config, config.names.sorted().map { name -> line(name, config.way(name)!!) }, note)
+    }
+
+    /** A profile's line: the way it signs in, or why a phone cannot. */
+    private fun line(name: String, way: AwsWay): Line =
+      when (way) {
+        is AwsWay.Sso -> Line(name, way.startUrl, null, about = way.roleArn?.let { txt(R.string.cloud_method_aws_sso_role, way.roleName, way.accountId, it) } ?: txt(R.string.cloud_method_aws_sso, way.roleName, way.accountId))
+        is AwsWay.Keys -> Line(name, null, null, about = way.roleArn?.let { txt(R.string.cloud_method_aws_keys_role, it) } ?: txt(R.string.cloud_method_aws_keys))
+        is AwsWay.MissingKeys -> Line(name, null, null, about = way.roleArn?.let { txt(R.string.aws_way_missing_keys_role, way.keysProfile, it) } ?: txt(R.string.aws_way_missing_keys, way.keysProfile))
+        is AwsWay.Unusable -> Line(name, null, way.why)
+      }
 
     private fun problem(name: String, where: String?, e: Throwable): Line = (e as? ConfigException)?.let { Line(name, where, it.what, it.fix) } ?: Line(name, where, e.txt())
   }

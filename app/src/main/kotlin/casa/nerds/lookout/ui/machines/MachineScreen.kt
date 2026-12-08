@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -245,7 +247,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
           val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
-          if (alerts > 0) LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) }
+          // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
+          val links = detail?.links.orEmpty()
+          if (alerts > 0 || links.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+              items(links) { link -> LinkChip(link) { navigate(link.target) } }
+            }
+          }
         }
         // Charts over time need a metrics store; what the machine uses now is on the Overview.
         val charts = detail != null && metricsSource() == MetricsSource.STORE

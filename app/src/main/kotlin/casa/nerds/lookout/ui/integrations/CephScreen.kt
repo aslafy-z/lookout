@@ -7,18 +7,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -50,14 +47,16 @@ import casa.nerds.lookout.integrations.CephCheck
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephMetrics
 import casa.nerds.lookout.integrations.CephOsd
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.objects.ObjectScreen
+import casa.nerds.lookout.ui.objects.rowList
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPoolRow
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.CephReads
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Series
-import casa.nerds.lookout.navigation.CephClusterKey
-import casa.nerds.lookout.navigation.CephPoolKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
@@ -101,27 +100,37 @@ internal fun rememberCephMetrics(series: CephSeries, namespace: String, alone: B
 }
 
 /**
- * Every CephCluster of the cluster in use, one at a time: with several, chips choose, and the
- * one that needs a look first shows unless [wanted] names another.
+ * The Ceph view: the page of a CephCluster of the cluster in use, the one that needs a look
+ * first. With several, chips under its header choose another. Without one, a line says so.
  */
 @Composable
-fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: CephClusterKey? = null) {
+fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  var chosen by rememberSaveable { mutableStateOf(wanted?.namespace) }
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
-    WhenOn(IntegrationKind.ROOK_CEPH) {
-      LoadContent(cluster?.let { app.data(it).cephClusters }) { all ->
-        val ordered = remember(all) { Ceph.byTrouble(all) }
-        val shown = ordered.firstOrNull { it.metadata.namespace == chosen } ?: ordered.firstOrNull()
-        Column(Modifier.fillMaxSize()) {
-          if (ordered.size > 1) ClusterChips(ordered, shown) { chosen = it }
-          // Each cluster has its own reads and its own scroll position.
-          key(shown?.metadata?.namespace) { ClusterContent(shown, alone = ordered.size == 1, navigate = navigate) }
-        }
+  val clusters = cluster?.let { app.data(it).cephClusters }
+  val all = loaded(clusters).value
+  val ordered = remember(all) { all?.let(Ceph::byTrouble) }
+  var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+  val shown = ordered?.let { list -> list.firstOrNull { it.metadata.namespace == chosen } ?: list.firstOrNull() }
+  if (ordered == null || shown == null || !integrationOn(IntegrationKind.ROOK_CEPH)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+      ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
+      WhenOn(IntegrationKind.ROOK_CEPH) {
+        // In a list, so the pull that reads again still works.
+        LoadContent(clusters) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
       }
     }
+    return
+  }
+  // Each cluster has its own page, with its own reads and scroll position.
+  key(shown.metadata.namespace, shown.metadata.name) {
+    ObjectScreen(
+      ObjectKey("CephCluster", shown.metadata.namespace, shown.metadata.name, KnownVersions.CEPH),
+      onBack = onBack,
+      navigate = navigate,
+      openTab = openTab,
+      above = { if (ordered.size > 1) ClusterChips(ordered, shown) { chosen = it } },
+    )
   }
 }
 
@@ -141,22 +150,23 @@ private fun ClusterChips(clusters: List<CephCluster>, shown: CephCluster?, onCho
   }
 }
 
+/**
+ * The Overview of a CephCluster's page, above the sections every object has: its version and
+ * health, the checks Ceph reports, its capacity, its placement groups and recovery as the
+ * metrics store tells them, its OSDs, and its pools, filesystems and object stores. Each part
+ * has its own read and its own line of state.
+ */
 @Composable
-private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -> Unit) {
+internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): DesignedOverview {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  if (c == null || cluster == null) {
-    // In a list, so the pull that reads again still works.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } }
-    return
-  }
   val namespace = c.metadata.namespace
   val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), ::versionOf, namespace) })
   val parts = loaded(rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) })
-  val nodes = loaded(app.data(cluster).nodes).value
+  val clusters = cluster?.let { loaded(app.data(it).cephClusters).value }
+  val nodes = cluster?.let { loaded(app.data(it).nodes).value }
   val series = rememberCephSeries()
-  val derived = rememberCephMetrics(series, namespace, alone)
+  val derived = rememberCephMetrics(series, namespace, alone = clusters?.size == 1)
   val osds by
     produceState<List<CephOsd>?>(null, parts.value, nodes, derived) {
       val of = parts.value
@@ -165,106 +175,93 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
         else withContext(Dispatchers.Default) { Ceph.osds(of.pods, of.deployments, nodes.orEmpty().filterNot { it.isReady }.map { it.metadata.name }.toSet(), derived?.metrics?.osds.orEmpty()) }
     }
   val checks = remember(c) { Ceph.checks(c.status.ceph.details) }
-  var unfolded by rememberSaveable { mutableStateOf(false) }
+  val unfolded = rememberSaveable { mutableStateOf(false) }
   val status = c.status
   val capacity = status.ceph.capacity
-
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom)) {
-    item(key = "identity") {
-      Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Selectable(Modifier.weight(1f)) {
-            Text(listOfNotNull(c.metadata.name.takeIf { it != namespace }, namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          }
-          status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
-        }
-        Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
-      }
-    }
-    itemsIndexed(checks, key = { _, check -> "check-" + check.first }) { i, (code, check) ->
-      Column {
-        if (i > 0) Hairline()
-        CheckRow(code, check)
-      }
-    }
-    if (capacity.bytesTotal > 0) {
-      item(key = "capacity") {
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Selectable {
-            Text(
-              stringResource(R.string.ceph_capacity, bytes(capacity.bytesUsed.toDouble()), bytes(capacity.bytesTotal.toDouble()), bytes(capacity.bytesAvailable.toDouble())),
-              style = MaterialTheme.typography.bodyMedium,
-            )
-          }
-          ProgressBar({ capacity.bytesUsed.toFloat() / capacity.bytesTotal }, warnFrom = USAGE_WARN)
-        }
-      }
-    }
-
-    item(key = "pgs-title") { CephSection(stringResource(R.string.ceph_pgs)) }
-    item(key = "pgs") { PgSection(series, derived) }
-
-    val listed = osds
-    item(key = "osds-title") { CephSection(stringResource(R.string.ceph_osds), listed?.takeIf { it.isNotEmpty() }?.let { all -> stringResource(R.string.ceph_osd_count, all.count { !it.down }, all.size) }, warn = listed?.any { it.down } == true) }
-    when {
-      parts.value == null -> item(key = "osds-state") { StateLine(parts, stringResource(R.string.ceph_osds_reading)) }
-      listed == null -> Unit
-      listed.isEmpty() -> item(key = "osds-none") { Note(stringResource(R.string.ceph_osds_none), Modifier.padding(horizontal = 4.dp)) }
-      else -> {
-        val fold = listed.size > OSD_FOLD
-        val fine = listed.count { it.why == null }
-        val rows = if (fold && !unfolded) listed.filter { it.why != null } else listed
-        itemsIndexed(rows, key = { _, o -> "osd-" + o.id }) { i, o ->
-          Column {
-            if (i > 0) Hairline()
-            OsdRow(o, namespace, navigate)
-          }
-        }
-        if (fold && fine > 0) {
-          item(key = "osds-fold") {
-            Column {
-              if (rows.isNotEmpty()) Hairline()
-              FoldRow(pluralStringResource(R.plurals.ceph_osds_fine, fine, fine), unfolded) { unfolded = !unfolded }
+  return DesignedOverview(
+    items = {
+      item(key = "ceph-identity") {
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Selectable(Modifier.weight(1f)) {
+              Text(listOfNotNull(c.metadata.name.takeIf { it != namespace }, namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             }
+            status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
           }
+          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
         }
       }
-    }
-
-    val rows = pools.value
-    when {
-      rows == null -> {
-        item(key = "pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
-        item(key = "pools-state") { StateLine(pools, stringResource(R.string.ceph_pools_reading)) }
-      }
-      rows.isEmpty() -> {
-        item(key = "pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
-        item(key = "pools-none") { Note(stringResource(R.string.ceph_pools_none), Modifier.padding(horizontal = 4.dp)) }
-      }
-      else ->
-        CephPoolKind.entries.forEach { kind ->
-          val ofKind = rows.filter { it.kind == kind }
-          if (ofKind.isEmpty()) return@forEach
-          item(key = "title-$kind") {
-            CephSection(
-              stringResource(
-                when (kind) {
-                  CephPoolKind.BLOCK -> R.string.ceph_pools
-                  CephPoolKind.FILESYSTEM -> R.string.ceph_filesystems
-                  CephPoolKind.OBJECT_STORE -> R.string.ceph_object_stores
-                }
+      rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
+      if (capacity.bytesTotal > 0) {
+        item(key = "ceph-capacity") {
+          Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Selectable {
+              Text(
+                stringResource(R.string.ceph_capacity, bytes(capacity.bytesUsed.toDouble()), bytes(capacity.bytesTotal.toDouble()), bytes(capacity.bytesAvailable.toDouble())),
+                style = MaterialTheme.typography.bodyMedium,
               )
-            )
+            }
+            ProgressBar({ capacity.bytesUsed.toFloat() / capacity.bytesTotal }, warnFrom = USAGE_WARN)
           }
-          itemsIndexed(ofKind, key = { _, p -> "$kind-" + p.name }) { i, p ->
-            Column {
-              if (i > 0) Hairline()
-              PoolRow(p, derived?.metrics) { navigate(CephPoolKey(kind.kind, namespace, p.name)) }
+        }
+      }
+
+      item(key = "ceph-pgs-title") { CephSection(stringResource(R.string.ceph_pgs)) }
+      item(key = "ceph-pgs") { PgSection(series, derived) }
+
+      val listed = osds
+      item(key = "ceph-osds-title") { CephSection(stringResource(R.string.ceph_osds), listed?.takeIf { it.isNotEmpty() }?.let { all -> stringResource(R.string.ceph_osd_count, all.count { !it.down }, all.size) }, warn = listed?.any { it.down } == true) }
+      when {
+        parts.value == null -> item(key = "ceph-osds-state") { StateLine(parts, stringResource(R.string.ceph_osds_reading)) }
+        listed == null -> Unit
+        listed.isEmpty() -> item(key = "ceph-osds-none") { Note(stringResource(R.string.ceph_osds_none), Modifier.padding(horizontal = 4.dp)) }
+        else -> {
+          val fold = listed.size > OSD_FOLD
+          val fine = listed.count { it.why == null }
+          val open = unfolded.value
+          val rows = if (fold && !open) listed.filter { it.why != null } else listed
+          rowList("ceph-osd", rows) { o -> OsdRow(o, namespace, navigate) }
+          if (fold && fine > 0) {
+            item(key = "ceph-osds-fold") {
+              Column {
+                if (rows.isNotEmpty()) Hairline()
+                FoldRow(pluralStringResource(R.plurals.ceph_osds_fine, fine, fine), open) { unfolded.value = !open }
+              }
             }
           }
         }
-    }
-  }
+      }
+
+      val rows = pools.value
+      when {
+        rows == null -> {
+          item(key = "ceph-pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
+          item(key = "ceph-pools-state") { StateLine(pools, stringResource(R.string.ceph_pools_reading)) }
+        }
+        rows.isEmpty() -> {
+          item(key = "ceph-pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
+          item(key = "ceph-pools-none") { Note(stringResource(R.string.ceph_pools_none), Modifier.padding(horizontal = 4.dp)) }
+        }
+        else ->
+          CephPoolKind.entries.forEach { kind ->
+            val ofKind = rows.filter { it.kind == kind }
+            if (ofKind.isEmpty()) return@forEach
+            item(key = "ceph-title-$kind") {
+              CephSection(
+                stringResource(
+                  when (kind) {
+                    CephPoolKind.BLOCK -> R.string.ceph_pools
+                    CephPoolKind.FILESYSTEM -> R.string.ceph_filesystems
+                    CephPoolKind.OBJECT_STORE -> R.string.ceph_object_stores
+                  }
+                )
+              )
+            }
+            rowList("ceph-$kind", ofKind) { p -> PoolRow(p, derived?.metrics) { navigate(ObjectKey(kind.kind, namespace, p.name, KnownVersions.CEPH)) } }
+          }
+      }
+    },
+  )
 }
 
 /** One health check as Ceph words it, with its code: data to read, nothing to open. */

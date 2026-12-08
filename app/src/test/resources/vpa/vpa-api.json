@@ -1,0 +1,80 @@
+{
+    "apiVersion": "autoscaling.k8s.io/v1",
+    "kind": "VerticalPodAutoscaler",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"autoscaling.k8s.io/v1\",\"kind\":\"VerticalPodAutoscaler\",\"metadata\":{\"annotations\":{},\"name\":\"api\",\"namespace\":\"vpa-lab\"},\"spec\":{\"resourcePolicy\":{\"containerPolicies\":[{\"containerName\":\"api\",\"controlledResources\":[\"cpu\",\"memory\"],\"maxAllowed\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"minAllowed\":{\"cpu\":\"25m\",\"memory\":\"64Mi\"}},{\"containerName\":\"proxy\",\"mode\":\"Off\"}]},\"targetRef\":{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"name\":\"api\"},\"updatePolicy\":{\"updateMode\":\"Recreate\"}}}\n"
+        },
+        "creationTimestamp": "2026-12-08T00:59:20Z",
+        "generation": 1,
+        "name": "api",
+        "namespace": "vpa-lab",
+        "resourceVersion": "112993",
+        "uid": "8926af88-ac92-4c6d-903b-d4991909ec80"
+    },
+    "spec": {
+        "resourcePolicy": {
+            "containerPolicies": [
+                {
+                    "containerName": "api",
+                    "controlledResources": [
+                        "cpu",
+                        "memory"
+                    ],
+                    "maxAllowed": {
+                        "cpu": "1",
+                        "memory": "1Gi"
+                    },
+                    "minAllowed": {
+                        "cpu": "25m",
+                        "memory": "64Mi"
+                    }
+                },
+                {
+                    "containerName": "proxy",
+                    "mode": "Off"
+                }
+            ]
+        },
+        "targetRef": {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "api"
+        },
+        "updatePolicy": {
+            "updateMode": "Recreate"
+        }
+    },
+    "status": {
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-08T00:59:32Z",
+                "status": "True",
+                "type": "RecommendationProvided"
+            }
+        ],
+        "recommendation": {
+            "containerRecommendations": [
+                {
+                    "containerName": "api",
+                    "lowerBound": {
+                        "cpu": "25m",
+                        "memory": "262144k"
+                    },
+                    "target": {
+                        "cpu": "143m",
+                        "memory": "429496729"
+                    },
+                    "uncappedTarget": {
+                        "cpu": "143m",
+                        "memory": "429496729"
+                    },
+                    "upperBound": {
+                        "cpu": "612m",
+                        "memory": "1Gi"
+                    }
+                }
+            ]
+        }
+    }
+}

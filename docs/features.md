@@ -36,6 +36,48 @@ opens on it, marked with the time it was read, while fresh data loads.
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
+  With the Vertical Pod Autoscaler found, a workload with a container
+  OOMKilled in the last hour whose memory limit, or else request, is below
+  the target of the VPA that sizes it: one item per workload, naming the
+  container, what it had and the target, opening the VPA (a workload
+  without a VPA has no such item).
+  With Karpenter found, a tile counts its NodePools that can launch (Ready
+  and under their limits) of all, amber while a pool or a NodeClaim has an
+  item; it opens that pool when one alone is flagged, else the NodePools in
+  Search, whose rows say "At its limits" or "Not ready". With Cluster
+  Autoscaler found by its status, a tile counts its node groups healthy and
+  not in backoff of all ("5/5 node groups"; its state in the page's words,
+  "Healthy", "Not reporting", when it has no group), amber while it has an
+  item, opening its page. The tiles of the integrations
+  stand three to a row, as many rows as they need.
+  With Karpenter found, its NodePools that launch no node (at 95 % of a
+  limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
+  fail to register), only while pods wait for a node, with how many wait;
+  and its NodeClaims stuck before they are ready: a launch failing for over
+  2 min, a node not joined 10 min after the launch, a node not finished
+  starting 10 min after it joined, each with what Karpenter says. With
+  Cluster Autoscaler found by its status, the autoscaler when it is
+  Unhealthy (it stops scaling) or silent (its status not written for
+  10 min: it does not run, a red item), and each node group in backoff with
+  the cloud's error. A pod the scheduler cannot place carries what a node
+  autoscaler said last about it: Cluster Autoscaler adding nodes (the group
+  and its size) or not, and why (a group at its maximum size, a selector no
+  group matches, the cluster at its maximum), Karpenter making room on a
+  NodeClaim or refusing with its reason. A failing, not ready, stuck
+  starting or stuck terminating workload whose pods sit on a node Karpenter
+  (`karpenter.sh/disrupted`) or Cluster Autoscaler
+  (`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
+  the failure may be the drain.
+  It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
+  VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of
+  every Prometheus, Prometheus agent and vmagent the operators run, one item
+  per object with how many are down and the last error in plain words
+  ("Nothing listens on that port."), failing when all are; or whose selector
+  picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
+  the VictoriaMetrics operator converted from a Prometheus operator object
+  shows on that object's item, and an alert about a Service or Pod a down
+  target scrapes (TargetDown names the Service) is one more line on it.
   With an Alertmanager in use it lists the alerts that page: firing with a
   severity of `critical` or `page`, neither silenced nor inhibited, one item
   per alert name with the count of its instances, opening the alert's page
@@ -195,7 +237,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   Wi-Fi only, never while the battery is low, and later when Android defers
   it (Doze, app standby). Each read asks what Now needs for its list, once:
   nodes, pods, Jobs, claims, warning events and the integrations Now
-  lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux, Helm);
+  lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux,
+  Karpenter, Cluster Autoscaler, Helm); the warning events alone tell
+  nothing of Cluster Autoscaler's words on a pod, which are Normal events;
   no watch, no log, no metric, and no Talos call: Talos and etcd items stay
   as Now last saw them. It saves the same encrypted snapshot Now saves, so
   the app opens on it. The widget is also drawn again whenever Now saves,
@@ -347,12 +391,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
   kind, counted from Search's index, each kind opening Search on
   `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
-  autoscaler and the disruption budgets that cover its pods, one row each
-  opening their page, in the words of that page: the autoscaler's headline
-  with the amber glyph when it cannot scale, its metrics are not read or it
-  is held at its maximum past its target, else what it sets and its range
-  ("sets 2 replicas, 1 to 2"); a budget's headline, amber when it lets no
-  pod go.
+  autoscalers and the disruption budgets that cover its pods under
+  "Autoscalers and budgets", one row each opening their page, in the words
+  of that page: the autoscaler's headline with the amber glyph when it
+  cannot scale, its metrics are not read or it is held at its maximum past
+  its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
+  a budget's headline, amber when it lets no pod go.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname
@@ -386,7 +430,115 @@ opens on it, marked with the time it was read, while fresh data loads.
   only in a version it does not know opens on the plain page, with one gray
   line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
+  (Ready, revision, source); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  (the workload they size, linked; the update mode in plain words, an unknown
+  one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
+  ConfigUnsupported in plain words; per container the target and its range
+  from lower to upper bound next to the requests of the running pods, the
+  biggest gap said as "memory requests 64 MiB, VPA targets 410 MiB", and
+  folded under it the uncapped target, the allowed range and what it
+  controls; an HPA on the same workload and resource while the VPA applies
+  its targets to running pods is said to fight it, amber).
+  A VPA served only in a version the page was not written for (any but
+  `v1`) opens on the generic page with one gray line saying so;
+  VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
+  Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
+  row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
+  its biggest gap, amber when an HPA fights it, opening the VPA.
+  A Karpenter NodePool says what it may launch in
+  words (instance categories, families and generations, capacity type, zones,
+  architectures; any other requirement as its label), its limits against
+  what it uses as bars that turn amber at 85 % and red at 95 % ("At its
+  limit: no node launches past it"), how it consolidates and after how long,
+  when its nodes expire, each disruption budget with how many nodes may go
+  at a time, for which reasons, and for a scheduled one its window and
+  whether it holds now (in UTC, as Karpenter reads it), its weight, taints
+  and NodeClass, its conditions in plain words, and its NodeClaims with their
+  instance, capacity type, zone and node. A NodeClaim says where it stands
+  (launching, registering, initializing, ready, being replaced and why), its
+  instance, capacity type, zone and age, when it expires, whether it drifted
+  or can be consolidated, its capacity, and links its NodePool, its node and
+  its NodeClass; a node Karpenter made links back to its NodeClaim and
+  NodePool from its machine page. An EC2NodeClass or AKSNodeClass says
+  whether it is ready, the first condition that is not, and what it
+  launches with (image family, role, subnets with their zones, security
+  groups, images). The status ConfigMap of Cluster Autoscaler
+  (`cluster-autoscaler-status`, in the YAML of 1.30 and later or the text
+  of older releases) opens on a page of its own: healthy or not, or not
+  reporting when it was not written for 10 min, its nodes in each state,
+  its nodes of the sum of its groups' maximums ("42 nodes of 60 at most",
+  only when every group has one),
+  what scale-up and scale-down do and since when, and each node group with
+  its nodes against its size range, at its maximum, growing, in backoff with
+  the cloud's error, and its nodes to remove; it links the Deployment that
+  runs it. A ProvisioningRequest says whether it was accepted and
+  provisioned, and its pod sets; a CapacityBuffer how many spare pods it
+  holds of how many.
+  The scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig and the VM scrapes) show the namespaces and
+  selector they look with, the Services, Pods or Nodes they actually select
+  (a Service without the port an endpoint names is marked; See all opens
+  Search when the selector is labels alone), their endpoints (port, path,
+  scheme, interval, relabelings), the addresses a Probe or a scrape config
+  names, and their targets as the scrapers report them: up, down with the
+  last error in plain words and the scraper's own under it, or not scraped
+  yet, a target of a pod opening it. The headline counts the targets up;
+  one that selects nothing says where it looked. A Service's or a Pod's page
+  lists under "Scraped by" the ServiceMonitors, PodMonitors and VM scrapes
+  that pick it. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
+  show replicas ready of those wanted, version (the spec's, else what the
+  pods run), retention, storage (the claim template's size, links to the
+  claims), the external URL opening in the browser, remote writes,
+  Alertmanagers and query endpoints, their pods, and what they select of
+  each kind (ServiceMonitors, PodMonitors, Probes, ScrapeConfigs,
+  PrometheusRules, AlertmanagerConfigs): a count, opening Search when the
+  selector and its namespace selector can be said there, else unfolding the
+  names. AlertmanagerConfig and VMAlertmanagerConfig show where the route
+  sends alerts (receiver, group by, matchers, timing, sub-routes) and each
+  receiver by name and type only, never its settings. A VMAlertmanager shows
+  what the operator says of it, its replicas, version, retention, storage
+  (claim links), external URL, its pods and the VMAlertmanagerConfigs it
+  takes (a count, opening Search). VMAuth shows its host,
+  version, whether requests without credentials pass, and the VMUsers it
+  takes; VMUser its username, whether a password or token is set and from
+  which Secret, never the value (the YAML tab and Edit YAML hide them too: a
+  value left as the word `<hidden>` is kept, a new one is sent but never
+  shown in the request or the change), and what it
+  may reach. Each of these pages is held to the versions it was built for:
+  `monitoring.coreos.com/v1` (`v1alpha1` for ScrapeConfig, PrometheusAgent
+  and AlertmanagerConfig) and `operator.victoriametrics.com/v1beta1`,
+  tested against the Prometheus operator v0.95.1 and the VictoriaMetrics
+  operator v0.75.2. The object is read in such a version even when the
+  cluster prefers a newer one; a kind served only in versions the page does
+  not know opens on the generic page with one line saying so. Fields a page
+  does not know are left out.
+  Network policies share one page across their families: Kubernetes
+  NetworkPolicy (networking.k8s.io/v1), Cilium CiliumNetworkPolicy and
+  CiliumClusterwideNetworkPolicy (cilium.io/v2), and Calico NetworkPolicy and
+  GlobalNetworkPolicy (projectcalico.org/v3 through the Calico API server,
+  crd.projectcalico.org/v1 where only the CRDs are served). The headline says
+  what the policy makes of each direction ("All incoming denied", "Outgoing
+  restricted"); tiles count the pods it selects and its rules (and Calico's
+  order). Its pods are listed, each opening its page, with "See all" opening
+  Search when the selector is one namespace and plain labels; then its
+  incoming and outgoing rules, one line per peer, the ports as title and the
+  rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
+  "Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+  the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
+  an incoming rule shows the number it stands for on the selected pods
+  (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
+  show under their line, and a peer that picks pods lists the first three it
+  matches, or opens the pod when it matches one. Calico selectors are read
+  in their common forms (`==`, `!=`, `has()`, `in {}`, `all()`, joined by
+  `&&`); any other expression is shown as written and matches no pod on the
+  page. A policy is read in the version listed above even when the cluster
+  prefers a newer one; served only in a version Lookout does not know, it
+  opens on the generic page with one gray line saying so. Fields Lookout
+  does not know are ignored. A pod's page has a "Network policies" section
+  when any policy selects it: what incoming and outgoing traffic become ("All
+  denied", "Denied unless one of these policies allows it"), then one line
+  per policy, opening its page. Nothing goes to Now: a policy that selects
+  no pod is no fault. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -746,12 +898,17 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
-  of their own, and vmalert detection. An object of an integration opens on
-  the screen that knows it, from Search, Events or a link: an Argo CD
-  Application on its app, an ApplicationSet or AppProject on the apps, a
-  CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
-  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
+  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler,
+  Flux and Karpenter (by its group `karpenter.sh`, read at v1), whose kinds have pages of
+  their own, Cluster Autoscaler (by its status ConfigMap, looked for across the cluster, else
+  in kube-system; else by a Service of its chart, listed with no page), and vmalert
+  detection. An Argo CD Application, an
+  AppProject, a CephCluster and a Ceph pool, filesystem or object store
+  open on the object page, from Search, Events or a link, like any
+  object: their designed content is the Overview, with the Events and
+  YAML tabs, Edit and Delete of every object. An object of an integration
+  with a screen of its own opens on it: an ApplicationSet on the apps;
+  an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an
@@ -778,7 +935,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   state (out of sync, degraded or missing, with an error condition, health
   unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
-  app's page says why it is not synced or healthy: its
+  app opens on the object page: its sync state and health are the
+  headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
+  its actions, and its Overview says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
@@ -793,7 +952,29 @@ opens on it, marked with the time it was read, while fresh data loads.
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back.
   Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines.
+  as tab-separated lines. The app's page links its project by name, and
+  says in a sentence when the project's sync windows keep it from syncing
+  now: an open deny window that applies to it, or allow windows that apply
+  to it all closed, and whether manual syncs still run (Argo CD's rule:
+  a deny window wins, manual syncs pass a deny only when every open deny
+  window allows them).
+  - **An AppProject** has its page, for argoproj.io/v1alpha1: its
+    description, source repositories and the namespaces its apps may live
+    in, its destinations, the kinds its apps may create in words ("May
+    create only Namespace", "May create any namespaced kind except
+    NetworkPolicy", as Argo CD reads its allow and deny lists: no
+    cluster-scoped kind without an allow list, any namespaced kind without
+    one), orphaned resources monitoring and how many signature keys its
+    commits need. Its sync windows each say whether they are open now and
+    for how long, or when they next open, computed on the phone's clock in
+    each window's time zone, with what they apply to and whether manual
+    syncs run; the headline says when a deny window is open or all its
+    allow windows are closed. Its apps follow, worst first (those naming
+    it, beside it or in its source namespaces), then its roles with their
+    description, policy count and groups; their tokens are never shown. The
+    page reads the project in v1alpha1 whenever the cluster serves it, a
+    newer version preferred or not; a project served only in a version
+    Lookout does not know opens on the generic page, with a line saying so.
 - **Helm**: the releases installed with the helm CLI or library, read from
   what Helm stores: Secrets of type `helm.sh/release.v1` labelled
   `owner=helm`, and ConfigMaps with the same label for `HELM_DRIVER=configmap`.
@@ -813,7 +994,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not.
+    does not. The page has the Overview and YAML tabs of an object page:
+    the status is the headline, and the YAML tab is the manifest of the
+    latest revision, with the find and copy of any YAML tab. It holds the
+    Secrets the chart renders, so it is masked like the values until Show,
+    and its copy is marked sensitive. A release is no Kubernetes object: no
+    Events tab.
   - **The history** fills in by itself with the chart and chart version each
     revision ran. Once the latest revision is read, the older ones are read
     one at a time from the newest, behind every read a screen or a person
@@ -850,8 +1036,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its
     HelmRelease.
-- **Rook Ceph**: one screen for every CephCluster. With several, a chip per
-  cluster (its namespace, a glyph when it is not healthy) chooses, and the
+- **Rook Ceph**: the Ceph view is the object page of a CephCluster, with
+  its Events and YAML tabs. With several, a chip per cluster under the
+  header (its namespace, a glyph when it is not healthy) chooses, and the
   one that needs a look first shows: errors, warnings, then the healthy.
   Now's tile reads that same cluster. A cluster shows its namespace and
   version, its health only when that is not `HEALTH_OK`, its phase and
@@ -884,8 +1071,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   - **Block pools, filesystems, object stores**: a row each with its layout
     ("3 replicas · host · ssd", "Erasure coding 2+1"), what it stores when
     the metrics tell, and its phase as a pill only when it is not Ready.
-    A row opens the object's page: what Rook says is wrong (its message or
-    its failing condition), a chip back to its cluster, its spec
+    A row opens the object's page: its phase as the headline, what Rook
+    says is wrong under it (its message or its failing condition), a link
+    to its cluster, its spec
     (replication or erasure coding, failure domain, device class, CRUSH
     root, quota, compression, mirroring, other parameters; the metadata
     and data pools and the metadata servers of a filesystem; the pools,
@@ -893,8 +1081,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     behind it (stored, free, how full, objects, and its placement groups
     when some are not active and clean), the StorageClasses that provision
     from it (RBD by `pool` or `dataPool`, CephFS by `fsName`, buckets by
-    `objectStoreName`), each opening its page, and its conditions. Each of
-    those parts is a read of its own with its own line of state.
+    `objectStoreName`), each opening its page, then the conditions,
+    labels and annotations of every object page. The usage and the
+    StorageClasses are each a read of their own with their own line of
+    state.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -1128,7 +1318,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   holds secrets the view reads each machine once after one unlock, and a
   pull asks it again.
 - **Settings**: clusters from a kubeconfig file, the clipboard or QR codes
-  (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
+  (**File**, **Paste**, **Scan**), which also take the AWS CLI's
+  `~/.aws/config` and `~/.aws/credentials` (see Cloud sign-in), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
   codes). Importing a file with the same contexts replaces it. A stored file
@@ -1136,7 +1327,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,
   which deletes it. Another app
-  can also share a kubeconfig or a talosconfig with Lookout, as text or as a
+  can also share a kubeconfig, a talosconfig or an AWS config with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix; a file
@@ -1273,15 +1464,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   them with the cloud, and makes the same token the plugin would:
   | Plugin | What Lookout asks for | The token |
   |---|---|---|
-  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role, then a code to approve | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role (and the role of `--role-arn` to assume with its credentials), then a code to approve; or the AWS profile the kubeconfig names, from an imported `~/.aws/config` | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
   | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
   | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
   | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
   | `rancher token`, `rancher auth get-token` (Rancher) | An API key | The key itself, through Rancher's `/k8s/clusters/` address |
 
   The region of an EKS cluster comes from `--region`, `AWS_REGION` or
-  `AWS_DEFAULT_REGION`, its endpoint or its ARN; the AWS profile of the
-  laptop is named as a hint. A Rancher kubeconfig that holds its token
+  `AWS_DEFAULT_REGION`, its endpoint or its ARN, then the profile's
+  `region`. A Rancher kubeconfig that holds its token
   (Rancher's default) needs nothing of this.
   - **When it asks**: importing a kubeconfig opens the sheet of each of its
     clusters that signs in at a cloud and has no credentials yet, one after
@@ -1318,6 +1509,24 @@ opens on it, marked with the time it was read, while fresh data loads.
     typed into masked fields that the screen's saved state never holds, and
     never logged or shown again. Removing the kubeconfig deletes them. The
     read-only switch and the path of writes are those of any cluster.
+  - **AWS profiles**: `~/.aws/config` comes in the ways a kubeconfig does
+    (the QR script's AWS entries, a file, the clipboard, a share), its
+    credentials file only when it is chosen too. The import sheet lists each
+    profile with the way it signs in (IAM Identity Center with its role and
+    account and start URL, an access key, a role assumed with either) or why
+    a phone cannot (`credential_process`, `credential_source`, a web
+    identity token file, an MFA code, an external ID, a chain of roles), says
+    how many profiles hold an access key, and the lines it skipped. Only the
+    settings a sign-in uses are kept, encrypted in one file. The sheet of an
+    EKS cluster whose kubeconfig names an imported profile (or none, with a
+    `default` profile) starts from it: what it is and one button, **Get a
+    code** or **Check and keep**, with **Enter other credentials** for the
+    form. When the profile was not imported, the sheet says so with **File**,
+    **Paste** and **Scan**; a scan closes the sheet and the import opens it
+    again. A profile whose access key is in the credentials file left on the
+    laptop gets the form, its role filled in. Settings lists the imported
+    profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
+    has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig and an optional talosconfig (or explore the demo cluster), then
   the app lock and, on a build
@@ -1357,7 +1566,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
   A newer release also shows a toast over every screen but Settings, with
-  Update and a cross. After Update the toast stays: the share downloaded
+  Update and a cross; swiping it aside either way does what the cross does.
+  After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
   until its prompt. A download or an install that fails gives Update back,
   with why in one line ("This phone is offline: try again once it is
@@ -1531,8 +1741,16 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. A Namespace or a CRD asks for its name to be typed before
-  the button wakes. The request is `DELETE` on the object with
+  reclaim policy. For an Argo CD Application with the
+  `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
+  or `/foreground` form), the sheet says first, in red, that Argo CD will
+  also delete the resources the app deployed, counted from its status with
+  the largest kinds named ("Argo CD will also delete the 8 resources this
+  app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds."), and
+  asks for the app's name to be typed; without the finalizer it says those
+  resources stay. A Namespace or a CRD asks for its name to be typed too
+  before the button wakes, and so does an Argo CD app until its read says
+  it has no such finalizer. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

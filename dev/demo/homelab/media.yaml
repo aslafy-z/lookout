@@ -147,3 +147,17 @@ spec:
     default: {memory: 512Mi}
     defaultRequest: {cpu: 100m, memory: 128Mi}
     max: {memory: 8Gi}
+---
+# Immich's server is also sized by a VPA that applies its targets to running pods: on CPU it works
+# against the autoscaler above. Its recommendation is made by capture.py (VPA_RECOMMENDATIONS).
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata: {name: immich-server, namespace: media}
+spec:
+  targetRef: {apiVersion: apps/v1, kind: Deployment, name: immich-server}
+  updatePolicy: {updateMode: InPlaceOrRecreate}
+  resourcePolicy:
+    containerPolicies:
+    - containerName: immich-server
+      minAllowed: {cpu: 250m, memory: 512Mi}
+      maxAllowed: {cpu: "2", memory: 4Gi}

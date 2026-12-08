@@ -34,8 +34,13 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
+import casa.nerds.lookout.kube.Monitoring
+import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
@@ -389,6 +394,54 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
+  /**
+   * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
+   * before they are ready. Both are cluster-wide; none where the cluster serves them at no
+   * version Lookout knows.
+   */
+  val karpenterTrouble: Resource<Karpenter.Read> =
+    Resource(scope, queue) {
+      val kube = kube()
+      coroutineScope {
+        val pools = async { versionOf(Karpenter.GROUP, "NodePool")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodepools")) }.orEmpty() }
+        val claims = async { versionOf(Karpenter.GROUP, "NodeClaim")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodeclaims")) }.orEmpty() }
+        val p = pools.await()
+        val c = claims.await()
+        withContext(Dispatchers.Default) { Karpenter.read(p, c, Instant.now()) }
+      }
+    }
+
+  /**
+   * Cluster Autoscaler silent or unhealthy, its node groups in backoff, and the figures of its
+   * tile, from the status it publishes where discovery found it.
+   */
+  val autoscalerTrouble: Resource<ClusterAutoscaler.Read> =
+    Resource(scope, queue) {
+      val kube = kube()
+      integrations.ready(kube)
+      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
+      val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
+      withContext(Dispatchers.Default) {
+        val status = ClusterAutoscaler.status(cm)
+        ClusterAutoscaler.read(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
+      }
+    }
+
+  /**
+   * The workloads with a container killed for memory below the target of their
+   * VerticalPodAutoscaler. Pods are read whole only in the namespaces of a VPA, and of those only
+   * where the shared pod lines, when read, show a restart.
+   */
+  val vpaTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      val vpas = IntegrationReads.listed(kube, ::versionOf, Vpas.GROUP, Vpas.KIND, Vpas.PLURAL)
+      val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
+      val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
+      val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
+      withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
+    }
+
   /** The Flux Kustomizations and HelmReleases that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
@@ -396,6 +449,54 @@ class ClusterData(
       withContext(Dispatchers.Default) {
         val now = Instant.now()
         (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
+      }
+    }
+
+  /**
+   * The ServiceMonitors, PodMonitors, Probes, ScrapeConfigs and VM scrapes with targets down,
+   * from the targets of every Prometheus, Prometheus agent and vmagent of the operators, and
+   * those whose selector picks nothing: Services are read for it, Pods and Nodes taken from
+   * [pods] and [nodes] once they are read. A VM scrape the VictoriaMetrics operator converted
+   * from a Prometheus operator object of the same name is told on that object's item.
+   */
+  val scrapeTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue, poll = WORKLOAD_POLL) {
+      val kube = kube()
+      val found = integrations.ready(kube)
+      coroutineScope {
+        val monitors =
+          Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { Triple(group, k, runCatching { MonitoringReads.list(kube, ::versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
+        if (monitors.all { it.third.isEmpty() }) return@coroutineScope emptyList()
+        val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, ::versionOf, found)) }
+        val selectService = monitors.any { (_, k, objs) -> Monitoring.selects(k) == "Service" && objs.isNotEmpty() }
+        val services = if (!selectService) null else runCatching { kube.access.list(Listed.SERVICES) { kube.listMetadata(ResourceTypes.forKind("Service")!!, it) } }.getOrNull()
+        val podLines = pods.state.value.value
+        val nodeList = nodes.state.value.value
+        val targets = report.await()
+        withContext(Dispatchers.Default) {
+          val now = Instant.now()
+          val items =
+            monitors.flatMap { (group, kind, objs) ->
+              objs.mapNotNull { o ->
+                val meta = o["metadata"] as? JsonObject
+                val ns = (meta?.get("namespace") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val name = (meta?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val picked =
+                  when (Monitoring.selects(kind)) {
+                    "Service" -> services?.let { s -> MonitoringPages.pickedCount(o, kind, s.map { it.namespace to it.labels }) }
+                    "Pod" -> podLines?.let { p -> MonitoringPages.pickedCount(o, kind, p.map { it.namespace to it.meta.labels }) }
+                    "Node" -> nodeList?.let { n -> MonitoringPages.pickedCount(o, kind, n.map { null to it.metadata.labels }) }
+                    else -> null
+                  }
+                val mine = Monitoring.targetsOf(targets, group, kind, ns, name)
+                MonitoringPages.scrapeTrouble(o, group, kind, picked, mine, now)?.let { t -> AttentionItem.Scrape(kind, group, ns, name, t.message, t.failing, empty = mine.none { it.down }, t.subjects) }
+              }
+            }
+          val prometheus = items.filter { it.group == Monitoring.PROMETHEUS }.map { Triple(it.kind, it.namespace, it.name) }.toSet()
+          items
+            .filterNot { it.group == Monitoring.VM && MonitoringPages.CONVERTED[it.kind]?.let { k -> Triple(k, it.namespace, it.name) in prometheus } == true }
+            .sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
+        }
       }
     }
 
