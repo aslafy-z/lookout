@@ -72,12 +72,17 @@
           while the other app's grant holds, and waits in memory for the unlocked app, which
           shows what it holds and stores nothing before its owner says so. Android gives a
           YAML file no type of its own, so files of unknown type are taken too, and no other.
+          Like a link, each share starts in a task of its own: had one created the app's task, the
+          next share would only bring that task to the front. One that comes while the last is
+          still being read goes to it (singleTop) and is read in turn.
         -->
         <activity
             android:name=".ImportActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:launchMode="singleTop"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
