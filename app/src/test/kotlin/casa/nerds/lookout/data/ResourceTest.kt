@@ -38,6 +38,26 @@ class ResourceTest {
   }
 
   @Test
+  fun anEarlyAnswerShowsUntilTheReadEnds() = runTest {
+    val gate = CompletableDeferred<Unit>()
+    lateinit var resource: Resource<String>
+    resource =
+      Resource(backgroundScope, FetchQueue()) {
+        resource.early("metrics-server")
+        gate.await()
+        "store"
+      }
+    val read = resource.refresh(Priority.VISIBLE)
+    runCurrent()
+    assertEquals("metrics-server", resource.state.value.value)
+    assertTrue(resource.state.value.refreshing)
+    gate.complete(Unit)
+    read.await()
+    assertEquals("store", resource.state.value.value)
+    assertFalse(resource.state.value.refreshing)
+  }
+
+  @Test
   fun aFailedReadKeepsTheLastValue() = runTest {
     var fail = false
     val resource = Resource(backgroundScope, FetchQueue()) { if (fail) error("timeout") else "nodes" }

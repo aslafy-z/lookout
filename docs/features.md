@@ -780,9 +780,11 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from VictoriaMetrics, Mimir or Prometheus, the store that draws the
-  charts of the Metrics tab, in one query for all machines; metrics-server for a
-  machine the store does not answer for; warned from 85 %; a line under the list
-  names the source, and how many machines the other one read), and with Talos its
+  charts of the Metrics tab, in one query for all machines; metrics-server, asked
+  at the same time, shows first while the store's queries run, then stands for a
+  machine the store does not answer for; on a refresh the last numbers stay until
+  the new ones come; warned from 85 %; a line under the list names the source,
+  and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
   twice the count, each with its shape. A machine flagged for its load
@@ -909,7 +911,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     it read the machine, so they agree with the Metrics tab, from the read
     Machines shares (never one per machine); else the Talos live numbers
     (see "Talos machine, live") when the machine is read through Talos,
-    whose load is always Talos's; else what metrics-server reports. CPU and
+    whose load is always Talos's; else what metrics-server reports, shown
+    first until the store answers. CPU and
     memory are against what the node can allocate, or for Talos against the
     machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
     addresses the header does not carry, kubelet, runtime, OS (left out for
