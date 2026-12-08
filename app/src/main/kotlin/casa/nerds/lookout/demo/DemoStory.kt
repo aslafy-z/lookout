@@ -22,14 +22,14 @@ import kotlinx.serialization.json.putJsonObject
  * revision next to the new one, and the app is Degraded.
  *
  * The journey has one change, and the story plays it: [DemoApi] answers it as sent and the
- * day moves on. No other change is taken. For [SYNCING] the app has an operation running and
- * the workload rolls out the image that worked; then the day is at its after. On
+ * day moves on, a [Step] at a time, as Argo CD would write it. No other change is taken. On
  * [Road.ROLLBACK] the app syncs by hand and the change is its rollback to the deployment
- * before: the workload runs again and the app stays out of sync. On [Road.REVERT] the app
- * syncs by itself and the change is a refresh, after a revert that Git is said to hold: the
- * app syncs [REVERT] and is healthy.
+ * before: a sync runs, the workload rolls out the image that worked, and the app stays out of
+ * sync. On [Road.REVERT] the app syncs by itself and the change is a refresh, after a revert
+ * that Git is said to hold: the app is compared again, found out of sync with [REVERT], syncs
+ * it by itself and is healthy. A sync applies the app's resources in three waves.
  *
- * [ticks] counts the nanoseconds the sync takes: the demo's clock may be held still.
+ * [ticks] counts the nanoseconds the steps take: the demo's clock may be held still.
  */
 class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime) {
 
@@ -54,8 +54,39 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
 
   @Volatile private var playedTick = 0L
 
-  /** Whether the change was played and its sync has ended. */
-  private fun settled(): Boolean = playedAt != null && ticks() - playedTick >= SYNCING.toNanos()
+  /** Where the day is, each step lasting what its name says below. */
+  enum class Step {
+    /** The change is not played. */
+    BEFORE,
+
+    /** The refresh is asked: its annotation is on the app. */
+    REFRESHING,
+
+    /** The controller compared the app with Git: out of sync with the revert. */
+    COMPARED,
+
+    /** A sync runs: the first wave is applied. */
+    APPLYING,
+
+    /** The second wave is applied, and the sync waits for the workload, which rolls out. */
+    WAITING,
+
+    /** The sync succeeded and the workload runs. */
+    DONE,
+  }
+
+  fun step(): Step {
+    if (playedAt == null) return Step.BEFORE
+    val elapsed = Duration.ofNanos(ticks() - playedTick)
+    val compared = if (road == Road.REVERT) REFRESHING + COMPARED else Duration.ZERO
+    return when {
+      road == Road.REVERT && elapsed < REFRESHING -> Step.REFRESHING
+      elapsed < compared -> Step.COMPARED
+      elapsed < compared + APPLYING -> Step.APPLYING
+      elapsed < compared + APPLYING + WAITING -> Step.WAITING
+      else -> Step.DONE
+    }
+  }
 
   /**
    * The objects of the list [key] (`group/version/plural`) on the story day, from the [objects]
@@ -65,14 +96,17 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
   fun list(key: String, objects: List<JsonObject>, capturedAt: Instant, shift: Duration): List<JsonObject> {
     val calm = DemoQuiet.list(key, objects, capturedAt)
     val mine = objects.filter { name(it).orEmpty().startsWith(WORKLOAD) }
-    val at = playedAt?.minus(shift)
-    val settled = settled()
+    val step = step()
+    val played = playedAt?.minus(shift)
+    // The workload changes once the sync applied it, with the second wave.
+    val at = played.takeIf { step >= Step.WAITING }
+    val settled = step == Step.DONE
     return when (key) {
       "apps/v1/deployments" -> calm + mine.map { deployment(it, capturedAt, at, settled) }
       "apps/v1/replicasets" -> calm + mine.flatMap { listOf(failingSet(it, at), workingSet(it, capturedAt, at, settled)) }
       "v1/pods" -> calm + mine.map { if (at == null) it else newPod(it, at, settled) }
       "v1/events" -> if (at != null) calm else calm + objects.filter { (it["involvedObject"] as? JsonObject)?.str("name").orEmpty().startsWith(WORKLOAD) }
-      APPS -> calm.map { if (name(it) == APP) app(it, capturedAt, at, settled) else it }
+      APPS -> calm.map { if (name(it) == APP) app(it, capturedAt, played, step) else it }
       else -> calm
     }
   }
@@ -181,43 +215,60 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
     return obj.at(*spec, value = JsonArray(containers))
   }
 
-  private fun app(app: JsonObject, capturedAt: Instant, at: Instant?, settled: Boolean): JsonObject {
+  private fun app(app: JsonObject, capturedAt: Instant, at: Instant?, step: Step): JsonObject {
     val manual = road == Road.ROLLBACK
     val by = if (manual) buildJsonObject { put("username", "admin") } else buildJsonObject { put("automated", true) }
     val synced = JsonPrimitive(capturedAt.minus(SINCE).toString())
     val history = (app.path("status", "history") as? JsonArray).orEmpty().map { it as JsonObject }.map { h -> h + ("initiatedBy" to by) }.map { h -> if (h.str("id") == BAD_SYNC.toString()) h + ("deployedAt" to synced) else h }
     val good = history.firstOrNull { it.str("id") == (BAD_SYNC - 1).toString() }
     val policy = (app.path("spec", "syncPolicy") as? JsonObject ?: JsonObject(emptyMap())).let { if (manual) JsonObject(it - "automated") else it }
-    val told = app.at("spec", "syncPolicy", value = policy)
-    if (at == null) {
-      return told
-        .at("status", "history", value = JsonArray(history))
+    val told = app.at("spec", "syncPolicy", value = policy).at("status", "history", value = JsonArray(history)).at("status", "reconciledAt", value = synced)
+    val broken =
+      told
         .at("status", "health", value = buildJsonObject { put("status", "Degraded") })
         .at("status", "resources", value = resources(app, sync = "Synced", health = "Degraded", message = "Deployment \"$WORKLOAD\" exceeded its progress deadline"))
         .at("status", "operationState", "startedAt", value = synced)
         .at("status", "operationState", "finishedAt", value = synced)
-    }
-    val time = JsonPrimitive(at.toString())
+    if (at == null || step == Step.BEFORE) return broken
+    if (step == Step.REFRESHING) return broken.at("metadata", "annotations", REFRESH, value = JsonPrimitive("normal"))
+    // The demo's clock may be held, so the sync is written as ending at the moment of the change and starting its length before:
+    // nothing of it is dated after what the phone takes for now. Compared with Git again then: on the revert road Git has the revert.
+    val time = JsonPrimitive(at.minus(APPLYING).minus(WAITING).toString())
     val revision = JsonPrimitive(if (manual) good?.str("revision").orEmpty() else REVERT)
+    val found = broken.at("status", "reconciledAt", value = time).at("status", "sync", "status", value = JsonPrimitive("OutOfSync")).let { if (manual) it else it.at("status", "sync", "revision", value = JsonPrimitive(REVERT)) }
+    if (step == Step.COMPARED) return found.at("status", "resources", value = resources(app, sync = "OutOfSync", health = "Degraded", message = "Deployment \"$WORKLOAD\" exceeded its progress deadline"))
+    val asked = buildJsonObject {
+      put("initiatedBy", if (manual) buildJsonObject { put("username", "lookout") } else by)
+      putJsonObject("sync") { put("revision", revision) }
+    }
+    val waves = if (step == Step.APPLYING) 0L else if (step == Step.WAITING) 1L else Long.MAX_VALUE
+    val result = buildJsonObject {
+      put("revision", revision)
+      put("resources", JsonArray((app.path("status", "resources") as? JsonArray).orEmpty().map { it as JsonObject }.filter { wave(it) <= waves }.map(::applied)))
+    }
     val sync = if (manual) "OutOfSync" else "Synced"
-    val compared = told.at("status", "sync", "status", value = JsonPrimitive(sync)).let { if (manual) it else it.at("status", "sync", "revision", value = JsonPrimitive(REVERT)) }
-    if (!settled) {
-      // The sync applied what it had to and waits for the workload: the history takes it once it ends.
+    if (step != Step.DONE) {
       val running = buildJsonObject {
         put("phase", "Running")
-        put("message", "waiting for healthy state of apps/Deployment/$WORKLOAD")
+        if (step == Step.WAITING) put("message", "waiting for healthy state of apps/Deployment/$WORKLOAD")
         put("startedAt", time)
+        put("operation", asked)
+        put("syncResult", result)
       }
-      return compared
-        .at("status", "history", value = JsonArray(history))
-        .at("status", "health", value = buildJsonObject { put("status", "Progressing") })
-        .at("status", "resources", value = resources(app, sync = sync, health = "Progressing", message = "Waiting for rollout to finish: 0 of 1 updated replicas are available..."))
+      // While the first wave goes out the workload is as it was; then it rolls out.
+      val state = if (step == Step.APPLYING) Triple("OutOfSync", "Degraded", "Deployment \"$WORKLOAD\" exceeded its progress deadline") else Triple(sync, "Progressing", "Waiting for rollout to finish: 0 of 1 updated replicas are available...")
+      return found
+        .at("operation", value = asked)
+        .at("status", "sync", "status", value = JsonPrimitive(if (step == Step.APPLYING) "OutOfSync" else sync))
+        .at("status", "health", value = buildJsonObject { put("status", state.second) })
+        .at("status", "resources", value = resources(app, sync = state.first, health = state.second, message = state.third))
         .at("status", "operationState", value = running)
     }
+    val ended = JsonPrimitive(at.toString())
     val last = buildJsonObject {
       put("id", BAD_SYNC + 1)
       put("revision", revision)
-      put("deployedAt", time)
+      put("deployedAt", ended)
       put("initiatedBy", if (manual) buildJsonObject { put("username", "lookout") } else by)
       good?.get("source")?.let { put("source", it) }
     }
@@ -225,20 +276,43 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
       put("phase", "Succeeded")
       put("message", "successfully synced (all tasks run)")
       put("startedAt", time)
-      put("finishedAt", time)
+      put("finishedAt", ended)
+      put("operation", asked)
+      put("syncResult", result)
     }
-    return compared
+    return found
       .at("status", "history", value = JsonArray(history + last))
+      .at("status", "sync", "status", value = JsonPrimitive(sync))
       .at("status", "health", value = buildJsonObject { put("status", "Healthy") })
       .at("status", "resources", value = resources(app, sync = sync, health = "Healthy", message = null))
       .at("status", "operationState", value = operation)
   }
 
-  /** The resources of the app with [WORKLOAD] in the states given: Argo CD compares and checks it as told. */
+  /** The sync wave of a resource of the app: what holds data and what answers first, then the workloads, then the routes to them. */
+  private fun wave(resource: JsonObject): Long =
+    when (resource.str("kind")) {
+      "Deployment", "StatefulSet", "CronJob" -> 1
+      "HTTPRoute" -> 2
+      else -> 0
+    }
+
+  /** What a sync tells of a resource it applied. */
+  private fun applied(resource: JsonObject): JsonObject = buildJsonObject {
+    put("group", resource.str("group").orEmpty())
+    put("version", "v1")
+    put("kind", resource.str("kind").orEmpty())
+    put("namespace", resource.str("namespace").orEmpty())
+    put("name", resource.str("name").orEmpty())
+    put("status", "Synced")
+    put("syncPhase", "Sync")
+    put("message", "${resource.str("kind").orEmpty().lowercase()}/${resource.str("name")} ${if (resource.str("name") == WORKLOAD) "configured" else "unchanged"}")
+  }
+
+  /** The resources of the app, each with its wave, and [WORKLOAD] in the states given: Argo CD compares and checks it as told. */
   private fun resources(app: JsonObject, sync: String, health: String, message: String?): JsonArray =
     JsonArray(
       (app.path("status", "resources") as? JsonArray).orEmpty().map { r ->
-        val resource = r as JsonObject
+        val resource = (r as JsonObject).let { wave(it).takeIf { w -> w > 0 }?.let { w -> it + ("syncWave" to JsonPrimitive(w)) } ?: it }
         if (resource.str("name") != WORKLOAD || resource.str("kind") != "Deployment") resource
         else resource + ("status" to JsonPrimitive(sync)) + ("health" to buildJsonObject { put("status", health); message?.let { put("message", it) } })
       }
@@ -294,8 +368,11 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
     private const val HASH = "pod-template-hash"
     private const val REFRESH = "argocd.argoproj.io/refresh"
 
-    /** How long Argo CD takes to sync the change and the workload to come up. */
-    val SYNCING: Duration = Duration.ofSeconds(20)
+    /** How long each step of the played change lasts: time for a page to show it, and for a film to catch it. */
+    val REFRESHING: Duration = Duration.ofSeconds(10)
+    val COMPARED: Duration = Duration.ofSeconds(10)
+    val APPLYING: Duration = Duration.ofSeconds(10)
+    val WAITING: Duration = Duration.ofSeconds(12)
 
     /** How long before the capture the bad sync went out: ten seconds before the pod that crashes was created. */
     private val SINCE: Duration = Duration.ofSeconds(676)

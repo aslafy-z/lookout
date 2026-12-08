@@ -2,16 +2,25 @@ package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoOpStage
+import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.WatchEvent
 import casa.nerds.lookout.kube.WriteAction
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,8 +43,8 @@ class DemoStoryTest {
 
   private fun story(road: DemoStory.Road) = DemoStory(road) { tick }
 
-  private fun synced() {
-    tick += DemoStory.SYNCING.toNanos()
+  private fun after(step: Duration) {
+    tick += step.toNanos()
   }
 
   private fun cluster(story: DemoStory) = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data, clock = { now }, story = { story }) })
@@ -84,15 +93,35 @@ class DemoStoryTest {
     assertEquals(403, (runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = false) }.exceptionOrNull() as KubeApiException).code)
     kube.writes.apply(rollback, dryRun = false)
     assertEquals(now, story.playedAt)
-    // While Argo CD syncs: an operation runs, the pod of the image that worked is being created, and the history waits.
+    // The sync runs, started from Lookout: the first wave is applied, and the workload is as it was.
+    assertEquals(DemoStory.Step.APPLYING, story.step())
+    ArgoProgress.sync(media(kube))!!.let { sync ->
+      assertEquals(ArgoOpStage.RUNNING, sync.stage)
+      assertFalse(sync.automated)
+      assertEquals(4 to 15, sync.synced to sync.total)
+      assertEquals(listOf(entry.revision), sync.revisions)
+    }
+    assertTrue(failing(kube).single().startsWith("${DemoStory.WORKLOAD}-7d"))
+    after(DemoStory.APPLYING)
+    // The second wave is applied: the pod of the image that worked is being created, and the history waits.
     assertEquals(listOf(DemoStory.RUNNING_POD), failing(kube))
     media(kube).let { syncing ->
       assertTrue(syncing.busy)
       assertEquals("Progressing", syncing.health)
       assertEquals(87L, Argo.history(syncing).first().id)
+      val sync = ArgoProgress.sync(syncing)!!
+      assertEquals(13 to 15, sync.synced to sync.total)
+      assertEquals(1L, sync.wave)
+      assertEquals("waiting for healthy state of apps/Deployment/${DemoStory.WORKLOAD}", sync.message)
     }
     assertEquals("1", kube.raw("/apis/apps/v1/namespaces/media/deployments/${DemoStory.WORKLOAD}").text("status", "unavailableReplicas"))
-    synced()
+    after(DemoStory.WAITING)
+    assertEquals(DemoStory.Step.DONE, story.step())
+    ArgoProgress.sync(media(kube))!!.let { sync ->
+      assertEquals(ArgoOpStage.SUCCEEDED, sync.stage)
+      assertEquals(15 to 15, sync.synced to sync.total)
+      assertEquals(DemoStory.APPLYING + DemoStory.WAITING, Duration.between(sync.startedAt, sync.finishedAt))
+    }
     assertTrue(failing(kube).isEmpty())
     assertEquals(PodState.OK, kube.podSummaries(namespace = "media").first { it.name == DemoStory.RUNNING_POD }.state)
     val app = media(kube)
@@ -117,10 +146,27 @@ class DemoStoryTest {
     assertNotNull(runCatching { kube.writes.apply(WriteAction.ArgoRollback(DemoStory.APP_NAMESPACE, DemoStory.APP, entry.id, entry.revision.orEmpty()), dryRun = true) }.exceptionOrNull())
     kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = true)
     assertNull(story.playedAt)
+    val ask = ArgoProgress.ask(media(kube), hard = false, now)
     kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false)
-    assertTrue(media(kube).busy)
-    assertEquals(DemoStory.REVERT, media(kube).status.sync.revision)
-    synced()
+    // The refresh is asked: its annotation is on the app until the controller has compared it.
+    assertEquals(ArgoRefreshState.Waiting, ArgoProgress.refresh(media(kube), ask, now))
+    assertFalse(media(kube).busy)
+    after(DemoStory.REFRESHING)
+    assertEquals(ArgoRefreshState.Done("OutOfSync", DemoStory.REVERT, changed = true), ArgoProgress.refresh(media(kube), ask, now))
+    assertFalse(media(kube).busy)
+    after(DemoStory.COMPARED)
+    // Auto-sync takes it from there.
+    ArgoProgress.sync(media(kube))!!.let { sync ->
+      assertEquals(ArgoOpStage.RUNNING, sync.stage)
+      assertTrue(sync.automated)
+      assertEquals(4 to 15, sync.synced to sync.total)
+    }
+    after(DemoStory.APPLYING)
+    assertEquals(13, ArgoProgress.sync(media(kube))!!.synced)
+    assertEquals(listOf(DemoStory.RUNNING_POD), failing(kube))
+    after(DemoStory.WAITING)
+    assertEquals(ArgoOpStage.SUCCEEDED, ArgoProgress.sync(media(kube))!!.stage)
+    assertEquals(listOf(DemoStory.REVERT), ArgoProgress.sync(media(kube))!!.revisions)
     assertTrue(failing(kube).isEmpty())
     val apps = Integrations.argoApps(kube, "v1alpha1")
     assertTrue(Attention.argo(apps, now).isEmpty())
@@ -129,6 +175,25 @@ class DemoStoryTest {
     assertEquals(88L to DemoStory.REVERT, Argo.history(app).first().let { it.id to it.revision })
     // The sync is the newest of what changed lately.
     assertEquals(DemoStory.APP, QuietNow.argoSyncs(apps, now).maxBy { it.at }.name)
+  }
+
+  @Test
+  fun aWatchOfTheAppTellsEachStep() = runBlocking {
+    val story = story(DemoStory.Road.REVERT)
+    val kube = cluster(story)
+    val path = "/apis/argoproj.io/v1alpha1/namespaces/${DemoStory.APP_NAMESPACE}/applications?fieldSelector=metadata.name%3D${DemoStory.APP}"
+    val told = mutableListOf<String?>()
+    val watching = launch(Dispatchers.IO) { kube.watch(path, "1", JsonObject.serializer()).collect { if (it is WatchEvent.Modified) told += it.obj.text("status", "operationState", "phase") + "/" + it.obj.text("status", "sync", "status") } }
+    // The watch is open before the change is played.
+    delay(500)
+    for (step in listOf(Duration.ZERO, DemoStory.REFRESHING, DemoStory.COMPARED, DemoStory.APPLYING, DemoStory.WAITING)) {
+      val before = told.size
+      if (step.isZero) kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false) else after(step)
+      withTimeout(5_000) { while (told.size == before) delay(50) }
+    }
+    watching.cancelAndJoin()
+    // The refresh asked, the app compared, the two waves of the sync, its end.
+    assertEquals(listOf("Succeeded/Synced", "Succeeded/OutOfSync", "Running/OutOfSync", "Running/Synced", "Succeeded/Synced"), told)
   }
 
   @Test

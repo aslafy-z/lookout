@@ -51,8 +51,12 @@ class DemoApi(
   /** By how much each object was moved when it was last read by name: a dry run of a change to it moves it as much. */
   private val readShifts = java.util.concurrent.ConcurrentHashMap<String, Duration>()
 
-  /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
-  data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
+  /**
+   * One answer: [stays] keeps the stream open after [body], as a watch or a followed log does,
+   * until the call is left. While it is open, [more] is asked now and then for what to write
+   * next, and writes nothing when it gives null.
+   */
+  data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false, val more: (() -> String?)? = null)
 
   fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean, contentType: String? = null): Answer {
     val path = url.pathSegments.filter { it.isNotEmpty() }
@@ -162,8 +166,22 @@ class DemoApi(
     val labels = url.queryParameter("labelSelector")?.let(Selector::labels)
     val fields = url.queryParameter("fieldSelector")?.let(Selector::fields)
     val picked = objects.filter { (namespace == null || meta(it, "namespace") == namespace) && (labels == null || labels(it)) && (fields == null || fields(it)) }
-    // Nothing changes in the demo: a watch sends nothing and is not closed.
-    if (url.queryParameter("watch").let { it == "1" || it == "true" }) return Answer(OK, "", stays = true)
+    // Nothing changes in the demo: a watch sends nothing and is not closed. On a story's day its app does change, a step at a time.
+    if (url.queryParameter("watch").let { it == "1" || it == "true" }) {
+      val told = story()?.takeIf { "$groupVersion/$plural" == DemoStory.APPS } ?: return Answer(OK, "", stays = true)
+      var seen = told.step()
+      return Answer(OK, "", stays = true) {
+        val step = told.step()
+        if (step == seen) null
+        else {
+          seen = step
+          val moved = Duration.ofSeconds(Duration.between(data.capturedAt, clock()).seconds)
+          objects(groupVersion, plural, moved).orEmpty().filter { (namespace == null || meta(it, "namespace") == namespace) && (labels == null || labels(it)) && (fields == null || fields(it)) }.joinToString("") { changed ->
+            buildJsonObject { put("type", "MODIFIED"); put("object", DemoData.shifted(changed, moved)) }.toString() + "\n"
+          }
+        }
+      }
+    }
     val wanted = accept.orEmpty()
     if (plural == "pods" && wanted.contains("as=Table")) return ok(table(picked), shift)
     if (wanted.contains("as=PartialObjectMetadataList")) return ok(listDoc("PartialObjectMetadataList", "meta.k8s.io/v1", picked.map(::partial)), shift)

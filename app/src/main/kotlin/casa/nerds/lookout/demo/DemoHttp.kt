@@ -91,7 +91,7 @@ object DemoHttp {
       val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() }
       val answer = api().answer(request.method, request.url, request.header("Accept"), body, upgrade = request.header("Upgrade") != null, contentType = request.body?.contentType()?.toString())
       val bytes = Buffer().writeUtf8(answer.body)
-      val source = if (answer.stays) OpenUntilLeft(bytes, chain.call()) else bytes
+      val source = if (answer.stays) OpenUntilLeft(bytes, chain.call(), answer.more) else bytes
       return Response.Builder()
         .request(request)
         .protocol(Protocol.HTTP_1_1)
@@ -102,12 +102,14 @@ object DemoHttp {
     }
   }
 
-  /** [first], then nothing until [call] is cancelled, as a stream of a quiet cluster: a watch, a followed log. */
-  private class OpenUntilLeft(private val first: Buffer, private val call: Call) : Source {
+  /** [first], then what [more] gives when it gives something, until [call] is cancelled: a watch or a followed log, of a cluster where little or nothing changes. */
+  private class OpenUntilLeft(private val first: Buffer, private val call: Call, private val more: (() -> String?)? = null) : Source {
     override fun read(sink: Buffer, byteCount: Long): Long {
-      if (first.size > 0) return first.read(sink, byteCount)
-      while (!call.isCanceled()) Thread.sleep(POLL_MS)
-      throw IOException("Canceled")
+      while (first.size == 0L) {
+        if (call.isCanceled()) throw IOException("Canceled")
+        more?.invoke()?.let(first::writeUtf8) ?: Thread.sleep(POLL_MS)
+      }
+      return first.read(sink, byteCount)
     }
 
     override fun timeout(): Timeout = Timeout.NONE
