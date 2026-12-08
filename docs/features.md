@@ -647,7 +647,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a
   CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
-  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
+  object store on its page, a VMAlertmanager on the alerts (an Alertmanager of the Prometheus operator on its own page). The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an

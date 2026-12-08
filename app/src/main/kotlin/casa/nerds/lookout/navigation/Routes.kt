@@ -24,8 +24,12 @@ private val CEPH_POOL_KINDS = setOf("CephBlockPool", "CephFilesystem", "CephObje
 /** What generates or scopes Argo CD applications: the list of apps is where their effect shows. */
 private val ARGO_LIST_KINDS = setOf("ApplicationSet", "AppProject")
 
-/** The Alertmanager objects of the Prometheus and VictoriaMetrics operators, each with its group. */
-private val ALERTMANAGERS = mapOf("Alertmanager" to "monitoring.coreos.com", "VMAlertmanager" to "operator.victoriametrics.com")
+/**
+ * The Alertmanager objects that open the alerts, each with its group: the VictoriaMetrics
+ * operator's. The Prometheus operator's Alertmanager has a page of its own (replicas, version,
+ * the AlertmanagerConfigs it selects).
+ */
+private val ALERTMANAGERS = mapOf("VMAlertmanager" to "operator.victoriametrics.com")
 
 /** The machine page a Node opens on: a Node and its machine are one page. */
 fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.group.isNullOrEmpty()) MachineKey(null, key.name) else null
@@ -43,7 +47,7 @@ fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog
 /**
  * The integration screen an object has, when Lookout has one: an Argo CD Application opens the
  * app detail, a CephCluster the Ceph screen on it, a Ceph pool, filesystem or object store its
- * page, an Alertmanager its alerts, a Helm release its page, whichever way it
+ * page, a VMAlertmanager its alerts, a Helm release its page, whichever way it
  * was reached (Search, Events, a link). A null group (an event names kinds without their group)
  * counts as the integration's, except for a Helm release: it is no API kind, so no event names
  * one and only Lookout's own group for it tells it from a custom kind called Release.
