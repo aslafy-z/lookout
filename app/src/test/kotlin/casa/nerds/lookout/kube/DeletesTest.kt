@@ -91,6 +91,52 @@ class DeletesTest {
     assertEquals(listOf("kubernetes.io/pvc-protection"), Deletes.stays(json("""{"kind":"PersistentVolumeClaim","metadata":{"deletionTimestamp":"2026-12-07T10:00:00Z","finalizers":["kubernetes.io/pvc-protection"]}}""")))
   }
 
+  private fun argoApp(finalizers: String) =
+    json(
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"namespace":"argocd","name":"shop","finalizers":[$finalizers]},
+      "status":{"resources":[{"kind":"Deployment","name":"a"},{"kind":"Deployment","name":"b"},{"kind":"Deployment","name":"c"},{"kind":"Service","name":"a"},{"kind":"Service","name":"b"},
+      {"kind":"ConfigMap","name":"a"},{"kind":"Secret","name":"a"},{"kind":"Ingress","name":"a"}]}}"""
+    )
+
+  @Test
+  fun anArgoAppWithItsResourcesFinalizerWarnsThatWhatItDeployedGoes() {
+    for (finalizer in listOf("resources-finalizer.argocd.argoproj.io", "resources-finalizer.argocd.argoproj.io/background", "resources-finalizer.argocd.argoproj.io/foreground")) {
+      val (cascade, resources) = Deletes.argoScope(argoApp("\"$finalizer\""))
+      assertTrue(finalizer, cascade)
+      val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
+      assertEquals(
+        "Argo CD will also delete the 8 resources this app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds.",
+        Deletes.argoWarning(scope)?.en(),
+      )
+      // The warning stands apart, in red: the summary does not say it again.
+      assertEquals(listOf("It owns no object Lookout indexes."), Deletes.summary("Application", "argoproj.io", scope).map { it.en() })
+    }
+    assertTrue(Deletes.argoApplication("Application", "argoproj.io"))
+    assertTrue("an event names no group", Deletes.argoApplication("Application", null))
+    assertFalse(Deletes.argoApplication("Application", "app.k8s.io"))
+  }
+
+  @Test
+  fun anArgoAppWithoutTheFinalizerSaysWhatItDeployedStays() {
+    val (cascade, resources) = Deletes.argoScope(argoApp("\"example.com/other\""))
+    assertFalse(cascade)
+    val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
+    assertNull(Deletes.argoWarning(scope))
+    assertEquals(
+      listOf(
+        "It owns no object Lookout indexes.",
+        "The 8 resources this app deployed stay in the cluster: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds. Argo CD deletes them only with its resources finalizer, which this app does not have.",
+      ),
+      Deletes.summary("Application", "argoproj.io", scope).map { it.en() },
+    )
+    val bare = Deletes.argoScope(json("""{"metadata":{"name":"empty"}}"""))
+    assertEquals(false to emptyList<KindCount>(), bare)
+    assertEquals(
+      "This app lists no deployed resource, and has no resources finalizer: nothing it deployed is deleted with it.",
+      Deletes.summary("Application", "argoproj.io", DeleteScope(argoResources = bare.second)).last().en(),
+    )
+  }
+
   @Test
   fun summarySaysWhatAnObjectOwns() {
     assertEquals(listOf("It owns 4 objects, deleted after it: 2 Pod, 2 ReplicaSet."), Deletes.summary("Deployment", "apps", DeleteScope(owned = Deletes.owned(index, "d1"))).map { it.en() })

@@ -954,6 +954,19 @@
         <item quantity="other">%1$d objects go with it: %2$s.</item>
     </plurals>
     <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
+    <plurals name="delete_argo_cascade">
+        <item quantity="one">Argo CD will also delete the %1$d resource this app deployed: %2$s.</item>
+        <item quantity="other">Argo CD will also delete the %1$d resources this app deployed: %2$s.</item>
+    </plurals>
+    <plurals name="delete_argo_keeps">
+        <item quantity="one">The %1$d resource this app deployed stays in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
+        <item quantity="other">The %1$d resources this app deployed stay in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
+    </plurals>
+    <string name="delete_argo_keeps_none">This app lists no deployed resource, and has no resources finalizer: nothing it deployed is deleted with it.</string>
+    <plurals name="delete_argo_more_kinds">
+        <item quantity="one">%1$s, %2$d more kind</item>
+        <item quantity="other">%1$s, %2$d more kinds</item>
+    </plurals>
     <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
     <plurals name="delete_crd_objects">
         <item quantity="one">Its one %2$s goes with it.</item>

@@ -1423,8 +1423,16 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. A Namespace or a CRD asks for its name to be typed before
-  the button wakes. The request is `DELETE` on the object with
+  reclaim policy. For an Argo CD Application with the
+  `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
+  or `/foreground` form), the sheet says first, in red, that Argo CD will
+  also delete the resources the app deployed, counted from its status with
+  the largest kinds named ("Argo CD will also delete the 8 resources this
+  app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds."), and
+  asks for the app's name to be typed; without the finalizer it says those
+  resources stay. A Namespace or a CRD asks for its name to be typed too
+  before the button wakes, and so does an Argo CD app until its read says
+  it has no such finalizer. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,
