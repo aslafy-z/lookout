@@ -1,25 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The mark in white, sized to the 66 dp safe zone of an adaptive icon: a machine (the square) in view, between two square brackets. -->
+<!--
+  The mark in white, sized to the 66 dp safe zone of an adaptive icon: a machine (the square) in view, between two
+  square brackets.
+  It is drawn 0.12 right and down of the centre: AdaptiveIconDrawable places its layers with integer halves, so an icon
+  an odd number of pixels wide shows them half a pixel left and up of its mask, and an even one in place. 0.12 is 0.2
+  to 0.3 px on launchers (1.7 to 2.5 px per unit), which leaves the mark within 0.3 px of the centre in both cases.
+  The monochrome layer stays centred: Pixel Launcher draws a themed icon in place at every size.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M43.2,33.75H33.75V74.25H43.2" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="6.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M64.8,33.75H74.25V74.25H64.8" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M48.87,44.55h10.26a4.32,4.32 0,0 1,4.32 4.32v10.26a4.32,4.32 0,0 1,-4.32 4.32h-10.26a4.32,4.32 0,0 1,-4.32 -4.32v-10.26a4.32,4.32 0,0 1,4.32 -4.32z" />
+    <group
+        android:translateX="0.12"
+        android:translateY="0.12">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M43.2,33.75H33.75V74.25H43.2" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M64.8,33.75H74.25V74.25H64.8" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M48.87,44.55h10.26a4.32,4.32 0,0 1,4.32 4.32v10.26a4.32,4.32 0,0 1,-4.32 4.32h-10.26a4.32,4.32 0,0 1,-4.32 -4.32v-10.26a4.32,4.32 0,0 1,4.32 -4.32z" />
+    </group>
 </vector>
