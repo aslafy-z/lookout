@@ -72,6 +72,19 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun aCopyLeavesTheCredentialsOutForThePersonToSet() {
+    assertEquals(listOf(listOf("spec", "bearerToken")), InlineCredentials.held(user))
+    val copy = YamlCreate.duplicate(user)
+    assertEquals(null, InlineCredentials.at(copy, listOf("spec", "bearerToken")))
+    assertTrue(InlineCredentials.at(copy, listOf("spec", "targetRefs")) != null)
+    val text = YamlEdit.write(copy)
+    assertFalse(text.contains("not-a-real"))
+    assertFalse(text.contains(YamlView.HIDDEN))
+    assertFalse(YamlEdit.write(YamlCreate.duplicate(licensed)).contains("fake-license-key"))
+    assertEquals(null, InlineCredentials.at(YamlCreate.duplicate(licensed), listOf("spec", "license", "key")))
+  }
+
+  @Test
   fun aCreationShowsNoCredential() {
     val shown = YamlCreate.shown(YamlEdit.clean(user))
     assertFalse(shown.contains("not-a-real"))

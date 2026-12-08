@@ -146,7 +146,8 @@ object YamlCreate {
    * addresses and node ports, the volume a claim is bound to, the node a pod runs on, the
    * selector and labels a Job was given, the hash labels a pod got from its workload). Named
    * `<name>-copy`, so a dry run in the same namespace passes; a name made from `generateName`
-   * is left for the API server to make again.
+   * is left for the API server to make again. The credentials it holds in clear
+   * ([InlineCredentials.held]) are left out, for the person to set.
    */
   fun duplicate(obj: JsonObject): JsonObject {
     val clean = YamlEdit.clean(obj)
@@ -187,7 +188,8 @@ object YamlCreate {
         else -> spec
       }
     }
-    return JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value })
+    // A credential held in clear is not copied: the copy would carry it, or the word the editor writes for it.
+    return InlineCredentials.without(JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value }))
   }
 
   /** The text a new object of [type] starts from: its kind and an empty name, in [namespace] for a namespaced kind. Empty without a kind. */

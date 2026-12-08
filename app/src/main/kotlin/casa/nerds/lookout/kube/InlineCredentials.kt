@@ -29,6 +29,12 @@ object InlineCredentials {
   /** Whether [obj] is of a kind whose fields may hold a credential in clear. */
   fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty()
 
+  /** The paths of the credentials [obj] sets. */
+  fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
+
+  /** [obj] without the credentials it sets ([held]). */
+  fun without(obj: JsonObject): JsonObject = held(obj).fold(obj) { o, path -> removed(o, path) }
+
   /** Whether the field `spec.<field>` of [obj] may hold a credential. */
   fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj)
 
@@ -45,6 +51,13 @@ object InlineCredentials {
     var current: JsonElement = obj
     for (key in path) current = (current as? JsonObject)?.get(key) ?: return null
     return current
+  }
+
+  private fun removed(obj: JsonObject, path: List<String>): JsonObject {
+    val key = path.first()
+    if (path.size == 1) return JsonObject(obj - key)
+    val inner = obj[key] as? JsonObject ?: return obj
+    return JsonObject(obj + (key to removed(inner, path.drop(1))))
   }
 
   /** [obj] with [value] at [path], whose objects exist already. */

@@ -417,7 +417,8 @@ last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
 typed over, and the Edit sheet shows such a field as dots until its Show, as
-it does a Secret's value.
+it does a Secret's value. A copy of such an object leaves them out, and the
+editor names them for the person to set.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.
