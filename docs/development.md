@@ -625,6 +625,33 @@ measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
 
+### Numbers of 2026-12-08: Services and a CronJob's runs
+
+The page of a pod or a workload read every Service of its namespace, whole,
+at each 30 s re-read, to link those whose selector picks its pods. It now
+takes them from one read per namespace shared by every page
+(`ClusterData.serviceSelectors`): the Services' Table lines without the
+objects, name and Selector column, read again every 5 min or at a pull.
+The page of a CronJob read every Job of its namespace, whole; it now reads
+its own runs by name, the names found by owner in a metadata list of the
+namespace's Jobs (or Now's shared list of every Job's owner when recent),
+listed again only once a schedule may have added a run
+(`CronJobRuns.holdsEveryRun`).
+
+Bytes on the wire, kind cluster, a namespace with 23 Services, 21
+Deployments, 6 CronJobs every minute (25 Jobs), `curl` with a client user
+agent (compact JSON) `| wc -c`:
+
+| Read | Before | After |
+| --- | --- | --- |
+| Services, at each 30 s re-read of a pod or workload page | 35 516 | 7 128, every 5 min, for every page of the namespace |
+| Services of `kube-system` (1 Service) | 1 675 | 4 568, every 5 min |
+| Jobs of CronJob `cron0` (3 runs kept), at each 30 s re-read | 79 798 | 3 × 3 432, plus 48 312 for the owners once a schedule may have added a run |
+
+A Table answer carries about 4.5 KB of column descriptions, so a namespace
+of 3 Services or fewer answers more bytes than the objects; it is read 10
+times less often, once for all the pages of the namespace.
+
 ### Numbers of 2026-12-08: merged logs and a workload's reads
 
 A workload's log listed every pod of its namespace, then read and followed
