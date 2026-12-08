@@ -140,6 +140,18 @@ class Resource<T>(
         .also { inFlight = it }
     }
 
+  /**
+   * The value for a page that reads it once and does not keep it polled: the last one while it
+   * is younger than the poll, else read again first at [priority]. A failed read gives the last
+   * value, null when there was none. Called outside a turn of the queue: the read takes its own.
+   */
+  suspend fun current(priority: Priority = Priority.USER): T? {
+    val last = _state.value
+    if (last.value != null && clock() - last.fetchedAt < poll) return last.value
+    refresh(priority).await()
+    return _state.value.value
+  }
+
   /** [_state], counting who collects it: the first collector starts the polling, the last one to leave stops it. */
   @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
   private inner class Watched : StateFlow<Loaded<T>> by _state {
