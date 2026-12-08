@@ -10,7 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * The demo cluster on a day when nothing needs a person, for the pictures of a quiet Now: what
- * [DemoApi] answers once a debug build is started with the `demo_quiet` extra. The data set
+ * [DemoApi] answers once the app is started with the `demo_quiet` extra. The data set
  * itself stays as captured. The workloads that fail are gone with their pods and their events,
  * the Argo CD apps are synced and healthy, the failed Helm revision was never tried, no alert
  * fires, and what was close to its end has some time left: the certificate [CERTIFICATE] ends in
