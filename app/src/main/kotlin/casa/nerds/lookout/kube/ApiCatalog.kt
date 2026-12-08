@@ -18,6 +18,10 @@ data class ApiKind(val type: ResourceType, val singular: String, val shortNames:
   val builtIn: Boolean
     get() = ResourceTypes.forKind(type.kind)?.group == type.group
 
+  /** In a group of Kubernetes itself, which wins over a CRD's kind of the same name (Calico's NetworkPolicy). */
+  val kubernetes: Boolean
+    get() = type.group.isEmpty() || type.group.endsWith(".k8s.io")
+
   /** `certificates.cert-manager.io`, as kubectl names it. */
   val fullName: String
     get() = if (type.group.isEmpty()) type.plural else "${type.plural}.${type.group}"
@@ -38,7 +42,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
    * The kind a word names: a kind, plural, singular or short name, or `plural.group`. A word that
    * names kinds of several groups prefers the built-in one, then the shortest group.
    */
-  fun resolve(word: String): ApiKind? = byWord[word.lowercase()]?.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length })?.firstOrNull()
+  fun resolve(word: String): ApiKind? = byWord[word.lowercase()]?.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenByDescending { it.kubernetes }.thenBy { it.type.group.length })?.firstOrNull()
 
   /** The kind [word] names (kind, plural, singular or short name, any case) in [group] when given. */
   fun resolve(word: String, group: String?): ApiKind? =
@@ -46,7 +50,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
 
   /** The kind of an object, by its group when known. */
   fun find(kind: String, group: String?): ApiKind? =
-    kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length }).firstOrNull()
+    kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenByDescending { it.kubernetes }.thenBy { it.type.group.length }).firstOrNull()
 
   /**
    * The version of [kind] in [group] Lookout's designed code reads: the newest one it knows

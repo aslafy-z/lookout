@@ -1,0 +1,303 @@
+# Objects of the Prometheus and VictoriaMetrics operators, for the monitoring pages. Loaded by
+# monitoring.sh into a kind cluster that runs both operators, so their status and the scrapers'
+# targets are the operators' own.
+apiVersion: v1
+kind: Namespace
+metadata: {name: mon-demo, labels: {monitoring: "on"}}
+---
+# An app whose /metrics answers: the scrape of it is up.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shop, namespace: mon-demo}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: shop}}
+  template:
+    metadata: {labels: {app: shop, team: web}}
+    spec:
+      containers:
+      - name: exporter
+        image: quay.io/prometheus/node-exporter:v1.9.1
+        args: ["--web.listen-address=:9100", "--no-collector.hwmon"]
+        ports: [{name: metrics, containerPort: 9100}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: shop, namespace: mon-demo, labels: {app: shop, team: web}}
+spec:
+  selector: {app: shop}
+  ports: [{name: metrics, port: 9100, targetPort: metrics}]
+---
+# An app with no /metrics: its scrape is down with the reason the scraper gives.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: mon-demo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart, team: web}}
+    spec:
+      containers:
+      - name: web
+        image: docker.io/library/busybox:1.37
+        command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]
+        ports: [{name: http, containerPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart, namespace: mon-demo, labels: {app: cart, team: web}}
+spec:
+  selector: {app: cart}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: web, namespace: mon-demo, labels: {release: main}}
+spec:
+  selector: {matchLabels: {team: web}}
+  endpoints:
+  - {port: metrics, path: /metrics, interval: 15s, relabelings: [{action: replace, targetLabel: tier, replacement: front}]}
+  - {port: http, path: /metrics, interval: 30s, scheme: http}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: billing, namespace: mon-demo, labels: {release: main}}
+spec:
+  selector: {matchLabels: {app: billing}}
+  namespaceSelector: {any: true}
+  endpoints: [{port: metrics}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata: {name: shop-pods, namespace: mon-demo, labels: {release: main}}
+spec:
+  selector: {matchExpressions: [{key: app, operator: In, values: [shop]}]}
+  podMetricsEndpoints: [{port: metrics, interval: 20s}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata: {name: homepage, namespace: mon-demo, labels: {release: main}}
+spec:
+  interval: 60s
+  module: http_2xx
+  prober: {url: "blackbox-exporter.mon-demo.svc:9115"}
+  targets:
+    staticConfig: {static: ["https://example.org", "https://shop.example.org"]}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata: {name: static-nodes, namespace: mon-demo, labels: {release: main}}
+spec:
+  scrapeInterval: 30s
+  metricsPath: /metrics
+  staticConfigs:
+  - targets: ["shop.mon-demo.svc:9100", "10.0.0.250:9100"]
+    labels: {source: static}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata: {name: main, namespace: mon-demo}
+spec:
+  replicas: 1
+  version: v3.16.0
+  retention: 7d
+  retentionSize: 900MB
+  externalUrl: https://prometheus.example.org
+  serviceAccountName: prometheus
+  serviceMonitorSelector: {matchLabels: {release: main}}
+  serviceMonitorNamespaceSelector: {matchLabels: {monitoring: "on"}}
+  podMonitorSelector: {matchLabels: {release: main}}
+  podMonitorNamespaceSelector: {}
+  probeSelector: {matchLabels: {release: main}}
+  scrapeConfigSelector: {matchLabels: {release: main}}
+  ruleSelector: {}
+  alerting:
+    alertmanagers: [{namespace: mon-demo, name: alertmanager-operated, port: web}]
+  storage:
+    volumeClaimTemplate:
+      spec: {resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: mon-demo}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: mon-demo-prometheus}
+rules:
+- {apiGroups: [""], resources: [nodes, nodes/metrics, services, endpoints, pods], verbs: [get, list, watch]}
+- {apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch]}
+- {nonResourceURLs: [/metrics], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: mon-demo-prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: mon-demo-prometheus}
+subjects: [{kind: ServiceAccount, name: prometheus, namespace: mon-demo}]
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: PrometheusAgent
+metadata: {name: edge, namespace: mon-demo}
+spec:
+  replicas: 1
+  serviceAccountName: prometheus
+  serviceMonitorSelector: {matchLabels: {app: none}}
+  remoteWrite: [{url: "http://vmsingle-main.mon-demo.svc:8429/api/v1/write"}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Alertmanager
+metadata: {name: main, namespace: mon-demo}
+spec:
+  replicas: 1
+  externalUrl: https://alerts.example.org
+  alertmanagerConfigSelector: {matchLabels: {alertmanagerConfig: main}}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: slack, namespace: mon-demo}
+stringData: {url: "https://hooks.slack.invalid/T000/B000/XXXX"}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata: {name: team-web, namespace: mon-demo, labels: {alertmanagerConfig: main}}
+spec:
+  route:
+    receiver: slack-web
+    groupBy: [alertname, namespace]
+    groupWait: 30s
+    repeatInterval: 4h
+    matchers: [{name: team, value: web}]
+    routes:
+    - {receiver: pager, matchers: [{name: severity, value: critical}], continue: true}
+  receivers:
+  - name: slack-web
+    slackConfigs: [{apiURL: {name: slack, key: url}, channel: "#web-alerts"}]
+  - name: pager
+    webhookConfigs: [{url: "https://pager.example.org/hook"}]
+    emailConfigs: [{to: oncall@example.org, from: am@example.org, smarthost: "smtp.example.org:587"}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ThanosRuler
+metadata: {name: main, namespace: mon-demo}
+spec:
+  replicas: 1
+  queryEndpoints: ["dnssrv+_http._tcp.prometheus-operated.mon-demo.svc"]
+  ruleSelector: {}
+---
+# VictoriaMetrics: a VMSingle stores, a VMAgent scrapes what the VM* scrapes select.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMSingle
+metadata: {name: main, namespace: mon-demo}
+spec:
+  retentionPeriod: 1d
+  storage: {resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAgent
+metadata: {name: main, namespace: mon-demo}
+spec:
+  selectAllByDefault: true
+  scrapeInterval: 30s
+  remoteWrite: [{url: "http://vmsingle-main.mon-demo.svc:8429/api/v1/write"}]
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata: {name: vm-web, namespace: mon-demo}
+spec:
+  selector: {matchLabels: {team: web}}
+  endpoints:
+  - {port: metrics, path: /metrics, interval: 15s}
+  - {port: http}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata: {name: vm-billing, namespace: mon-demo}
+spec:
+  selector: {matchLabels: {app: billing}}
+  endpoints: [{port: metrics}]
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata: {name: vm-shop-pods, namespace: mon-demo}
+spec:
+  selector: {matchLabels: {app: shop}}
+  podMetricsEndpoints: [{port: metrics, scheme: http, relabelConfigs: [{action: drop, source_labels: [__meta_kubernetes_pod_phase], regex: Pending}]}]
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMNodeScrape
+metadata: {name: kubelet, namespace: mon-demo}
+spec:
+  scheme: https
+  port: "10250"
+  path: /metrics/cadvisor
+  interval: 30s
+  tlsConfig: {insecureSkipVerify: true, caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt}
+  bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMProbe
+metadata: {name: vm-homepage, namespace: mon-demo}
+spec:
+  module: http_2xx
+  vmProberSpec: {url: "blackbox-exporter.mon-demo.svc:9115"}
+  targets:
+    staticConfig: {targets: ["https://example.org"]}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMScrapeConfig
+metadata: {name: vm-static-nodes, namespace: mon-demo}
+spec:
+  scrape_interval: 30s
+  staticConfigs: [{targets: ["shop.mon-demo.svc:9100"]}]
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlertmanager
+metadata: {name: main, namespace: mon-demo}
+spec:
+  replicaCount: 1
+  selectAllByDefault: true
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlertmanagerConfig
+metadata: {name: vm-team-web, namespace: mon-demo}
+spec:
+  route:
+    receiver: slack-web
+    group_by: [alertname]
+    routes: [{receiver: blackhole, matchers: ["severity=none"]}]
+  receivers:
+  - name: slack-web
+    slack_configs: [{api_url: {name: slack, key: url}, channel: "#web-alerts"}]
+  - name: blackhole
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: grafana-reader, namespace: mon-demo}
+stringData: {password: "not-a-real-password"}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAuth
+metadata: {name: main, namespace: mon-demo}
+spec:
+  selectAllByDefault: true
+  ingress: {host: vm.example.org}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata: {name: grafana, namespace: mon-demo}
+spec:
+  username: grafana
+  passwordRef: {name: grafana-reader, key: password}
+  targetRefs:
+  - crd: {kind: VMSingle, name: main, namespace: mon-demo}
+    paths: ["/api/v1/query.*", "/api/v1/series"]
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMUser
+metadata: {name: ingest, namespace: mon-demo}
+spec:
+  bearerToken: "not-a-real-token"
+  targetRefs:
+  - static: {url: "http://vmsingle-main.mon-demo.svc:8429"}
+    paths: ["/api/v1/write"]

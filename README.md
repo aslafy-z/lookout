@@ -166,7 +166,7 @@ ones that add screens can be turned off per cluster.
 
 | For | Found |
 |---|---|
-| Metrics | VictoriaMetrics, Mimir, Prometheus |
+| Metrics | VictoriaMetrics, Mimir, Prometheus, the Prometheus and VictoriaMetrics operators |
 | Logs | VictoriaLogs, Loki |
 | Alerts | Alertmanager |
 | GitOps | Argo CD, Flux |
@@ -175,6 +175,8 @@ ones that add screens can be turned off per cluster.
 | Databases | CloudNativePG |
 | Backups | Velero |
 | Routing | Gateway API |
+| Node autoscaling | Karpenter, Cluster Autoscaler |
+| Autoscaling | Vertical Pod Autoscaler (`autoscaling.k8s.io/v1`) |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
@@ -281,6 +283,10 @@ Each line opens on its detail. The full description of every screen is in
   Any other kind gets a generic page. A workload names its autoscaler and
   the budgets over its pods; a namespace shows its quotas used against
   their caps.
+- Network policies of Kubernetes, Cilium and Calico on one page: the pods a
+  policy selects, whether it denies by default, and each rule in words
+  ("Allows TCP 8080 from pods app=web in namespace shop"). A pod lists the
+  policies that apply to it and what they leave of its traffic.
 - Gateway API pages: Gateways with every route attached, HTTP, gRPC, TLS,
   TCP and UDP routes with their backends and weights, and ReferenceGrants
   with the routes that rely on them; a backend no grant allows is flagged.
@@ -294,12 +300,23 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, Flux, Velero, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Helm and Talos.
+- The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
+  targets are up, with the last error in plain words; what a Prometheus,
+  agent, Alertmanager or ThanosRuler runs and selects; Alertmanager
+  configurations, VMAuth and VMUser (no secret shown). Now lists scrapes
+  with targets down or that select nothing.
 - Helm releases, read-only: status, revisions, chart, the objects of the
-  manifest, notes, and the values, hidden until asked for like a Secret's.
+  manifest, notes, and the values, hidden until asked for like a Secret's,
+  and the manifest in a YAML tab, hidden the same way.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source), its resources by kind, each opening its object, and its history.
+  source), its resources by kind, each opening its object, and its history,
+  on its object page with Events and YAML, as a CephCluster and a Ceph
+  pool have.
+  An AppProject's page says in words what its apps may deploy and where,
+  which sync windows are open now, its roles and its apps.
 - Alerts grouped by name, filtered by severity, silenced or inhibited; an
   alert's page has its labels and annotations, the runbook link, its
   silences, the alerts that inhibit it and the objects it names.
@@ -379,7 +396,10 @@ Each line opens on its detail. The full description of every screen is in
   Identity Center, a Google account through your OAuth client, an Entra ID
   account or service principal, an API token or key), checked with the
   cloud, stored encrypted and never shown again; the token is made on the
-  phone (SigV4 for EKS) and renewed before it expires.
+  phone (SigV4 for EKS) and renewed before it expires. An EKS cluster whose
+  kubeconfig names an AWS profile starts from the laptop's `~/.aws/config`,
+  imported like a kubeconfig (access keys only with `~/.aws/credentials`,
+  when you choose to send it).
 - Optional app lock: fingerprint or screen lock when Lookout opens and when
   it comes back after a chosen time away.
 - A per-cluster read-only switch that refuses every write, every shell and

@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
@@ -92,7 +93,11 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.ui.integrations.argoProjectSections
+import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -111,9 +116,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 
+/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
+fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
@@ -158,6 +164,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         )
       }
     }
+    above()
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
@@ -187,6 +194,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
+        val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
+        val designed = designedOverview(d.designed, readOnly, navigate) { pending = it }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -204,7 +213,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 }
             }
           }
-        val actions =
+        // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
+        val integration = d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+        val general =
           listOfNotNull(
             logPod?.let { pod ->
               val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
@@ -232,9 +243,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
             removal(d, ns, readOnly) { removing = it },
-          ) +
-            // On a page without logs, bringing a Flux object up to date is what it is opened for.
-            d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
+          )
+        // The actions of the integration a page is opened for come before the edits every object has.
+        val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
@@ -297,9 +308,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
+              projectApps = projectApps,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
+            designed?.items?.invoke(this)
           },
           metrics =
             if (!metrics) null
@@ -313,6 +326,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
         ) {
           ActionBar(actions, reason = dimmed, notice = notice)
+          designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
               shell = null
@@ -387,9 +401,9 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscaler and budgets that open an object. */
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + scrapedBy + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -412,8 +426,8 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
- * the endpoints of a Service.
+ * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
+ * AppProject ([projectApps] once read), its containers, its pods, the endpoints of a Service.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
@@ -425,6 +439,7 @@ private fun LazyListScope.kindOverview(
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
+  projectApps: List<ArgoApp>?,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -437,6 +452,10 @@ private fun LazyListScope.kindOverview(
     if (d.guards.isNotEmpty()) {
       item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
       rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
+    }
+    if (page.limits.isNotEmpty()) {
+      item(key = "limits") { SectionTitle(stringResource(R.string.object_limits)) }
+      rowList("limit-rows", page.limits) { q -> QuotaRow(q, named = false, fullWords = R.string.kp_limit_full) }
     }
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
@@ -454,8 +473,9 @@ private fun LazyListScope.kindOverview(
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim, the Jobs of a CronJob and all a namespace holds; other lists unfold here.
-      val query = ObjectLists.entriesQuery(d.key)
+      // Search lists the pods that mount a claim, the Jobs of a CronJob, all a namespace holds and the pods a
+      // policy picks when its key says how; other lists unfold here.
+      val query = page.search ?: ObjectLists.entriesQuery(d.key)
       val more: (@Composable RowScope.() -> Unit)? =
         if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
@@ -463,16 +483,22 @@ private fun LazyListScope.kindOverview(
       // A namespace lists every kind it holds: Search lists the objects themselves.
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
+    } else {
+      page.empty?.let { empty ->
+        page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
+        item(key = "entries-empty") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
     }
     page.lists.forEach { list ->
       val open = list.key in unfolded
-      val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, null, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
+      val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, list.search, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
       item(key = "list-${list.key}") { SectionTitle(list.title.text(), trailing = more) }
       list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       val glyphs = list.entries.any { it.ok != null || it.look }
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
+  d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.
@@ -483,6 +509,15 @@ private fun LazyListScope.kindOverview(
     rowList("container-rows", d.containers) { c ->
       ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
     }
+  }
+  d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->
+    // What the policies that pick the pod make of its traffic, then each of them, opening its page.
+    val (rows, entries) = NetworkPolicyPages.podRows(p)
+    val open = "policies" in unfolded
+    val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, null, open, counted = false, { onUnfold("policies") }, navigate) }) else null
+    item(key = "policies") { SectionTitle(stringResource(R.string.list_network_policies), trailing = more) }
+    item(key = "policy-stance") { Facts(rows) }
+    rowList("policy-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   if (d.pods.isNotEmpty()) {
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.
@@ -496,6 +531,10 @@ private fun LazyListScope.kindOverview(
     val more: (@Composable RowScope.() -> Unit)? = if (eps.size > cap) ({ SeeAll(eps.size, null, open, counted = false, { onUnfold("endpoints") }, navigate) }) else null
     item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints_not_ready), trailing = more) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
+  }
+  if (d.scrapedBy.isNotEmpty()) {
+    item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
+    rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
 }
 

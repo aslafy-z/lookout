@@ -39,7 +39,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
- * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum).
+ * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
  */
 data class Entry(
   val title: String,
@@ -54,8 +54,13 @@ data class Entry(
   val look: Boolean = false,
 )
 
-/** A list of a kind's page under its own title, after the first one: the routes of a Gateway. [empty] is said when it has no entry. */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null)
+/**
+ * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
+ * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
+ * when it has no entry; [search] lists the same objects in Search for "See all", where Search
+ * can name them.
+ */
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -80,7 +85,10 @@ val Entry.tap: RowTap
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
  * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
- * headline amber: the state answers but asks for a look.
+ * headline amber: the state answers but asks for a look. [search] lists the entries in Search
+ * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
+ * there is no entry. [limits] are the caps of the object against what it uses (a Karpenter
+ * NodePool's), as bars.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -94,6 +102,9 @@ data class KindPage(
   val values: List<KeyValue> = emptyList(),
   val lists: List<EntryList> = emptyList(),
   val needsLook: Boolean = false,
+  val search: String? = null,
+  val empty: Txt? = null,
+  val limits: List<QuotaUse> = emptyList(),
 )
 
 object KindPages {

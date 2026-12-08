@@ -112,8 +112,14 @@ object NowRefresh {
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
     val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificates)?.trouble }
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
+    val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val velero = async { listed(IntegrationKind.VELERO, data.velero)?.trouble }
+    val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
+    val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
+    // One list covers both operators: it is read under the first one found.
+    val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
+    val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     NowReads(
@@ -128,7 +134,12 @@ object NowRefresh {
       ceph = ceph.await(),
       certificates = certificates.await(),
       databases = databases.await(),
+      vpas = vpas.await(),
       flux = flux.await(),
+      karpenter = karpenter.await(),
+      autoscaler = autoscaler.await(),
+      scrapes = scrapes.await(),
+      scrapeKind = scrapeKind,
       helm = helm.await(),
       velero = velero.await(),
       failed = failed,

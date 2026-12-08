@@ -1,0 +1,137 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "PersistentVolumeClaim",
+   "metadata": {
+    "annotations": {
+     "pv.kubernetes.io/bind-completed": "yes",
+     "pv.kubernetes.io/bound-by-controller": "yes",
+     "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+     "volume.kubernetes.io/selected-node": "lk-mon-control-plane",
+     "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+    },
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "finalizers": [
+     "kubernetes.io/pvc-protection"
+    ],
+    "labels": {
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "app.kubernetes.io/name": "prometheus",
+     "operator.prometheus.io/name": "main",
+     "operator.prometheus.io/shard": "0",
+     "prometheus": "main"
+    },
+    "name": "prometheus-main-db-prometheus-main-0",
+    "namespace": "mon-demo",
+    "resourceVersion": "1114",
+    "uid": "3abe44a6-8467-436a-bd58-2d192a35cff0"
+   },
+   "spec": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "resources": {
+     "requests": {
+      "storage": "1Gi"
+     }
+    },
+    "storageClassName": "standard",
+    "volumeMode": "Filesystem",
+    "volumeName": "pvc-3abe44a6-8467-436a-bd58-2d192a35cff0"
+   },
+   "status": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "capacity": {
+     "storage": "1Gi"
+    },
+    "conditions": [
+     {
+      "lastProbeTime": null,
+      "lastTransitionTime": "2026-12-08T01:00:34Z",
+      "message": "A pod is currently referencing this PVC",
+      "reason": "PodUsingPVC",
+      "status": "False",
+      "type": "Unused"
+     }
+    ],
+    "phase": "Bound"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "PersistentVolumeClaim",
+   "metadata": {
+    "annotations": {
+     "pv.kubernetes.io/bind-completed": "yes",
+     "pv.kubernetes.io/bound-by-controller": "yes",
+     "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+     "volume.kubernetes.io/selected-node": "lk-mon-control-plane",
+     "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+    },
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "finalizers": [
+     "kubernetes.io/pvc-protection"
+    ],
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmsingle",
+     "managed-by": "vm-operator"
+    },
+    "name": "vmsingle-main",
+    "namespace": "mon-demo",
+    "ownerReferences": [
+     {
+      "apiVersion": "operator.victoriametrics.com/v1beta1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "VMSingle",
+      "name": "main",
+      "uid": "60a17fe7-eb8c-412b-86ba-940c8db3143d"
+     }
+    ],
+    "resourceVersion": "1115",
+    "uid": "bea0bb35-5ee5-40c4-871a-e2073d51ecfa"
+   },
+   "spec": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "resources": {
+     "requests": {
+      "storage": "1Gi"
+     }
+    },
+    "storageClassName": "standard",
+    "volumeMode": "Filesystem",
+    "volumeName": "pvc-bea0bb35-5ee5-40c4-871a-e2073d51ecfa"
+   },
+   "status": {
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "capacity": {
+     "storage": "1Gi"
+    },
+    "conditions": [
+     {
+      "lastProbeTime": null,
+      "lastTransitionTime": "2026-12-08T01:00:34Z",
+      "message": "A pod is currently referencing this PVC",
+      "reason": "PodUsingPVC",
+      "status": "False",
+      "type": "Unused"
+     }
+    ],
+    "phase": "Bound"
+   }
+  }
+ ],
+ "kind": "List",
+ "metadata": {}
+}

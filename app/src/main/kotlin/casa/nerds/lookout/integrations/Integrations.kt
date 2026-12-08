@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.autoscalerStatuses
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async
@@ -23,7 +24,15 @@ import kotlinx.serialization.json.Json
  * did not read them.
  */
 @Serializable
-private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null, val helm: HelmSeen? = null, val versions: Map<String, List<String>>? = null)
+private data class Seen(
+  val groups: Set<String>? = null,
+  val services: List<ServiceInfo>? = null,
+  val nodeOs: List<String>? = null,
+  val helm: HelmSeen? = null,
+  val versions: Map<String, List<String>>? = null,
+  /** The namespaces that hold the status of a Cluster Autoscaler; null when not read. */
+  val autoscalerStatus: List<String>? = null,
+)
 
 /** Integrations found in the selected cluster, and which ones the user turned off. */
 class Integrations(context: Context) {
@@ -147,6 +156,7 @@ class Integrations(context: Context) {
       async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
     val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
     val helm = async { runCatching { HelmReads.seen(client) } }
+    val autoscaler = async { runCatching { client.autoscalerStatuses() } }
     val g = groups.await()
     val s = services.await()
     val n = nodes.await()
@@ -157,7 +167,15 @@ class Integrations(context: Context) {
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
     _problem.value = failure?.let(diagnose)
     publish()
-    seen = Seen(g.getOrNull()?.map { it.name }?.toSet() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm, g.getOrNull()?.associate { it.name to it.ordered() } ?: seen.versions)
+    seen =
+      Seen(
+        g.getOrNull()?.map { it.name }?.toSet() ?: seen.groups,
+        s.getOrNull() ?: seen.services,
+        n.getOrNull() ?: seen.nodeOs,
+        h.getOrNull() ?: seen.helm,
+        g.getOrNull()?.associate { it.name to it.ordered() } ?: seen.versions,
+        autoscaler.await().getOrNull() ?: seen.autoscalerStatus,
+      )
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
@@ -168,7 +186,9 @@ class Integrations(context: Context) {
   }
 
   private fun integrationsOf(seen: Seen) =
-    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions) + Discovery.fromHelm(seen.helm)).map { Mimir.withTenant(it, _mimirTenant.value) }
+    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions) + Discovery.fromHelm(seen.helm) +
+        Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()))
+      .map { Mimir.withTenant(it, _mimirTenant.value) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"

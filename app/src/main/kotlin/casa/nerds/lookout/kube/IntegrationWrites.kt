@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
@@ -40,6 +41,14 @@ object IntegrationWrites {
           if (suspended) null else WriteAction.FluxReconcile(path, namespace, name, helm = kind == "HelmRelease"),
           WriteAction.FluxSuspend(path, namespace, name, suspend = !suspended),
         )
+      }
+      KnownVersions.ARGO to "Application" -> {
+        val app = runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() ?: return emptyList()
+        // An app with several sources has a revision per source: Argo CD takes each source's own.
+        val revision = if (app.spec.sources.isEmpty()) app.spec.source?.targetRevision else null
+        // While an operation runs no other can start: the one change left is to stop it.
+        val main = if (app.busy) WriteAction.ArgoTerminate(namespace, name) else WriteAction.ArgoSync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
+        listOf(main, WriteAction.ArgoRefresh(namespace, name, hard = false), WriteAction.ArgoRefresh(namespace, name, hard = true))
       }
       IntegrationPages.CERT_MANAGER to "Certificate" -> listOf(WriteAction.RenewCertificate(path, namespace, name))
       IntegrationPages.CNPG to "Cluster" -> {

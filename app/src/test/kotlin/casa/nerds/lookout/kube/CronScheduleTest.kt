@@ -84,12 +84,27 @@ class CronScheduleTest {
 
   @Test
   fun whatDoesNotReadHasNoRun() {
-    for (schedule in listOf("", "* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "0 0 0 * *", "0 0 * 13 *", "0 0 * * 8", "a * * * *", "*/0 * * * *", "5-1 * * * *", "@every 1h", "@reboot", "1,,2 * * * *")) {
+    for (schedule in listOf("", "* * * *", "* * * * * *", "60 * * * *", "* 24 * * *", "0 0 0 * *", "0 0 * 13 *", "0 0 * * 8", "a * * * *", "*/0 * * * *", "5-1 * * * *", "@every 1h", "@reboot", "1,,2 * * * *", "* * * * funday")) {
       assertNull(schedule, CronSchedule.parse(schedule))
     }
     assertNull(CronSchedule.parse("0 * * * *", "Mars/Olympus"))
     assertNull(CronSchedule.parse("TZ=Nowhere/Land 0 * * * *"))
     assertNotNull(CronSchedule.parse("  0   *  * * *  "))
+  }
+
+  @Test
+  fun aWindowHoldsFromARunForItsLength() {
+    val budget = CronSchedule.parse("0 9 * * mon-fri", "UTC")!!
+    val eight = Duration.ofHours(8)
+    // 2026-12-08 is a Tuesday: the window runs from 09:00 to 17:00, its end not in it.
+    assertEquals(true, budget.opened(Instant.parse("2026-12-08T09:00:00Z"), eight))
+    assertEquals(true, budget.opened(Instant.parse("2026-12-08T16:59:59Z"), eight))
+    assertEquals(false, budget.opened(Instant.parse("2026-12-08T17:00:00Z"), eight))
+    assertEquals(false, budget.opened(Instant.parse("2026-12-08T08:59:00Z"), eight))
+    // Saturday: no run opened one.
+    assertEquals(false, budget.opened(Instant.parse("2026-12-12T10:00:00Z"), eight))
+    // A window longer than a day still holds from Friday's run into Saturday.
+    assertEquals(true, budget.opened(Instant.parse("2026-12-12T08:00:00Z"), Duration.ofHours(24)))
   }
 
   private fun cronJob(name: String, schedule: String, extra: String = "") = Json.parseToJsonElement("""{"metadata":{"namespace":"media","name":"$name"},"spec":{"schedule":"$schedule"$extra}}""") as JsonObject

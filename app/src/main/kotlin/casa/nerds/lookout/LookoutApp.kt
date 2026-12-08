@@ -56,11 +56,8 @@ import androidx.navigation3.ui.NavDisplay
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.AlertsKey
-import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
-import casa.nerds.lookout.navigation.CephClusterKey
 import casa.nerds.lookout.navigation.CephKey
-import casa.nerds.lookout.navigation.CephPoolKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
@@ -102,9 +99,7 @@ import casa.nerds.lookout.ui.intake.IncomingConfig
 import casa.nerds.lookout.ui.intake.ScanScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
-import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
-import casa.nerds.lookout.ui.integrations.CephPoolScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
 import casa.nerds.lookout.ui.integrations.HelmReleaseScreen
 import casa.nerds.lookout.ui.integrations.HelmReleasesScreen
@@ -259,10 +254,7 @@ fun LookoutApp() {
               // An integration kind the cluster serves at no version its screen knows opens on the generic page.
               val catalog = remember(key) { app.clusters.selected.value?.let { app.data(it).catalog.last.value.value } }
               when (val screen = integrationScreen(key, catalog)) {
-                is ArgoAppKey -> ArgoAppScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
-                CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key))
-                is CephClusterKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = screen)
-                is CephPoolKey -> CephPoolScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
+                CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open)
                 ArgoAppsKey -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 AlertsKey -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 HelmReleasesKey -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key))
@@ -283,10 +275,7 @@ fun LookoutApp() {
             entry<SilencesKey> { key -> SilencesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<SilenceKey> { key -> SilenceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<ArgoAppsKey> { key -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<CephClusterKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = key) }
-            entry<CephPoolKey> { key -> CephPoolScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open) }
             entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }

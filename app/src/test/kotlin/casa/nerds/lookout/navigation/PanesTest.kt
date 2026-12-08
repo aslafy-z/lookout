@@ -25,7 +25,7 @@ class PanesTest {
 
   @Test
   fun objectsMachinesAndTheirPagesAreDetails() {
-    for (key in listOf(pod, machine, AlertKey("f"), SilenceKey("s"), ArgoAppKey("argocd", "home"), HelmReleaseKey("media", "immich"), CephKey, CephPoolKey("CephBlockPool", "rook-ceph", "fast"), EtcdKey(null), TalosResourceKey(null, "cp-1", "Members.cluster.talos.dev", "cp-1"), ClusterKey("demo"), TalosKey, LicensesKey)) {
+    for (key in listOf(pod, machine, AlertKey("f"), SilenceKey("s"), ObjectKey("Application", "argocd", "home", "argoproj.io"), HelmReleaseKey("media", "immich"), CephKey, ObjectKey("CephBlockPool", "rook-ceph", "fast", "ceph.rook.io"), EtcdKey(null), TalosResourceKey(null, "cp-1", "Members.cluster.talos.dev", "cp-1"), ClusterKey("demo"), TalosKey, LicensesKey)) {
       assertEquals(key.toString(), Pane.DETAIL, paneOf(key))
     }
   }
@@ -33,7 +33,7 @@ class PanesTest {
   @Test
   fun anObjectTakesThePaneOfTheScreenItOpensOn() {
     assertEquals(Pane.LIST, paneOf(ObjectKey("ApplicationSet", "argocd", "apps", "argoproj.io")))
-    assertEquals(Pane.LIST, paneOf(ObjectKey("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
+    assertEquals(Pane.DETAIL, paneOf(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
     assertEquals(Pane.DETAIL, paneOf(ObjectKey("Application", "argocd", "home", "argoproj.io")))
   }
 

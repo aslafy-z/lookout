@@ -1,0 +1,42 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMProbe",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMProbe\",\"metadata\":{\"annotations\":{},\"name\":\"vm-homepage\",\"namespace\":\"mon-demo\"},\"spec\":{\"module\":\"http_2xx\",\"targets\":{\"staticConfig\":{\"targets\":[\"https://example.org\"]}},\"vmProberSpec\":{\"url\":\"blackbox-exporter.mon-demo.svc:9115\"}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-homepage",
+  "namespace": "mon-demo",
+  "resourceVersion": "1518",
+  "uid": "b88374fe-217b-4790-a2c8-0cc73fd04a28"
+ },
+ "spec": {
+  "module": "http_2xx",
+  "targets": {
+   "staticConfig": {
+    "targets": [
+     "https://example.org"
+    ]
+   }
+  },
+  "vmProberSpec": {
+   "url": "blackbox-exporter.mon-demo.svc:9115"
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:55Z",
+    "lastUpdateTime": "2026-12-08T01:01:55Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

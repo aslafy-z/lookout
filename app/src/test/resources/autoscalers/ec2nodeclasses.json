@@ -1,0 +1,207 @@
+{
+ "apiVersion": "karpenter.k8s.aws/v1",
+ "items": [
+  {
+   "apiVersion": "karpenter.k8s.aws/v1",
+   "kind": "EC2NodeClass",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "name": "default",
+    "resourceVersion": "2020",
+    "uid": "61540913-64f5-440b-87f2-68793ea92d20"
+   },
+   "spec": {
+    "amiSelectorTerms": [
+     {
+      "alias": "al2023@latest"
+     }
+    ],
+    "metadataOptions": {
+     "httpEndpoint": "enabled",
+     "httpProtocolIPv6": "disabled",
+     "httpPutResponseHopLimit": 1,
+     "httpTokens": "required"
+    },
+    "role": "KarpenterNodeRole-lab",
+    "securityGroupSelectorTerms": [
+     {
+      "tags": {
+       "karpenter.sh/discovery": "lab"
+      }
+     }
+    ],
+    "subnetSelectorTerms": [
+     {
+      "tags": {
+       "karpenter.sh/discovery": "lab"
+      }
+     }
+    ]
+   },
+   "status": {
+    "amis": [
+     {
+      "id": "ami-0a1b2c3d4e5f60718",
+      "name": "amazon-eks-node-al2023-x86_64-standard-1.34-v20261120",
+      "requirements": [
+       {
+        "key": "kubernetes.io/arch",
+        "operator": "In",
+        "values": [
+         "amd64"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "ami-0b2c3d4e5f6071829",
+      "name": "amazon-eks-node-al2023-arm64-standard-1.34-v20261120",
+      "requirements": [
+       {
+        "key": "kubernetes.io/arch",
+        "operator": "In",
+        "values": [
+         "arm64"
+        ]
+       }
+      ]
+     }
+    ],
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "AMIsReady",
+      "status": "True",
+      "type": "AMIsReady"
+     },
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "SubnetsReady",
+      "status": "True",
+      "type": "SubnetsReady"
+     },
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "SecurityGroupsReady",
+      "status": "True",
+      "type": "SecurityGroupsReady"
+     },
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "InstanceProfileReady",
+      "status": "True",
+      "type": "InstanceProfileReady"
+     },
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "ValidationSucceeded",
+      "status": "True",
+      "type": "ValidationSucceeded"
+     },
+     {
+      "lastTransitionTime": "2026-11-08T05:10:25Z",
+      "message": "",
+      "observedGeneration": 1,
+      "reason": "Ready",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "instanceProfile": "lab_8812345678901234567",
+    "securityGroups": [
+     {
+      "id": "sg-0123456789abcdef0",
+      "name": "lab-node"
+     }
+    ],
+    "subnets": [
+     {
+      "id": "subnet-0aa11bb22cc33dd44",
+      "zone": "eu-west-1a",
+      "zoneID": "euw1-az1"
+     },
+     {
+      "id": "subnet-0ee55ff66aa77bb88",
+      "zone": "eu-west-1b",
+      "zoneID": "euw1-az2"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "karpenter.k8s.aws/v1",
+   "kind": "EC2NodeClass",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:10:25Z",
+    "generation": 1,
+    "name": "gpu",
+    "resourceVersion": "2021",
+    "uid": "76451f7e-d0f1-4f1f-9d69-153d0c401c7e"
+   },
+   "spec": {
+    "amiSelectorTerms": [
+     {
+      "alias": "bottlerocket@latest"
+     }
+    ],
+    "metadataOptions": {
+     "httpEndpoint": "enabled",
+     "httpProtocolIPv6": "disabled",
+     "httpPutResponseHopLimit": 1,
+     "httpTokens": "required"
+    },
+    "role": "KarpenterNodeRole-lab",
+    "securityGroupSelectorTerms": [
+     {
+      "tags": {
+       "karpenter.sh/discovery": "lab"
+      }
+     }
+    ],
+    "subnetSelectorTerms": [
+     {
+      "tags": {
+       "karpenter.sh/discovery": "lab-gpu"
+      }
+     }
+    ]
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-08T03:10:25Z",
+      "message": "SubnetSelector did not match any Subnets",
+      "observedGeneration": 1,
+      "reason": "SubnetsNotFound",
+      "status": "False",
+      "type": "SubnetsReady"
+     },
+     {
+      "lastTransitionTime": "2026-12-08T03:10:25Z",
+      "message": "SubnetsReady=False",
+      "observedGeneration": 1,
+      "reason": "UnhealthyDependents",
+      "status": "False",
+      "type": "Ready"
+     }
+    ]
+   }
+  }
+ ],
+ "kind": "EC2NodeClassList",
+ "metadata": {
+  "continue": "",
+  "resourceVersion": "2055"
+ }
+}

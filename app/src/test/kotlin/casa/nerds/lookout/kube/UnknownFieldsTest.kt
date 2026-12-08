@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
@@ -27,7 +28,7 @@ class UnknownFieldsTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   /** Maps whose entries are data, which a page lists as they are: a new field of the CRD never lands in them. */
-  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "namespaceMapping", "config", "matchLabels")
+  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "matchLabels", "limits", "resources", "capacity", "allocatable", "requests", "tags", "namespaceMapping", "config")
 
   private fun withExtras(e: JsonElement): JsonElement =
     when (e) {
@@ -130,6 +131,19 @@ class UnknownFieldsTest {
   }
 
   @Test
+  fun argoAppProject() {
+    val text =
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"AppProject","metadata":{"name":"tenants","namespace":"argocd"},
+      "spec":{"description":"Teams","sourceRepos":["*"],"sourceNamespaces":["team-*"],"destinations":[{"server":"*","namespace":"team-*"}],
+      "clusterResourceWhitelist":[{"group":"","kind":"Namespace"}],"namespaceResourceBlacklist":[{"group":"networking.k8s.io","kind":"NetworkPolicy"}],
+      "roles":[{"name":"ci","policies":["p, proj:tenants:ci, applications, sync, tenants/*, allow"],"groups":["ci"],"jwtTokens":[{"iat":1765000000}]}],
+      "syncWindows":[{"kind":"deny","schedule":"0 22 * * *","duration":"1h","applications":["*"],"manualSync":true}],
+      "orphanedResources":{"warn":true,"ignore":[{"kind":"ConfigMap"}]},"signatureKeys":[{"keyID":"4AEE18F83AFDEB23"}]}}"""
+    samePage(ArgoProjects.GROUP, ArgoProjects.KIND, text)
+    assertEquals(ArgoProjects.view(json(text), withApps = true), ArgoProjects.view(extended(json(text)), withApps = true))
+  }
+
+  @Test
   fun rookCeph() {
     val pool =
       json(
@@ -165,5 +179,91 @@ class UnknownFieldsTest {
       "Schedule",
       """{"metadata":{"name":"s","namespace":"velero","creationTimestamp":"2026-12-01T00:00:00Z"},"spec":{"schedule":"0 2 * * *","template":{"labelSelector":{"matchLabels":{"app":"x"}},"includedNamespaces":["a"]}},"status":{"phase":"Enabled","lastBackup":"2026-12-05T02:00:00Z"}}""",
     )
+  }
+
+  private fun fixtures(name: String): List<JsonObject> = (json(javaClass.getResource("/autoscalers/$name")!!.readText())["items"] as JsonArray).map { it.jsonObject }
+
+  @Test
+  fun karpenterPages() {
+    val claims = fixtures("nodeclaims.json")
+    for (pool in fixtures("nodepools.json")) {
+      val extra = extended(pool)
+      assertNotEquals(pool, extra)
+      assertEquals(Karpenter.nodePool(pool, claims, now), Karpenter.nodePool(extra, claims.map(::extended), now))
+    }
+    assertEquals(Karpenter.poolItems(fixtures("nodepools.json")), Karpenter.poolItems(fixtures("nodepools.json").map(::extended)))
+    assertEquals(Karpenter.claimItems(claims, now), Karpenter.claimItems(claims.map(::extended), now))
+    for (claim in claims) samePage(Karpenter.GROUP, "NodeClaim", claim.toString())
+    for (nodeClass in fixtures("ec2nodeclasses.json")) samePage(Karpenter.AWS, "EC2NodeClass", nodeClass.toString())
+    samePage(
+      Karpenter.AZURE,
+      "AKSNodeClass",
+      """{"metadata":{"name":"default"},"spec":{"imageFamily":"Ubuntu2204","osDiskSizeGB":128,"vnetSubnetID":"/subscriptions/x/subnets/nodes"},
+      "status":{"kubernetesVersion":"1.34.1","images":[{"id":"/CommunityGalleries/AKSUbuntu/images/2204gen2containerd/versions/202611.01.0"}],"conditions":[{"type":"Ready","status":"True"}]}}""",
+    )
+  }
+
+  @Test
+  fun clusterAutoscalerKinds() {
+    samePage(IntegrationPages.AUTOSCALING, "ProvisioningRequest", javaClass.getResource("/autoscalers/provisioningrequest.json")!!.readText())
+    samePage(
+      IntegrationPages.AUTOSCALING,
+      "CapacityBuffer",
+      """{"metadata":{"namespace":"batch","name":"spare"},"spec":{"replicas":3,"podTemplateRef":{"name":"spare"}},
+      "status":{"replicas":3,"conditions":[{"type":"ReadyForProvisioning","status":"True"}]}}""",
+    )
+  }
+
+  @Test
+  fun networkPolicies() {
+    fun items(name: String) = (Json.parseToJsonElement(javaClass.getResource("/netpol/$name.json")!!.readText()).jsonObject["items"] as JsonArray).map { it as JsonObject }
+    val pods = PodInfo.of(json(javaClass.getResource("/netpol/pods.json")!!.readText()))
+    val namespaces = NetworkPolicyPages.namespaceLabels(json(javaClass.getResource("/netpol/namespaces.json")!!.readText()))
+    listOf(
+      Triple("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy"),
+      Triple("cilium", NetworkPolicies.CILIUM, "CiliumNetworkPolicy"),
+      Triple("cilium-clusterwide", NetworkPolicies.CILIUM, "CiliumClusterwideNetworkPolicy"),
+      Triple("calico", NetworkPolicies.CALICO_CRD, "NetworkPolicy"),
+      Triple("calico-global", NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy"),
+    ).forEach { (file, group, kind) ->
+      items(file).forEach { obj ->
+        val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
+        assertEquals("$kind ${obj["metadata"]}", page(obj), page(extended(obj)))
+      }
+    }
+  }
+
+  @Test
+  fun verticalPodAutoscaler() {
+    fun text(name: String) = javaClass.getResource("/vpa/$name")!!.readText()
+    val pods = KubeClient.json.decodeFromString(PodList.serializer(), text("pods.json")).items
+    val hpas = (json(text("hpas.json"))["items"] as JsonArray).map { it.jsonObject }
+    val api = json(text("vpa-api.json"))
+    val apiPods = pods.filter { it.workload.name == "api" }
+    assertEquals(Vpas.page(api, apiPods, hpas), Vpas.page(extended(api), apiPods, hpas))
+    assertEquals(Vpas.row(api, apiPods, hpas), Vpas.row(extended(api), apiPods, hpas))
+    val vpas = (json(text("vpa-list.json"))["items"] as JsonArray).map { it.jsonObject }
+    val now = Instant.parse("2026-12-08T01:10:00Z")
+    assertEquals(Vpas.oomKilled(vpas, pods, now), Vpas.oomKilled(vpas.map(::extended), pods, now))
+  }
+
+  /** The monitoring pages, on objects read from kind (see MonitoringPagesTest), each with what was read around it unchanged. */
+  @Test
+  fun monitoringPages() {
+    fun fixture(name: String) = json(javaClass.getResource("/monitoring/$name.json")!!.readText())
+    val ctx = MonitoringContext(picked = emptyList(), report = ScrapeReport(emptyList(), emptyList()))
+    for ((group, name) in
+      listOf(
+        Monitoring.PROMETHEUS to "servicemonitor-web", Monitoring.PROMETHEUS to "podmonitor-shop-pods", Monitoring.PROMETHEUS to "probe-homepage", Monitoring.PROMETHEUS to "scrapeconfig-static-nodes",
+        Monitoring.PROMETHEUS to "prometheus-main", Monitoring.PROMETHEUS to "prometheusagent-edge", Monitoring.PROMETHEUS to "alertmanager-main", Monitoring.PROMETHEUS to "thanosruler-main",
+        Monitoring.PROMETHEUS to "alertmanagerconfig-team-web", Monitoring.VM to "vmservicescrape-vm-web", Monitoring.VM to "vmpodscrape-vm-shop-pods", Monitoring.VM to "vmnodescrape-kubelet",
+        Monitoring.VM to "vmprobe-vm-homepage", Monitoring.VM to "vmscrapeconfig-vm-static-nodes", Monitoring.VM to "vmalertmanagerconfig-vm-team-web", Monitoring.VM to "vmauth-main", Monitoring.VM to "vmuser-grafana", Monitoring.VM to "vmalertmanager-main",
+      )) {
+      val obj = fixture(name)
+      val kind = (obj["kind"] as JsonPrimitive).content
+      val extra = extended(obj)
+      assertNotEquals(obj, extra)
+      assertEquals("$group $kind", MonitoringPages.of(group, kind, obj, ctx, now), MonitoringPages.of(group, kind, extra, ctx, now))
+    }
   }
 }

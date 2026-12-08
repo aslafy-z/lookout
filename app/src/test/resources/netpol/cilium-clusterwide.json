@@ -1,0 +1,31 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "cilium.io/v2",
+   "kind": "CiliumClusterwideNetworkPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:08:57Z",
+    "name": "lockdown"
+   },
+   "spec": {
+    "description": "Default deny ingress outside kube-system",
+    "endpointSelector": {
+     "matchExpressions": [
+      {
+       "key": "io.kubernetes.pod.namespace",
+       "operator": "NotIn",
+       "values": [
+        "kube-system"
+       ]
+      }
+     ]
+    },
+    "ingress": [
+     {}
+    ]
+   }
+  }
+ ],
+ "kind": "List"
+}

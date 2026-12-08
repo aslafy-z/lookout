@@ -116,7 +116,16 @@ data class ArgoApp(
 @Serializable data class ArgoMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null)
 
 @Serializable
-data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, val sources: List<ArgoSource> = emptyList(), val syncPolicy: ArgoSyncPolicy? = null)
+data class ArgoSpec(
+  val project: String = "",
+  val source: ArgoSource? = null,
+  val sources: List<ArgoSource> = emptyList(),
+  val syncPolicy: ArgoSyncPolicy? = null,
+  val destination: ArgoDestination? = null,
+)
+
+/** Where an app deploys: a cluster by its API [server] or its [name] in Argo CD, and a [namespace]. */
+@Serializable data class ArgoDestination(val server: String? = null, val name: String? = null, val namespace: String? = null)
 
 /** Where manifests come from: a [path] of a Git repository or a [chart] of a Helm one; [ref] names a source others read values from. */
 @Serializable

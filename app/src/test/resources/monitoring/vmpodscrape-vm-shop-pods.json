@@ -1,0 +1,51 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMPodScrape",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMPodScrape\",\"metadata\":{\"annotations\":{},\"name\":\"vm-shop-pods\",\"namespace\":\"mon-demo\"},\"spec\":{\"podMetricsEndpoints\":[{\"port\":\"metrics\",\"relabelConfigs\":[{\"action\":\"drop\",\"regex\":\"Pending\",\"source_labels\":[\"__meta_kubernetes_pod_phase\"]}],\"scheme\":\"http\"}],\"selector\":{\"matchLabels\":{\"app\":\"shop\"}}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-shop-pods",
+  "namespace": "mon-demo",
+  "resourceVersion": "1514",
+  "uid": "459a4e75-2f77-49b4-b14c-4d9f7c54b9cf"
+ },
+ "spec": {
+  "podMetricsEndpoints": [
+   {
+    "port": "metrics",
+    "relabelConfigs": [
+     {
+      "action": "drop",
+      "regex": "Pending",
+      "source_labels": [
+       "__meta_kubernetes_pod_phase"
+      ]
+     }
+    ],
+    "scheme": "http"
+   }
+  ],
+  "selector": {
+   "matchLabels": {
+    "app": "shop"
+   }
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:54Z",
+    "lastUpdateTime": "2026-12-08T01:01:54Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

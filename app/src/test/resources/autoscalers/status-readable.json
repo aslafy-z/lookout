@@ -1,0 +1,17 @@
+{
+ "kind": "ConfigMap",
+ "apiVersion": "v1",
+ "metadata": {
+  "name": "cluster-autoscaler-status",
+  "namespace": "kube-system",
+  "uid": "5d1b2c3a-6f4e-4a8b-9c0d-1e2f3a4b5c6d",
+  "resourceVersion": "48211",
+  "creationTimestamp": "2026-11-02T09:00:00Z",
+  "annotations": {
+   "cluster-autoscaler.kubernetes.io/last-updated": "2026-12-08 06:09:54.987654321 +0000 UTC"
+  }
+ },
+ "data": {
+  "status": "Cluster-autoscaler status at 2026-12-08 06:09:54.987654321 +0000 UTC:\nCluster-wide:\n  Health:      Unhealthy (ready=2 unready=3 (resourceUnready=1) notStarted=0 longNotStarted=0 registered=5 longUnregistered=1)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-08 05:41:10.5 +0000 UTC m=+84702.000000001\n  ScaleUp:     NoActivity (ready=2 registered=5)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-07 22:00:00 +0000 UTC m=+57000.000000001\n  ScaleDown:   NoCandidates (candidates=0)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-07 22:00:00 +0000 UTC m=+57000.000000001\n\nNodeGroups:\n  Name:        gke-lab-default-pool-1a2b3c4d-grp\n  Health:      Unhealthy (ready=1 unready=2 (resourceUnready=0) notStarted=0 longNotStarted=0 registered=3 longUnregistered=1 cloudProviderTarget=4 (minSize=1, maxSize=4))\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-08 05:41:10.5 +0000 UTC m=+84702.000000001\n  ScaleUp:     Backoff (ready=1 cloudProviderTarget=4)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-08 05:52:00 +0000 UTC m=+85366.000000001\n  ScaleDown:   NoCandidates (candidates=0)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-07 22:00:00 +0000 UTC m=+57000.000000001\n\n  Name:        gke-lab-gpu-pool-5e6f7a8b-grp\n  Health:      Healthy (ready=1 unready=1 (resourceUnready=1) notStarted=0 longNotStarted=0 registered=2 longUnregistered=0 cloudProviderTarget=2 (minSize=0, maxSize=3))\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-07 22:00:00 +0000 UTC m=+57000.000000001\n  ScaleUp:     NoActivity (ready=1 cloudProviderTarget=2)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-07 22:00:00 +0000 UTC m=+57000.000000001\n  ScaleDown:   CandidatesPresent (candidates=1)\n               LastProbeTime:      2026-12-08 06:09:54.112233445 +0000 UTC m=+86400.000000001\n               LastTransitionTime: 2026-12-08 06:01:00 +0000 UTC m=+85912.000000001\n\n"
+ }
+}

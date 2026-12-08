@@ -1,0 +1,68 @@
+{
+ "apiVersion": "monitoring.coreos.com/v1alpha1",
+ "kind": "PrometheusAgent",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"monitoring.coreos.com/v1alpha1\",\"kind\":\"PrometheusAgent\",\"metadata\":{\"annotations\":{},\"name\":\"edge\",\"namespace\":\"mon-demo\"},\"spec\":{\"remoteWrite\":[{\"url\":\"http://vmsingle-main.mon-demo.svc:8429/api/v1/write\"}],\"replicas\":1,\"serviceAccountName\":\"prometheus\",\"serviceMonitorSelector\":{\"matchLabels\":{\"app\":\"none\"}}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:29Z",
+  "generation": 1,
+  "name": "edge",
+  "namespace": "mon-demo",
+  "resourceVersion": "1325",
+  "uid": "cc24494c-629a-43a6-88fd-58680cac5f92"
+ },
+ "spec": {
+  "portName": "web",
+  "remoteWrite": [
+   {
+    "url": "http://vmsingle-main.mon-demo.svc:8429/api/v1/write"
+   }
+  ],
+  "replicas": 1,
+  "scrapeInterval": "30s",
+  "serviceAccountName": "prometheus",
+  "serviceMonitorSelector": {
+   "matchLabels": {
+    "app": "none"
+   }
+  },
+  "shards": 1
+ },
+ "status": {
+  "availableReplicas": 1,
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:15Z",
+    "message": "",
+    "observedGeneration": 1,
+    "reason": "",
+    "status": "True",
+    "type": "Available"
+   },
+   {
+    "lastTransitionTime": "2026-12-08T01:00:29Z",
+    "message": "No ServiceMonitor, PodMonitor, Probe, and ScrapeConfig have been selected.",
+    "observedGeneration": 1,
+    "reason": "NoSelectedResources",
+    "status": "True",
+    "type": "Reconciled"
+   }
+  ],
+  "paused": false,
+  "replicas": 1,
+  "selector": "app.kubernetes.io/instance=edge,app.kubernetes.io/managed-by=prometheus-operator,app.kubernetes.io/name=prometheus-agent,operator.prometheus.io/name=edge",
+  "shardStatuses": [
+   {
+    "availableReplicas": 1,
+    "replicas": 1,
+    "shardID": "0",
+    "unavailableReplicas": 0,
+    "updatedReplicas": 1
+   }
+  ],
+  "shards": 1,
+  "unavailableReplicas": 0,
+  "updatedReplicas": 1
+ }
+}

@@ -4,7 +4,9 @@ import casa.nerds.lookout.update.ReleaseManifest
 import casa.nerds.lookout.update.UpdateError
 import casa.nerds.lookout.update.UpdateState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateToastModelTest {
@@ -56,5 +58,16 @@ class UpdateToastModelTest {
       assertNull(of(state, dismissed = release.versionCode))
     }
     assertEquals(UpdateToastModel.Offer(release, null), of(UpdateState.Available(release), dismissed = 139))
+  }
+
+  @Test
+  fun theGearKeepsItsDotForTheDismissedReleaseInEveryPendingStep() {
+    val failed = UpdateState.Available(release) // a failed download leaves the release found
+    for (state in listOf(failed, UpdateState.Downloading(release, 0.4f), UpdateState.Ready(release), UpdateState.Installing(release))) {
+      assertTrue(UpdateToastModel.gearDot(state, dismissed = release.versionCode))
+      assertFalse(UpdateToastModel.gearDot(state, dismissed = 0))
+    }
+    assertFalse(UpdateToastModel.gearDot(UpdateState.Idle, dismissed = release.versionCode))
+    assertFalse(UpdateToastModel.gearDot(UpdateState.Checking, dismissed = release.versionCode))
   }
 }

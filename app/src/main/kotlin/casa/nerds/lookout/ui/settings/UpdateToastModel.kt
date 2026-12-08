@@ -37,5 +37,21 @@ sealed interface UpdateToastModel {
         }
       return toast?.takeIf { it.release.versionCode != dismissed }
     }
+
+    /**
+     * Whether the Settings gear shows its dot: the release whose toast was [dismissed] is still
+     * pending, in whatever step (found, downloading or failed to, downloaded, handed to Android).
+     */
+    fun gearDot(state: UpdateState, dismissed: Long): Boolean {
+      val pending =
+        when (state) {
+          UpdateState.Idle, UpdateState.Checking -> null
+          is UpdateState.Available -> state.release
+          is UpdateState.Downloading -> state.release
+          is UpdateState.Ready -> state.release
+          is UpdateState.Installing -> state.release
+        }
+      return pending != null && pending.versionCode == dismissed
+    }
   }
 }

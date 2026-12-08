@@ -20,8 +20,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -97,23 +99,25 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun open(intent: Intent) {
-    if (intent.action == Updater.ACTION_INSTALL) installUpdate()
+    if (Updater.asksInstall(intent.action, intent.flags)) lifecycleScope.launch { lifecycle.withStarted { installUpdate() } }
     if (intent.action == PortForwardService.ACTION_LIST) ForwardsList.open.value = true
     if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(app.links::send)
-    // Screenshots (`mise run shots`) hold the demo's clock still; a release build ignores it.
-    if (BuildConfig.DEBUG) intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
-    // Screenshots of a quiet Now: the demo with nothing that needs a person.
-    if (BuildConfig.DEBUG && intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
-    // Screenshots of the update toast, which a local build never shows by itself.
-    if (BuildConfig.DEBUG) intent.getStringExtra(UPDATE_PREVIEW)?.let(app.updater::preview)
+    // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
+    // may send these extras: they change what the read-only demo cluster answers, which a real
+    // cluster never reads.
+    intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
+    if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
   }
 
   /**
    * Installs the downloaded update. Android only lets an app install packages once its owner
    * allowed it in the system settings, so the first time this opens that page and goes on from
-   * there when the owner comes back having allowed it.
+   * there when the owner comes back having allowed it. Only while Lookout is on screen: a session
+   * committed from the background brings Android's prompt, or Play Protect's, over another app, so
+   * the release then waits for a tap.
    */
   fun installUpdate() {
+    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return app.updater.leaveToTap()
     if (packageManager.canRequestPackageInstalls()) return app.updater.install()
     app.lock.ownTrip()
     allowInstalls.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
@@ -138,8 +142,5 @@ class MainActivity : FragmentActivity() {
 
     /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
     const val DEMO_QUIET = "demo_quiet"
-
-    /** The update state to show, as [Updater.preview] reads it: `available`, `downloading`, `installing` or `failed`. */
-    const val UPDATE_PREVIEW = "update_preview"
   }
 }

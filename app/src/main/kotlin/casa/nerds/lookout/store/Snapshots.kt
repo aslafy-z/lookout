@@ -37,6 +37,13 @@ data class NowSummary(
   val helmDeployed: Int? = null,
   val helmReleases: Int? = null,
   val helmWarn: Boolean = false,
+  /** Karpenter's NodePools, and how many can launch (Ready, under their limits); null until read. */
+  val nodePoolsOk: Int? = null,
+  val nodePools: Int? = null,
+  /** Cluster Autoscaler's state, its node groups and how many are healthy ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
+  val autoscalerState: String? = null,
+  val autoscalerGroups: Int? = null,
+  val autoscalerGroupsOk: Int? = null,
 )
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */
@@ -59,6 +66,10 @@ data class NowSnapshot(
   val fleet: List<AttentionItem> = emptyList(),
   val helm: List<AttentionItem> = emptyList(),
   val velero: List<AttentionItem> = emptyList(),
+  val karpenter: List<AttentionItem> = emptyList(),
+  val autoscaler: List<AttentionItem> = emptyList(),
+  val vpas: List<AttentionItem> = emptyList(),
+  val scrapes: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

@@ -119,7 +119,7 @@ fun CloudPlugin.command(): String =
 fun CloudCredentials.method(): String =
   when (this) {
     is CloudCredentials.AwsKeys -> if (roleArn != null) stringResource(R.string.cloud_method_aws_keys_role, roleArn) else stringResource(R.string.cloud_method_aws_keys)
-    is CloudCredentials.AwsSso -> stringResource(R.string.cloud_method_aws_sso, roleName, accountId)
+    is CloudCredentials.AwsSso -> roleArn?.let { stringResource(R.string.cloud_method_aws_sso_role, roleName, accountId, it) } ?: stringResource(R.string.cloud_method_aws_sso, roleName, accountId)
     is CloudCredentials.Google -> stringResource(R.string.cloud_method_google)
     is CloudCredentials.AzureUser -> stringResource(R.string.cloud_method_azure_user)
     is CloudCredentials.AzureServicePrincipal -> stringResource(R.string.cloud_method_azure_spn)
