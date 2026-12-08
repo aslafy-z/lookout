@@ -55,6 +55,13 @@ running pods held rather than read (a host path in Docker reports the
 host's disk): every claim a running pod mounts reports its own size, less
 what ext4 keeps, filled as `VOLUME_FILLS` says (the photo library 91 %, the
 first PostgreSQL instance 96 %, the others 12 to 64 % by name).
+The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
+made from the pods held as their controllers make it: an autoscaler reads
+the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;
+one missing there stops the capture), a budget counts the ready pods its
+selector picks, a quota sums what its namespace's pods ask for. Those of
+the homelab's manifests a capture predates are added from the manifests
+(PyYAML reads them), with ids made from their names.
 `dev/demo/capture.py --rewrite` runs that rewrite alone over
 the `cluster.json` held, with no cluster. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
@@ -180,6 +187,11 @@ what a homelab runs, healthy overall:
   run failed, a certificate three days from its end, an Argo CD
   application out of sync and the failed Helm release. Two alerts fire, on
   the first and the fourth.
+- For the pages that tell no Now item: an autoscaler that holds Immich's
+  server at its maximum of two past its CPU target, a budget over it that
+  lets one pod go and one over the single Home Assistant pod that lets none
+  go, and a quota and a LimitRange in `media`, its memory requests 90 %
+  used and its memory limits 96 %.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
