@@ -255,6 +255,10 @@ Each line opens on its detail. The full description of every screen is in
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
+- When the Kubernetes API does not answer, Machines lists the machines from
+  the Talos API alone (role, Talos version, health, etcd membership), each
+  opening its page, and etcd still opens. Without a leader, etcd lists no
+  member: each control plane then tells of its own.
 - Per machine, from the Talos API: load, CPU and memory right now, mounts
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.

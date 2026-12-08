@@ -357,6 +357,14 @@ private fun NowContent(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = 16.dp, vertical = 4.dp),
           )
+          // Kubernetes is silent and Talos is not: where to go from here.
+          if (s.talosAnswers) {
+            Text(
+              stringResource(R.string.now_talos_answers),
+              style = MaterialTheme.typography.bodyMedium,
+              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.tab_orbit)) { openTab(TopLevel.ORBIT) }.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+          }
         }
       }
     }
