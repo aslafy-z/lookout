@@ -20,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
 import casa.nerds.lookout.ui.components.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -180,7 +182,10 @@ fun UpdateToast(modifier: Modifier = Modifier) {
   Snackbar(
     modifier = modifier,
     action = {
-      TextButton(onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) }) {
+      TextButton(
+        onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) },
+        colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+      ) {
         Text(stringResource(R.string.updates_toast_update))
       }
     },
