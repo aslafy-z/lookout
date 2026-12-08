@@ -1308,7 +1308,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
   A newer release also shows a toast over every screen but Settings, with
-  Update and a cross. After Update the toast stays: the share downloaded
+  Update and a cross; swiping it aside either way does what the cross does.
+  After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
   until its prompt. A download or an install that fails gives Update back,
   with why in one line ("This phone is offline: try again once it is
