@@ -35,6 +35,18 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun poolCompletesFromThePoolsOfTheNodes() {
+    val nodes = index + listOf(IndexedObject("Node", null, "a", pool = "batch"), IndexedObject("Node", null, "b", pool = "batch"), IndexedObject("Node", null, "c", pool = "web"), IndexedObject("Node", null, "d"))
+    fun pools(q: String) = searchUiState("c", nodes, null, q, 50, null, null, talos = false)
+    assertEquals(listOf("pool:batch", "pool:web"), pools("pool:").completions)
+    assertEquals(listOf("pool:batch"), pools("pool:b").completions)
+    assertEquals(listOf("a", "b"), pools("pool:batch").hits.map { it.obj.name })
+    // The filter is offered only where a node has a pool.
+    assertTrue(pools("").pools)
+    assertEquals(false, state("").pools)
+  }
+
+  @Test
   fun withoutAKindNothingIsSelected() {
     val s = state("ns:monitoring")
     assertEquals(null, s.kindFilter)

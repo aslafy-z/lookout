@@ -21,6 +21,8 @@ data class IndexedObject(
   val uid: String = "",
   /** The uids of its owners, from its ownerReferences, which `of:` follows. */
   val owners: List<String> = emptyList(),
+  /** The pool of a node, as the Machines tab groups it ([NodePools]), which `pool:` keeps. */
+  val pool: String? = null,
 )
 
 /** An object named in a query as `deploy/web`; [kind] is null when only the name was written. */
@@ -43,9 +45,11 @@ data class SearchQuery(
   val owner: KindName? = null,
   /** What follows `uses:`: the pods that read this ConfigMap, Secret or claim. */
   val uses: KindName? = null,
+  /** What follows `pool:`: the nodes of that pool. */
+  val pool: String? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && owner == null && uses == null
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && owner == null && uses == null && pool == null
 }
 
 /** [via] is the address that matched, when the name did not. */
@@ -91,9 +95,9 @@ object Search {
   }
 
   /**
-   * When the last word is an unfinished `ns:`, `on:`, `kind:`, `talos:`, `of:` or `uses:`, the
-   * prefix and what was typed after it, so the screen can offer the namespaces, machines, kinds,
-   * Talos types or objects that complete it.
+   * When the last word is an unfinished `ns:`, `on:`, `pool:`, `kind:`, `talos:`, `of:` or `uses:`,
+   * the prefix and what was typed after it, so the screen can offer the namespaces, machines,
+   * pools, kinds, Talos types or objects that complete it.
    */
   fun completing(input: String): Pair<String, String>? {
     if (input.endsWith(" ")) return null
@@ -109,7 +113,8 @@ object Search {
    * line works too: `-n media` and `pod/x` are understood, other words are ignored.
    * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `of:deploy/web`
    * keeps what that object owns, at any depth, and `uses:cm/web-config` the pods that read that
-   * ConfigMap, Secret or claim. `talos:links` asks for the Talos resource types instead of objects.
+   * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `talos:links` asks for
+   * the Talos resource types instead of objects.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
@@ -119,6 +124,7 @@ object Search {
     var talos: String? = null
     var owner: KindName? = null
     var uses: KindName? = null
+    var pool: String? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
     val tokens = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -130,6 +136,7 @@ object Search {
         t.startsWith("--namespace=") -> namespace = t.substringAfter('=')
         t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
         t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
+        t.startsWith("pool:") -> pool = t.removePrefix("pool:").ifEmpty { null }
         t == "is:failing" || t == "is:broken" -> failing = true
         t.startsWith("talos:") -> talos = t.removePrefix("talos:")
         t.startsWith("of:") -> owner = named(t.removePrefix("of:"))
@@ -146,7 +153,7 @@ object Search {
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos, owner, uses)
+    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos, owner, uses, pool)
   }
 
   /** `deploy/web` as a kind and a name, by the short or the full name of the kind; `web` alone names any kind. */
@@ -164,7 +171,7 @@ object Search {
   /**
    * The index of a cluster: its pods with their machine, address and problem, then [others] (the
    * metadata of every other indexed kind) with workloads marked failing through their pods and
-   * nodes carrying their addresses from [nodeAddresses]. A workload short of pods with no pod to
+   * nodes carrying their addresses from [nodeAddresses] and their pool from [nodePools]. A workload short of pods with no pod to
    * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too.
    */
   fun index(
@@ -174,10 +181,11 @@ object Search {
     replicas: List<ReplicaCount> = emptyList(),
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     now: Instant = Instant.now(),
+    nodePools: Map<String, String> = emptyMap(),
   ): List<IndexedObject> {
     val kubePods = pods.map { it.asPod() }
     val short = Attention.shortWorkloads(replicas, kubePods, workloadWarnings, now).filterIsInstance<AttentionItem.ShortWorkload>().associateBy { it.workload }
-    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty()) else it }, short)
+    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short)
   }
 
   /** Pods with their machine and problem, and workloads marked failing through their pods or as [short] of them. */
@@ -220,6 +228,7 @@ object Search {
         .filter { query.kind == null || it.kind == query.kind }
         .filter { o -> query.labels.all { (k, v) -> o.labels[k] == v } }
         .filter { query.node == null || it.node == query.node }
+        .filter { query.pool == null || it.pool == query.pool }
         .filter { !query.failing || it.problem != null }
         .mapNotNull { o -> listOfNotNull(score(o, query.text)?.let { (s, r) -> SearchHit(o, s, r) }, byAddress(o, query.text)).maxByOrNull { it.score } }
         .toList()
@@ -309,7 +318,7 @@ object Search {
 
   private const val SUBSTRING = 300
 
-  private val COMPLETABLE = listOf("ns:", "on:", "kind:", "talos:", "of:", "uses:")
+  private val COMPLETABLE = listOf("ns:", "on:", "pool:", "kind:", "talos:", "of:", "uses:")
 
   private val SHORT =
     mapOf(
