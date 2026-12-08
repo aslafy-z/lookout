@@ -28,6 +28,7 @@ import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.kube.ServiceSelectors
@@ -62,6 +63,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -223,6 +225,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** A label selector as a query, null when it narrows nothing. */
   private data class Selector(val query: String?)
 
+  /** The owners of the Jobs of the CronJob's namespace as last listed, and when: listed again only when a run may have been added since. */
+  @Volatile private var knownRuns: Runs? = null
+
+  private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
+
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
   private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int)
 
@@ -360,7 +367,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
-    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
+    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
         if (key.kind == "Service" && ns != null)
@@ -461,11 +468,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Secret" -> page = KindPages.secret(raw)
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
-        val jobs =
-          jobList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty()
-              .mapNotNull { it as? JsonObject }
-              .filter { j -> (j.path("metadata", "ownerReferences") as? kotlinx.serialization.json.JsonArray).orEmpty().any { (it as? JsonObject)?.path("name")?.str() == key.name } }
-              .sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+        val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         page = KindPages.cronJob(raw, jobs)
         links += templateLinks(raw, key.kind, ns)
       }
@@ -547,6 +550,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
     )
     Read(detail, podLabels, servicesAt)
+  }
+
+  /**
+   * The Jobs the CronJob [cronJob] of [namespace] started, each read by its name: their owners
+   * come from the cluster's shared list when it is recent enough, else from a metadata list of
+   * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
+   */
+  private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
+    val shared = data?.cronJobsOfJobs?.last?.value?.takeIf { it.value != null }?.let { Runs(it.value!!, it.fetchedAt) }
+    val owners =
+      listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
+        ?: client.cronJobsOfJobs(namespace).also { knownRuns = Runs(it, System.currentTimeMillis()) }
+    val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
+    // A run the CronJob removed since its owners were listed is simply not found.
+    CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
   }
 
   /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
