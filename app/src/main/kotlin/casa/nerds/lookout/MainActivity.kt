@@ -38,6 +38,9 @@ class MainActivity : FragmentActivity() {
   private val allowInstalls =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (packageManager.canRequestPackageInstalls()) app.updater.install() }
 
+  /** The notification's Install action opened this activity, which acts on it once started. */
+  private var installTapped = false
+
   /** Whether the app is drawn dark, which the system bar icons have to read on. */
   private var darkBars = true
 
@@ -99,7 +102,9 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun open(intent: Intent) {
-    if (Updater.asksInstall(intent.action, intent.flags)) lifecycleScope.launch { lifecycle.withStarted { installUpdate() } }
+    if (Updater.asksInstall(intent.action, intent.flags)) {
+      if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) installOnOpen(tapped = true) else installTapped = true
+    }
     if (intent.action == PortForwardService.ACTION_LIST) ForwardsList.open.value = true
     if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(app.links::send)
     // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
@@ -130,6 +135,17 @@ class MainActivity : FragmentActivity() {
     app.lock.onReturn()
     super.onStart()
     app.shell.onReturn()
+    installOnOpen(tapped = installTapped)
+    installTapped = false
+  }
+
+  /** Starts the install of the downloaded release when this open calls for it ([Updater.installOnOpen]). */
+  private fun installOnOpen(tapped: Boolean) {
+    lifecycleScope.launch {
+      // onStart runs before the lifecycle reaches STARTED, which installUpdate needs.
+      lifecycle.withStarted {}
+      if (app.updater.installOnOpen(tapped)) installUpdate()
+    }
   }
 
   override fun onStop() {

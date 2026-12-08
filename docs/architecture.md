@@ -304,8 +304,8 @@ package `casa.nerds.lookout`).
   drawn by `PageHeader` and `PageBody` in `ui/objects/ObjectPage.kt`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
-  rules, the download with its hash check, the install session and the daily
-  job. `UpdateTestSource` reads, from a file only adb can write, a URL that
+  rules, the download with its hash check, the install session, when an open
+  of the app starts it (`InstallOnOpen`) and the daily job. `UpdateTestSource` reads, from a file only adb can write, a URL that
   stands for GitHub's releases in a test on an emulator; Android's signature
   check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
