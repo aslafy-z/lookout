@@ -567,10 +567,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   group as expected folds to its header, and a group in trouble shows its
   machines that need a look and one line for the others ("58 others as
   expected"), which lists them; a tap on a header folds or unfolds its
-  group, until the grouping changes or the app is closed. The **Grid** chip
-  draws each machine as a cell of 32 dp in place of a row, its glyph alone,
-  every group open: some 500 machines fit in three screens, and a tap on a
-  cell opens its machine.
+  group, until the grouping changes or the app is closed. **Grid**, at the end of
+  the summary line, draws each machine as a cell of 32 dp in place of a
+  row, its glyph alone, every group open, and a tap on a cell opens its
+  machine; **Rows** goes back. The choice is kept per cluster.
 - **Node pools**: Kubernetes has no label for the pool of a node; each
   provider writes its own. `kube/NodePools.kt` holds the ones read in the
   providers' documentation or source, on the Node itself, tried in this

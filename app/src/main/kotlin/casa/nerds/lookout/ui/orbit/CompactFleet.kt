@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +20,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,12 +73,9 @@ private val CELL_GAP = 4.dp
 /** How many cells of the grid fit in [width]. */
 internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GAP)).toInt().coerceAtLeast(1)
 
-/**
- * What the machines of a large cluster are grouped by, and whether each is a row or a cell. The
- * chosen one is kept for the cluster.
- */
+/** What the machines of a large cluster are grouped by. The chosen one is kept for the cluster. */
 @Composable
-internal fun GroupingChips(grouping: FleetGrouping, grid: Boolean, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun GroupingChips(grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, modifier: Modifier = Modifier) {
   Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     FleetGrouping.entries.forEach { g ->
       FilterChip(
@@ -100,8 +95,6 @@ internal fun GroupingChips(grouping: FleetGrouping, grid: Boolean, onGroup: (Fle
         },
       )
     }
-    VerticalDivider(Modifier.height(24.dp))
-    FilterChip(selected = grid, onClick = { onGrid(!grid) }, label = { Text(stringResource(R.string.fleet_grid)) })
   }
 }
 
@@ -190,7 +183,11 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
 private fun RestRow(count: Int, onClick: () -> Unit) {
   Column {
     Hairline()
-    ListRow(onClick = onClick, leading = { Spacer(Modifier.width(12.dp)) }) {
+    ListRow(
+      onClick = onClick,
+      leading = { Spacer(Modifier.width(12.dp)) },
+      trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(90f)) },
+    ) {
       Text(pluralStringResource(R.plurals.fleet_group_rest, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }

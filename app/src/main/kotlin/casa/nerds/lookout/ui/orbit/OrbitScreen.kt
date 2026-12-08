@@ -100,7 +100,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess) item(key = "summary") { Box(gap) { Summary(s) } }
+          if (!s.noNodeAccess) item(key = "summary") { Summary(s, compact, vm::grid) }
           if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
           if (links.isNotEmpty() || s.talos) item(key = "links") { Box(gap) { Links(links, s.talos, navigate) } }
@@ -109,7 +109,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
             if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
           } else if (compact) {
-            item(key = "grouping") { GroupingChips(grouping, s.view.grid, vm::group, vm::grid) }
+            item(key = "grouping") { GroupingChips(grouping, vm::group) }
             compactFleet(groups, machines.size, s.folds, s.view.grid, columns, s.talos, vm::fold, navigate)
           } else {
             val sites = Fleet.sites(machines)
@@ -132,14 +132,19 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   }
 }
 
+/** How many machines are ready, in how many sites; in a large cluster ([compact]) the line ends with the way to the grid, or back to the rows. */
 @Composable
-private fun Summary(s: FleetUiState.Ready) {
+private fun Summary(s: FleetUiState.Ready, compact: Boolean, onGrid: (Boolean) -> Unit) {
   val sum = s.summary ?: return
-  Text(
-    listOfNotNull(stringResource(R.string.fleet_ready, sum.ready, sum.machines), sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) }).joinToString(" · "),
-    style = MaterialTheme.typography.bodyMedium,
-    color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-  )
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      listOfNotNull(stringResource(R.string.fleet_ready, sum.ready, sum.machines), sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) }).joinToString(" · "),
+      style = MaterialTheme.typography.bodyMedium,
+      color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(1f),
+    )
+    if (compact) TextButton(onClick = { onGrid(!s.view.grid) }) { Text(stringResource(if (s.view.grid) R.string.fleet_rows else R.string.fleet_grid)) }
+  }
 }
 
 /** Ways to the screens about the machines as a whole, by name: each screen tells its own state. */

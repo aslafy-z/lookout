@@ -3,10 +3,9 @@
 
 On the emulator named by ANDROID_SERIAL: installs the debug build, starts it with a clean state
 for each theme, explores the demo from the introduction, and walks a fixed list of screens,
-saving build/shots/<screen>-<theme>.png, then
-looks at the Machines tab of the same demo with 194 made-up nodes more (the `demo_machines`
-extra). With --readme it also writes the screenshots the README
-is drawn from (docs/screenshots) and draws the README images (compose.py).
+saving build/shots/<screen>-<theme>.png, then looks at the Machines tab of the same demo with 194
+made-up nodes more (the `demo_machines` extra). With --readme it also writes the screenshots
+the README is drawn from (docs/screenshots) and draws the README images (compose.py).
 
 The pictures are the same at every run. The demo's data was captured at one moment
 (`capturedAt` of assets/demo/cluster.json): the app is started with that instant as the demo's
@@ -230,9 +229,9 @@ def large(theme):
     tap("By zone", "rack-a")
     shot("machines-large-zone", theme)
     tap("By pool", "general")
-    tap("Grid", "ingress")
+    tap("Grid", "Rows")
     shot("machines-large-grid", theme)
-    tap("Grid", "others as expected")
+    tap("Rows", "others as expected")
     tap("Search", "Browse")
     adb("shell", "input", "text", "pool:batch")
     wait("batch-")

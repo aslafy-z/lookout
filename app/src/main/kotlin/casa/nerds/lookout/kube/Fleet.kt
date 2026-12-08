@@ -165,8 +165,8 @@ data class FleetGroup(val kind: GroupKind, val name: String?, val machines: List
 /** When the Machines tab leaves the cards for rows, and when it folds its groups. */
 object FleetLayout {
   /**
-   * A card is about 130 dp, so a phone shows five at once: up to 12 machines are within two
-   * flings and keep the cards. Beyond, a machine is a row of 48 dp, sixteen to a screen.
+   * A card is 100 dp or more, so a phone shows six at once: up to 12 machines are two screens
+   * and keep the cards. Beyond, a machine is a row of 48 dp, fifteen to a screen.
    */
   const val CARDS_UP_TO = 12
 
