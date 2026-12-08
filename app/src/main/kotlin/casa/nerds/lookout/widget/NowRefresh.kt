@@ -113,6 +113,9 @@ object NowRefresh {
     val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificateTrouble) }
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
+    // One list covers both operators: it is read under the first one found.
+    val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
+    val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     NowReads(
@@ -128,6 +131,8 @@ object NowRefresh {
       certificates = certificates.await(),
       databases = databases.await(),
       flux = flux.await(),
+      scrapes = scrapes.await(),
+      scrapeKind = scrapeKind,
       helm = helm.await(),
       failed = failed,
     )

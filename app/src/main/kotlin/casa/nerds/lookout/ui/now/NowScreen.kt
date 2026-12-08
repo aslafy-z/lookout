@@ -586,6 +586,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
+    is AttentionItem.Scrape ->
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_scrape_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.kind, item.namespace, item.name, item.group))
+      }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
       val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
@@ -664,6 +668,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       }
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
+    ReasonClass.SCRAPE ->
+      stringResource(
+        when (group.trouble) {
+          Reason.SELECTS_NOTHING -> R.string.now_group_scrapes_nothing
+          Reason.FAILING -> R.string.now_group_scrapes_failing
+          else -> R.string.now_group_scrapes_down
+        },
+        n,
+      )
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

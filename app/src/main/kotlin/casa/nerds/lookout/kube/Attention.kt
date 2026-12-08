@@ -259,6 +259,17 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
+
+  /**
+   * A ServiceMonitor, PodMonitor, Probe, ScrapeConfig or VM scrape of [group] with targets down
+   * (all of them when [failing]), or whose selector picks nothing ([empty]). [subjects] are the
+   * Services and Pods its down targets scrape, which an alert about them is folded into.
+   */
+  @Serializable
+  data class Scrape(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val empty: Boolean, val subjects: List<Subject> = emptyList()) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
 }
 
 /** One firing instance of an alert: the fingerprint its page goes by, what it says, and the object it names. */
@@ -318,7 +329,7 @@ object Attention {
 
   /** The alert labels that name an object an item can be about, with its kind. */
   private val ALERT_KINDS =
-    mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node")
+    mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node", "service" to "Service")
 
   private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
 
@@ -566,6 +577,7 @@ object Attention {
         is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.Scrape -> subjects
         else -> emptyList()
       }
 
