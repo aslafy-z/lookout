@@ -1178,7 +1178,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   answer, amber, as "etcd members, no leader". A control plane's page links
   to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
-  node reports Talos or a talosconfig is paired (none while discovery has
+  node reports Talos, the nodes cannot be read (none was ever read: the
+  API down when the cluster was added, or their list refused) or a
+  talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
@@ -1616,7 +1618,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig, and an optional talosconfig once the cluster's nodes report
-  Talos (or explore the demo cluster), then
+  Talos or none could be read yet, the API down or their list refused (or
+  explore the demo cluster), then
   the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices

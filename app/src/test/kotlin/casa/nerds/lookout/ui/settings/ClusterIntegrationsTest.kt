@@ -18,7 +18,8 @@ class ClusterIntegrationsTest {
   private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
   private val talos = Integration(IntegrationKind.TALOS, raw("Talos"))
 
-  private fun known(cluster: String?, found: List<Integration>?, disabled: Set<String> = emptySet(), problem: ReadFailure? = null) = Integrations.Known(cluster, found, disabled, problem)
+  private fun known(cluster: String?, found: List<Integration>?, disabled: Set<String> = emptySet(), problem: ReadFailure? = null, nodesRead: Boolean = true) =
+    Integrations.Known(cluster, found, disabled, problem, nodesRead)
 
   @Test
   fun anotherClustersPageListsNothingOfTheClusterInUse() {
@@ -43,7 +44,7 @@ class ClusterIntegrationsTest {
     assertEquals(listOf(true, false, true), shown.rows.map { it.enabled })
     // A view is opened only while its integration is on, and cert-manager adds none.
     assertEquals(listOf(ArgoAppsKey, null, null), shown.rows.map { it.view?.key })
-    assertEquals(ClusterIntegrations.Found(emptyList(), emptyList(), null), ClusterIntegrations.of("a", inUse = "a", known("a", emptyList())))
+    assertEquals(ClusterIntegrations.Found(emptyList(), emptyList(), null, nodesRead = true), ClusterIntegrations.of("a", inUse = "a", known("a", emptyList())))
   }
 
   @Test
@@ -59,5 +60,20 @@ class ClusterIntegrationsTest {
     // Nothing is said of Talos while discovery has not answered, nor of a cluster not in use.
     assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", null)).talos)
     assertEquals(false, ClusterIntegrations.of("b", inUse = "a", known("a", listOf(talos))).talos)
+  }
+
+  @Test
+  fun aTalosconfigIsOfferedWhileTheNodesCannotBeRead() {
+    val down = ReadFailure.of(java.net.ConnectException("refused"))
+    // Added while its API is down: discovery read nothing, so nothing says it is not Talos.
+    assertEquals(true, ClusterIntegrations.of("a", inUse = "a", known("a", null, problem = down, nodesRead = false)).mayRunTalos)
+    // The API groups answer but the nodes may not be listed.
+    assertEquals(true, ClusterIntegrations.of("a", inUse = "a", known("a", listOf(argo), nodesRead = false)).mayRunTalos)
+    assertEquals(true, ClusterIntegrations.of("a", inUse = "a", known("a", listOf(talos, argo))).mayRunTalos)
+    // Nodes read once and none runs Talos: the app knows, even with the API down since.
+    assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", listOf(argo), problem = down)).mayRunTalos)
+    // Nothing while discovery has not answered, nor for a cluster not in use.
+    assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", null, nodesRead = false)).mayRunTalos)
+    assertEquals(false, ClusterIntegrations.of("b", inUse = "a", known("a", null, problem = down, nodesRead = false)).mayRunTalos)
   }
 }
