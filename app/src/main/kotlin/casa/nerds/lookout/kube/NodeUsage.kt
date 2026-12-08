@@ -1,7 +1,16 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.Series
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.Serializable
 
 /** What a machine uses right now: CPU in cores, memory (working set) in bytes. */
@@ -19,6 +28,9 @@ data class NodeUsages(val byNode: Map<String, NodeUsage>, val sourceOf: Map<Stri
   /** The sources in use, the one that read the most nodes first. */
   val sources: List<String> = sourceOf.values.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
 }
+
+/** What the metrics store named [name] read of every node. */
+data class StoredUsage(val name: String, val usage: Map<String, NodeUsage>)
 
 @Serializable data class NodeMetricsList(val items: List<NodeMetrics> = emptyList())
 
@@ -57,6 +69,78 @@ object NodeUsageParse {
     }
     return NodeUsages(byNode, sourceOf)
   }
+
+  /**
+   * What is shown while a read is on its way: what came of it so far, [store] from [storeName]
+   * and metrics-server's [served] (null while asked), over [shown], what the last read showed. A
+   * node a store read last time keeps those numbers until the store answers again, so a refresh
+   * does not swap them to metrics-server's and back.
+   */
+  fun interim(shown: NodeUsages?, storeName: String?, store: Map<String, NodeUsage>?, served: Map<String, NodeUsage>?): NodeUsages {
+    val now = choose(storeName, store, served)
+    val byNode = shown?.byNode.orEmpty().toMutableMap()
+    val sourceOf = shown?.sourceOf.orEmpty().toMutableMap()
+    now.byNode.forEach { (node, usage) ->
+      val source = now.sourceOf.getValue(node)
+      val storeShown = sourceOf[node]?.let { it != METRICS_SERVER } == true
+      if (source == METRICS_SERVER && storeShown) return@forEach
+      byNode[node] = usage
+      sourceOf[node] = source
+    }
+    return NodeUsages(byNode, sourceOf)
+  }
+
+  /**
+   * The read once both answered: [stored] (null without a store) and [served] (null where
+   * metrics-server is not served). Without a store answer, metrics-server's failure is the one
+   * told, then the store's, then that neither is there.
+   */
+  fun settle(stored: Result<StoredUsage?>, served: Result<Map<String, NodeUsage>?>): NodeUsages {
+    val store = stored.getOrNull()
+    val server = served.getOrNull()
+    if (store == null || store.usage.isEmpty()) {
+      served.exceptionOrNull()?.let { throw it }
+      if (server == null) throw stored.exceptionOrNull() ?: TxtException(txt(R.string.metrics_no_source))
+    }
+    return choose(store?.name, store?.usage, server)
+  }
+
+  /**
+   * Asks the metrics store ([store], null without one) and metrics-server ([server]) at once.
+   * metrics-server is one light call and the store's queries take longer, so whichever answers
+   * first is shown at once ([show], over [shown], see [interim]), and the store's numbers
+   * replace metrics-server's when they come, so they agree with the charts. A store that
+   * answers for every node of [nodes] ends the read without waiting for metrics-server.
+   */
+  suspend fun progressive(
+    shown: NodeUsages?,
+    nodes: () -> Collection<String>?,
+    show: (NodeUsages) -> Unit,
+    store: suspend () -> StoredUsage?,
+    server: suspend () -> Map<String, NodeUsage>?,
+  ): NodeUsages = coroutineScope {
+    val stored = async { attempt { store() } }
+    val served = async { attempt { server() } }
+    val storeFirst = select { stored.onAwait { true }; served.onAwait { false } }
+    if (!storeFirst) served.await().getOrNull()?.let { show(interim(shown, null, null, it)) }
+    val st = stored.await()
+    val read = st.getOrNull()
+    if (!needsServer(read?.usage, nodes())) {
+      served.cancel()
+      return@coroutineScope choose(read?.name, read?.usage, null)
+    }
+    if (storeFirst && read != null && read.usage.isNotEmpty()) show(interim(shown, read.name, read.usage, null))
+    settle(st, served.await())
+  }
+
+  /** [read]'s answer or failure; a timeout inside it is a failure, only the read being cancelled ends it. */
+  private suspend fun <T> CoroutineScope.attempt(read: suspend () -> T): Result<T> =
+    try {
+      Result.success(read())
+    } catch (e: Exception) {
+      if (e is CancellationException && !isActive) throw e
+      Result.failure(e)
+    }
 
   /** A Kubernetes CPU quantity in cores: "2", "250m", "1500u", "123456789n". */
   fun cores(q: String): Double? {

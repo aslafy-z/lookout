@@ -141,6 +141,12 @@ class Resource<T>(
     }
 
   /**
+   * Shows [value], a first answer of the read on its way, before that read ends: a read with a
+   * fast part and a slow one shows the fast one at once, and its result replaces it.
+   */
+  fun early(value: T) = _state.update { it.copy(value = value, fetchedAt = clock(), error = null) }
+
+  /**
    * The value for a page that reads it once and does not keep it polled: the last one while it
    * is younger than the poll, else read again first at [priority]. A failed read gives the last
    * value, null when there was none. Called outside a turn of the queue: the read takes its own.
