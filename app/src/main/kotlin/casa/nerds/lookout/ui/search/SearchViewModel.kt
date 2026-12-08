@@ -13,6 +13,8 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.NodePools
+import casa.nerds.lookout.kube.PoolSubject
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WorkloadWarning
@@ -62,6 +64,8 @@ data class SearchUiState(
   val otherKinds: Int = 0,
   /** Whether a talosconfig is paired: Search then finds the Talos resource types too. */
   val talos: Boolean = false,
+  /** Whether a node of the cluster has a pool: `pool:` is then among the filters offered. */
+  val pools: Boolean = false,
   /** The Talos type the query names, listed before the objects. */
   val talosNamed: TalosTypeHit? = null,
   /** The Talos types the query could name, listed after the objects. */
@@ -128,6 +132,12 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val problem = combine(data.pods.state, data.metadata.state) { p, m -> (m.error ?: p.error)?.sentence }.distinctUntilChanged()
         // Node addresses come with the shared node list, so an IP finds its machine.
         val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
+        // And their pools, as Machines groups them, with the label chosen for this cluster.
+        val nodePools =
+          combine(data.nodes.state.map { it.value }.distinctUntilChanged { a, b -> a === b }, app.machinesViews.views.map { it[data.key]?.poolLabel }.distinctUntilChanged()) { nodes, label ->
+              NodePools.of(nodes.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations) }, label).mapValues { it.value.name }
+            }
+            .distinctUntilChanged()
         // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
         val helmOn = combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind == IntegrationKind.HELM && it.id !in disabled && !it.unread } }.distinctUntilChanged()
         val releases =
@@ -143,8 +153,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
               ) { counts, warnings -> ShortReads(counts, warnings) }
           }
         val objects =
-          combine(pods, others, nodeAddresses, releases, short) { p, o, addr, helm, s ->
-            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings)
+          combine(pods, others, combine(nodeAddresses, nodePools) { a, p -> a to p }, releases, short) { p, o, (addr, pools), helm, s ->
+            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools)
           }
         combine(objects, problem) { o, e -> o to e }
       }
@@ -270,7 +280,7 @@ private const val BAR = 8
 
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
- * up to [limit], the completions of an unfinished `ns:`, `on:`, `kind:`, `of:` or `uses:`, and
+ * up to [limit], the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:` or `uses:`, and
  * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
 internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null, uses: UsesRead? = null): SearchUiState {
@@ -287,6 +297,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
           if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
           else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed, ignoreCase = true) }.sorted().map { prefix + it }
         "talos:" -> emptyList()
+        "pool:" -> idx.orEmpty().mapNotNull { it.pool }.distinct().filter { it.startsWith(typed) }.sorted().take(30).map { prefix + it }
         "of:", "uses:" -> {
           // `of:` offers what owns something; `uses:` what a pod can read.
           val owning = if (prefix == "of:") idx.orEmpty().flatMapTo(HashSet()) { it.owners } else emptySet()
@@ -355,6 +366,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
     namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
     otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
     talos = talos,
+    pools = idx.orEmpty().any { it.pool != null },
     talosNamed = talosNamed?.hit(),
     talosTypes = talosListed.map { it.hit() },
     talosMore = startable.size - talosListed.size,

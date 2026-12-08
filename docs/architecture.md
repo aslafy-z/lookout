@@ -235,7 +235,9 @@ package `casa.nerds.lookout`).
   `ClusterData` takes the Talos client to make (`makeTalos`), and the demo
   has a talosconfig context of its own whose endpoint never resolves.
   The app started with the `demo_now` extra holds the demo's clock on that
-  instant, for screenshots; only the demo cluster reads it. `ClusterStore` lists
+  instant, for screenshots; with the `demo_machines` extra it lists that
+  many made-up nodes after the demo's own (`DemoFleet`, 2000 at most), for
+  the Machines tab of a large cluster. Only the demo cluster reads them. `ClusterStore` lists
   it (`StoredCluster.demo`, file id `demo`) while a preference says so; no
   file holds it.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.

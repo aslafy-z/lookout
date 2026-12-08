@@ -7,7 +7,12 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventList
 import casa.nerds.lookout.kube.EventQuery
+import casa.nerds.lookout.demo.DemoFleet
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayout
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.NodePools
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.PodTable
 import casa.nerds.lookout.kube.Search
@@ -124,6 +129,10 @@ class ScaleBenchmark {
 
     val machines = cluster.nodes.map { Fleet.machine(it, cluster.now) }
     val counted = Fleet.withPods(machines, pods)
+    // The Machines tab of a cluster of hundreds of nodes, as the demo makes them up.
+    val fleet = DemoFleet.nodes(FLEET, cluster.now).map { Json { ignoreUnknownKeys = true }.decodeFromJsonElement(KubeNode.serializer(), it) }
+    val fleetNames = fleet.map { it.metadata.name }
+    val fleetMachines = Fleet.machines(fleet, cluster.now)
     val snapshots = Json { ignoreUnknownKeys = true }
     val eventRows = EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = false)
     val eventIndex = EventIndex(eventRows)
@@ -166,6 +175,9 @@ class ScaleBenchmark {
       Case("Machines: ${machines.size} rows from nodes", REFRESH) { cluster.nodes.map { Fleet.machine(it, cluster.now) } },
       Case("Machines: pods counted on each machine", REFRESH) { Fleet.withPods(machines, pods) },
       Case("Machines: summary line and sites, per composition", FRAME) { Fleet.summary(counted) to Fleet.sites(counted) },
+      Case("Machines: ${fleet.size} nodes as machines with their pools, by label", REFRESH) { Fleet.machines(fleet, cluster.now) },
+      Case("Machines: ${fleet.size} nodes given their pools by name", REFRESH) { NodePools.prefixes(fleetNames) },
+      Case("Machines: ${fleetMachines.size} machines grouped by pool and folded, per change of the list", FRAME) { Fleet.groups(fleetMachines, FleetGrouping.POOL).map { FleetLayout.fold(it, fleetMachines.size) } },
       Case("Events: list of ${cluster.events.size} read from JSON (${eventList.length / 1024} KiB)", REFRESH) { snapshots.decodeFromString(EventList.serializer(), eventList) },
       Case("Events: ${cluster.events.size} folded, warnings only", REFRESH) { EventFold.rows(cluster.events, warningsOnly = true, foldRepeats = true) },
       Case("Events: all folded", REFRESH) { EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = true) },
@@ -192,6 +204,9 @@ class ScaleBenchmark {
     const val RUNS = 15
     const val BATCH = 50
     const val PAGE_PODS = 500
+
+    /** The nodes of the cluster the Machines tab is timed over. */
+    const val FLEET = 500
 
     /** Milliseconds of derivation a keystroke may cost, and a refresh, on the JVM. */
     const val KEY = 16.0

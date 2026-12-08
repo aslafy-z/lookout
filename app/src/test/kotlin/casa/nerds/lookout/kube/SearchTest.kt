@@ -95,6 +95,18 @@ class SearchTest {
   }
 
   @Test
+  fun poolKeepsTheNodesOfThatPool() {
+    val others = listOf(IndexedObject("Node", null, "batch-x7k2q"), IndexedObject("Node", null, "batch-m4pd9"), IndexedObject("Node", null, "web-b2c4d"), IndexedObject("Deployment", "media", "batch"))
+    val index = Search.index(emptyList(), others, emptyMap(), nodePools = mapOf("batch-x7k2q" to "batch", "batch-m4pd9" to "batch", "web-b2c4d" to "web"))
+    assertEquals("batch", Search.parse("pool:batch").pool)
+    assertEquals(false, Search.parse("pool:batch").isEmpty)
+    assertEquals(listOf("batch-m4pd9", "batch-x7k2q"), Search.search(index, Search.parse("pool:batch")).map { it.obj.name })
+    assertEquals(listOf("batch-x7k2q"), Search.search(index, Search.parse("pool:batch x7")).map { it.obj.name })
+    assertEquals(emptyList<String>(), Search.search(index, Search.parse("pool:gpu")).map { it.obj.name })
+    assertEquals("pool:" to "ba", Search.completing("pool:ba"))
+  }
+
+  @Test
   fun isFailingListsEverythingFailingAndCombines() {
     assertEquals(3, Search.search(pods, Search.parse("is:failing")).size)
     assertEquals(listOf("pg-0"), Search.search(pods, Search.parse("is:failing on:jupiter")).map { it.obj.name })

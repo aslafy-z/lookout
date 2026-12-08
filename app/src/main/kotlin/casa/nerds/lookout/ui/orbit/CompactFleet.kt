@@ -1,0 +1,304 @@
+package casa.nerds.lookout.ui.orbit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.FleetGroup
+import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayout
+import casa.nerds.lookout.kube.FleetMachine
+import casa.nerds.lookout.kube.Fold
+import casa.nerds.lookout.kube.GroupKind
+import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.talos.FindingLevel
+import casa.nerds.lookout.talos.LoadLevel
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ListRow
+import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
+
+/** The glyph of a machine, and of a group by its worst machine. */
+internal val MachineRank.health: Health
+  get() =
+    when (this) {
+      MachineRank.DOWN -> Health.FAIL
+      MachineRank.LOOK -> Health.WARN
+      MachineRank.WAITING -> Health.PENDING
+      MachineRank.FINE -> Health.OK
+    }
+
+/** The side of a cell of the grid, and the room between two. A row of cells is as high as a finger needs. */
+private val CELL = 32.dp
+private val CELL_GAP = 4.dp
+
+/** How many cells of the grid fit in [width]. */
+internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GAP)).toInt().coerceAtLeast(1)
+
+/**
+ * The menu at the end of the summary line of a large cluster: what its machines are grouped by,
+ * the one in use checked, and whether each is a row or a cell. Both are kept for the cluster.
+ */
+@Composable
+internal fun ViewMenu(grouping: FleetGrouping, grid: Boolean, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  Box {
+    IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+      Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.fleet_view_menu), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      Text(stringResource(R.string.fleet_group_by), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+      FleetGrouping.entries.forEach { g ->
+        val chosen = g == grouping
+        DropdownMenuItem(
+          text = {
+            Text(
+              stringResource(
+                when (g) {
+                  FleetGrouping.POOL -> R.string.fleet_group_pool
+                  FleetGrouping.ZONE -> R.string.fleet_group_zone
+                  FleetGrouping.ROLE -> R.string.fleet_group_role
+                  FleetGrouping.NONE -> R.string.fleet_group_none
+                }
+              )
+            )
+          },
+          // Every item keeps the room of the mark, so the names stay in one column.
+          leadingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) },
+          modifier = Modifier.semantics { selected = chosen },
+          onClick = {
+            open = false
+            onGroup(g)
+          },
+        )
+      }
+      HorizontalDivider()
+      DropdownMenuItem(
+        text = { Text(stringResource(if (grid) R.string.fleet_rows else R.string.fleet_grid)) },
+        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+        onClick = {
+          open = false
+          onGrid(!grid)
+        },
+      )
+    }
+  }
+}
+
+/**
+ * The machines of a large cluster: each of [groups] under its header, as much of it as its fold
+ * shows, a machine being a row of one line or, as a [grid], a cell of [columns] to a line. One
+ * group of every machine has no header.
+ */
+internal fun LazyListScope.compactFleet(
+  groups: List<FleetGroup>,
+  machines: Int,
+  folds: Map<String, Fold>,
+  grid: Boolean,
+  columns: Int,
+  talos: Boolean,
+  onFold: (String, Fold?) -> Unit,
+  navigate: (NavKey) -> Unit,
+) {
+  groups.forEach { group ->
+    val byItself = FleetLayout.fold(group, machines, grid)
+    val fold = folds[group.key] ?: byItself
+    if (group.kind != GroupKind.ALL) {
+      // A group folded by hand goes back to what it shows by itself; one that folds by itself opens.
+      val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
+      item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
+    }
+    val open: (FleetMachine) -> Unit = { m -> navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }
+    val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)
+    if (grid) {
+      itemsIndexed(shown.chunked(columns), key = { i, _ -> "c-${group.key}-$i" }, contentType = { _, _ -> "cells" }) { _, cells -> CellRow(cells, open) }
+    } else {
+      itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
+        Column {
+          if (i > 0) Hairline()
+          CompactRow(m) { open(m) }
+        }
+      }
+      val rest = group.machines.size - shown.size
+      if (fold == Fold.TROUBLE && rest > 0) item(key = "r-" + group.key, contentType = "rest") { RestRow(rest) { onFold(group.key, Fold.OPEN) } }
+    }
+  }
+}
+
+/**
+ * The header of a group: the glyph of its worst machine, its name, how many of its machines are
+ * ready, and under the name how many need a look, by rank. A tap folds or unfolds it.
+ */
+@Composable
+private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
+  val counts = group.machines.groupingBy { it.rank }.eachCount()
+  val trouble =
+    listOfNotNull(
+        counts[MachineRank.DOWN]?.let { stringResource(R.string.fleet_group_down, it) },
+        counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
+        counts[MachineRank.WAITING]?.let { stringResource(R.string.fleet_group_waiting, it) },
+      )
+      .joinToString(" · ")
+  ListRow(
+    onClick = onClick,
+    modifier = Modifier.padding(top = 8.dp),
+    leading = { HealthGlyph(group.worst.health) },
+    trailing = {
+      Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+    },
+  ) {
+    val name = group.name
+    Text(
+      name
+        ?: stringResource(
+          when (group.kind) {
+            GroupKind.CONTROL_PLANE -> R.string.fleet_control_plane
+            GroupKind.POOL -> R.string.fleet_group_no_pool
+            GroupKind.ZONE -> R.string.sites_no_zone
+            GroupKind.ROLE, GroupKind.ALL -> R.string.fleet_worker
+          }
+        ),
+      fontFamily = if (name != null) Mono else null,
+      style = MaterialTheme.typography.titleSmall,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (trouble.isNotEmpty()) Text(trouble, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+  }
+}
+
+/** The machines of a group in trouble that are as expected, in one line: a tap lists them. */
+@Composable
+private fun RestRow(count: Int, onClick: () -> Unit) {
+  Column {
+    Hairline()
+    ListRow(
+      onClick = onClick,
+      leading = { Spacer(Modifier.width(12.dp)) },
+      trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(90f)) },
+    ) {
+      Text(pluralStringResource(R.plurals.fleet_group_rest, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+/**
+ * One machine in one line: its glyph, its name, and the one thing to know of it when there is
+ * one ([why]). A tap opens its page, which has the rest.
+ */
+@Composable
+private fun CompactRow(m: FleetMachine, onClick: () -> Unit) {
+  val why = why(m)
+  ListRow(
+    onClick = onClick,
+    leading = { HealthGlyph(m.rank.health) },
+    trailing = {
+      if (why != null) {
+        Text(
+          why.text,
+          style = MaterialTheme.typography.labelMedium,
+          color = if (why.failing) MaterialTheme.colorScheme.error else if (why.look) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.widthIn(max = 200.dp).padding(end = 8.dp),
+        )
+      }
+    },
+  ) {
+    Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+/** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
+private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
+
+/**
+ * The one thing to know of [m], the worst first: that it is down, then what is said of the
+ * machine itself, then of its pods, then a usage that nears its room. Null for a machine as
+ * expected: its row is its name.
+ */
+@Composable
+private fun why(m: FleetMachine): Why? {
+  val finding = m.findings.firstOrNull { it.level == FindingLevel.WARN }
+  val cpu = m.cpuPercent
+  val memory = m.memoryPercent
+  return when {
+    !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
+    m.talosError != null -> Why(m.talosError.text(), failing = true)
+    m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
+    m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
+    m.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, m.unhealthyServices.size, m.unhealthyServices.size))
+    m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
+    finding != null -> Why(finding.line(Instant.now()).text())
+    m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
+    m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing))
+    m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded))
+    m.pending > 0 -> Why(stringResource(R.string.fleet_pending, m.pending), look = false)
+    cpu != null && cpu >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_cpu_short, cpu), look = false)
+    memory != null && memory >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_memory_short, memory), look = false)
+    else -> null
+  }
+}
+
+/** One line of the grid: a cell per machine, its glyph on a square. A tap on a cell opens its machine. */
+@Composable
+private fun CellRow(cells: List<FleetMachine>, open: (FleetMachine) -> Unit) {
+  Row(Modifier.padding(bottom = CELL_GAP), horizontalArrangement = Arrangement.spacedBy(CELL_GAP)) {
+    cells.forEach { m ->
+      val health = m.rank.health
+      val described = m.name + ", " + stringResource(health.label)
+      Box(
+        Modifier.size(CELL).clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainer).clickable { open(m) }.clearAndSetSemantics { contentDescription = described },
+        contentAlignment = Alignment.Center,
+      ) {
+        HealthGlyph(health, describe = false)
+      }
+    }
+  }
+}

@@ -70,7 +70,7 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
     get() = status.addresses.firstOrNull { it.type == "InternalIP" }?.address
 
   val isControlPlane: Boolean
-    get() = "node-role.kubernetes.io/control-plane" in metadata.labels
+    get() = NodePools.controlPlane(metadata.labels) || spec.taints.any { it.key in NodePools.CONTROL_PLANE_KEYS }
 
   val isReady: Boolean
     get() = status.conditions.any { it.type == "Ready" && it.status == "True" }
@@ -104,6 +104,7 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
 data class NodeMeta(
   val name: String = "",
   val labels: Map<String, String> = emptyMap(),
+  val annotations: Map<String, String> = emptyMap(),
   /** When `spec.unschedulable` was written, the one thing kept of the managed fields; empty when they do not tell. */
   @SerialName("managedFields") @Serializable(with = UnschedulableSince::class) val unschedulableSince: String = "",
 )
