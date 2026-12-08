@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.store.StoredCluster
@@ -135,7 +136,7 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit) {
     ScreenHeader(stringResource(R.string.widget_setup_title), null, onBack)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
       SectionTitle(stringResource(R.string.widget_setup_cluster), Modifier.padding(horizontal = 4.dp))
-      ChoiceRow(stringResource(R.string.widget_setup_in_use), inUse?.context, mode == IN_USE) { mode = IN_USE }
+      ChoiceRow(stringResource(R.string.widget_setup_in_use), inUse?.let { clusterName(it) }, mode == IN_USE) { mode = IN_USE }
       ChoiceRow(stringResource(R.string.widget_setup_all), null, mode == ALL) { mode = ALL }
       ChoiceRow(stringResource(R.string.widget_setup_chosen), null, mode == CHOSEN) { mode = CHOSEN }
       if (mode == CHOSEN) clusters.forEach { c -> ClusterCheckRow(c, c.key in chosen) { on -> chosen = if (on) chosen + c.key else chosen - c.key } }
@@ -212,7 +213,7 @@ private fun ClusterCheckRow(cluster: StoredCluster, checked: Boolean, onChange: 
   ) {
     Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
     Column(Modifier.weight(1f)) {
-      Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+      Text(clusterName(cluster), style = MaterialTheme.typography.titleMedium)
       cluster.server?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }

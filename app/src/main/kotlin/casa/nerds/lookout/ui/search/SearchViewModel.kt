@@ -213,8 +213,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, shown, extras) { (idx, p), q, (shownFor, count), x ->
-        searchUiState(app.clusters.selected.value?.context, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses)
+    combine(index, query, shown, extras, app.clusters.names) { (idx, p), q, (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)

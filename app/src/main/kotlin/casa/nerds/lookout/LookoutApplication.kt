@@ -320,8 +320,11 @@ class LookoutApplication : Application() {
 
   private val demoClock = { demoNow ?: Instant.now() }
 
+  /** Whether the demo cluster is on a day when nothing needs a person: set by a debug build started with the `demo_quiet` extra, for the pictures of a quiet Now. */
+  @Volatile var demoQuiet: Boolean = false
+
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), demoClock) } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, demoClock) } }
 
   /** What the demo's machines answer, read from the app's assets on their first call. */
   private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }

@@ -1,0 +1,790 @@
+{
+  "apiVersion": "apidiscovery.k8s.io/v2",
+  "items": [
+    {
+      "metadata": {
+        "name": "discovery.k8s.io"
+      },
+      "versions": [
+        {
+          "freshness": "Current",
+          "resources": [
+            {
+              "resource": "endpointslices",
+              "responseKind": {
+                "group": "",
+                "kind": "EndpointSlice",
+                "version": ""
+              },
+              "scope": "Namespaced",
+              "singularResource": "endpointslice",
+              "verbs": [
+                "create",
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "update",
+                "watch"
+              ]
+            }
+          ],
+          "version": "v1"
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "name": "gateway.networking.k8s.io"
+      },
+      "versions": [
+        {
+          "freshness": "Current",
+          "resources": [
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "backendtlspolicies",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "BackendTLSPolicy",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "btlspolicy"
+              ],
+              "singularResource": "backendtlspolicy",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "BackendTLSPolicy",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "gatewayclasses",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GatewayClass",
+                "version": "v1"
+              },
+              "scope": "Cluster",
+              "shortNames": [
+                "gc"
+              ],
+              "singularResource": "gatewayclass",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "GatewayClass",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "gateways",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "Gateway",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "gtw"
+              ],
+              "singularResource": "gateway",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "Gateway",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "grpcroutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GRPCRoute",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "grpcroute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "GRPCRoute",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "httproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "httproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "HTTPRoute",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "listenersets",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "ListenerSet",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "lset"
+              ],
+              "singularResource": "listenerset",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "ListenerSet",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "referencegrants",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "ReferenceGrant",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "refgrant"
+              ],
+              "singularResource": "referencegrant",
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "tcproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "TCPRoute",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "tcproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "TCPRoute",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "tlsroutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "TLSRoute",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "tlsroute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "TLSRoute",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "udproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "UDPRoute",
+                "version": "v1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "udproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "UDPRoute",
+                    "version": "v1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            }
+          ],
+          "version": "v1"
+        },
+        {
+          "freshness": "Current",
+          "resources": [
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "gatewayclasses",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GatewayClass",
+                "version": "v1beta1"
+              },
+              "scope": "Cluster",
+              "shortNames": [
+                "gc"
+              ],
+              "singularResource": "gatewayclass",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "GatewayClass",
+                    "version": "v1beta1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "gateways",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "Gateway",
+                "version": "v1beta1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "gtw"
+              ],
+              "singularResource": "gateway",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "Gateway",
+                    "version": "v1beta1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "httproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute",
+                "version": "v1beta1"
+              },
+              "scope": "Namespaced",
+              "singularResource": "httproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "HTTPRoute",
+                    "version": "v1beta1"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "referencegrants",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "ReferenceGrant",
+                "version": "v1beta1"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "refgrant"
+              ],
+              "singularResource": "referencegrant",
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            }
+          ],
+          "version": "v1beta1"
+        },
+        {
+          "freshness": "Current",
+          "resources": [
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "backendtlspolicies",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "BackendTLSPolicy",
+                "version": "v1alpha3"
+              },
+              "scope": "Namespaced",
+              "shortNames": [
+                "btlspolicy"
+              ],
+              "singularResource": "backendtlspolicy",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "BackendTLSPolicy",
+                    "version": "v1alpha3"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "tlsroutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "TLSRoute",
+                "version": "v1alpha3"
+              },
+              "scope": "Namespaced",
+              "singularResource": "tlsroute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "TLSRoute",
+                    "version": "v1alpha3"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            }
+          ],
+          "version": "v1alpha3"
+        },
+        {
+          "freshness": "Current",
+          "resources": [
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "tcproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "TCPRoute",
+                "version": "v1alpha2"
+              },
+              "scope": "Namespaced",
+              "singularResource": "tcproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "TCPRoute",
+                    "version": "v1alpha2"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "tlsroutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "TLSRoute",
+                "version": "v1alpha2"
+              },
+              "scope": "Namespaced",
+              "singularResource": "tlsroute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "TLSRoute",
+                    "version": "v1alpha2"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            },
+            {
+              "categories": [
+                "gateway-api"
+              ],
+              "resource": "udproutes",
+              "responseKind": {
+                "group": "gateway.networking.k8s.io",
+                "kind": "UDPRoute",
+                "version": "v1alpha2"
+              },
+              "scope": "Namespaced",
+              "singularResource": "udproute",
+              "subresources": [
+                {
+                  "responseKind": {
+                    "group": "gateway.networking.k8s.io",
+                    "kind": "UDPRoute",
+                    "version": "v1alpha2"
+                  },
+                  "subresource": "status",
+                  "verbs": [
+                    "get",
+                    "patch",
+                    "update"
+                  ]
+                }
+              ],
+              "verbs": [
+                "delete",
+                "deletecollection",
+                "get",
+                "list",
+                "patch",
+                "create",
+                "update",
+                "watch"
+              ]
+            }
+          ],
+          "version": "v1alpha2"
+        }
+      ]
+    }
+  ],
+  "kind": "APIGroupDiscoveryList",
+  "metadata": {}
+}

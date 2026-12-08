@@ -630,18 +630,54 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
+| The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
+| Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
+| What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
+| When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
+| What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
 
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+### A quiet Now
+
+Under "Nothing needs you", Now tells what comes next instead of leaving the
+page empty: "Coming up" (what will need a person soon, the soonest first)
+and "Changed lately" (what the deploy tools did, the newest first). The
+rules that keep it calm:
+
+- Only while the headline reads "Nothing needs you". With one item on the
+  list, both sections are gone: Now is then about that item.
+- From the lists Now already reads for its items and tiles
+  (`kube/QuietNow.kt`), and one more: the CronJobs, read every 5 minutes
+  while Now shows, for their next runs. A section with nothing to tell is
+  not shown, title included.
+- A line is a summary that opens the page that owns the fact: the name, one
+  line under it, a chevron. No health glyph and no status color, since
+  nothing of it is wrong, and no snooze, since it asks for nothing.
+- Five lines per section at most, six for both, then "and N more": with
+  the tiles, the page fits a phone without a scroll. "Changed lately" takes
+  the room "Coming up" leaves, two lines at least.
+- "Coming up" also tells the runs planned within the hour, the soonest
+  first: the next run of each CronJob that is not suspended, worked out
+  from its schedule and time zone with the phone's clock
+  (`kube/CronSchedule.kt`). Another source of planned runs (the schedules of
+  an integration) adds its own as `ComingUp.Run`, under its own key of
+  `NowUiState.Ready.runsAhead` (`withRuns`): the section sorts and caps them
+  with the rest.
+- "Coming up" stops where the items start: a line and an item never tell
+  the same thing. A certificate, a volume or the kubeconfig's certificate
+  moves from the section to the list when it crosses the threshold of its
+  item.
 
 ### A healthy screen says nothing
 

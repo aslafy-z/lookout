@@ -63,7 +63,7 @@ class DemoApiTest {
       )
       .build()
 
-  private val api = DemoApi(DemoData.parse(DATA)) { now }
+  private val api = DemoApi(DemoData.parse(DATA), clock = { now })
   private val http = DemoHttp.client(base) { api }
   private val kube = KubeClient(DemoHttp.SERVER, http)
 

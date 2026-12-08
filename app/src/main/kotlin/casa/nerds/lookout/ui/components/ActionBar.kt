@@ -17,7 +17,9 @@ import androidx.compose.material3.DropdownMenuItem
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import casa.nerds.lookout.ui.components.OutlinedButton
@@ -52,26 +54,28 @@ enum class ActionRole {
 /**
  * One action of a page. [primary] marks the one the page is most opened for; a page has at most
  * one. An action that cannot run now is not [enabled]: it stays in its place, dimmed. A [menu]
- * action is seldom needed: it stays in the menu, leaving its room to the others.
+ * action is seldom needed: it stays in the menu, leaving its room to the others. A [busy] action
+ * runs: dimmed, its button turns while it does.
  */
-class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val onClick: () -> Unit)
+class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val busy: Boolean = false, val onClick: () -> Unit)
 
 /**
  * The actions of a page, in one row at its bottom, above the navigation bar: where the thumb
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button as long as the row has room, in
  * that order; the others are in the menu at the end. [reason] says why some are dimmed,
- * [notice] what the last one did. A page without actions has no bar.
+ * [notice] what the last one did, in the failing color when it [failed]. A page without actions
+ * has no bar.
  */
 @Composable
-fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null) {
+fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false) {
   if (actions.isEmpty()) return
   val ordered = actions.filterNot { it.menu }.sortedBy { it.role }
   val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthOk) }
+      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else LookoutTheme.colors.healthOk) }
       reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       ActionRow(ordered, menuOnly)
     }
@@ -87,7 +91,8 @@ private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>) {
     // A menu-only action keeps the menu there: a width that never fits makes the row leave it room.
     val widths = buttons.map { it.width } + if (menuOnly.isEmpty()) emptyList() else listOf(Int.MAX_VALUE / 2)
     val fitting = buttonsThatFit(widths, gap, TARGET.roundToPx(), constraints.maxWidth).coerceAtMost(buttons.size)
-    val inMenu = actions.drop(fitting) + menuOnly
+    // Removals stay last in the menu too.
+    val inMenu = (actions.drop(fitting) + menuOnly).sortedBy { it.role }
     val more = if (inMenu.isNotEmpty()) subcompose(Slot.MORE) { MoreActions(inMenu) }.first().measure(Constraints()) else null
     val height = (buttons.take(fitting) + listOfNotNull(more)).maxOf { it.height }
     layout(constraints.maxWidth, height) {
@@ -130,19 +135,24 @@ internal fun buttonsThatFit(widths: List<Int>, gap: Int, more: Int, max: Int): I
 @Composable
 private fun ActionButton(action: PageAction) {
   val modifier = Modifier.heightIn(min = TARGET)
-  val label = @Composable { Text(action.label, maxLines = 1, softWrap = false) }
+  val label =
+    @Composable {
+      if (action.busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(16.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+      Text(action.label, maxLines = 1, softWrap = false)
+    }
+  val enabled = action.enabled && !action.busy
   when {
     action.role == ActionRole.DESTRUCTIVE ->
       OutlinedButton(
         onClick = action.onClick,
-        enabled = action.enabled,
+        enabled = enabled,
         modifier = modifier,
         contentPadding = PADDING,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        border = BorderStroke(1.dp, if (action.enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
       ) { label() }
-    action.primary -> Button(onClick = action.onClick, enabled = action.enabled, modifier = modifier, contentPadding = PADDING) { label() }
-    else -> FilledTonalButton(onClick = action.onClick, enabled = action.enabled, modifier = modifier, contentPadding = PADDING) { label() }
+    action.primary -> Button(onClick = action.onClick, enabled = enabled, modifier = modifier, contentPadding = PADDING) { label() }
+    else -> FilledTonalButton(onClick = action.onClick, enabled = enabled, modifier = modifier, contentPadding = PADDING) { label() }
   }
 }
 
@@ -157,7 +167,7 @@ private fun MoreActions(actions: List<PageAction>) {
       actions.forEach { action ->
         DropdownMenuItem(
           text = { Text(action.label) },
-          enabled = action.enabled,
+          enabled = action.enabled && !action.busy,
           colors = if (action.role == ActionRole.DESTRUCTIVE) MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error) else MenuDefaults.itemColors(),
           onClick = {
             open = false

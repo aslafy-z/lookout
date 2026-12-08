@@ -89,7 +89,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
             Column(Modifier.weight(1f)) {
               Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
               Text(
-                listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
+                listOfNotNull(stringResource(R.string.talos_debug_target, app.clusters.nameOf(cluster)), node).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -133,7 +133,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
           scope.launch {
             try {
               val asked = run
-              val proof = requireUnlock(context, title, "$machine · ${cluster.context}")
+              val proof = requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")
               var last = PullState()
               // The pull opens the machine's shell window too: its shell opens without a second prompt.
               data.talosDebug.pull(asked, machine, proof).conflate().collect {

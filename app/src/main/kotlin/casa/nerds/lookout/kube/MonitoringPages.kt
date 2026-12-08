@@ -70,7 +70,7 @@ object MonitoringPages {
     val scope = Monitoring.scope(obj)
     val selector = spec?.at("selector")
     val rows = mutableListOf<Pair<Txt, Txt>>()
-    val sections = mutableListOf<EntrySection>()
+    val sections = mutableListOf<EntryList>()
     val stats = mutableListOf<Stat>()
     val endpoints = endpoints(kind, spec, vm)
 
@@ -85,7 +85,8 @@ object MonitoringPages {
       val entries = picked.map { pickedEntry(selects, it, ns, wanted) }.sortedBy { it.ok != false }
       stats += stat("${picked.size}", R.string.mon_stat_selected, picked.isEmpty())
       sections +=
-        EntrySection(
+        EntryList(
+          "selects",
           txt(
             when (selects) {
               "Service" -> R.string.mon_list_services
@@ -100,7 +101,7 @@ object MonitoringPages {
     }
     if (endpoints.isNotEmpty() && selects != null) {
       stats += stat("${endpoints.size}", R.string.mon_stat_endpoints)
-      sections += EntrySection(txt(R.string.mon_list_endpoints), endpoints.map { it.entry })
+      sections += EntryList("endpoints", txt(R.string.mon_list_endpoints), endpoints.map { it.entry })
     }
 
     // Probes and scrape configs name their targets.
@@ -119,7 +120,7 @@ object MonitoringPages {
       if (discovery.isNotEmpty()) rows += row(R.string.mon_label_discovery, discovery.joinToString(", "))
     }
     val static = staticTargets(kind, spec)
-    if (static.isNotEmpty()) sections += EntrySection(txt(R.string.mon_list_static), static.map { Entry(it) })
+    if (static.isNotEmpty()) sections += EntryList("static", txt(R.string.mon_list_static), static.map { Entry(it) })
 
     // The targets, as the scrapers report them.
     val report = ctx.report
@@ -128,7 +129,7 @@ object MonitoringPages {
     val up = mine.count { it.up }
     if (report != null) {
       if (mine.isNotEmpty()) stats += stat("${down.size}", R.string.mon_stat_down, down.isNotEmpty())
-      sections += EntrySection(txt(R.string.mon_list_targets), targetEntries(mine), empty = noTargetText(report, vm))
+      sections += EntryList("targets", txt(R.string.mon_list_targets), targetEntries(mine), empty = noTargetText(report, vm))
       if (report.failed.isNotEmpty()) rows += row(R.string.mon_label_not_asked, report.failed.map { (scraper, why) -> listOf(raw(scraper), why).joined(": ") }.joined("\n"))
     }
 
@@ -148,7 +149,7 @@ object MonitoringPages {
         picked != null && picked.isEmpty() && selects != null -> nothingText(selects, scope, selector)
         else -> null
       }
-    return KindPage(stats, rows, headline = headline, problem = problem, sections = sections)
+    return KindPage(stats, rows, headline = headline, problem = problem, lists = sections)
   }
 
   /** One endpoint of a monitor: the port it names (null for none), and its row. */

@@ -243,4 +243,51 @@ class ClusterStoreTest {
     s.setNamespaces(a, emptyList())
     assertEquals(emptyMap<String, List<String>>(), store().namespaces.value)
   }
+
+  @Test
+  fun aNameIsKeptPerClusterAcrossStartsAndLeavesTheKubeconfigAlone() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val (a, b) = s.clusters.value
+    val sealed = dir.listFiles()!!.single().readBytes()
+    s.setName(a.key, "  Homelab  ")
+    assertEquals(mapOf(a.key to "Homelab"), s.names.value)
+    assertEquals("Homelab", s.nameOf(a))
+    assertEquals(b.context, s.nameOf(b))
+    // The context keeps its name in the file and in the store.
+    assertEquals(listOf("lab", "home"), s.clusters.value.map { it.context })
+    assertTrue(sealed.contentEquals(dir.listFiles()!!.single().readBytes()))
+    assertEquals(mapOf(a.key to "Homelab"), store().names.value)
+  }
+
+  @Test
+  fun aBlankNameOrTheContextNameGoesBackToTheContextName() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val c = s.clusters.value.single()
+    s.setName(c.key, "Homelab")
+    s.setName(c.key, " ")
+    assertEquals(emptyMap<String, String>(), s.names.value)
+    s.setName(c.key, "Homelab")
+    s.setName(c.key, "lab")
+    assertEquals(emptyMap<String, String>(), s.names.value)
+    s.setName(c.key, "Homelab")
+    s.setName(c.key, null)
+    assertEquals("lab", s.nameOf(c))
+    assertEquals(emptyMap<String, String>(), store().names.value)
+  }
+
+  @Test
+  fun removingAFileForgetsTheNamesOfItsContextsOnly() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    s.import(kubeconfig("work", work))
+    val labFile = s.clusters.value.first { it.context == "lab" }.fileId
+    val work = s.clusters.value.single { it.context == "work" }
+    s.clusters.value.filter { it.fileId == labFile }.forEach { s.setName(it.key, "old ${it.context}") }
+    s.setName(work.key, "Office")
+    s.remove(labFile)
+    assertEquals(mapOf(work.key to "Office"), s.names.value)
+    assertEquals(mapOf(work.key to "Office"), store().names.value)
+  }
 }

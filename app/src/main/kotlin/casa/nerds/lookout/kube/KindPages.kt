@@ -55,11 +55,11 @@ data class Entry(
 )
 
 /**
- * A list of a kind's page under its own title, after the kind's main list: what a monitor
- * selects, its endpoints, its targets. [search] lists the same objects in Search for "See all";
- * [empty] is the sentence shown when it holds nothing.
+ * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
+ * what a monitor selects, its targets. [empty] is said when it has no entry; [search] lists the
+ * same objects in Search for "See all", where Search can name them.
  */
-data class EntrySection(val title: Txt, val entries: List<Entry>, val search: String? = null, val empty: Txt? = null)
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -83,8 +83,8 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle]. Lists of their own come after, in [sections]. [needsLook] marks the headline
- * amber: the state answers but asks for a look.
+ * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
+ * headline amber: the state answers but asks for a look.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -96,7 +96,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
-  val sections: List<EntrySection> = emptyList(),
+  val lists: List<EntryList> = emptyList(),
   val needsLook: Boolean = false,
 )
 

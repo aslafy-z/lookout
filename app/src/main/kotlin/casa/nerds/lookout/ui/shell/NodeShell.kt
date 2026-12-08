@@ -129,7 +129,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-              Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(stringResource(R.string.node_shell_target, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             CopyButton(node) { node }
           }
@@ -201,14 +201,14 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
-                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, "$node · ${cluster.context}"))
+                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}"))
                 onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
                 val created = name
                 // The creation opens the new pod's shell window too: its shell opens without a second prompt.
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, "$node · ${cluster.context}"))
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}"))
                 suffix = KubeNodeShell.newSuffix()
                 stuck = null
                 starting = created
@@ -284,7 +284,7 @@ internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
     )
   }
   if (deleting) {
-    ConfirmWrite(WriteAction.DeleteNodeShell(key.namespace, key.pod), cluster.context, null, app.data(cluster)::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(key.namespace, key.pod), app.clusters.nameOf(cluster), null, app.data(cluster)::write) { done ->
       deleting = false
       if (done != null) onBack()
     }
