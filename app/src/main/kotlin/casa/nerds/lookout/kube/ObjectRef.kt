@@ -62,12 +62,13 @@ object ResourceTypes {
 /**
  * An object as YAML for reading, written by [YamlWrite] as the editor's text is. Secret values are
  * replaced, never shown: its data, and the copy of it `kubectl apply` leaves in an annotation. So
- * are the password and bearer token a VictoriaMetrics VMUser may hold in its spec.
+ * are the credentials other kinds may hold in clear ([InlineCredentials]).
  */
 object YamlView {
 
   /**
-   * [redact] is off only for a Secret whose values the caller replaced already. What field
+   * [redact] is off only for a Secret whose values the caller replaced already, and for the
+   * YAML a person asked to see whole behind Show ([casa.nerds.lookout.page.PageModel.maskedYaml]). What field
    * managers recorded of the object (`metadata.managedFields`) is left out, as `kubectl get -o
    * yaml` leaves it out.
    */
@@ -77,7 +78,7 @@ object YamlView {
       when {
         !redact -> obj
         kind == "Secret" -> redactSecret(obj)
-        kind == "VMUser" && (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty().startsWith(VM_GROUP) -> redactUser(obj)
+        InlineCredentials.holds(obj) -> InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(HIDDEN) }
         else -> obj
       }
     val metadata = shown["metadata"] as? JsonObject
@@ -93,16 +94,6 @@ object YamlView {
         if ((key == "data" || key == "stringData") && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(HIDDEN) }) else value
       }
     )
-
-  private fun redactUser(obj: JsonObject): JsonObject {
-    val spec = obj["spec"] as? JsonObject ?: return withoutApplied(obj)
-    return JsonObject(withoutApplied(obj) + ("spec" to JsonObject(spec.mapValues { (key, value) -> if (key in USER_SECRETS && value is JsonPrimitive) JsonPrimitive(HIDDEN) else value })))
-  }
-
-  /** The fields of a VMUser's spec that hold a credential in clear. */
-  private val USER_SECRETS = setOf("password", "bearerToken")
-
-  private const val VM_GROUP = "operator.victoriametrics.com/"
 
   /** [obj] with the manifest `kubectl apply` last sent, kept in an annotation, replaced by a word: a Secret's holds its values in clear. */
   fun withoutApplied(obj: JsonObject): JsonObject {

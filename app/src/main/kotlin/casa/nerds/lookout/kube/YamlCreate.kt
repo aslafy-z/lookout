@@ -128,8 +128,13 @@ object YamlCreate {
   /** The body of the request that creates [obj]: JSON, indented so the request shown reads as it is sent. */
   fun body(obj: JsonObject): String = PRETTY.encodeToString(JsonObject.serializer(), obj)
 
-  /** [body] as the confirmation shows it: a Secret's values, and the copy of them `kubectl apply` may keep in an annotation, replaced by a word. */
+  /**
+   * [body] as the confirmation shows it: a Secret's values, the credentials other kinds may hold
+   * in clear ([InlineCredentials]), and the copy of them `kubectl apply` may keep in an
+   * annotation, replaced by a word.
+   */
   fun shown(obj: JsonObject): String {
+    if (InlineCredentials.holds(obj)) return body(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(JsonPatch.MASK) })
     if (!ObjectEdits.secret(obj)) return body(obj)
     val hidden = YamlView.withoutApplied(obj).mapValues { (key, value) -> if (key in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(JsonPatch.MASK) }) else value }
     return body(JsonObject(hidden))

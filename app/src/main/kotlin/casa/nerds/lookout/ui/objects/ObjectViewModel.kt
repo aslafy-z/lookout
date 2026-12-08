@@ -85,6 +85,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
+import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -157,6 +158,8 @@ data class ObjectDetail(
   val replicas: Int?,
   val events: List<EventRow>,
   val yaml: String,
+  /** [yaml] with the credentials it holds in clear masked, shown until a person asks for [yaml]; null when it holds none. */
+  val maskedYaml: String? = null,
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
@@ -769,7 +772,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       replicas = replicas,
       volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
-      yaml = YamlView.render(raw),
+      // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
+      yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
+      maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),

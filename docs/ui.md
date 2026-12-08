@@ -408,7 +408,14 @@ writes for a page and for the YAML editor alike: a string of several lines
 is a literal block (`key: |`), as `kubectl` writes it, any other string is
 plain or in double quotes, and the editor reads every value back as it was
 written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
-out, and a Secret's values are replaced by `<hidden>`.
+out, and a Secret's values are replaced by `<hidden>`. The credentials other
+kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
+token, the license key of the VictoriaMetrics servers, and their copy in the
+last-applied annotation) are `<hidden>` too until Show, next to the copy,
+shows the whole YAML, whose copy is then marked sensitive. The YAML editor
+writes them as `<hidden>` and sends them back as they were unless one is
+typed over, and the Edit sheet shows such a field as dots until its Show, as
+it does a Secret's value.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.

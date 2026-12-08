@@ -169,8 +169,11 @@ object ObjectEdits {
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
-  /** The annotations a form starts from. A Secret's copy of its last applied manifest holds its values in clear and is left out. */
-  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations")).let { if (secret(obj)) it - YamlView.LAST_APPLIED else it }
+  /**
+   * The annotations a form starts from. The copy of its last applied manifest that a Secret, or a
+   * kind with credentials in clear ([InlineCredentials]), keeps holds them too and is left out.
+   */
+  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations")).let { if (secret(obj) || InlineCredentials.holds(obj)) it - YamlView.LAST_APPLIED else it }
 
   /** Why [edit] is not made on [obj], in words for the person; null when it can be sent. */
   fun refusal(obj: JsonObject, edit: ObjectEdit): Txt? =
@@ -342,7 +345,7 @@ object ObjectEdits {
     val shown =
       when {
         secret(now) -> JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES))
-        YamlEdit.holdsCredentials(now) -> JsonPatch.body(JsonPatch.masked(all, YamlEdit.CREDENTIAL_PATHS))
+        InlineCredentials.holds(now) -> JsonPatch.body(JsonPatch.masked(all, InlineCredentials.pointers(now)))
         else -> body
       }
     return Patch(body, strategic = false, json = true, shown = shown)
