@@ -384,7 +384,6 @@
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
-    <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
