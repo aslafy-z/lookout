@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -11,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -245,7 +247,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         }
         close()
       } catch (e: Exception) {
-        close(e)
+        close(unlessLeft(e))
       }
     }
     awaitClose { call.cancel() }
@@ -261,6 +263,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
+
+  /**
+   * The failure of a stream's read, or none when the collector left: its leaving cancels the
+   * call, and the read fails with "Socket closed". Passed on, that failure could reach a
+   * collector cancelled in the middle of a line and leave it failed rather than cancelled, an
+   * uncaught exception.
+   */
+  private fun CoroutineScope.unlessLeft(e: Exception): Exception? = e.takeIf { isActive }
 
   /**
    * Streams watch events from [path] (a collection URL) starting after [resourceVersion].
@@ -287,7 +297,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           }
           close()
         } catch (e: Exception) {
-          close(e)
+          close(unlessLeft(e))
         }
       }
       awaitClose { call.cancel() }
