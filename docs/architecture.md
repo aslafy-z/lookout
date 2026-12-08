@@ -98,8 +98,10 @@ package `casa.nerds.lookout`).
   Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools
   and NodeClaims, Cluster Autoscaler's status, Helm release names, Velero's Schedules,
   Backups, BackupStorageLocations and Restores).
-  No watch, no log, no metric, no Talos or etcd call, no discovery: what
-  those gave Now stays from the last snapshot. A cluster that fails is
+  No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
+  stats (a call per node), no alerting rules, no discovery: what those gave
+  Now stays from the last snapshot, which holds Now's nearly full volumes and
+  failing rules too, so the widget counts the items Now counts. A cluster that fails is
   read less often (its wait doubles after each failure, up to 4 h), and
   one whose sign-in has lapsed is not asked at all.
 - Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:

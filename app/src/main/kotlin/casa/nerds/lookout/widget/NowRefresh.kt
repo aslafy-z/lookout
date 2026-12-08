@@ -34,7 +34,9 @@ import kotlinx.coroutines.withTimeout
  * The background read of the clusters the widgets report on, for them alone: the lists Now
  * reads (nodes, pods as table lines, the few troubled pods whole, Jobs, claims, warning events,
  * and the integrations Now lists items of), each once, with no watch, no log and no metric.
- * Talos and etcd are not asked: they cost a call per machine.
+ * Talos, etcd and the volumes the kubelets measure are not asked, as they cost a call per
+ * machine, nor the alerting rules: the snapshot keeps what Now last read of them, so the widget
+ * counts what Now counts.
  */
 object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
@@ -77,7 +78,9 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
   var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
   var name by rememberSaveable { mutableStateOf("") }
   val secret = remember(source.obj) { ObjectEdits.secret(source.obj) }
-  var value by if (secret) remember { mutableStateOf(TextFieldValue("")) } else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+  // A value that may be a credential stays out of the state saved for the screen.
+  val sensitive = remember(source.obj) { secret || InlineCredentials.holds(source.obj) }
+  var value by if (sensitive) remember { mutableStateOf(TextFieldValue("")) } else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   var revealed by remember { mutableStateOf(false) }
   val offered = remember(source.obj, schema) { (schema as? SchemaRead.Ready)?.let { SchemaFields.offered(it.fields, source.obj, source.taken) }.orEmpty() }
   var remove by rememberSaveable { mutableStateOf(false) }
@@ -231,6 +234,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 put(SchemaFields.value(source.obj, f) ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
                 remove = false
                 touched = false
+                revealed = false
               }
               if (field != null) {
                 val now = remember(source.obj, field) { SchemaFields.value(source.obj, field) }
@@ -243,7 +247,9 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                       Chips(field.choices, selected = value.text) { put(it); touched = true }
                     }
                     SchemaField.Type.INTEGER -> Field(R.string.edit_field_value, value, shown, keyboard = KeyboardType.Number, onDone = review) { value = it; touched = true }
-                    SchemaField.Type.TEXT -> Field(R.string.edit_field_value, value, shown, onDone = review) { value = it; touched = true }
+                    SchemaField.Type.TEXT ->
+                      if (InlineCredentials.isSpecField(source.obj, field.name)) SecretField(value, revealed, shown, onReveal = { revealed = !revealed }) { value = it; touched = true }
+                      else Field(R.string.edit_field_value, value, shown, onDone = review) { value = it; touched = true }
                   }
                 }
                 // A switch and a list of choices have no field to say a refusal under.
@@ -344,7 +350,8 @@ private fun Field(
 }
 
 /**
- * The value of a key of a Secret, of several lines. Until [revealed] it shows as dots, what is
+ * A value that holds a credential: a key of a Secret, of several lines, or a field that holds one
+ * in clear ([InlineCredentials]). Until [revealed] it shows as dots, what is
  * there and what is typed alike, and a field of dots offers no copy or cut. The keyboard is
  * asked for a password, so it keeps and suggests nothing of it.
  */

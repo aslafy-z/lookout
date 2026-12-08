@@ -42,6 +42,7 @@ fun ObjectDetail.model(cluster: String?): PageModel {
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
       ),
     yaml = yaml,
+    maskedYaml = maskedYaml,
     events = events,
   )
 }

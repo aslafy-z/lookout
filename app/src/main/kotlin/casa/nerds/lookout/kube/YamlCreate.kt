@@ -128,8 +128,13 @@ object YamlCreate {
   /** The body of the request that creates [obj]: JSON, indented so the request shown reads as it is sent. */
   fun body(obj: JsonObject): String = PRETTY.encodeToString(JsonObject.serializer(), obj)
 
-  /** [body] as the confirmation shows it: a Secret's values, and the copy of them `kubectl apply` may keep in an annotation, replaced by a word. */
+  /**
+   * [body] as the confirmation shows it: a Secret's values, the credentials other kinds may hold
+   * in clear ([InlineCredentials]), and the copy of them `kubectl apply` may keep in an
+   * annotation, replaced by a word.
+   */
   fun shown(obj: JsonObject): String {
+    if (InlineCredentials.holds(obj)) return body(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(JsonPatch.MASK) })
     if (!ObjectEdits.secret(obj)) return body(obj)
     val hidden = YamlView.withoutApplied(obj).mapValues { (key, value) -> if (key in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(JsonPatch.MASK) }) else value }
     return body(JsonObject(hidden))
@@ -141,7 +146,8 @@ object YamlCreate {
    * addresses and node ports, the volume a claim is bound to, the node a pod runs on, the
    * selector and labels a Job was given, the hash labels a pod got from its workload). Named
    * `<name>-copy`, so a dry run in the same namespace passes; a name made from `generateName`
-   * is left for the API server to make again.
+   * is left for the API server to make again. The credentials it holds in clear
+   * ([InlineCredentials.held]) are left out, for the person to set.
    */
   fun duplicate(obj: JsonObject): JsonObject {
     val clean = YamlEdit.clean(obj)
@@ -182,7 +188,8 @@ object YamlCreate {
         else -> spec
       }
     }
-    return JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value })
+    // A credential held in clear is not copied: the copy would carry it, or the word the editor writes for it.
+    return InlineCredentials.without(JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value }))
   }
 
   /** The text a new object of [type] starts from: its kind and an empty name, in [namespace] for a namespaced kind. Empty without a kind. */

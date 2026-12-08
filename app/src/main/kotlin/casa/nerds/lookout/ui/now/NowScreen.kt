@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -358,7 +361,7 @@ private fun NowContent(
       }
     }
     item {
-      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = s.summary
         Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
         Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
@@ -398,7 +401,7 @@ private fun NowContent(
       }
     integrationTiles.chunked(TILES_PER_ROW).forEach { row ->
       item {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           row.forEach { it() }
           repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -929,7 +932,7 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
   }
 }
 
-/** The most tiles on one row: a third of the width each, where every label fits. */
+/** The most tiles on one row: a third of the width each, where every label fits on two lines. */
 private const val TILES_PER_ROW = 3
 
 /**
@@ -945,17 +948,21 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
   }
 }
 
+/**
+ * One number and what it counts. The label takes a second line where one does not hold it (a
+ * narrow phone, a larger font); the tiles of a row take the height of the tallest.
+ */
 @Composable
 private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-    modifier = modifier.heightIn(min = 64.dp),
+    modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
       Text(value, style = MaterialTheme.typography.number, color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }

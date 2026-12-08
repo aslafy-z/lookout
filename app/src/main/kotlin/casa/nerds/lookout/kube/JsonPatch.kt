@@ -35,9 +35,12 @@ object JsonPatch {
   /** The request body: a JSON array, one operation per line so it reads on a narrow screen. */
   fun body(ops: List<PatchOp>): String = ops.joinToString(",\n", prefix = "[\n", postfix = "\n]") { "  " + it.json() }
 
-  /** [ops] with every value written under one of the top-level fields [under] replaced by [MASK], to show a patch without what it holds. */
+  /**
+   * [ops] with every value written at, under or above one of the paths [under] (JSON Pointers
+   * without their first slash) replaced by [MASK], to show a patch without what it holds.
+   */
   fun masked(ops: List<PatchOp>, under: Set<String>): List<PatchOp> =
-    ops.map { op -> if (op.value != null && under.any { op.path == "/$it" || op.path.startsWith("/$it/") }) op.copy(value = mask(op.value)) else op }
+    ops.map { op -> if (op.value != null && under.any { op.path == "/$it" || op.path.startsWith("/$it/") || "/$it".startsWith(op.path + "/") }) op.copy(value = mask(op.value)) else op }
 
   private fun mask(value: JsonElement): JsonElement =
     when (value) {

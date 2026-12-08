@@ -55,8 +55,9 @@ data class NowReads(
 ) {
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
-   * What a background read does not ask for (Talos, etcd, the last log line of a failing pod)
-   * is kept from [previous]: the app reads it again when it opens.
+   * What a background read does not ask for (Talos, etcd, the volumes the kubelets measure, the
+   * alerting rules, the last log line of a failing pod) is kept from [previous]: the app reads it
+   * again when it opens.
    */
   fun snapshot(previous: NowSnapshot?, now: Instant): NowSnapshot = kept(fresh(previous, now), previous)
 
@@ -130,6 +131,8 @@ data class NowReads(
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
+      volumes = previous?.volumes.orEmpty(),
+      alertRules = previous?.alertRules.orEmpty(),
     )
   }
 }

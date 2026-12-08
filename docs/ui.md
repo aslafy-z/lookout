@@ -165,7 +165,9 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal and the YAML editor set their own size because the
-person changes it, and a tile shrinks a value that does not fit.
+person changes it, and a tile shrinks a value that does not fit. A tile's
+label takes a second line where one does not hold it (a phone 360 dp wide, a
+larger font), and the tiles of a row keep the height of the tallest.
 
 ### Spacing
 
@@ -408,7 +410,15 @@ writes for a page and for the YAML editor alike: a string of several lines
 is a literal block (`key: |`), as `kubectl` writes it, any other string is
 plain or in double quotes, and the editor reads every value back as it was
 written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
-out, and a Secret's values are replaced by `<hidden>`.
+out, and a Secret's values are replaced by `<hidden>`. The credentials other
+kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
+token, the license key of the VictoriaMetrics servers, and their copy in the
+last-applied annotation) are `<hidden>` too until Show, next to the copy,
+shows the whole YAML, whose copy is then marked sensitive. The YAML editor
+writes them as `<hidden>` and sends them back as they were unless one is
+typed over, and the Edit sheet shows such a field as dots until its Show, as
+it does a Secret's value. A copy of such an object leaves them out, and the
+editor names them for the person to set.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.
@@ -651,6 +661,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
+| A network policy: what it selects, its rules in words | The policy's page | A pod's page lists the policies that pick it, a namespace's page those of the namespace: a row each with what it makes of the traffic, opening its page |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |

@@ -25,8 +25,8 @@
         <item quantity="other">pods running</item>
     </plurals>
     <plurals name="now_tile_warnings">
-        <item quantity="one">warning, 1 h</item>
-        <item quantity="other">warnings, 1 h</item>
+        <item quantity="one">warning, 1&#160;h</item>
+        <item quantity="other">warnings, 1&#160;h</item>
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
     <plurals name="now_tile_alerts">
@@ -1156,6 +1156,7 @@
     <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
     <string name="create_bad_empty">Line %1$d: %2$s needs a value.</string>
     <string name="create_reading_schema">Reading the schema of %1$s…</string>
+    <string name="create_copy_unset">The copy leaves out these credentials: set them before you create it.</string>
     <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>
     <string name="skeleton_optional">optional: %1$s</string>
     <string name="skeleton_choices">one of: %1$s</string>

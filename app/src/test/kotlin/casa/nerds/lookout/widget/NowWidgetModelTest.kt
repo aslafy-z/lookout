@@ -47,6 +47,14 @@ class NowWidgetModelTest {
   }
 
   @Test
+  fun countsTheVolumesAndRulesNowSaved() {
+    val volume = AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1"))
+    val rules = AttentionItem.AlertRules("vmalert", 1, 12, "bad query")
+    val model = one(snapshot(listOf(cordoned("w1"))).copy(volumes = listOf(volume), alertRules = listOf(rules)), emptyMap(), namesHidden = false)
+    assertEquals(3, model.count)
+  }
+
+  @Test
   fun leavesSnoozedItemsOutAsNowDoes() {
     val snoozed = cordoned("w1")
     val snoozes = mapOf(snoozed.id.key to Snooze(until = NOW + 60_000))

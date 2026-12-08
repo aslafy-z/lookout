@@ -184,6 +184,20 @@ object NetworkPolicyPages {
     return rows to entries
   }
 
+  /**
+   * The list of a namespace's page for [policies], those of the namespace: one row per policy,
+   * Kubernetes, then Cilium, then Calico, by name, with what it makes of the traffic, opening its
+   * page. Null when the namespace has none.
+   */
+  fun namespaceList(policies: List<Policy>): EntryList? =
+    policies.takeIf { it.isNotEmpty() }?.let { list ->
+      EntryList(
+        key = "policies",
+        title = txt(R.string.list_network_policies),
+        entries = list.sortedWith(compareBy({ it.family }, { it.name })).map { p -> Entry(p.name, txt(R.string.netpol_policy_line, p.kind, headline(p)), target = Ref(p.kind, p.namespace, p.name, p.group)) },
+      )
+    }
+
   private fun selection(s: PolicySpec): Txt =
     when {
       s.nodes -> txt(R.string.netpol_nodes, NetworkPolicies.text(s.selects))

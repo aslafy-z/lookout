@@ -95,10 +95,14 @@ class NowReadsTest {
   fun keepsWhatABackgroundReadDoesNotAskFor() {
     val talos = listOf(AttentionItem.TalosServices("cp-1", "10.0.0.1", listOf("etcd")))
     val etcd = listOf(AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3))
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd)
+    val volumes = listOf(AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1")))
+    val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules)
     val snapshot = reads.snapshot(previous, now)
     assertEquals(talos, snapshot.talos)
     assertEquals(etcd, snapshot.etcd)
+    assertEquals(volumes, snapshot.volumes)
+    assertEquals(rules, snapshot.alertRules)
     assertEquals(3, snapshot.summary.etcdMembers)
     // The log line was of a pod that may have changed since: the app reads it again.
     assertNull(snapshot.firstFailureLog)
