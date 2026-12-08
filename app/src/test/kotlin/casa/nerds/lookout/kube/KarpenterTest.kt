@@ -70,6 +70,15 @@ class KarpenterTest {
   }
 
   @Test
+  fun goDurationsRead() {
+    assertEquals(java.time.Duration.ofHours(720), Karpenter.goDuration("720h"))
+    assertEquals(java.time.Duration.ofMinutes(90), Karpenter.goDuration("1h30m"))
+    assertEquals(java.time.Duration.ofMinutes(90), Karpenter.goDuration("1h30m0s"))
+    assertNull(Karpenter.goDuration("Never"))
+    assertNull(Karpenter.goDuration("10d"))
+  }
+
+  @Test
   fun aNodePoolWhoseNodeClassIsNotReadyLaunchesNothing() {
     val page = Karpenter.nodePool(named(pools, "gpu"), emptyList(), now).en()
     assertEquals("Not ready", page.headline)

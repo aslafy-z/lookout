@@ -192,7 +192,7 @@ object Karpenter {
   /** When a node of the NodePool is replaced for its age: after [expireAfter], or never. */
   private fun expiry(expireAfter: String): Txt {
     if (expireAfter == "Never") return txt(R.string.word_never)
-    val d = Cron.goDuration(expireAfter) ?: return raw(expireAfter)
+    val d = goDuration(expireAfter) ?: return raw(expireAfter)
     return txt(R.string.kp_after, "$expireAfter (${ObjectFacts.age(d)})")
   }
 
@@ -211,7 +211,8 @@ object Karpenter {
       val duration = b.at("duration")?.text()
       val window =
         schedule?.let { s ->
-          val active = Cron.goDuration(duration)?.let { Cron.within(s, it, now) }
+          // Karpenter reads a budget's schedule in UTC.
+          val active = goDuration(duration)?.let { d -> CronSchedule.parse(s, "UTC")?.opened(now, d) }
           joined(" · ", txt(R.string.kp_budget_window, s, duration.orEmpty()), active?.let { txt(if (it) R.string.kp_budget_active else R.string.kp_budget_inactive) })
         }
       row(R.string.label_budget, listOfNotNull(how, reasons, window).joined(" · "))
@@ -311,7 +312,7 @@ object Karpenter {
     val pool = labels?.at(NODEPOOL_LABEL)?.text()
     val node = status?.at("nodeName")?.text()?.ifEmpty { null }
     val expireAfter = spec?.at("expireAfter")?.text() ?: "720h"
-    val expires = if (expireAfter == "Never") null else Cron.goDuration(expireAfter)?.let { d -> created?.plus(d) }
+    val expires = if (expireAfter == "Never") null else goDuration(expireAfter)?.let { d -> created?.plus(d) }
     val stats =
       listOfNotNull(
         labels?.at(INSTANCE_TYPE)?.text()?.let { stat(it, R.string.stat_instance_type) },
@@ -447,6 +448,25 @@ object Karpenter {
         AttentionItem.NodeClaim(c.at("metadata", "name")?.text().orEmpty(), c.at("metadata", "labels", NODEPOOL_LABEL)?.text(), state.stage.orEmpty(), state.message, state.since?.toString())
       }
       .sortedWith(compareBy({ it.since }, { it.name }))
+
+  /** A Go duration (`720h`, `1h30m`, `90s`), as Karpenter writes its durations; null for `Never` or what does not read. */
+  fun goDuration(text: String?): Duration? {
+    if (text.isNullOrBlank()) return null
+    val parts = GO_DURATION.findAll(text).toList()
+    if (parts.isEmpty() || parts.joinToString("") { it.value } != text) return null
+    return parts.fold(Duration.ZERO) { total, p ->
+      val n = p.groupValues[1].toDouble()
+      total +
+        when (p.groupValues[2]) {
+          "h" -> Duration.ofSeconds((n * 3600).toLong())
+          "m" -> Duration.ofSeconds((n * 60).toLong())
+          "s" -> Duration.ofMillis((n * 1000).toLong())
+          else -> Duration.ofMillis(n.toLong())
+        }
+    }
+  }
+
+  private val GO_DURATION = Regex("(\\d+(?:\\.\\d+)?)(h|ms|m|s)")
 
   // Reading JSON
 

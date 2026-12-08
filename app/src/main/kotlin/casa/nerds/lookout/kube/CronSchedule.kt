@@ -42,6 +42,21 @@ class CronSchedule private constructor(private val minutes: Set<Int>, private va
     return null
   }
 
+  /**
+   * Whether a window of [length] that each run opens holds [now]: a run started after [now]
+   * less [length] and no later than [now]. Karpenter reads the schedule and duration of a
+   * disruption budget so.
+   */
+  fun opened(now: Instant, length: Duration): Boolean {
+    val start = now.minus(length)
+    var at = now.truncatedTo(ChronoUnit.MINUTES)
+    while (at.isAfter(start)) {
+      if (matches(at)) return true
+      at = at.minus(1, ChronoUnit.MINUTES)
+    }
+    return false
+  }
+
   companion object {
     private val MACROS =
       mapOf("@yearly" to "0 0 1 1 *", "@annually" to "0 0 1 1 *", "@monthly" to "0 0 1 * *", "@weekly" to "0 0 * * 0", "@daily" to "0 0 * * *", "@midnight" to "0 0 * * *", "@hourly" to "0 * * * *")
