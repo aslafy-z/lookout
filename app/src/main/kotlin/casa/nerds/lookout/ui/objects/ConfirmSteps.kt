@@ -16,5 +16,6 @@ internal class ConfirmSteps(private val write: suspend (WriteAction, dryRun: Boo
   suspend fun send(action: WriteAction): Sent = write(action, false, unlock(action))
 }
 
-/** Whether the sheet may send [action]: its dry run [passed], no request is out ([busy]), and a scale changes the count. */
-internal fun canSend(action: WriteAction, passed: Boolean, busy: Boolean): Boolean = !busy && passed && !(action is WriteAction.Scale && action.to == action.from)
+/** Whether the sheet may send [action]: its dry run [passed], no request is out ([busy]), and a scale or a range changes something. */
+internal fun canSend(action: WriteAction, passed: Boolean, busy: Boolean): Boolean =
+  !busy && passed && !(action is WriteAction.Scale && action.to == action.from) && !(action is WriteAction.AutoscalerRange && action.min == action.fromMin && action.max == action.fromMax)

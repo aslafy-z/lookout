@@ -1,0 +1,46 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "LimitRange",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T00:43:51Z",
+    "name": "defaults",
+    "namespace": "hp-lab",
+    "resourceVersion": "108059",
+    "uid": "54eb6027-5e79-4688-94b0-6c816e1f7187"
+   },
+   "spec": {
+    "limits": [
+     {
+      "default": {
+       "cpu": "500m",
+       "memory": "256Mi"
+      },
+      "defaultRequest": {
+       "cpu": "100m",
+       "memory": "128Mi"
+      },
+      "max": {
+       "cpu": "1",
+       "memory": "512Mi"
+      },
+      "type": "Container"
+     },
+     {
+      "max": {
+       "storage": "10Gi"
+      },
+      "min": {
+       "storage": "1Gi"
+      },
+      "type": "PersistentVolumeClaim"
+     }
+    ]
+   }
+  }
+ ],
+ "kind": "List",
+ "metadata": {}
+}

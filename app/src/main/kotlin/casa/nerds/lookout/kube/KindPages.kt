@@ -37,8 +37,9 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /**
  * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
- * folded until asked for. [url] is the address a browser opens for it. [look] says it answers
- * and needs a look: its row takes the amber glyph.
+ * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
+ * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
+ * [look] says it answers and needs a look: its row takes the amber glyph.
  */
 data class Entry(
   val title: String,
@@ -49,6 +50,7 @@ data class Entry(
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
+  val search: String? = null,
   val look: Boolean = false,
 )
 
@@ -59,11 +61,11 @@ enum class RowTap {
   NONE,
 }
 
-/** An entry naming an object opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
+/** An entry naming an object or a search opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
 val Entry.tap: RowTap
   get() =
     when {
-      target != null -> RowTap.OPEN
+      target != null || search != null -> RowTap.OPEN
       more.isNotEmpty() -> RowTap.UNFOLD
       else -> RowTap.NONE
     }

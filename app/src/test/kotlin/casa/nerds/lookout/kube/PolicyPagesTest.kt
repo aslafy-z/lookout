@@ -1,0 +1,223 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.en
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The pages of a HorizontalPodAutoscaler, a PodDisruptionBudget and a Namespace, from objects
+ * captured on a kind cluster (`src/test/resources/policies/`): in `hp-lab`, a Deployment `web`
+ * of two pods under an autoscaler with a metric of each type (kind serves no metrics, so none
+ * is read) and a budget that keeps both, a Deployment `api` of three pods of which a quota of
+ * four pods lets two run, under a budget of one unavailable, the quota and a LimitRange; and
+ * `hp-term`, a namespace being deleted that a ConfigMap's finalizer holds.
+ */
+class PolicyPagesTest {
+
+  private fun json(name: String) = Json.parseToJsonElement(javaClass.getResource("/policies/$name")!!.readText()).jsonObject
+
+  private fun items(name: String) = (json(name)["items"] as JsonArray).map { it.jsonObject }
+
+  private fun pods(name: String) = items(name).map { KubeClient.json.decodeFromJsonElement(KubePod.serializer(), it) }
+
+  private val now = Instant.parse("2026-12-08T01:00:00Z")
+
+  @Test
+  fun anAutoscalerWithoutMetricsSaysSoAndKeepsWhatItWouldWant() {
+    val hpa = json("hpa-unread.json")
+    val page = Autoscalers.page(hpa, now).en()
+    assertEquals("2 replicas, metrics not read", page.headline)
+    assertTrue(page.problem!!.startsWith("FailedGetResourceMetric: the HPA was unable to compute the replica count"))
+    // What it wants is left out while its metrics are not read: the status says 0.
+    assertEquals(listOf(Stat("2", "current"), Stat("2", "min"), Stat("4", "max")), page.stats)
+    assertEquals(
+      listOf(
+        "Can scale" to "yes",
+        "Metrics" to "not read, FailedGetResourceMetric",
+        "Scale up" to "the most of 100 % per 15 s, 4 pods per 15 s",
+        "Scale down" to "waits 5 min · 1 pod per 1 min",
+      ),
+      page.rows,
+    )
+    assertEquals(
+      listOf(
+        "cpu" to "not read of 70 %",
+        "requests_per_second" to "not read of 100 · per pod",
+        "requests_per_second" to "not read of 2k · Ingress web",
+        "queue_messages_ready" to "not read of 30 · outside the cluster",
+      ),
+      page.entries.map { it.title to it.detail },
+    )
+    assertEquals(listOf("deployment" to Ref("Deployment", "hp-lab", "web")), page.links)
+    assertFalse(Autoscalers.page(hpa, now).needsLook)
+    assertEquals(AutoscalerHold("web", 2, 4), Autoscalers.hold(hpa))
+  }
+
+  /** The captured autoscaler as the controller leaves it once metrics are read and the load stays past its target at the maximum. */
+  private fun atMax(): JsonObject {
+    val status =
+      """{"currentReplicas":4,"desiredReplicas":4,"lastScaleTime":"2026-12-08T00:57:00Z",
+      "conditions":[{"type":"AbleToScale","status":"True","reason":"ReadyForNewScale"},
+        {"type":"ScalingActive","status":"True","reason":"ValidMetricFound"},
+        {"type":"ScalingLimited","status":"True","reason":"TooManyReplicas","message":"the desired replica count is more than the maximum replica count"}],
+      "currentMetrics":[
+        {"type":"Resource","resource":{"name":"cpu","current":{"averageUtilization":92,"averageValue":"184m"}}},
+        {"type":"Pods","pods":{"metric":{"name":"requests_per_second"},"current":{"averageValue":"80"}}},
+        {"type":"Object","object":{"describedObject":{"apiVersion":"networking.k8s.io/v1","kind":"Ingress","name":"web"},"metric":{"name":"requests_per_second"},"current":{"value":"1500"}}},
+        {"type":"External","external":{"metric":{"name":"queue_messages_ready"},"current":{"averageValue":"12"}}}]}"""
+    return JsonObject(json("hpa-unread.json") + ("status" to Json.parseToJsonElement(status)))
+  }
+
+  @Test
+  fun anAutoscalerAtItsMaximumPastItsTargetNeedsALook() {
+    val page = Autoscalers.page(atMax(), now)
+    assertTrue(page.needsLook)
+    val en = page.en()
+    assertEquals("At max 4 of 4, CPU 92 % of 70 %", en.headline)
+    assertNull(en.problem)
+    assertEquals(listOf(Stat("4", "current"), Stat("4", "desired"), Stat("2", "min"), Stat("4", "max", warn = true)), en.stats)
+    assertEquals("held at its maximum", en.rows.toMap()["Range"])
+    assertEquals("3 min ago", en.rows.toMap()["Last scale"])
+    assertEquals("read", en.rows.toMap()["Metrics"])
+    assertEquals(listOf("92 % of 70 %", "80 of 100 · per pod", "1500 of 2k · Ingress web", "12 of 30 · outside the cluster"), en.entries.map { it.detail })
+  }
+
+  @Test
+  fun metricsAreMatchedByNameWhenTheStatusListsThemInAnotherOrder() {
+    val reordered = atMax().let { hpa ->
+      val status = hpa["status"]!!.jsonObject
+      val read = (status["currentMetrics"] as JsonArray).reversed()
+      JsonObject(hpa + ("status" to JsonObject(status + ("currentMetrics" to JsonArray(read)))))
+    }
+    assertEquals(listOf("92 %", "80", "1500", "12"), Autoscalers.metrics(reordered).map { it.current })
+    assertEquals(listOf(true, false, false, false), Autoscalers.metrics(reordered).map { it.over })
+  }
+
+  @Test
+  fun anAutoscalerBelowItsMaximumSaysItsCountAndFirstMetric() {
+    val hpa = atMax().let { JsonObject(it + ("spec" to JsonObject(it["spec"]!!.jsonObject + ("maxReplicas" to Json.parseToJsonElement("10"))))) }
+    assertEquals("Scaling 4 → 6", Autoscalers.page(JsonObject(hpa + ("status" to JsonObject(hpa["status"]!!.jsonObject + ("desiredReplicas" to Json.parseToJsonElement("6"))))), now).en().headline)
+    val page = Autoscalers.page(hpa, now)
+    assertEquals("4 replicas, CPU 92 % of 70 %", page.en().headline)
+    assertFalse(page.needsLook)
+  }
+
+  @Test
+  fun theAutoscalerOfAWorkloadIsTheOneThatTargetsIt() {
+    val hpa = json("hpa-unread.json")
+    assertEquals(hpa, Autoscalers.targeting(listOf(hpa), "Deployment", "web"))
+    assertNull(Autoscalers.targeting(listOf(hpa), "Deployment", "api"))
+    assertNull(Autoscalers.targeting(listOf(hpa), "StatefulSet", "web"))
+  }
+
+  @Test
+  fun aBudgetThatKeepsEveryPodBlocksEveryDrain() {
+    val pdb = json("pdb-blocked.json")
+    val page = Budgets.page(pdb, emptyList())
+    assertTrue(page.needsLook)
+    val en = page.en()
+    assertEquals("No disruption allowed: a drain waits", en.headline)
+    assertEquals(listOf(Stat("0", "allowed", warn = true), Stat("2", "healthy"), Stat("2", "kept healthy"), Stat("2", "pods covered")), en.stats)
+    assertEquals(listOf("Min available" to "2", "Evictions" to "it keeps every pod it covers, so no eviction passes", "Selector" to "app=web"), en.rows)
+  }
+
+  @Test
+  fun aBudgetShortOfHealthyPodsListsThemAndSaysWhatItWaitsFor() {
+    val page = Budgets.page(json("pdb-api.json"), pods("pods-api.json")).en()
+    assertEquals("No disruption allowed: a drain waits", page.headline)
+    assertEquals(
+      listOf(
+        "Max unavailable" to "1",
+        "Evictions" to "2 healthy, 2 kept: one waits until another pod is healthy",
+        "Selector" to "app=api,tier in (backend)",
+        "Unhealthy pods" to "AlwaysAllow",
+      ),
+      page.rows,
+    )
+    assertEquals("Pods covered", page.listTitle)
+    assertEquals(2, page.entries.size)
+    assertTrue(page.entries.all { it.ok == true && it.detail == "Running" && it.target?.kind == "Pod" && it.target?.namespace == "hp-lab" })
+  }
+
+  @Test
+  fun aBudgetThatLetsOneGoSaysSoQuietly() {
+    val pdb = json("pdb-allowed.json")
+    val page = Budgets.page(pdb, pods("pods-api.json"))
+    assertFalse(page.needsLook)
+    assertEquals("1 disruption allowed", page.en().headline)
+    assertFalse(Budgets.blocks(pdb))
+    assertTrue(Budgets.blocks(json("pdb-api.json")))
+  }
+
+  @Test
+  fun theBudgetsOfAWorkloadAreThoseWhoseSelectorPicksItsPods() {
+    val budgets = listOf(json("pdb-blocked.json"), json("pdb-api.json"))
+    assertEquals(listOf("web"), Budgets.covering(budgets, mapOf("app" to "web")).map { it["metadata"]!!.jsonObject["name"].toString().trim('"') })
+    assertEquals(listOf("api"), Budgets.covering(budgets, mapOf("app" to "api", "tier" to "backend")).map { it["metadata"]!!.jsonObject["name"].toString().trim('"') })
+    // The expression of the api budget wants the tier too.
+    assertEquals(emptyList<JsonObject>(), Budgets.covering(budgets, mapOf("app" to "api")))
+    assertEquals(emptyList<JsonObject>(), Budgets.covering(budgets, emptyMap()))
+  }
+
+  @Test
+  fun aNamespaceCountsItsPodsAndWhatItHoldsAndSumsItsLimits() {
+    val held = mapOf("Deployment" to 2, "ReplicaSet" to 2, "ConfigMap" to 1, "HorizontalPodAutoscaler" to 1, "PodDisruptionBudget" to 2, "Service" to 0)
+    val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), held, items("limitranges.json"))
+    assertFalse(page.needsLook)
+    val en = page.en()
+    assertEquals("Active", en.headline)
+    assertEquals(listOf(Stat("4/4", "pods ready"), Stat("0", "failing"), Stat("12", "objects")), en.stats)
+    assertEquals(
+      listOf(
+        "Container limits" to "default cpu 500m, memory 256Mi · default request cpu 100m, memory 128Mi · max cpu 1, memory 512Mi",
+        "PersistentVolumeClaim limits" to "min storage 1Gi · max storage 10Gi",
+      ),
+      en.rows,
+    )
+    assertEquals(listOf("Pod", "Deployment", "PodDisruptionBudget", "ReplicaSet", "ConfigMap", "HorizontalPodAutoscaler"), en.entries.map { it.title })
+    assertEquals("4 objects", en.entries.first().detail)
+    assertEquals(listOf("ns:hp-lab kind:pod ", "ns:hp-lab kind:deploy "), page.entries.take(2).map { it.search })
+    assertEquals(RowTap.OPEN, page.entries.first().tap)
+  }
+
+  @Test
+  fun aNamespaceBeingDeletedSaysWhatHoldsIt() {
+    val page = Namespaces.page(json("namespace-terminating.json"), emptyList(), emptyMap(), emptyList())
+    assertTrue(page.needsLook)
+    assertEquals("Terminating", page.en().headline)
+    assertEquals(
+      "Some resources are remaining: configmaps. has 1 resource instances; Some content in the namespace has finalizers remaining: example.com/hold in 1 resource instances",
+      page.en().problem,
+    )
+  }
+
+  @Test
+  fun quotasAreUsedAgainstTheirCapFullestFirst() {
+    val quotas = Namespaces.quotas(items("quotas.json"))
+    assertEquals(listOf("pods", "requests.cpu", "limits.memory", "requests.memory", "count/configmaps"), quotas.map { it.resource })
+    val pods = quotas.first()
+    assertEquals(QuotaUse("compute", "pods", "4", "4", 1f), pods)
+    assertTrue(pods.full)
+    assertEquals(0.6f, quotas.first { it.resource == "requests.cpu" }.fraction!!, 0.001f)
+    assertEquals(0.375f, quotas.first { it.resource == "limits.memory" }.fraction!!, 0.001f)
+    assertFalse(quotas.first { it.resource == "requests.cpu" }.full)
+  }
+
+  @Test
+  fun aSelectorMatchesLabelsAsTheApiServerDoes() {
+    val selector = Json.parseToJsonElement("""{"matchLabels":{"app":"api"},"matchExpressions":[{"key":"tier","operator":"In","values":["backend"]},{"key":"canary","operator":"DoesNotExist"}]}""")
+    assertTrue(LabelSelectors.matches(selector, mapOf("app" to "api", "tier" to "backend")))
+    assertFalse(LabelSelectors.matches(selector, mapOf("app" to "api", "tier" to "backend", "canary" to "1")))
+    assertFalse(LabelSelectors.matches(selector, mapOf("app" to "api", "tier" to "front")))
+    assertTrue(LabelSelectors.matches(Json.parseToJsonElement("{}"), mapOf("any" to "pod")))
+    assertFalse(LabelSelectors.matches(null, mapOf("any" to "pod")))
+  }
+}

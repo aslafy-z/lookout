@@ -270,8 +270,11 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Objects and integrations</b>: a page per kind, logs, metrics, Argo CD, alerts</summary>
 
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
-  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
-  events and YAML. Any other kind gets a generic page.
+  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
+  Any other kind gets a generic page. A workload names its autoscaler and
+  the budgets over its pods; a namespace shows its quotas used against
+  their caps.
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time) and Talos services,

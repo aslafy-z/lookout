@@ -55,6 +55,13 @@ running pods held rather than read (a host path in Docker reports the
 host's disk): every claim a running pod mounts reports its own size, less
 what ext4 keeps, filled as `VOLUME_FILLS` says (the photo library 91 %, the
 first PostgreSQL instance 96 %, the others 12 to 64 % by name).
+The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
+made from the pods held as their controllers make it: an autoscaler reads
+the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;
+one missing there stops the capture), a budget counts the ready pods its
+selector picks, a quota sums what its namespace's pods ask for. Those of
+the homelab's manifests a capture predates are added from the manifests
+(PyYAML reads them), with ids made from their names.
 `dev/demo/capture.py --rewrite` runs that rewrite alone over
 the `cluster.json` held, with no cluster. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
@@ -180,6 +187,11 @@ what a homelab runs, healthy overall:
   run failed, a certificate three days from its end, an Argo CD
   application out of sync and the failed Helm release. Two alerts fire, on
   the first and the fourth.
+- For the pages that tell no Now item: an autoscaler that holds Immich's
+  server at its maximum of two past its CPU target, a budget over it that
+  lets one pod go and one over the single Home Assistant pod that lets none
+  go, and a quota and a LimitRange in `media`, its memory requests 90 %
+  used and its memory limits 96 %.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
@@ -624,6 +636,33 @@ count 10 times the JVM time for a mid-range one (an assumption, not
 measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
+
+### Numbers of 2026-12-08: Services and a CronJob's runs
+
+The page of a pod or a workload read every Service of its namespace, whole,
+at each 30 s re-read, to link those whose selector picks its pods. It now
+takes them from one read per namespace shared by every page
+(`ClusterData.serviceSelectors`): the Services' Table lines without the
+objects, name and Selector column, read again every 5 min or at a pull.
+The page of a CronJob read every Job of its namespace, whole; it now reads
+its own runs by name, the names found by owner in a metadata list of the
+namespace's Jobs (or Now's shared list of every Job's owner when recent),
+listed again only once a schedule may have added a run
+(`CronJobRuns.holdsEveryRun`).
+
+Bytes on the wire, kind cluster, a namespace with 23 Services, 21
+Deployments, 6 CronJobs every minute (25 Jobs), `curl` with a client user
+agent (compact JSON) `| wc -c`:
+
+| Read | Before | After |
+| --- | --- | --- |
+| Services, at each 30 s re-read of a pod or workload page | 35 516 | 7 128, every 5 min, for every page of the namespace |
+| Services of `kube-system` (1 Service) | 1 675 | 4 568, every 5 min |
+| Jobs of CronJob `cron0` (3 runs kept), at each 30 s re-read | 79 798 | 3 × 3 432, plus 48 312 for the owners once a schedule may have added a run |
+
+A Table answer carries about 4.5 KB of column descriptions, so a namespace
+of 3 Services or fewer answers more bytes than the objects; it is read 10
+times less often, once for all the pages of the namespace.
 
 ### Numbers of 2026-12-08: merged logs and a workload's reads
 

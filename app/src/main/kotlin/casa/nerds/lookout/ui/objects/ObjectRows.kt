@@ -221,7 +221,7 @@ internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> 
  */
 @Composable
 internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
-  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
+  val target: NavKey? = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } ?: e.search?.let(::SearchKey)
   // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
   val folds = e.tap == RowTap.UNFOLD
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }

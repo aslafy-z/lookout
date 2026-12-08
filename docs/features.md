@@ -308,7 +308,29 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable; a value longer than 3 lines folds to its size and lines until
   tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
+  HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
+  each metric of any type, resource, pods, object or external, its current
+  value against its target, the conditions in plain words, can it scale,
+  are its metrics read, is it held at an end of its range, the last scale
+  and how its behavior lets the count move; the headline says what matters,
+  "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
+  maximum and a metric is past its target, its workload as a link),
+  PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
+  keeps and pods covered as tiles, its min available or max unavailable,
+  its selector, and the pods it covers, the failing first; when it lets
+  none go the headline says a drain waits, amber, and a row says why: too
+  few pods healthy, or a budget that keeps every pod it covers) and
+  Namespaces (Active, or Terminating with the amber glyph, for how long and
+  what holds it in the words of its conditions; pods ready of how many
+  and failing as tiles, the failing pods, the limits of its LimitRanges,
+  its ResourceQuotas, each resource a gray bar of what is used of the cap,
+  amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+  kind, counted from Search's index, each kind opening Search on
+  `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
+  autoscalers and the disruption budgets that cover its pods under
+  "Autoscalers and budgets", one row each opening their page; their numbers
+  stay there.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname
@@ -339,9 +361,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   A VPA served only in a version the page was not written for (any but
   `v1`) opens on the generic page with one gray line saying so;
   VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
-  Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has an
-  "Autoscalers" row: the VPA's mode and its biggest gap, amber when an HPA
-  fights it, opening the VPA. A workload, a Job or a CronJob lists its containers, init containers and
+  Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
+  row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
+  its biggest gap, amber when an HPA fights it, opening the VPA.
+  A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -381,7 +404,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
-  Chips link the objects around it (its owner, its node, its Services, and
+  Chips link the objects around it (its owner, its node, its Services, read
+  once for every page of the namespace and again every 5 min or at a pull, and
   for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
   its pod spec reads: volumes, projected volumes, env, envFrom, image pull
   secrets), never one the Overview lists: the pods of
@@ -611,7 +635,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and Flux, whose kinds have pages
+  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and
+  Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a
@@ -979,7 +1004,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
-  codes). Importing a file with the same contexts replaces it. Another app
+  codes). Importing a file with the same contexts replaces it. A stored file
+  Lookout can no longer open (the Keystore key that sealed it is gone, as
+  after a restore from a backup, or it no longer reads as a kubeconfig) is
+  listed under the clusters with when it was stored, why, and **Remove**,
+  which deletes it. Another app
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
@@ -1281,6 +1310,14 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
+  autoscaler sets the replicas, between its min and max, and that a count
+  set here is undone at its next sync. "Change the autoscaler's range
+  instead" turns the sheet to Edit range, the same change the autoscaler's
+  own page offers: its min and max stepped apart (the min at least 1, at
+  most the max), dry run, the exact request (a merge patch of
+  `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
+  sent anyway goes as any other.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from

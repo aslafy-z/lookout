@@ -21,7 +21,15 @@ sealed interface WriteAction {
 
   data class Restart(val kind: String, override val namespace: String, override val name: String) : WriteAction
 
-  data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int) : WriteAction
+  /**
+   * Sets the replicas of a workload from [from] to [to]. [autoscaler] names the
+   * HorizontalPodAutoscaler that sets them, when one does: it puts its own count back at its next
+   * sync, and the sheet says so.
+   */
+  data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int, val autoscaler: AutoscalerHold? = null) : WriteAction
+
+  /** Sets the range of the HorizontalPodAutoscaler [name] from [fromMin] to [fromMax] to [min] to [max]. */
+  data class AutoscalerRange(override val namespace: String, override val name: String, val fromMin: Int, val fromMax: Int, val min: Int, val max: Int) : WriteAction
 
   /**
    * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
@@ -183,6 +191,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
         send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
+      }
+      is WriteAction.AutoscalerRange -> {
+        checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
+        send("PATCH", ResourceTypes.forKind("HorizontalPodAutoscaler")!!.path(action.namespace, action.name), """{"spec":{"minReplicas":${action.min},"maxReplicas":${action.max}}}""", MERGE, dryRun)
       }
       // The dry run is asked for in the options too; the request shown is the one that deletes.
       is WriteAction.Delete -> {
