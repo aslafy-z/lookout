@@ -47,6 +47,7 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ReplicaCount
@@ -293,6 +294,7 @@ class ClusterData(
     events.clear()
     helmHistory.clear()
     schemas.clear()
+    skeletons.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -601,6 +603,35 @@ class ClusterData(
         }
       }
     }
+
+  private val skeletons = ConcurrentHashMap<String, SchemaSkeleton.Node.Fields>()
+
+  /**
+   * The fields a new object of [type] starts with ([SchemaSkeleton]), from the same documents as
+   * [schemaFields]: read when a creation of that kind starts, built off the main thread, and
+   * kept. The document of a group is read whole (1.6 MB for the core group, sent uncompressed),
+   * then dropped. Null when neither document describes the kind; a read that fails throws.
+   */
+  suspend fun skeleton(type: ResourceType): SchemaSkeleton.Node.Fields? {
+    val key = "${type.group}/${type.version}/${type.kind}"
+    skeletons[key]?.let { return it }
+    val built =
+      call(Priority.USER) { kube ->
+        val doc =
+          try {
+            kube.raw(SchemaFields.openApiPath(type.group, type.version))
+          } catch (e: KubeApiException) {
+            null
+          }
+        doc?.let { withContext(Dispatchers.Default) { SchemaSkeleton.fromOpenApi(it, type.group, type.version, type.kind) } }
+          ?: type.group.takeIf { it.isNotEmpty() }?.let {
+            val crd = kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${type.plural}.${type.group}")
+            withContext(Dispatchers.Default) { SchemaSkeleton.fromCrd(crd, type.version) }
+          }
+      }
+    built?.let { skeletons[key] = it }
+    return built
+  }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {
