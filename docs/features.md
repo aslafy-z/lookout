@@ -2163,8 +2163,14 @@ confirmation sheet of a change to it warns that the change may be undone.
 For Argo CD the banner follows the app's sync policy: live edits get
 reverted with self-heal on, show as drift until the next sync with
 auto-sync alone, and until someone syncs without auto-sync (or with
-`automated.enabled: false`). When the app cannot be read, it names the
-owner only.
+`automated.enabled: false`). For Flux it follows the spec of the
+Kustomization or HelmRelease the labels name (read with the page): a
+Kustomization applies its source again at each reconcile, so live edits get
+reverted then, every `spec.interval`; a HelmRelease does the same only with
+`spec.driftDetection.mode: enabled`, shows them as drift until the next
+upgrade with `warn`, and otherwise keeps them until the next upgrade; while
+either is suspended, live edits stay until it resumes. When the owner cannot
+be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

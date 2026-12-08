@@ -546,6 +546,10 @@
     <string name="object_gitops_owner_next_sync">Owned by %1$s. Live edits show as drift until the next sync.</string>
     <string name="object_gitops_owner_manual">Owned by %1$s. Live edits show as drift until someone syncs.</string>
     <string name="object_gitops_owner_unknown">Owned by %1$s.</string>
+    <string name="object_gitops_owner_flux_reverted">Owned by %1$s. Live edits get reverted at the next reconcile, every %2$s.</string>
+    <string name="object_gitops_owner_flux_warned">Owned by %1$s. Live edits show as drift until the next upgrade.</string>
+    <string name="object_gitops_owner_flux_upgrade">Owned by %1$s. Live edits stay until the next upgrade.</string>
+    <string name="object_gitops_owner_flux_suspended">Owned by %1$s, suspended. Live edits stay until it resumes.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
     <string name="object_overview">Overview</string>
