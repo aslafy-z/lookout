@@ -100,12 +100,11 @@ class MainActivity : FragmentActivity() {
     if (intent.action == Updater.ACTION_INSTALL) installUpdate()
     if (intent.action == PortForwardService.ACTION_LIST) ForwardsList.open.value = true
     if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(app.links::send)
-    // Screenshots (`mise run shots`) hold the demo's clock still; a release build ignores it.
-    if (BuildConfig.DEBUG) intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
-    // Screenshots of a quiet Now: the demo with nothing that needs a person.
-    if (BuildConfig.DEBUG && intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
-    // Screenshots of the update toast, which a local build never shows by itself.
-    if (BuildConfig.DEBUG) intent.getStringExtra(UPDATE_PREVIEW)?.let(app.updater::preview)
+    // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
+    // may send these extras: they change what the read-only demo cluster answers, which a real
+    // cluster never reads.
+    intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
+    if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
   }
 
   /**
@@ -138,8 +137,5 @@ class MainActivity : FragmentActivity() {
 
     /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
     const val DEMO_QUIET = "demo_quiet"
-
-    /** The update state to show, as [Updater.preview] reads it: `available`, `downloading`, `installing` or `failed`. */
-    const val UPDATE_PREVIEW = "update_preview"
   }
 }
