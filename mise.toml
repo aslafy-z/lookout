@@ -44,8 +44,8 @@ description = "Retake docs/screenshots and the README images of docs/assets from
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/shots.py --readme"]
 
 [tasks."screenshots:loop"]
-description = "Record the README's demo loop (docs/assets/loop-*.gif) on the live demo homelab, on the emulator named by ANDROID_SERIAL"
-run = "dev/screenshots/take.py"
+description = "Draw the README's demo loop (docs/assets/loop-*.gif) from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
+run = ["./gradlew :app:assembleDebug", "dev/screenshots/take.py"]
 
 [tasks."dev:fixtures"]
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"

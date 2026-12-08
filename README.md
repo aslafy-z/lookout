@@ -80,13 +80,13 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.gif">
-    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, and History reads the last 24 hours back from VictoriaLogs.">
+    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
   </picture>
 </p>
 
 <p align="center">
   A failing pod on Now, <b>Logs</b> for its previous run, <b>History</b> for
-  the last 24 hours from VictoriaLogs.
+  every run of the last 24 hours, from VictoriaLogs.
 </p>
 
 ## More screens
