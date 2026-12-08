@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -162,13 +163,14 @@ internal fun Section(title: String) {
 @Composable
 private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit, onOpen: () -> Unit) {
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
+  val name = clusterName(cluster)
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
     // Its own 48 dp target, apart from the row that opens the page.
     RadioButton(
       selected = inUse,
       onClick = onUse,
       enabled = cluster.problem == null,
-      modifier = Modifier.semantics { contentDescription = cluster.context },
+      modifier = Modifier.semantics { contentDescription = name },
     )
     Row(Modifier.weight(1f).clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
@@ -215,7 +217,7 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
 @Composable
 private fun ClusterName(cluster: StoredCluster) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+    Text(clusterName(cluster), style = MaterialTheme.typography.titleMedium)
     if (cluster.demo) DemoTag()
   }
 }

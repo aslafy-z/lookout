@@ -84,7 +84,19 @@ class UnknownFieldsTest {
       """{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab"],"parentRefs":[{"name":"main","namespace":"edge"}],"rules":[{"matches":[{"path":{"value":"/"}}],"backendRefs":[{"name":"jellyfin","port":8096}]}]},
       "status":{"parents":[{"parentRef":{"name":"main","namespace":"edge"},"conditions":[{"type":"Accepted","status":"True"}]}]}}""",
     )
+    // The objects read from kind with the experimental channel v1.7.0 (GatewayPagesTest).
+    for ((kind, file) in listOf("GRPCRoute" to "grpcroute", "TLSRoute" to "tlsroute", "TCPRoute" to "tcproute", "UDPRoute" to "udproute", "ReferenceGrant" to "referencegrant", "Gateway" to "gateway")) {
+      samePage(IntegrationPages.GATEWAY, kind, fixture(file))
+    }
   }
+
+  @Test
+  fun endpointSlicePage() {
+    val slice = ((json(fixture("endpointslices-web"))["items"] as JsonArray)[0] as JsonObject)
+    assertEquals(EndpointSlices.page(slice), EndpointSlices.page(extended(slice)))
+  }
+
+  private fun fixture(name: String) = javaClass.getResource("/gateway/$name.json")!!.readText()
 
   @Test
   fun operatorPages() {

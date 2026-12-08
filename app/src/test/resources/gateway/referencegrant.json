@@ -1,0 +1,35 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1beta1",
+  "kind": "ReferenceGrant",
+  "metadata": {
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"gateway.networking.k8s.io/v1beta1\",\"kind\":\"ReferenceGrant\",\"metadata\":{\"annotations\":{},\"name\":\"apps-to-backend\",\"namespace\":\"gwfx-backend\"},\"spec\":{\"from\":[{\"group\":\"gateway.networking.k8s.io\",\"kind\":\"HTTPRoute\",\"namespace\":\"gwfx-apps\"},{\"group\":\"gateway.networking.k8s.io\",\"kind\":\"TCPRoute\",\"namespace\":\"gwfx-apps\"}],\"to\":[{\"group\":\"\",\"kind\":\"Service\"}]}}\n"
+    },
+    "creationTimestamp": "2026-12-08T01:01:18Z",
+    "generation": 1,
+    "name": "apps-to-backend",
+    "namespace": "gwfx-backend",
+    "resourceVersion": "732",
+    "uid": "a160d5fe-2e9b-47a6-b097-39da6e54a441"
+  },
+  "spec": {
+    "from": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "namespace": "gwfx-apps"
+      },
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "TCPRoute",
+        "namespace": "gwfx-apps"
+      }
+    ],
+    "to": [
+      {
+        "group": "",
+        "kind": "Service"
+      }
+    ]
+  }
+}

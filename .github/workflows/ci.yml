@@ -1,7 +1,9 @@
 # Checks a pull request the way release.yml checks main: unit tests, then the
 # release build (R8, baseline profiles). It needs no secret: without a release
-# key the APK is signed with dev/debug.keystore. The APK is kept as an artifact
-# of the run, to install on an emulator without building it locally.
+# key the APK is signed with dev/debug.keystore. The release APK and a debug
+# APK (which honours the debug-only intent extras of the demo and the
+# screenshots) are kept as artifacts of the run, to install on an emulator
+# without building them locally.
 name: CI
 
 on:
@@ -39,5 +41,15 @@ jobs:
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Debug build
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lookout-pr-${{ github.event.pull_request.number }}-debug
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

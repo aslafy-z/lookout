@@ -1,0 +1,29 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "GatewayClass",
+  "metadata": {
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"gateway.networking.k8s.io/v1\",\"kind\":\"GatewayClass\",\"metadata\":{\"annotations\":{},\"name\":\"gwfx\"},\"spec\":{\"controllerName\":\"example.com/gwfx-controller\"}}\n"
+    },
+    "creationTimestamp": "2026-12-08T01:01:18Z",
+    "generation": 1,
+    "name": "gwfx",
+    "resourceVersion": "906",
+    "uid": "0da08f2e-f4be-4f08-b999-4f0cebec6869"
+  },
+  "spec": {
+    "controllerName": "example.com/gwfx-controller"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-08T01:00:00Z",
+        "message": "",
+        "observedGeneration": 1,
+        "reason": "Accepted",
+        "status": "True",
+        "type": "Accepted"
+      }
+    ]
+  }
+}
