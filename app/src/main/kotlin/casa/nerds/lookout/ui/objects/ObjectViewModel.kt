@@ -15,6 +15,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
@@ -148,6 +150,8 @@ data class ObjectDetail(
   val needsLook: Boolean = false,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
+  /** What that app does with a live edit; null when the app could not be read. */
+  val gitOpsDrift: ArgoDrift? = null,
   /** The Flux object that manages it: its kind and name. */
   val fluxOwner: Pair<String, String>? = null,
   val links: List<Link>,
@@ -402,13 +406,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
-          // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
-          val apps = data.argoApps.state.value.value
+          // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
+          // link, else the list of apps, and its sync policy words the banner.
+          val owner = detail.gitOpsOwner?.takeIf { app.integrations.active(IntegrationKind.ARGO_CD) != null }?.let { owningApp(data.argoApps.last.value.value ?: data.argoApps.current(), it) }
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
-            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l })
+            detail.copy(
+              links =
+                detail.links
+                  .map { l -> if (l.label != APP_LINK) l else owner?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l },
+              gitOpsDrift = owner?.drift,
+            )
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -995,6 +1005,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (list == null || namespace == null || podLabels.isEmpty()) return emptyList()
       return ServiceSelectors.matching(list, podLabels).map { Link(txt(R.string.link_svc), it, ObjectKey("Service", namespace, it)) }
     }
+
+    /**
+     * The app of [apps] that [name] names: an app outside Argo CD's own namespace goes by
+     * `<namespace>_<name>` in the tracking annotation and the instance label.
+     */
+    fun owningApp(apps: List<ArgoApp>?, name: String): ArgoApp? =
+      apps?.firstOrNull { it.metadata.name == name } ?: apps?.firstOrNull { "${it.metadata.namespace}_${it.metadata.name}" == name }
 
     /** Argo CD marks what it manages with a tracking annotation or the instance label. */
     fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =

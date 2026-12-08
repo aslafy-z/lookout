@@ -2152,6 +2152,11 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+For Argo CD the banner follows the app's sync policy: live edits get
+reverted with self-heal on, show as drift until the next sync with
+auto-sync alone, and until someone syncs without auto-sync (or with
+`automated.enabled: false`). When the app cannot be read, it names the
+owner only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

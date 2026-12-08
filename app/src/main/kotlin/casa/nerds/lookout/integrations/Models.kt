@@ -111,6 +111,31 @@ data class ArgoApp(
 
   val autoSync: Boolean
     get() = spec.syncPolicy?.automated != null
+
+  /**
+   * What becomes of a live edit to an object the app manages. Argo CD 3 keeps an `automated`
+   * block turned off with `enabled: false`: that app syncs by hand.
+   */
+  val drift: ArgoDrift
+    get() {
+      val automated = spec.syncPolicy?.automated ?: return ArgoDrift.MANUAL
+      fun flag(name: String) = (automated[name] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
+      return when {
+        flag("enabled") == false -> ArgoDrift.MANUAL
+        flag("selfHeal") == true -> ArgoDrift.REVERTED
+        else -> ArgoDrift.NEXT_SYNC
+      }
+    }
+}
+
+/** What Argo CD does with a live edit to an object an app manages. */
+enum class ArgoDrift {
+  /** Self-heal syncs the object back. */
+  REVERTED,
+  /** Auto-sync without self-heal: the edit stays, out of sync, until the source changes and the app syncs. */
+  NEXT_SYNC,
+  /** No auto-sync: the edit stays, out of sync, until someone syncs. */
+  MANUAL,
 }
 
 /** [annotations] hold `argocd.argoproj.io/refresh` while a refresh is asked and the controller has not done it yet. */
