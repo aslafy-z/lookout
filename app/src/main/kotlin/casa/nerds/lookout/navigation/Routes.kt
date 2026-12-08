@@ -5,10 +5,18 @@ import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmObject
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ResourceTypes
 
-private const val ARGO = "argoproj.io"
-private const val CEPH = "ceph.rook.io"
+private const val ARGO = KnownVersions.ARGO
+private const val CEPH = KnownVersions.CEPH
+
+/** Whether [catalog] serves the integration kind [key] names, of its group when it names none, only at versions Lookout does not know. */
+private fun unknownVersion(key: ObjectKey, catalog: ApiCatalog): Boolean {
+  val group = key.group ?: listOf(ARGO, CEPH).firstOrNull { KnownVersions.of(it, key.kind) != null } ?: return false
+  if (KnownVersions.of(group, key.kind) == null) return false
+  return catalog.find(key.kind, group) != null && catalog.version(group, key.kind) == null
+}
 
 /** The Rook kinds with a page of their own: block pools, filesystems and object stores. */
 private val CEPH_POOL_KINDS = setOf("CephBlockPool", "CephFilesystem", "CephObjectStore")
@@ -39,9 +47,12 @@ fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog
  * was reached (Search, Events, a link). A null group (an event names kinds without their group)
  * counts as the integration's, except for a Helm release: it is no API kind, so no event names
  * one and only Lookout's own group for it tells it from a custom kind called Release.
+ * Where [catalog] says the cluster serves the kind at no version the screen knows
+ * ([KnownVersions]), there is none: the object opens on the generic page.
  */
-fun integrationScreen(key: ObjectKey): NavKey? =
+fun integrationScreen(key: ObjectKey, catalog: ApiCatalog? = null): NavKey? =
   when {
+    catalog != null && unknownVersion(key, catalog) -> null
     key.kind == "Application" && key.group in setOf(null, ARGO) && key.namespace != null -> ArgoAppKey(key.namespace, key.name)
     key.kind in ARGO_LIST_KINDS && key.group in setOf(null, ARGO) -> ArgoAppsKey
     key.kind == "CephCluster" && key.group in setOf(null, CEPH) -> key.namespace?.let(::CephClusterKey) ?: CephKey

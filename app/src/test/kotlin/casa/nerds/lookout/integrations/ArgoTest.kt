@@ -74,6 +74,18 @@ class ArgoTest {
   }
 
   @Test
+  fun aClusterWideResultHasNoNamespace() {
+    // Argo CD writes an empty namespace for what is cluster-wide.
+    val app =
+      app(
+        """{"metadata":{"name":"base","namespace":"argo-system"},"status":{"operationState":{"phase":"Succeeded","syncResult":{"resources":[
+        {"group":"","version":"v1","kind":"Namespace","namespace":"","name":"media","status":"Synced"},
+        {"group":"","version":"v1","kind":"ConfigMap","namespace":"media","name":"settings","status":"Synced"}]}}}}"""
+      )
+    assertEquals(listOf(null, "media"), Argo.syncResults(app.status.operationState).map { it.namespace })
+  }
+
+  @Test
   fun aSingleSourceCarriesTheComparedRevision() {
     val line = Argo.sources(shop).single()
     assertEquals("https://git.example.com/shop.git", line.source.repoURL)

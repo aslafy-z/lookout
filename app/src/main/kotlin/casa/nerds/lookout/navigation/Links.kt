@@ -1,6 +1,7 @@
 package casa.nerds.lookout.navigation
 
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.store.StoredCluster
 import java.io.ByteArrayOutputStream
@@ -109,16 +110,17 @@ object Links {
   /**
    * Where [target] opens. An object of an integration opens on the integration's screen, like
    * anywhere else in the app, and a Node on the page of its machine, which a machine link names
-   * too. Logs sit over their pod, so Back from them reaches it.
+   * too, unless [catalog] says the cluster serves its kind at no version the screen knows.
+   * Logs sit over their pod, so Back from them reaches it.
    */
-  fun route(target: LinkTarget): LinkRoute =
+  fun route(target: LinkTarget, catalog: ApiCatalog? = null): LinkRoute =
     when (target) {
       LinkTarget.Now -> LinkRoute(TopLevel.NOW, emptyList())
       LinkTarget.Alerts -> LinkRoute(TopLevel.NOW, listOf(AlertsKey))
       is LinkTarget.Alert -> LinkRoute(TopLevel.NOW, listOf(AlertLinkKey(target.fingerprint)))
       is LinkTarget.Object -> {
         val key = ObjectKey(target.kind, target.namespace, target.name, target.group)
-        val screen = integrationScreen(key)
+        val screen = integrationScreen(key, catalog)
         val machine = machineScreen(key)
         when {
           screen != null -> LinkRoute(TopLevel.NOW, listOf(screen))
