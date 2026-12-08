@@ -195,9 +195,9 @@ a generic page.
 | EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the phone; the token is made and renewed on the phone |
 | Any other exec plugin or credential helper | Not supported: use embedded certificates or a token |
 
-The API server is reached directly, over a VPN, or through the kubeconfig's
-`proxy-url` (HTTP, HTTPS or SOCKS5). Details in [First steps](#first-steps)
-and [docs/features.md](docs/features.md).
+The API server is reached directly or over a VPN, through the kubeconfig's
+`proxy-url` (HTTP, HTTPS or SOCKS5) when it sets one. Details in
+[First steps](#first-steps) and [docs/features.md](docs/features.md).
 
 ## What it does
 
