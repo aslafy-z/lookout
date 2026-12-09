@@ -677,9 +677,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val s = _state.value
       if (!tagged || pod.metadata.deletionTimestamp != null || name in s.allPods) continue
       order = order + name
-      // A pod of the same name as one deleted (a StatefulSet's) is a new one.
+      // A pod of the same name as one deleted (a StatefulSet's) is a new one, and takes no slot of its own until it is followed.
+      val followed = s.pods.count { it !in deleted }
       val returning = deleted.remove(name)
-      if (s.pods.count { it !in deleted } < PodLogs.MAX_FOLLOWED) {
+      if (followed < PodLogs.MAX_FOLLOWED) {
         val at = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
         starts[name] = at
         // Appended, not sorted in: the pods already shown keep their colors.
