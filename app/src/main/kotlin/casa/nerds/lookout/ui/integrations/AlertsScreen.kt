@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.integrations
 
-import casa.nerds.lookout.navigation.OfferRest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,8 +108,6 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
             // A severity no alert carries any more is no filter.
             val chosen = severities.filter { it in present }.toSet()
             val groups = remember(inState, chosen) { AlertGroups.group(AlertGroups.filter(inState, state, chosen)) }
-            // Beside the list, before the person opens anything: its first alert.
-            OfferRest(groups.firstOrNull()?.alerts?.firstOrNull()?.let { AlertKey(it.fingerprint) })
             val now = Instant.now()
             Column {
               Text(am.service.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

@@ -100,7 +100,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
     // Beside the list, before the person opens anything: its first machine, the one that most needs a look.
     val first = if (compact) groups.firstOrNull()?.machines?.firstOrNull() else machines?.let { Fleet.sites(it).firstOrNull()?.machines?.firstOrNull() }
-    OfferRest(first?.let { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone?.firstOrNull()?.let { MachineKey(it.machine.address, it.name) })
+    OfferRest(first?.let { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone?.firstOrNull()?.let { MachineKey(it.machine.address, it.name) }, settled = machines != null || s.problem != null || s.noNodeAccess)
     val side = if (pane.compact) 4.dp else 16.dp
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {

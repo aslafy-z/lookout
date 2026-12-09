@@ -1,0 +1,23 @@
+package casa.nerds.lookout.ui.now
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TilesTest {
+
+  @Test
+  fun aPhoneAndAListAsWideKeepThreeTilesARow() {
+    assertEquals(3, tilesPerRow(null))
+    assertEquals(3, tilesPerRow(360.dp))
+    assertEquals(3, tilesPerRow(400.dp))
+    assertEquals(3, tilesPerRow(152.dp))
+  }
+
+  @Test
+  fun aListDraggedWiderTakesMoreSevenAtMost() {
+    assertEquals(4, tilesPerRow(480.dp))
+    assertEquals(5, tilesPerRow(600.dp))
+    assertEquals(7, tilesPerRow(1000.dp))
+  }
+}

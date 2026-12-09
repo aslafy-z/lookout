@@ -294,8 +294,8 @@ phone either way up, the cover of a foldable) nothing here applies.
 
 **Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
-the cluster in use at its top (a tap switches it), the four tabs at
-mid-height, Settings at its foot. With a rail no page names the cluster or
+the cluster in use at its top (a tap opens the clusters to pick from in a
+menu beside it), the four tabs at mid-height, Settings at its foot. With a rail no page names the cluster or
 holds the gear: Now loses its pill.
 
 **Two panes** take two phone widths (720 dp) beside the rail. Under that,
@@ -340,13 +340,15 @@ a narrowed list opens its page and keeps the list as narrow.
   foldable, a large tablet): the **dock**, under both panes, which stay.
 
 A shell never docks: the keyboard takes the dock's place. It takes the
-right pane, the list compact, in both.
+right pane, the list compact, in both. While the keyboard is up for a page
+of the panes, the dock is its strip; a filter typed in the dock itself
+keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its header has a drag
 handle ("Taller dock", "Shorter dock" for a screen reader), the name of
 what it reads, and three controls: the whole window, one line, Close. It
-opens at 40 % of the height, never under 200 dp and never past what leaves
-the panes 480 dp; dragged under its least height it folds to a strip of
+opens at 40 % of the height, less where that would leave the panes under
+560 dp, never under 200 dp and never past what leaves the panes 480 dp; dragged under its least height it folds to a strip of
 48 dp that names the log, still read behind it. A row, a link or a tab
 changes the panes and leaves the dock. The log is the top of the back
 stack in every layout: Back gives the window back to the panes if the dock
@@ -367,15 +369,18 @@ at a cold start or on the first view of a list. Before the person opens
 anything, the list names the page that shows beside it (`OfferRest`) and
 marks its row:
 
-- Now: the first item that needs a look; with none, or when the cluster
-  does not answer, the page of the cluster in use, where its access is
-  fixed;
+- Now: the first item that needs a look;
 - Machines: the first machine of the list, the one that most needs a look;
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
-  busiest namespace; with a query, the first found;
-- Alerts, Silences, the Argo CD apps, the Helm releases, Settings: their
-  first row (the cluster in use for Settings).
+  busiest namespace; with a query, the first found.
+
+A list with no row to name once it has read (a quiet Now, no event, a
+cluster that does not answer) shows the page of the cluster in use, which
+says why and where its access is fixed.
+
+Only a tab can stand alone on the left: any other list opens on the right
+of the list it came from, and moves left once it opens something.
 
 That page is not on the back stack and has no arrow: Back behaves as if
 nothing were open, and it is no recent object. While the list still reads,
@@ -389,8 +394,8 @@ same twice: Machines is flat rows there, as for a large cluster.
 
 **A wide page** does not stretch a phone's. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
-the menu. An Overview has two columns from 600 dp of pane and three from
-1100 dp: what the page has above its sections (a rollout, tiles, pods)
+the menu. An Overview, a machine's too, has two columns from 600 dp of pane and
+three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
 keeps the first, the sections share the others in order, and each column
 scrolls by itself. A log puts its chips and its filter on one line from
 720 dp.

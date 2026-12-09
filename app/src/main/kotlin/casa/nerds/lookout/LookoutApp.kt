@@ -134,7 +134,6 @@ import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.machines.TalosResourceScreen
 import casa.nerds.lookout.ui.machines.TalosResourcesScreen
 import casa.nerds.lookout.ui.machines.TalosTypesScreen
-import casa.nerds.lookout.ui.now.ClusterSheet
 import casa.nerds.lookout.ui.now.NowScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.onboarding.OnboardingScreen
@@ -231,7 +230,8 @@ fun LookoutApp() {
       screen,
       current,
       onTab = { tab -> if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
-      onCluster = { clusterSheet = true },
+      switching = clusterSheet && screen.nav == NavPlace.RAIL,
+      onSwitching = { clusterSheet = it },
       onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
       label = { TabLabel(it) },
     ) {
@@ -374,8 +374,6 @@ fun LookoutApp() {
         // Updates section, so the toast leaves it alone there.
         if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
         BackHandler(enabled = dockTookWindow) { panes.dockExpanded = false }
-        // With the cluster in the rail, its switcher opens from there on any tab.
-        if (clusterSheet && screen.nav == NavPlace.RAIL) ClusterSheet(onDismiss = { clusterSheet = false }, navigate = { backStack.underDock(docked) { openFrom(Tabs, it) } })
       }
       }
     }

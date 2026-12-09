@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.settings
 
-import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
@@ -87,8 +86,6 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.settings_title), null, onBack)
-    // Beside the list, before the person opens anything: the cluster in use, else the first stored.
-    OfferRest((selected ?: clusters.firstOrNull())?.let { ClusterKey(it.key) })
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item { Section(stringResource(R.string.settings_clusters)) }
       if (clusters.isEmpty()) item { Text(stringResource(R.string.fleet_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }

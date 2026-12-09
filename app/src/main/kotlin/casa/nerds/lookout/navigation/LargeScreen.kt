@@ -133,6 +133,16 @@ fun dockHeight(height: Dp, fraction: Float, toFold: Dp? = null): Dp {
   return (toFold ?: (height * fraction)).coerceIn(LargeScreen.DOCK_MIN, most)
 }
 
+/**
+ * The share of a pane area [height] high a dock opens at: [DOCK_FRACTION], less where that would
+ * leave the panes under [PANES_OVER_DOCK], the room an object page needs for its header, its
+ * tabs, a card and its action bar.
+ */
+fun dockFraction(height: Dp): Float = minOf(DOCK_FRACTION, ((height - PANES_OVER_DOCK) / height).coerceAtLeast(0f))
+
+/** What the panes keep over a dock as it opens, when the window has it. */
+private val PANES_OVER_DOCK = 560.dp
+
 /** The share of the height a dock opens at. */
 const val DOCK_FRACTION = 0.4f
 

@@ -3,7 +3,6 @@ package casa.nerds.lookout.navigation
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -17,10 +16,11 @@ import androidx.navigation3.runtime.NavKey
  * ([dockFraction] of the pane area), strip and whole-window states.
  */
 @Stable
-class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float = DOCK_FRACTION, dockStrip: Boolean = false, dockExpanded: Boolean = false) {
+class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = null, dockStrip: Boolean = false, dockExpanded: Boolean = false) {
   /** The anchor the person chose, and the page (as its key prints) it holds beside. */
   var held by mutableStateOf(held)
-  var dockFraction by mutableFloatStateOf(dockFraction)
+  /** The share of the height the person dragged the dock to; null until they do: it opens at [casa.nerds.lookout.navigation.dockFraction]. */
+  var dockFraction by mutableStateOf(dockFraction)
   var dockStrip by mutableStateOf(dockStrip)
   var dockExpanded by mutableStateOf(dockExpanded)
 
@@ -69,7 +69,7 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float = DO
         restore = {
           val page = it[0] as String?
           val anchor = (it[1] as String?)?.let(ListAnchor::valueOf)
-          PaneState(if (page != null && anchor != null) page to anchor else null, it[2] as Float, it[3] as Boolean, it[4] as Boolean)
+          PaneState(if (page != null && anchor != null) page to anchor else null, it[2] as Float?, it[3] as Boolean, it[4] as Boolean)
         },
       )
   }

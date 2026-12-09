@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -42,11 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -214,6 +220,7 @@ private data class LargeScene(
         ListAnchor.COMPACT -> ListAnchor.FULL
         else -> ListAnchor.COMPACT
       }
+    val tapLabel = stringResource(if (tapTo == ListAnchor.COMPACT) R.string.pane_narrower else R.string.pane_wider)
     // On a fold the handle sits past it, in the right pane: nothing to grab lies on the crease.
     val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 else 0.dp
     Box(
@@ -221,10 +228,16 @@ private data class LargeScene(
         .offset { IntOffset((state.listWidth.value.coerceAtLeast(0f) + (shift - HANDLE_WIDTH / 2).toPx()).toInt().coerceAtLeast(0), 0) }
         .size(HANDLE_WIDTH, HANDLE_HEIGHT)
         .draggable(drag, Orientation.Horizontal, reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl, onDragStopped = { velocity -> settle(screen.anchorNear(with(density) { state.listWidth.value.toDp() }, with(density) { velocity.toDp() })) })
-        .clickable(onClickLabel = stringResource(if (tapTo == ListAnchor.COMPACT) R.string.pane_narrower else R.string.pane_wider)) { settle(tapTo) }
+        .clickable(onClickLabel = tapLabel) { settle(tapTo) }
         .semantics {
           contentDescription = label
           stateDescription = at
+          role = Role.Button
+          // Said with the handle's own name, so a screen reader offers the tap on the node it reads.
+          onClick(tapLabel) {
+            settle(tapTo)
+            true
+          }
           customActions =
             listOf(
               CustomAccessibilityAction(wider) {
@@ -244,19 +257,24 @@ private data class LargeScene(
   }
 
   /** [dock] under the panes of an [area] high window: its handle, then the log; or its strip. */
+  @OptIn(ExperimentalLayoutApi::class)
   @Composable
   private fun Docked(dock: NavEntry<NavKey>, area: Dp) {
     val key = LargeScreenSceneStrategy.keyOf(dock)
     Hairline()
-    if (state.dockStrip) {
+    // With the keyboard up the dock is its strip: the keyboard has its place, and the page being typed in keeps the rest.
+    var typedIn by remember { mutableStateOf(false) }
+    if (state.dockStrip || WindowInsets.isImeVisible && !typedIn) {
       DockStrip(key)
       return
     }
     val toFold = screen.dockFold?.let { area - it }?.takeIf { it > 0.dp }
-    val height = dockHeight(area, state.dockFraction, toFold)
+    val fraction = state.dockFraction ?: dockFraction(area)
+    val height = dockHeight(area, fraction, toFold)
     Column(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background)) {
       if (toFold == null) DockHandle(area, height)
-      Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+      // A filter typed in the dock itself keeps it open over the keyboard.
+      Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { typedIn = it.hasFocus }.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         CompositionLocalProvider(LocalDock provides controls) { dock.Content() }
       }
     }
@@ -269,7 +287,7 @@ private data class LargeScene(
     var dragged by remember { mutableStateOf<Dp?>(null) }
     val drag = rememberDraggableState { delta -> dragged = (dragged ?: height) - with(density) { delta.toDp() } }
     fun resize(by: Float) {
-      state.dockFraction = (dockHeight(area, state.dockFraction + by) / area)
+      state.dockFraction = dockHeight(area, height / area + by) / area
     }
     val taller = stringResource(R.string.dock_taller)
     val shorter = stringResource(R.string.dock_shorter)

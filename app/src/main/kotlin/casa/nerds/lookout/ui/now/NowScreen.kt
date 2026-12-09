@@ -72,6 +72,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -290,7 +291,7 @@ private fun clockTime(epochMillis: Long): String {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
@@ -336,7 +337,7 @@ private fun NowContent(
   val entries = s.list?.entries.orEmpty()
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   val first = entries.firstOrNull()?.let { if (it is AttentionEntry.Group) it.items.first() else (it as AttentionEntry.One).item }
-  OfferRest(first?.target(s.key) ?: ClusterKey(s.key).takeIf { s.list != null || s.problem != null })
+  OfferRest(first?.target(s.key), settled = s.list != null || s.problem != null)
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(if (pane.compact) 0.dp else 12.dp)) {
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {
@@ -394,8 +395,9 @@ private fun NowContent(
     }
     // A compact list is its rows: the tiles, the ports and the pins belong to the full width.
     if (!pane.compact) {
-      item {
-        Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
+      val perRow = tilesPerRow(pane.span?.let { it.second - it.first })
+      val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
           Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
           Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
@@ -409,7 +411,6 @@ private fun NowContent(
               openTab(TopLevel.EVENTS)
             }
           }
-        }
       }
       // One tile per integration in use, each a third of a row like the tiles above: up to three on
       // one row, rows of three past that, so no label is cut to a quarter of the width.
@@ -439,11 +440,20 @@ private fun NowContent(
             }
           }
         }
-      integrationTiles.chunked(TILES_PER_ROW).forEach { row ->
+      // The three tiles of every cluster lead the first row; the integrations fill it and the rows after.
+      val beside = integrationTiles.take(perRow - TILES_PER_ROW)
+      item {
+        Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          firstTiles()
+          beside.forEach { it() }
+          repeat(perRow - TILES_PER_ROW - beside.size) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+      integrationTiles.drop(beside.size).chunked(perRow).forEach { row ->
         item {
           Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { it() }
-            repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
+            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
           }
         }
       }
@@ -1029,6 +1039,16 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
 
 /** The most tiles on one row: a third of the width each, where every label fits on two lines. */
 private const val TILES_PER_ROW = 3
+
+/** The least width of a tile whose label still fits on two lines, and the gap between two tiles. */
+private val TILE_MIN_WIDTH = 104.dp
+private val TILE_GAP = 8.dp
+
+/**
+ * How many tiles a row of a pane [width] wide holds: three on a phone and in a list as wide as
+ * one (null: no pane, a phone), more in a list the person dragged wider, seven at most.
+ */
+internal fun tilesPerRow(width: Dp?): Int = if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / (TILE_MIN_WIDTH + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
 
 /**
  * Karpenter's NodePools that can launch (Ready, under their limits) of all, amber while a pool

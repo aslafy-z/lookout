@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
@@ -52,6 +55,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.components.clusterName
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -80,10 +85,11 @@ fun rememberLargeScreen(): LargeScreen {
 /**
  * The tabs around [content], where [screen] puts them: Material's choice on a phone, a bar under
  * a window too narrow for a rail and two panes, else a rail that names the cluster at its top
- * ([onCluster] switches it) and holds Settings at its foot.
+ * and holds Settings at its foot. While [switching], the rail shows the clusters to pick from in
+ * a menu beside the one in use.
  */
 @Composable
-fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit, onCluster: () -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, content: @Composable () -> Unit) {
+fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, content: @Composable () -> Unit) {
   val type =
     when (screen.nav) {
       NavPlace.PHONE -> NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
@@ -94,7 +100,7 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
     NavigationSuiteScaffoldLayout(
       navigationSuite = {
         if (screen.nav == NavPlace.RAIL) {
-          Rail(current, onTab, onCluster, onSettings, label)
+          Rail(current, onTab, switching, onSwitching, onSettings, label)
         } else {
           NavigationSuite(layoutType = type) {
             TopLevel.entries.forEach { tab ->
@@ -118,8 +124,8 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
 
 /** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
 @Composable
-private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, onCluster: () -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit) {
-  NavigationRail(header = { RailCluster(onCluster) }) {
+private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit) {
+  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }) {
     Spacer(Modifier.weight(1f))
     TopLevel.entries.forEach { tab ->
       NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
@@ -130,28 +136,63 @@ private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, onCluster: () -> 
   }
 }
 
-/** The cluster in use at the top of the rail: its name on two lines at most, the Demo tag, and a tap to switch. */
+/**
+ * The cluster in use at the top of the rail: its name on two lines at most, the Demo tag, and a
+ * tap to switch. The clusters to pick from open in a menu beside it, by the finger that asked,
+ * with the way to Settings ([onManage]) at its foot.
+ */
 @Composable
-private fun RailCluster(onClick: () -> Unit) {
+private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onManage: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val onClick = { onSwitching(true) }
   val name = clusterName(cluster)
   val says = stringResource(R.string.rail_cluster, name)
-  Column(
-    Modifier.padding(top = 8.dp).width(LargeScreen.RAIL_WIDTH - 8.dp).clip(Corners.card).clickable(onClick = onClick).clearAndSetSemantics {
-      contentDescription = says
-      role = Role.Button
-    }.padding(vertical = 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
-      Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-    }
-    Spacer(Modifier.height(4.dp))
-    Text(breakable(name), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-    if (cluster.demo) {
+  // The menu hangs from the cluster itself and opens beside it, over the list.
+  Box {
+    Column(
+      Modifier.padding(top = 8.dp).width(LargeScreen.RAIL_WIDTH - 8.dp).clip(Corners.card).clickable(onClick = onClick).clearAndSetSemantics {
+        contentDescription = says
+        role = Role.Button
+      }.padding(vertical = 8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+      }
       Spacer(Modifier.height(4.dp))
-      DemoTag()
+      Text(breakable(name), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+      if (cluster.demo) {
+        Spacer(Modifier.height(4.dp))
+        DemoTag()
+      }
+    }
+    DropdownMenu(expanded = switching, onDismissRequest = { onSwitching(false) }, offset = DpOffset(LargeScreen.RAIL_WIDTH, -SWITCHER_RISE), shape = Corners.card) {
+      Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
+        Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
+        clusters.forEach { c ->
+          ClusterPickRow(c, c == cluster) {
+            app.clusters.select(c)
+            onSwitching(false)
+          }
+        }
+        TextButton(
+          onClick = {
+            onSwitching(false)
+            onManage()
+          },
+          modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+          Text(stringResource(R.string.now_manage_clusters))
+        }
+      }
     }
   }
 }
+
+/** The width of the cluster menu: a list row as on a phone. */
+private val SWITCHER_WIDTH = 360.dp
+
+/** How far the menu rises from under the cluster to stand beside it. */
+private val SWITCHER_RISE = 96.dp

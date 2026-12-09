@@ -42,6 +42,7 @@ import casa.nerds.lookout.ui.components.DockActions
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.navigation.OwnerLink
@@ -74,6 +75,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
 
+  val docked = LocalDock.current?.expanded == false
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       PageBack(onBack)
@@ -90,9 +92,11 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         }
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
       }
+      // In the dock the links share the title's line: the lines of the log get the height.
+      if (docked) OwnerLinks(state.belongs, navigate, inline = true)
       DockActions()
     }
-    OwnerLinks(state.belongs, navigate)
+    if (!docked) OwnerLinks(state.belongs, navigate)
     val pods = state.shownPods
     val window = state.window.label
     // Containers get their own line: which one is read matters more than the other filters.
@@ -180,10 +184,10 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OwnerLinks(links: List<OwnerLink>, navigate: (NavKey) -> Unit) {
+internal fun OwnerLinks(links: List<OwnerLink>, navigate: (NavKey) -> Unit, inline: Boolean = false) {
   if (links.isEmpty()) return
-  // The text of the first link lines up with the title, after Back; its button reaches 8 dp before it.
-  FlowRow(Modifier.padding(start = 44.dp, end = 16.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+  // The text of the first link lines up with the title, after Back; its button reaches 8 dp before it. On the title's own line ([inline]) it follows it.
+  FlowRow(if (inline) Modifier.padding(end = 8.dp) else Modifier.padding(start = 44.dp, end = 16.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
     links.forEachIndexed { i, link ->
       if (i > 0) Text("·", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
       TextButton(onClick = { navigate(link.target) }, contentPadding = PaddingValues(horizontal = 8.dp)) {

@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.integrations
 
-import casa.nerds.lookout.navigation.OfferRest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,8 +98,6 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               value = withContext(Dispatchers.Default) { ArgoAppsView(Argo.filter(all, filter), Argo.counts(all, filter), all.size, all.count { Argo.rank(it) < 3 }) }
             }
           val v = view ?: return@LoadContent
-          // Beside the list, before the person opens anything: its first app, the one that most needs a look.
-          OfferRest(v.shown.firstOrNull()?.let(::argoAppKey))
           Column(Modifier.fillMaxSize()) {
             FilterChips(v.counts, states, project, onState = { states = if (it in states) states - it else states + it }, onProject = { project = if (project == it) null else it })
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {

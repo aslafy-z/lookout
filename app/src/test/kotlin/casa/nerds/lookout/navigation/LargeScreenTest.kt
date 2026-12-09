@@ -125,6 +125,13 @@ class LargeScreenTest {
   }
 
   @Test
+  fun theDockOpensLowerWhereThePanesWouldBeShort() {
+    assertEquals(0.4f, dockFraction(1200.dp), 0.001f)
+    assertEquals("a near-square foldable over a bar", 314.dp.value, (874.dp * dockFraction(874.dp)).value, 0.5f)
+    assertEquals("never a negative share", 0f, dockFraction(500.dp), 0.001f)
+  }
+
+  @Test
   fun aLogDocksAndAShellDoesNot() {
     assertTrue(docks(LogsKey("media", "jellyfin-0")))
     assertTrue(docks(TalosLogKey(null, "cp-1", null)))

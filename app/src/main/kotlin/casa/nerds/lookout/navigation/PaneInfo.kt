@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
 import androidx.navigation3.runtime.NavKey
 
 /**
@@ -36,13 +39,18 @@ val LocalRestOffers = staticCompositionLocalOf<RestOffers?> { null }
 
 /**
  * A list names the page that fills the pane beside it while the person has opened nothing: its
- * first row that needs a look. Null while it has none to name.
+ * first row that needs a look. With no row to name once it has read ([settled]: an empty list, a
+ * cluster that does not answer), it is the page of the cluster in use, which says why and where
+ * its access is fixed. Nothing while the list still reads.
  */
 @Composable
-fun OfferRest(target: NavKey?) {
+fun OfferRest(target: NavKey?, settled: Boolean) {
   val offers = LocalRestOffers.current ?: return
-  DisposableEffect(offers, target) {
-    offers.offer(offers.slot, target)
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  val shown = target ?: cluster?.takeIf { settled }?.let(::ClusterKey)
+  DisposableEffect(offers, shown) {
+    offers.offer(offers.slot, shown)
     onDispose {}
   }
 }

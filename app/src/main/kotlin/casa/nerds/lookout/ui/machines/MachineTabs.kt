@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.page.pageColumnCount
+import casa.nerds.lookout.navigation.LocalPane
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,21 +97,25 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   val stored = read?.byNode?.get(name)?.takeIf { store != null }
   // "Right now" comes once Talos, a store or metrics-server is known to tell it: the list then starts at it, not under it.
   val list = remember(stats != null || top) { LazyListState() }
-  LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  val live: LazyListScope.() -> Unit = {
     if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
     if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store) }
     if (top) item(key = "now") { NodeTop(name, usage, Modifier) }
-    if (detail == null) return@LazyColumn
-    val page = detail.page
-    val facts = page?.rows.orEmpty() + detail.facts
+  }
+  val facts: LazyListScope.() -> Unit = {
+    val page = detail?.page
+    val facts = page?.rows.orEmpty() + detail?.facts.orEmpty()
     if (facts.isNotEmpty()) {
       item(key = "kubernetes-title") { SectionTitle(stringResource(R.string.machine_kubernetes)) }
       item(key = "kubernetes") { Facts(facts) }
     }
-    val conditions = detail.conditions.filter { it.type != READY }
+  }
+  val conditions: LazyListScope.() -> Unit = {
+    val page = detail?.page
+    val conditions = detail?.conditions.orEmpty().filter { it.type != READY }
     if (conditions.isNotEmpty()) {
       item(key = "conditions-title") { SectionTitle(stringResource(R.string.object_conditions)) }
-      items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail.problem) }
+      items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail?.problem) }
     }
     val taints = page?.entries.orEmpty()
     if (taints.isNotEmpty()) {
@@ -118,13 +128,29 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
         }
       }
     }
-    if (detail.labels.isNotEmpty()) {
+  }
+  val meta: LazyListScope.() -> Unit = {
+    if (detail?.labels.orEmpty().isNotEmpty()) {
       item(key = "labels-title") { SectionTitle(stringResource(R.string.object_labels)) }
-      item(key = "labels") { ValueRows(detail.labels.map { (k, v) -> KeyValue(k, v) }, "labels") }
+      item(key = "labels") { ValueRows(detail?.labels.orEmpty().map { (k, v) -> KeyValue(k, v) }, "labels") }
     }
-    if (detail.annotations.isNotEmpty()) {
+    if (detail?.annotations.orEmpty().isNotEmpty()) {
       item(key = "annotations-title") { SectionTitle(stringResource(R.string.object_annotations)) }
-      item(key = "annotations") { ValueRows(detail.annotations.map { (k, v) -> KeyValue(k, v) }, "annotations") }
+      item(key = "annotations") { ValueRows(detail?.annotations.orEmpty().map { (k, v) -> KeyValue(k, v) }, "annotations") }
+    }
+  }
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    // A wide pane lays the page in columns, as an object's Overview: what the machine does now and what is wrong with it first, its facts beside them.
+    val columns =
+      when (if (LocalPane.current.panes && detail != null) pageColumnCount(maxWidth) else 1) {
+        1 -> listOf(listOf(live, facts, conditions, meta))
+        2 -> listOf(listOf(live, conditions), listOf(facts, meta))
+        else -> listOf(listOf(live, conditions), listOf(facts), listOf(meta))
+      }
+    Row(Modifier.fillMaxSize()) {
+      columns.forEachIndexed { at, parts ->
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = if (at == 0) list else rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { it() } }
+      }
     }
   }
 }
