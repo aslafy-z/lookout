@@ -799,8 +799,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pod in a workload's. The container chips then filter, as pod chips do: a
   tap shows one container's lines, a second tap all of them again. All
   containers reads the regular containers, the sidecars and the init
-  containers that ran (one that ended well is read, not followed: it has no
-  more to write); debug containers stay out (each is one person's session
+  containers that had run when the log was read (one that ended well is
+  read, not followed: it has no more to write); debug containers stay out (each is one person's session
   in one pod), and a tap on one reads it alone. With All containers off, a
   tap on a chip reads that container instead. A log opens on All
   containers when the pod has several, except on the container that needs
@@ -814,9 +814,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   ("Following 15 of 24 pods: 30 containers at most"). Previous run reads
   the run before of every container read that restarted (the previous run
   of an init container reads like any other), History asks the log store
-  for every container, or the one shown alone. Logs on a pod's page and on
-  a failing workload of Now open on the container that needs a look, else
-  on All containers; on a container row, on that container. Back from a log
+  for every container, or the one shown alone. Logs on a pod's page opens
+  as above; Logs on a failing pod or workload of Now opens on the container
+  that needs a look, else on the one that restarted most, on its previous
+  run; on a container row, on that container. Back from a log
   opened from Now or a link lands on what it belongs to: the pod's workload
   (a pod of none, itself). When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
