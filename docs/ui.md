@@ -238,7 +238,8 @@ of the navigation bar stay as Material draws them.
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
   second (a flood would only flicker), none for a paused log, a history, a
   previous run, older lines or the recent lines a Talos log replays when it
-  opens, and none with the system's animations off.
+  opens (until they stop coming for a second, 10 s at most on a slow link),
+  and none with the system's animations off.
 - A card inside a card, a card around one row.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.

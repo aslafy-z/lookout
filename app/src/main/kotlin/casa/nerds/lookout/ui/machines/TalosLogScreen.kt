@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.ui.logs.Arrival
 import casa.nerds.lookout.ui.logs.Arrivals
+import casa.nerds.lookout.ui.logs.OpeningReplay
 import android.os.SystemClock
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.ui.logs.TailEnd
@@ -83,6 +84,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
   val settled: StateFlow<Boolean> = tail.settled
   private val arrivals = Arrivals()
+  private val replay = OpeningReplay()
   val arrival: StateFlow<Arrival?> = arrivals.current
   private var foreground = true
 
@@ -128,8 +130,9 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private suspend fun deliver(batch: List<LogLine>): Unit =
     withContext(Dispatchers.Default) {
       _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
-      // The replay a stream starts with, before it settles, is the recent lines, not lines arriving.
-      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow && tail.settled.value)
+      // The replay a stream starts with is the recent lines, not lines arriving.
+      val now = SystemClock.uptimeMillis()
+      arrivals.take(batch, now, _state.value.follow && replay.over(now, tail.settled.value))
     }
 
   private companion object {

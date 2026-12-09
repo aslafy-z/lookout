@@ -63,3 +63,31 @@ class Arrivals {
     const val FADE_MS = 800
   }
 }
+
+/**
+ * Whether a log that opens with a replay of its recent lines (a Talos log) is past it, so a batch
+ * that comes now arrived. The replay is over once its stream settled and a batch comes after
+ * [gapMs] without one (the replay stopped, or there was none), or [maxMs] after the first batch
+ * for a source that writes faster than that gap: on a slow link the replay outlasts the settling.
+ */
+class OpeningReplay(private val gapMs: Long = LiveTail.SETTLE_MS, private val maxMs: Long = MAX_MS) {
+  private var first: Long? = null
+  private var last: Long? = null
+  private var over = false
+
+  /** Whether a batch at [nowMs] (uptime) comes after the replay, its stream [settled] or not. */
+  @Synchronized
+  fun over(nowMs: Long, settled: Boolean): Boolean {
+    if (over) return true
+    val before = last
+    val since = first ?: nowMs.also { first = it }
+    last = nowMs
+    over = settled && (before == null || nowMs - before >= gapMs || nowMs - since >= maxMs)
+    return over
+  }
+
+  companion object {
+    /** The longest a replay is taken to last. */
+    const val MAX_MS = 10_000L
+  }
+}

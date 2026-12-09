@@ -101,6 +101,30 @@ class ArrivalsTest {
   }
 
   @Test
+  fun aSlowOpeningReplayIsNotAnArrival() {
+    val replay = OpeningReplay()
+    // 500 lines over a slow link: a batch every 150 ms for 3 s, the stream settled after the first second.
+    val during = (0..20).map { replay.over(it * 150L, settled = it * 150L > 1_000) }
+    assertTrue(during.none { it })
+    // A line a while after the replay stopped arrived.
+    assertTrue(replay.over(3_000 + 1_500, settled = true))
+  }
+
+  @Test
+  fun aBusySourceArrivesOnceItsReplayHadTime() {
+    val replay = OpeningReplay()
+    val over = (0..100).map { replay.over(it * 150L, settled = it > 7) }
+    assertFalse(over.first())
+    assertTrue(over.last())
+  }
+
+  @Test
+  fun theFirstLineOfAnEmptyLogArrives() {
+    // Nothing was replayed; the stream settled quiet, then a line came.
+    assertTrue(OpeningReplay().over(5_000, settled = true))
+  }
+
+  @Test
   fun aLineReadApartIsStillTheLineThatArrived() {
     val raw = LogLine("06:00:00", """{"level":"info","msg":"served"}""", t0, source = "web")
     val arrival = Arrivals().take(listOf(raw), 0, following = true)!!
