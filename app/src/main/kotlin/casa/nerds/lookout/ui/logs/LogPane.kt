@@ -3,7 +3,11 @@ package casa.nerds.lookout.ui.logs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.runtime.DisposableEffect
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
@@ -138,8 +142,7 @@ fun LogPane(
   val newestFirst = shown.asReversed()
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   // With animations off (the system's "Remove animations"), arrivals get no tint.
-  val context = LocalContext.current
-  val motion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+  val motion = animationsOn()
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
   val arrivals = (arrival ?: NO_ARRIVAL).collectAsStateWithLifecycle()
   val arrived = remember(arrivals, motion) { derivedStateOf { arrivals.value.takeIf { motion } } }
@@ -305,6 +308,25 @@ private fun timeColumn(chars: Int): Dp {
   val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
   val density = LocalDensity.current
   return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
+}
+
+/** Whether the system's animations are on (an animator duration scale above 0), followed while shown: the setting can change with the screen open. */
+@Composable
+private fun animationsOn(): Boolean {
+  val resolver = LocalContext.current.contentResolver
+  val read = { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+  var on by remember(resolver) { mutableStateOf(read()) }
+  DisposableEffect(resolver) {
+    val observer =
+      object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+          on = read()
+        }
+      }
+    resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+    onDispose { resolver.unregisterContentObserver(observer) }
+  }
+  return on
 }
 
 /** The arrivals of a log that has none to tell. */
