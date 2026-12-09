@@ -159,7 +159,7 @@ fun LogPane(
   val newestFirst = shown.asReversed()
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
-  val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceIn(LABEL_MIN, LABEL_MAX)
+  val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
   // With animations off (the system's "Remove animations"), arrivals get no tint.
   val motion = animationsOn()
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
@@ -191,6 +191,8 @@ fun LogPane(
   }
 
   BoxWithConstraints(modifier) {
+  // A phone keeps the message most of the row; the tag is cut in its middle, so a pod and its container's suffix stay.
+  val tagWidth = labelWidth.coerceAtMost(if (maxWidth < COMPACT_BELOW) LABEL_MAX_COMPACT else LABEL_MAX)
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
   val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
@@ -283,7 +285,7 @@ fun LogPane(
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, labelWidth, arrived) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -318,9 +320,13 @@ fun LogPane(
 /** From this width of pane the chips and the filter of a log fit on one line: four chips of a pod's log and a filter of 280 dp. */
 private val ONE_LINE_FROM = 840.dp
 
-/** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut at the most. */
+/** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut in the middle at the most. */
 private val LABEL_MIN = 48.dp
 private val LABEL_MAX = 112.dp
+private val LABEL_MAX_COMPACT = 96.dp
+
+/** Below this width of pane, a phone's, the tag column is held to [LABEL_MAX_COMPACT]. */
+private val COMPACT_BELOW = 600.dp
 
 /** From this width a dock holds its header, chips, filter and controls on one row. */
 private val ONE_ROW_FROM = 1100.dp
@@ -449,7 +455,7 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
   ) {
     if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
     sources?.label(line)?.let { label ->
-      Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
+      Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
     }
     val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Column(Modifier.weight(1f)) {
