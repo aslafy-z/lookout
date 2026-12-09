@@ -124,10 +124,10 @@ class TalosEventsFeed(
 }
 
 /**
- * The machines whose Talos events do not come, as one partial notice of the [machines] there
- * are: one part per failure, naming the machines it holds, so an expired talosconfig is one
- * part for every machine rather than the same sentence once a machine, and a refused role is
- * not told as a machine that does not answer. Null when every machine answers.
+ * The followed machines whose Talos events do not come, as one partial notice of the [machines]
+ * followed: one part per failure, naming the machines it holds, so an expired talosconfig is one
+ * part for every machine it stops, and a role a machine refuses is gray, apart from a machine that
+ * does not answer. Null when every machine answers.
  */
 fun talosEventsNotice(problems: Map<String, ReadFailure>, machines: Int): Notice? {
   if (problems.isEmpty()) return null

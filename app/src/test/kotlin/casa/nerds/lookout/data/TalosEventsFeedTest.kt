@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.talos.GrpcException
+import casa.nerds.lookout.talos.grpcFailure
 import casa.nerds.lookout.talos.TalosEvent
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -117,9 +118,9 @@ class TalosEventsFeedTest {
 
   @Test
   fun machinesThatFailAlikeAreOnePartAndARoleIsNotAMachineThatDoesNotAnswer() {
-    val expired = ReadFailure.of(GrpcException(16, "authentication handshake failed"))
+    fun expired() = ReadFailure.of(GrpcException(16, "authentication handshake failed"))
     val role = ReadFailure.of(GrpcException(7, "not authorized"))
-    val n = talosEventsNotice(mapOf("cp1" to expired, "cp2" to expired, "w1" to role), machines = 6)!!
+    val n = talosEventsNotice(mapOf("cp1" to expired(), "cp2" to expired(), "w1" to role), machines = 6)!!
     assertEquals("Talos events of 3 of 6 machines not read", n.title.en())
     assertEquals(listOf("cp1, cp2", "w1"), n.parts.map { it.title.en() })
     assertEquals(listOf(Tone.CRITICAL, Tone.NEUTRAL), n.parts.map { it.tone })
@@ -127,5 +128,21 @@ class TalosEventsFeedTest {
     assertEquals(Glyph.PARTIAL, n.glyph)
     assertEquals(listOf(Fix.TALOS_SETTINGS), n.fixes)
     assertEquals(null, talosEventsNotice(emptyMap(), 6))
+  }
+
+  @Test
+  fun aTalosFailureOfNoKnownKindKeepsItsKindAndItsFewWords() = runBlocking {
+    val feed =
+      TalosEventsFeed(
+        scope,
+        machines = { listOf("cp1" to "10.0.0.1") },
+        stream = { _, _ -> flow<TalosEvent> { throw GrpcException(13, "rpc error: code = Internal desc = boom") } },
+        batch = 10,
+      )
+    val broken = feed.await { it.problems.isNotEmpty() }
+    val problem = broken.problems.getValue("cp1")
+    assertEquals(FailureKind.OTHER, problem.kind)
+    assertEquals(grpcFailure(13, "rpc error: code = Internal desc = boom").en(), problem.sentence.en())
+    assertEquals("rpc error: code = Internal desc = boom", problem.said.en())
   }
 }
