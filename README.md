@@ -250,6 +250,9 @@ Each line opens on its detail. The full description of every screen is in
   place.
 - Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it
   leaves the list and the count, and "N snoozed" at the end brings it back.
+- Argo CD syncs under way and apps Progressing, as gray rows after the
+  items, live ("Syncing · 4 of 15 · wave 1 · 23 s"), until they end or run
+  past 30 min.
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - While nothing needs a person, what comes next: the CronJobs that run
   within the hour, certificates and volumes close to their limit, and what
@@ -356,7 +359,8 @@ Each line opens on its detail. The full description of every screen is in
 - Helm releases, read-only: status, revisions, chart, the objects of the
   manifest, notes, and the values, hidden until asked for like a Secret's,
   and the manifest in a YAML tab, hidden the same way.
-- Argo CD apps, filtered by state, project or text: why one is not synced
+- Argo CD apps, filtered by state (In progress among them), project or
+  text, a sync under way told live on its row: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source, which opens in the browser), its resources by kind, each opening
   its object, and its history,

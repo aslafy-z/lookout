@@ -90,7 +90,9 @@ import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.ui.integrations.argoClock
 import casa.nerds.lookout.ui.integrations.argoHealthLabel
+import casa.nerds.lookout.ui.integrations.argoUnderWayLine
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
@@ -485,6 +487,19 @@ private fun NowContent(
         }
       }
     }
+    // What is under way comes after every item, gray: it asks nothing of a person while it moves.
+    val underWay = s.list?.underWay.orEmpty()
+    underWay.forEachIndexed { at, entry ->
+      val below = if (at == 0) entries.lastOrNull()?.let { it.flat || (it is AttentionEntry.Group && it.key in expanded) } == true || snoozed > 0 else true
+      when (entry) {
+        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, navigate) {} }
+        is AttentionEntry.Group -> {
+          val open = entry.key in expanded
+          item(key = "group|${entry.key}") { GroupRow(entry, groupTitle(entry), open, divider = below, onSnooze = null) { expanded = if (open) expanded - entry.key else expanded + entry.key } }
+          if (open) itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = i > 0 || entry.flat, navigate) {} }
+        }
+      }
+    }
     // Once nothing needs a person, the room left tells what will soon and what changed lately.
     if (s.list?.count == 0) {
       val comingUp = s.comingUp
@@ -595,7 +610,7 @@ private fun RowHairline(nested: Boolean) {
  */
 @Composable
 private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
-  val health = if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN
+  val health = healthOf(item.severity)
   val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   if (item is AttentionItem.FailingWorkload && !nested) {
     Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, navigate, onSnooze) }
@@ -738,6 +753,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
       SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { navigate(HelmReleaseKey(item.namespace, item.name)) }
     }
+    is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, navigate)
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ObjectKey("Application", item.namespace, item.name, KnownVersions.ARGO)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
@@ -803,6 +819,35 @@ private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
   return listOfNotNull(states, error).joinToString("\n")
 }
 
+/** The glyph of an item or a group: red for what fails, amber for a look, the gray ring for what is under way. */
+private fun healthOf(severity: Severity): Health =
+  when (severity) {
+    Severity.FAIL -> Health.FAIL
+    Severity.WARN -> Health.WARN
+    Severity.UNDER_WAY -> Health.PENDING
+  }
+
+/**
+ * An Argo CD app with something under way: its name, and how far its sync is or for how long it
+ * is Progressing, the time moving each second. Gray, with no snooze: it asks nothing yet. A tap
+ * opens the app, whose page tells the sync in full.
+ */
+@Composable
+private fun UnderWayRow(item: AttentionItem.ArgoUnderWay, nested: Boolean, navigate: (NavKey) -> Unit) {
+  val now = argoClock(running = true)
+  val line = argoUnderWayLine(item.stage, item.synced, item.total, item.step, item.wave, instant(item.since), now)
+  Row(
+    Modifier.fillMaxWidth().clickable { navigate(ObjectKey("Application", item.namespace, item.name, KnownVersions.ARGO)) }.heightIn(min = 56.dp).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    HealthGlyph(Health.PENDING, Modifier.padding(top = 4.dp), size = 14.dp)
+    Column(Modifier.weight(1f)) {
+      Text(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      Text(listOf(stringResource(R.string.now_argo_app), line).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+  }
+}
+
 /** A time an item carries as text, null when it does not read. */
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -856,6 +901,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         group.items.all { it is AttentionItem.GitOpsApp && it.condition == group.trouble } -> stringResource(R.string.now_group_apps_error, n, group.trouble)
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }
+    ReasonClass.ARGO_UNDER_WAY -> stringResource(if (group.trouble == Reason.SYNC_RUNNING) R.string.now_group_argo_syncing else R.string.now_group_argo_progressing, n)
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
@@ -880,7 +926,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
  * A group of failing workloads is a card; any other is a flat row, under a hairline when [divider].
  */
 @Composable
-private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, divider: Boolean, onSnooze: () -> Unit, onToggle: () -> Unit) {
+private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, divider: Boolean, onSnooze: (() -> Unit)?, onToggle: () -> Unit) {
   val failing = group.reasonClass == ReasonClass.FAILING
   val content = if (failing) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
   val namespaces = group.namespaces
@@ -891,7 +937,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
   val row =
     @Composable { modifier: Modifier ->
       Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, Modifier.padding(top = 4.dp), size = 14.dp)
+        HealthGlyph(healthOf(group.severity), Modifier.padding(top = 4.dp), size = 14.dp)
         Column(Modifier.weight(1f)) {
           Text(title, style = MaterialTheme.typography.titleMedium, color = content)
           Text(where, style = MaterialTheme.typography.bodySmall, color = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -899,7 +945,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
         // Snooze keeps the right edge, where every row has it, in the color of every row's.
         val icons = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant
         Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).rotate(if (open) 270f else 90f))
-        SnoozeButton(icons, onSnooze, Modifier.align(Alignment.CenterVertically))
+        onSnooze?.let { SnoozeButton(icons, it, Modifier.align(Alignment.CenterVertically)) }
       }
     }
   if (failing) {

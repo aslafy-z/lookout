@@ -43,6 +43,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
   const val SCRAPE = "scrape"
+  const val ARGO_UNDER_WAY = "argo-under-way"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -117,6 +118,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
+      is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
 
 /**
@@ -183,6 +185,8 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
+      // Apps that sync go together, apart from the ones Progressing once their sync is done.
+      is AttentionItem.ArgoUnderWay -> if (stage != null) Reason.SYNC_RUNNING else Reason.PROGRESSING
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

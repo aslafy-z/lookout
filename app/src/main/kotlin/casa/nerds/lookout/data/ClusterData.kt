@@ -52,6 +52,10 @@ import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.VeleroWrites
 import casa.nerds.lookout.kube.VeleroPages
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import casa.nerds.lookout.integrations.ArgoProgress
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -582,6 +586,24 @@ class ClusterData(
       val version = versionOf(KnownVersions.ARGO, "Application") ?: return@Resource emptyList()
       kube().let { kube -> kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) } }
     }
+
+  /**
+   * [argoApps], with each app under way (a sync asked or running, an app Progressing) kept
+   * current by a watch of its own while a screen collects this: Now and the list of apps follow
+   * a sync as it goes, at the cost of one watch per app under way ([argoLive]).
+   */
+  val argoAppsLive: StateFlow<Loaded<List<ArgoApp>>> =
+    argoLive(argoApps.state, ::argoWatch, { ArgoProgress.followed(it, Instant.now()) }, { argoApps.stale() }, System::currentTimeMillis)
+      .flowOn(Dispatchers.Default)
+      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
+
+  /** The app [app] as its watch tells it ([followObject]), while it is under way; a null when it is gone or cannot be watched. */
+  private fun argoWatch(app: ArgoApp): Flow<ArgoApp?> = flow {
+    val version = versionOf(KnownVersions.ARGO, "Application") ?: return@flow emit(null)
+    val type = ResourceType("Application", KnownVersions.ARGO, version, "applications", true)
+    val read = { obj: JsonObject -> runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() }
+    emitAll(followObject({ workloadWatch(type, app.metadata.namespace, app.metadata.name) }, read, { ArgoProgress.followed(it, Instant.now()) }))
+  }
 
   /** The Rook CephClusters; none where the cluster serves them at no version Lookout knows. */
   val cephClusters: Resource<List<CephCluster>> =

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.Attention
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -213,6 +214,19 @@ object ArgoProgress {
    * resource that never turns healthy).
    */
   fun runningSince(app: ArgoApp): Instant? = app.status.operationState?.takeIf { it.phase == "Running" }?.let { instant(it.startedAt) }
+
+  /**
+   * Whether a list of apps keeps [app] current with a watch of its own at [now]: while an
+   * operation is asked or runs, and while the app is Progressing, up to
+   * `Attention.PROGRESSING_GRACE` from when it says it started; past it, the app is an item of
+   * Now that each read of the list keeps current.
+   */
+  fun followed(app: ArgoApp, now: Instant): Boolean {
+    if (app.busy) return true
+    if (app.health != "Progressing") return false
+    val since = Argo.progressingSince(app) ?: return true
+    return Duration.between(since, now) <= Attention.PROGRESSING_GRACE
+  }
 
   /** A span of an operation, to the second under an hour: "42 s", "3 min 05 s", "1 h 12 min". */
   fun elapsed(d: Duration): String {

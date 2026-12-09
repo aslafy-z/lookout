@@ -171,6 +171,7 @@ object NowWidgetModels {
       is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE)
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
+      is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       is AttentionItem.Velero -> obj(item.kind, item.namespace, item.name, VeleroPages.GROUP)

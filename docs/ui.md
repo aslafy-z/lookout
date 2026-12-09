@@ -663,7 +663,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
-| Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now |
+| Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
 | The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases carries a status only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
@@ -699,7 +699,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
-| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: an item for a sync that runs past 30 min |
+| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
@@ -707,6 +707,35 @@ opens the screen that owns the detail. No third surface repeats a tile.
 A list of links (the chips of the Talos page, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+### Under way on Now
+
+What moves and is as expected is told on Now while it lasts, so a person
+who started it sees it go, without it reading as trouble. Today that is
+Argo CD (`Attention.argoUnderWay`, `kube/Attention.kt`): an app whose sync
+is asked, runs or terminates, and an app Progressing once its sync is done.
+
+- **After every item, in no count.** The rows follow the items and "N
+  snoozed", whatever the headline says: "Nothing needs you" stays true
+  while a sync runs. They are not snoozed and the widget does not show them.
+- **Gray.** The gray ring of what is not known yet, the name in Mono, one
+  line in the secondary color: "Argo CD app · Syncing · PreSync hooks ·
+  4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
+  amber, no fill, no snooze. A tap opens the app, whose page tells the sync
+  in full.
+- **Grouped like items.** Three apps or more under way the same way make
+  one row ("3 Argo CD apps syncing", "3 Argo CD apps Progressing"), opened
+  in place.
+- **Live.** The time moves each second on the phone. The apps under way are
+  watched one by one while Now or the list of apps shows
+  (`ClusterData.argoAppsLive`, `data/ArgoLive.kt`, eight at most), so the
+  count and the wave change as Argo CD writes them; the other apps keep
+  their read every 30 s.
+- **Until it ends.** A sync that ends Healthy leaves the list. One that
+  fails, an app left Degraded or with an error, and a sync or a Progressing
+  that lasts past 30 min become the item they already were. While a sync
+  runs, an app out of sync, or missing what the sync has not created yet,
+  is under way and not an item; Degraded and an error condition stay items.
 
 ### A quiet Now
 
@@ -748,7 +777,10 @@ gets none:
 - An Argo CD app shows a sync pill only when it is not Synced and a health
   pill only when it is not Healthy; a row without a pill is fine. The pills
   sit under the name, never beside it, and an Unknown one names its state
-  ("Sync Unknown", "Health Unknown").
+  ("Sync Unknown", "Health Unknown"). While a sync is under way, a line
+  under the name tells it ("Syncing · 4 of 15 · wave 1 · 23 s"), and the
+  pills of what it is changing are gray; an app Progressing within 30 min
+  has the line ("Progressing · 2 min 05 s") in place of its pill.
 - A Ceph cluster shows its health only when it is not `HEALTH_OK`, a pool
   its phase only when it is not Ready, and an OSD a glyph and a reason only
   when it is down or out.

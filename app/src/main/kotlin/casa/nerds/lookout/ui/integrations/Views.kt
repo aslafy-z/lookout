@@ -42,8 +42,8 @@ import kotlinx.coroutines.flow.map
 /** A screen to open from a list of views: its name and where it leads. [kind] is the integration that adds it. */
 data class View(val title: Txt, val key: NavKey, val kind: IntegrationKind)
 
-/** Argo CD applications in a line: how many are synced, and whether one needs a look. */
-data class AppsLine(val synced: Int, val total: Int, val warn: Boolean)
+/** Argo CD applications in a line: how many are synced, of how many. */
+data class AppsLine(val synced: Int, val total: Int)
 
 /** Ceph in a line: its health without the `HEALTH_` prefix, and how full it is in percent. */
 data class CephLine(val health: String, val fill: Int?, val warn: Boolean)
@@ -79,8 +79,7 @@ object Views {
     }
   }
 
-  fun apps(apps: List<ArgoApp>) =
-    AppsLine(apps.count { it.sync == "Synced" }, apps.size, apps.any { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" })
+  fun apps(apps: List<ArgoApp>) = AppsLine(apps.count { it.sync == "Synced" }, apps.size)
 
   /** The CephCluster that needs a look first, the one the Ceph screen opens on; null when none reports its health. */
   fun ceph(clusters: List<CephCluster>): CephLine? {
