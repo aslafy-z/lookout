@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.AccessView
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.PodSummary
@@ -53,6 +54,13 @@ class NowRefusalsTest {
     assertTrue(NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed.JOBS))))
     assertTrue(NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed("apps", "daemonsets")))))
     assertFalse("a list Now does not read", NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed("", "secrets")))))
+  }
+
+  @Test
+  fun aServiceRefusingThroughTheProxyDoesNotLimitNow() {
+    // An Alertmanager behind an auth proxy answers 403 itself: the credentials may read it, the service said no.
+    val service = ReadFailure.of(KubeApiException(403, "HTTP 403: Forbidden", proxied = true))
+    assertFalse(NowRefusals.refused(null, service))
   }
 
   @Test

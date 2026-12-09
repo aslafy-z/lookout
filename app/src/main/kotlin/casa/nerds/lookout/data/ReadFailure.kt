@@ -132,6 +132,8 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
               c.code == 401 -> FailureKind.CREDENTIALS
               // No credentials reached the API server: it read the request as anonymous.
               c.code == 403 && ANONYMOUS in c.message.orEmpty() -> FailureKind.CREDENTIALS
+              // A service behind the API server's proxy refusing (its own auth proxy) says nothing of what the credentials may read.
+              c.code == 403 && c.byService -> FailureKind.OTHER
               c.code == 403 -> FailureKind.FORBIDDEN
               // A service behind the API server's proxy answers its own 5xx: that is the service, not the API server.
               c.code in 500..599 && !c.proxied -> FailureKind.SERVER
