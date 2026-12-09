@@ -483,7 +483,8 @@ the menu, and says why some are dimmed in the room they leave at its
 start. A page of flat rows (Settings, a cluster's page) and an Overview
 of one column (a Helm release) keep 640 dp of content from the start of
 the pane; a cluster's page keeps the row of a version still read ("…"),
-so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
+Talos's too while a paired talosconfig waits for the nodes to name its
+control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
 spinner. In a window under 800 dp of height Now's tiles take their
 narrowest, four to a list as wide as a phone, with less padding and a
 smaller label, which most labels hold on one line. A row of tiles never
@@ -493,8 +494,8 @@ first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload's card its owner line ("In Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
-node takes its scheduler's message until the pods are read whole (their
-table lines carry none). The line under the
+node keeps the scheduler's message of the same pod until it is read whole
+(their table lines carry none; a replacement pod starts with none). The line under the
 headline that says a snapshot's time ("As of 14:02 · refreshing…") keeps
 its room once the cluster answers and fades out, so the list does not move
 up either. An Overview, a machine's too, has two columns from 600 dp of pane and
@@ -977,7 +978,9 @@ What stays out of the bar:
   row to the count and the steps while something is typed.
 - **The YAML editor** (`YamlEditor`) covers the window, Close in its header;
   in a book posture it keeps to the half of the pane that opened it, full
-  height, the other half dimmed (a tap there is Close).
+  height, the other half dimmed (a tap there is Close). Close on an edited
+  text hides the keyboard before it asks, so the question opens where it
+  stays.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
   the thumb is. What is wrong with the text shows in one line above the row.
