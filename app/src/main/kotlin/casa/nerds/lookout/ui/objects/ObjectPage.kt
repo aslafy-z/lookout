@@ -282,7 +282,8 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         if (hasTop) LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { top() }
         columns.forEachIndexed { at, shown ->
           if (shown.isEmpty()) return@forEachIndexed
-          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { sections(shown) }
+          // A column of sections starts with a title, which brings its own gap: its top stands level with a card's.
+          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { sections(shown) }
         }
       }
     }
