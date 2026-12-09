@@ -427,6 +427,9 @@
     <string name="updates_install">Install</string>
     <string name="updates_notify_ready">Lookout %1$s is ready</string>
     <string name="updates_notify_ready_text">Install it from here or from Lookout.</string>
+    <string name="updates_notify_updated">Lookout updated to %1$s</string>
+    <string name="updates_notify_updated_text">Tap to open Lookout.</string>
+    <string name="updates_channel_updated">Installed updates</string>
     <string name="settings_about">About</string>
     <string name="about_versions">Versions</string>
     <string name="about_copy_all">Copy all</string>
@@ -620,6 +623,9 @@
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_reading">Reading the log…</string>
+    <string name="logs_previous_reading">Reading the previous run…</string>
+    <string name="logs_older_reading">Reading older lines…</string>
     <plurals name="logs_pods">
         <item quantity="one">%1$s, %2$d pod</item>
         <item quantity="other">%1$s, %2$d pods</item>
@@ -629,6 +635,7 @@
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
+    <string name="logs_history_reading">Reading the last %2$s from %1$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
         <item quantity="one">Limit reached: %1$d line read.</item>
@@ -644,6 +651,7 @@
 
     <string name="search_placeholder">Name, kind: or ns:</string>
     <string name="search_indexing">Indexing the objects of %1$s…</string>
+    <string name="search_reading">Reading what this search needs…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_indexed_here">%1$d objects indexed</string>
     <string name="search_indexing_here">Indexing the objects…</string>
@@ -3621,6 +3629,18 @@
         <item quantity="one">The quick maintenance failed on its last run</item>
         <item quantity="other">The quick maintenance failed on its last %1$d runs</item>
     </plurals>
+    <plurals name="kopiur_snapshot_count">
+        <item quantity="one">%1$d snapshot</item>
+        <item quantity="other">%1$d snapshots</item>
+    </plurals>
+    <plurals name="kopiur_namespace_count">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
+    <plurals name="kopiur_imported">
+        <item quantity="one">%1$d imported</item>
+        <item quantity="other">%1$d imported</item>
+    </plurals>
     <plurals name="kopiur_failed_in_a_row">
         <item quantity="one">failed once</item>
         <item quantity="other">failed %1$d times in a row</item>
@@ -3667,6 +3687,7 @@
     <string name="kopiur_pruned">%1$d pruned</string>
     <string name="kopiur_target_populator">Volume populator: a claim that names this restore gets its data</string>
     <string name="list_kopiur_snapshots">Snapshots</string>
+    <string name="list_kopiur_snapshots_in">Snapshots in %1$s</string>
     <string name="link_kopiur_policy">policy</string>
     <string name="link_kopiur_last_snapshot">last snapshot</string>
     <string name="link_kopiur_snapshot">snapshot</string>
@@ -3733,11 +3754,10 @@
     <string name="label_kopiur_mode">Mode</string>
     <string name="label_kopiur_suspended">Suspended</string>
     <string name="label_kopiur_allowed">Namespaces allowed</string>
-    <string name="label_kopiur_allowed_count">Namespaces using it</string>
     <string name="label_kopiur_maintenance">Maintenance</string>
     <string name="label_kopiur_probe_failures">Probes failed</string>
     <string name="label_kopiur_last_probe">Last probe</string>
-    <string name="label_kopiur_discovered">Snapshots found</string>
+    <string name="label_kopiur_last_scan">In the repository at the last scan</string>
     <string name="label_kopiur_server">Kopia server</string>
     <string name="label_kopiur_quick">Quick pass</string>
     <string name="label_kopiur_full">Full pass</string>

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,17 +37,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
-import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.DockActions
 import casa.nerds.lookout.ui.components.NotSelectable
@@ -75,7 +80,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * floats over the lines. A structured line shows its level and message, its fields folded to
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
- * can be copied, shared or saved as a file named from [exportName].
+ * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
+ * it shows [LogSkeleton] with [reading], what is being read.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by, with Follow among them; in a wide dock the
@@ -94,6 +100,7 @@ fun LogPane(
   sources: LogSources? = null,
   followEnabled: Boolean = true,
   empty: String? = null,
+  reading: String? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
@@ -200,12 +207,11 @@ fun LogPane(
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when {
-        error != null && shown.isEmpty() -> Selectable(Modifier.padding(16.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error) }
-        (loading || pending) && shown.isEmpty() -> ProgressBar(null)
-        older?.loading == true && shown.isEmpty() -> ProgressBar(null)
-        shown.isEmpty() -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-        else ->
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
+        LogBody.FAILED -> Selectable(Modifier.padding(16.dp)) { Text(error?.line().orEmpty(), color = MaterialTheme.colorScheme.error) }
+        LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
+        LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(
@@ -222,7 +228,8 @@ fun LogPane(
               if (older != null) {
                 item(key = "older") {
                   Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    if (older.loading) ProgressBar(null)
+                    // Older lines come in at this edge: the spinner is where they will show.
+                    if (older.loading) Reading(stringResource(R.string.logs_older_reading))
                     older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                   }
                 }
@@ -253,6 +260,48 @@ private val ONE_LINE_FROM = 720.dp
 
 /** From this width a dock holds its header, chips, filter and controls on one row. */
 private val ONE_ROW_FROM = 1100.dp
+
+/** What the lines area of a [LogPane] shows. */
+internal enum class LogBody {
+  FAILED,
+  READING,
+  EMPTY,
+  LINES,
+}
+
+/**
+ * What the lines area shows: a failure with no line to keep, the skeleton while lines are read
+ * (the first ones, or older ones the filter needs), the empty answer, or the lines.
+ */
+internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean): LogBody =
+  when {
+    !empty -> LogBody.LINES
+    failed -> LogBody.FAILED
+    reading -> LogBody.READING
+    else -> LogBody.EMPTY
+  }
+
+/**
+ * A log on its first read: [reading] with its spinner, then a screen of still placeholder lines
+ * in the shape of the log (a time, a message of some length), so the area is not blank and the
+ * lines land where the placeholders were.
+ */
+@Composable
+private fun LogSkeleton(reading: String) {
+  val bar = MaterialTheme.colorScheme.surfaceContainerHigh
+  Column(Modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { contentDescription = reading }.padding(top = 8.dp)) {
+    Reading(reading, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    SKELETON_WIDTHS.forEach { width ->
+      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.width(56.dp).height(8.dp).background(bar, Corners.pill))
+        Box(Modifier.fillMaxWidth(width).height(8.dp).background(bar, Corners.pill))
+      }
+    }
+  }
+}
+
+/** The lengths of the placeholder messages, as a share of the row: uneven, as a log is. */
+private val SKELETON_WIDTHS = listOf(0.9f, 0.55f, 0.75f, 0.4f, 0.85f, 0.65f, 0.3f, 0.8f, 0.5f, 0.7f, 0.95f, 0.45f, 0.6f, 0.35f, 0.85f, 0.5f, 0.75f, 0.6f, 0.4f, 0.9f, 0.55f, 0.7f, 0.3f, 0.8f, 0.65f, 0.45f, 0.9f, 0.5f, 0.75f, 0.35f)
 
 /** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L

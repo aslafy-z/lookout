@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,7 +193,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
 fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Unit, started: Boolean, running: Boolean, onRetry: (String) -> Unit) {
   val plan = state.plan
   if (plan == null) {
-    Text(stringResource(R.string.drain_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Reading(stringResource(R.string.drain_reading))
     return
   }
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

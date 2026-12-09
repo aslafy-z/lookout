@@ -940,11 +940,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /**
    * What the page of a Kopiur object lists beside it: the Snapshots of a schedule or a policy
-   * ([KopiurPages.snapshotsOf]), and whether the mover Job of a Snapshot or a Restore is still
-   * there, which its link opens with its logs. A read that fails leaves its part empty: the
-   * object's own status still tells.
+   * ([KopiurPages.snapshotsOf]) or of a repository ([kopiurHeld]), and whether the mover Job of a
+   * Snapshot or a Restore is still there, which its link opens with its logs. A read that fails
+   * leaves its part empty: the object's own status still tells.
    */
   private suspend fun kopiurRelated(client: KubeClient, versionOf: VersionOf, raw: JsonObject): KopiurPages.Related {
+    if (key.kind == "Repository" || key.kind == "ClusterRepository") return KopiurPages.Related(held = kopiurHeld(client, versionOf, raw))
     val ns = key.namespace ?: return KopiurPages.Related()
     KopiurPages.job(key.kind, raw)?.let { job ->
       val there = runCatching { client.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess
@@ -955,6 +956,26 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val path = KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", "snapshots", ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
     // Items of a list may come without their kind, which the rows need to open them.
     return KopiurPages.Related(snapshots = items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive("Snapshot"))) })
+  }
+
+  /**
+   * The Snapshots that go to the Repository or ClusterRepository [raw] ([KopiurPages.heldBy]),
+   * with the SnapshotPolicies that name the repository of a snapshot that has not run yet. Both
+   * are listed across the cluster, as a snapshot may name a repository of another namespace; where
+   * that is refused, in [KopiurPages.namespacesOf]. Null when no list of snapshots could be read.
+   */
+  private suspend fun kopiurHeld(client: KubeClient, versionOf: VersionOf, raw: JsonObject): List<JsonObject>? = coroutineScope {
+    val namespaces = KopiurPages.namespacesOf(key.kind, raw)
+    suspend fun list(kind: String, plural: String): List<JsonObject>? {
+      val version = versionOf(KopiurPages.GROUP, kind) ?: return null
+      suspend fun read(ns: String?) = runCatching { client.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", plural, ns)) }.getOrNull()
+      // Items of a list may come without their kind, which the rows need to open them.
+      val lists = read(null)?.let(::listOf) ?: namespaces.map { async { read(it) } }.awaitAll().filterNotNull().takeIf { it.isNotEmpty() } ?: return null
+      return lists.flatMap(::items).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
+    }
+    val snapshots = async { list("Snapshot", "snapshots") }
+    val policies = async { list("SnapshotPolicy", "snapshotpolicies").orEmpty() }
+    snapshots.await()?.let { KopiurPages.heldBy(key.kind, raw, it, policies.await()) }
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

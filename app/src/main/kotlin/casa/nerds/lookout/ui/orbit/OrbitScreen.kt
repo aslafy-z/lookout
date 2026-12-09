@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +116,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
             aloneFleet(alone, navigate)
           } else if (machines == null) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
-            if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (s.problem == null) item(key = "loading") { Reading(stringResource(R.string.fleet_loading), style = MaterialTheme.typography.bodyMedium) }
           } else if (compact) {
             compactFleet(groups, machines.size, s.folds, s.view.grid, columns, s.talos, vm::fold, navigate)
           } else {

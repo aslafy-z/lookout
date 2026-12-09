@@ -357,7 +357,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
   keyboard. An empty search browses: every indexed kind and every
-  namespace with their counts, then pinned and recent objects. Chips take
+  namespace with their counts, then pinned and recent objects. A row of
+  objects, found, pinned or recent, starts with its kind (`deploy`,
+  `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
+  under the name. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
@@ -530,10 +533,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Restore (from which snapshot or policy, into which claim, bytes and files
   restored, why it failed, retries, log tail), a Repository or
   ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
-  snapshots and bytes it holds, index blobs, last healthy probe, backend
-  and bucket, mode, namespaces allowed, maintenance crons, snapshots found
-  by its catalog; a condition that asks for a look, such as a Maintenance
-  it could not create, under the headline), a Maintenance (its quick and
+  the snapshots it holds and their size, counted from the Snapshot objects
+  that go to it in every namespace, and those snapshots listed by
+  namespace, failed first; what Kopiur's catalog last saw in the
+  repository, with the time of that scan; index blobs, last healthy probe,
+  backend and bucket, mode, namespaces allowed (named, or the selector
+  with how many namespaces it matches), maintenance crons; a
+  condition that asks for a look, such as a Maintenance it could not
+  create, under the headline), a Maintenance (its quick and
   full passes: last run, next run, space reclaimed, failures; the run asked
   by hand; the lease holder), a RepositoryReplication or
   SnapshotReplication (last copy, next run, bytes or snapshots copied, and
@@ -1758,7 +1765,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   With the switch on, a release downloaded in the background waits for
   Lookout to be on screen: the next start of Lookout begins its install
   (once per release and start), or Install on its notification does.
-  Android asks to confirm every install. A newer release also shows a toast over every screen but Settings, with
+  Android asks to confirm every install. Android then closes Lookout and
+  leaves the person where they were before it, so a heads-up notification,
+  "Lookout updated to <version>", opens it again on a tap; it goes once
+  Lookout is opened. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,

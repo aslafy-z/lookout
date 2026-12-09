@@ -15,7 +15,7 @@ object Corners {
   /** A control (a button, a chip, a field), a block set inside a card or a row (a log excerpt, a value), and the pressed shape of a row. */
   val inset = RoundedCornerShape(8.dp)
 
-  /** A state: a status label, the cluster pill. */
+  /** A state: a status label, the cluster pill; a placeholder line. */
   val pill = RoundedCornerShape(50)
 }
 

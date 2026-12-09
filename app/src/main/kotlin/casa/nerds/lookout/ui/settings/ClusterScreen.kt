@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -333,7 +334,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
     problem?.let { Text(stringResource(R.string.integrations_problem, it.said.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
     when {
       integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-      integrations !is ClusterIntegrations.Found -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations !is ClusterIntegrations.Found -> if (problem == null) Reading(stringResource(R.string.settings_integrations_looking), Modifier.padding(horizontal = 4.dp), MaterialTheme.typography.bodyMedium)
       integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
         FlatRows(integrations.rows) { row ->

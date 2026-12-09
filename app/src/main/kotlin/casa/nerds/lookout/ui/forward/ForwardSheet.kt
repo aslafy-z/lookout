@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.Reading
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -150,7 +151,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       when {
-        choices == null -> if (error == null) Text(stringResource(R.string.forward_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        choices == null -> if (error == null) Reading(stringResource(R.string.forward_loading))
         pod == null -> Text(stringResource(R.string.forward_no_pod), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

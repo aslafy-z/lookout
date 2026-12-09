@@ -33,6 +33,7 @@ import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.KindColumn
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
@@ -68,15 +69,20 @@ internal fun CephSection(title: String, count: String? = null, warn: Boolean = f
 /**
  * A row of a flat list: a [name] the cluster gave, a [note] next to it, a line of [detail]
  * under it ([bad] when it says what is wrong), a glyph for [health] and a [pill] only when
- * something is wrong. With [onClick] it opens something and shows a chevron; without, it is
- * data to read and select.
+ * something is wrong. A list of objects of several kinds gives each its [kind], in the kind
+ * column in place of the glyph. With [onClick] it opens something and shows a chevron; without,
+ * it is data to read and select.
  */
 @Composable
-internal fun CephRow(name: String, note: String? = null, detail: String? = null, bad: Boolean = false, health: Health? = null, pill: Pair<String, Health>? = null, onClick: (() -> Unit)? = null) {
+internal fun CephRow(name: String, note: String? = null, detail: String? = null, bad: Boolean = false, health: Health? = null, pill: Pair<String, Health>? = null, kind: String? = null, onClick: (() -> Unit)? = null) {
   val content =
     @Composable {
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (health != null) HealthGlyph(health) else Box(Modifier.size(12.dp))
+        when {
+          kind != null -> KindColumn(kind)
+          health != null -> HealthGlyph(health)
+          else -> Box(Modifier.size(12.dp))
+        }
         Column(Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))

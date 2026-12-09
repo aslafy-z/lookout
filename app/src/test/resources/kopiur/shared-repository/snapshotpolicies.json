@@ -1,0 +1,483 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:01Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "app",
+    "namespace": "team-a"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "credentialProjection": {
+     "enabled": true
+    },
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "ClusterRepository",
+     "name": "shared"
+    },
+    "retention": {
+     "keepLatest": 10
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "app-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T02:52:10.636924025+00:00",
+     "scanRequestedIdentity": "app@team-a:/pvc/app-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:02Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "lastSuccessfulSnapshot": "2026-12-09T03:00:04.336395121+00:00",
+    "observedGeneration": 1,
+    "repositorySummary": "shared",
+    "resolved": {
+     "identity": {
+      "hostname": "team-a",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "sources": [
+      {
+       "pvc": "team-a/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 2
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "app",
+    "namespace": "team-b"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "credentialProjection": {
+     "enabled": true
+    },
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "ClusterRepository",
+     "name": "shared"
+    },
+    "retention": {
+     "keepLatest": 10
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "app-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T02:52:10.637007782+00:00",
+     "scanRequestedIdentity": "app@team-b:/pvc/app-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:02Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "lastSuccessfulSnapshot": "2026-12-09T02:54:37.364490192+00:00",
+    "observedGeneration": 1,
+    "repositorySummary": "shared",
+    "resolved": {
+     "identity": {
+      "hostname": "team-b",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "sources": [
+      {
+       "pvc": "team-b/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 1
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "missing-claim",
+    "namespace": "team-b"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "credentialProjection": {
+     "enabled": true
+    },
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "ClusterRepository",
+     "name": "shared"
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "not-there"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T02:52:10.632428338+00:00",
+     "scanRequestedIdentity": "missing-claim@team-b:/pvc/not-there",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:03Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "observedGeneration": 1,
+    "repositorySummary": "shared",
+    "resolved": {
+     "identity": {
+      "hostname": "team-b",
+      "sourcePath": "/pvc/not-there",
+      "username": "missing-claim"
+     },
+     "sources": [
+      {
+       "pvc": "team-b/not-there",
+       "sourcePath": "/pvc/not-there"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "app",
+    "namespace": "team-c"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "credentialProjection": {
+     "enabled": true
+    },
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "ClusterRepository",
+     "name": "shared"
+    },
+    "retention": {
+     "keepLatest": 10
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "app-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T02:52:10.636926890+00:00",
+     "scanRequestedIdentity": "app@team-c:/pvc/app-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:03Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:10Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "lastSuccessfulSnapshot": "2026-12-09T02:54:42.973127108+00:00",
+    "observedGeneration": 1,
+    "repositorySummary": "shared",
+    "resolved": {
+     "identity": {
+      "hostname": "team-c",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "sources": [
+      {
+       "pvc": "team-c/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 1
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "app-local",
+    "namespace": "team-c"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "Repository",
+     "name": "local"
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "app-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T02:52:11.631830854+00:00",
+     "scanRequestedIdentity": "app-local@team-c:/pvc/app-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:03Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "lastSuccessfulSnapshot": "2026-12-09T02:53:59.608615188+00:00",
+    "observedGeneration": 1,
+    "repositorySummary": "local",
+    "resolved": {
+     "identity": {
+      "hostname": "team-c",
+      "sourcePath": "/pvc/app-data",
+      "username": "app-local"
+     },
+     "sources": [
+      {
+       "pvc": "team-c/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

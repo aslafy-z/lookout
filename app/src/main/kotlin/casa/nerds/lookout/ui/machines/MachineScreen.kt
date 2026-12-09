@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -418,7 +419,7 @@ private const val ETCD = "etcd"
 fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.collectOnPage()?.value ?: Loaded()
 
 /**
- * The state of one read: why it failed, or [reading] while it has not answered. On the page of
+ * The state of one read: why it failed, or [reading] with a spinner while it has not answered. On the page of
  * the machine, the failure's own words unfold under it ([detail]); a row of a list says only
  * its sentence.
  */
@@ -426,7 +427,7 @@ fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.collectOnPage()?.v
 fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
   val error = state.error
   when {
-    error == null -> Note(reading)
+    error == null -> Reading(reading)
     detail -> ReadProblem(error)
     else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
   }
