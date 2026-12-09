@@ -59,5 +59,11 @@ class DeleteScopesTest {
     assertEquals(listOf("Secret"), metadataIndex(listOf("Secret"), listOf(Result.failure(secrets)), refusal).refused)
     assertTrue(runCatching { metadataIndex(listOf("Secret", "Service"), listOf(Result.failure(secrets), Result.failure(java.io.IOException("HTTP 503"))), refusal) }.exceptionOrNull() is java.io.IOException)
   }
+
+  @Test
+  fun theSheetNamesOnlyTheKindsItsDeleteCouldTakeWithIt() {
+    assertEquals(listOf("Pod", "ReplicaSet"), countable(namespace = false, listOf("Node", "Pod", "ReplicaSet", "Secret")))
+    assertEquals(listOf("Pod", "Secret"), countable(namespace = true, listOf("Node", "Pod", "Secret")))
+  }
 }
 

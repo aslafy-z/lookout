@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -60,7 +61,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     }
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
-  val unlisted = deleteUnlisted(pods.state.value, metadata.state.value)
+  val namespace = kind == "Namespace" && builtIn
+  val unlisted = countable(namespace, deleteUnlisted(pods.state.value, metadata.state.value))
   val (volume, policy, users) = claim.await() ?: Triple(null, null, null)
   val (customKind, count) = custom.await() ?: (null to null)
   DeleteScope(
@@ -75,9 +77,16 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     argoResources = argo.await()?.second,
     argoCascade = argo.await()?.first ?: false,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
-    unread = metadata.state.value.value?.unread.orEmpty().sorted().takeIf { index != null }.orEmpty(),
+    unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
   )
 }
+
+/** The kinds objects own (a workload's pods, ReplicaSets, Jobs): what a delete other than a Namespace's can take with it. */
+private val OWNED_KINDS = setOf("Pod", "ReplicaSet", "Job")
+
+/** Of [kinds] the index lacks, those this delete could take with it: any namespaced kind for a [namespace], else a kind objects own. */
+internal fun countable(namespace: Boolean, kinds: List<String>): List<String> =
+  kinds.filter { if (namespace) ResourceTypes.forKind(it)?.namespaced != false else it in OWNED_KINDS }
 
 /** The kinds a delete's sheet could not count because the credentials may not list them. */
 internal fun deleteUnlisted(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): List<String> =
