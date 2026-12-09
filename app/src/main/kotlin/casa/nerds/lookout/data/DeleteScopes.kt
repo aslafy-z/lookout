@@ -2,7 +2,9 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.Search
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -57,9 +59,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
         .getOrNull()
     }
   refresh(pods, metadata)
-  val podList = pods.state.value.value
-  val others = metadata.state.value.value?.objects
-  val index = if (podList != null && others != null) withContext(Dispatchers.Default) { Search.index(podList, others, emptyMap()) } else null
+  val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
   val (volume, policy, users) = claim.await() ?: Triple(null, null, null)
   val (customKind, count) = custom.await() ?: (null to null)
   DeleteScope(
@@ -74,4 +74,14 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     argoResources = argo.await()?.second,
     argoCascade = argo.await()?.first ?: false,
   )
+}
+
+/**
+ * The index a delete's sheet finds what goes with an object in; null while a list is unknown. A
+ * list the credentials may not read counts as none, as in Search: the other tells what it can.
+ */
+internal fun deleteIndex(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): List<IndexedObject>? {
+  val podList = pods.value ?: emptyList<PodSummary>().takeIf { pods.refused }
+  val others = metadata.value?.objects ?: emptyList<IndexedObject>().takeIf { metadata.refused }
+  return if (podList != null && others != null) Search.index(podList, others, emptyMap()) else null
 }
