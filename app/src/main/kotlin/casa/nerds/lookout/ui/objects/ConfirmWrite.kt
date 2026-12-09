@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.kube.KubeApiException
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -106,7 +107,16 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
       .onSuccess { request = it; passed = true }
       .onFailure { e ->
         // A scale read live from another count than the page's starts again from it, and is checked again.
-        rebased(action, e)?.let { action = it } ?: run { checkNotice = if (unconfirmed && e is ObjectChangedException) changedSince() else changeNotice(app, e, dryRun = true); passed = false }
+        rebased(action, e)?.let { action = it } ?: run {
+          checkNotice =
+            when {
+              // After a send with no answer: an object changed, or a name taken, may be that send's own doing.
+              unconfirmed && e is ObjectChangedException -> changedSince()
+              unconfirmed && (e as? KubeApiException)?.code == CONFLICT -> existsSince()
+              else -> changeNotice(app, e, dryRun = true)
+            }
+          passed = false
+        }
       }
   }
   // What the sheet's button does next: read the live state again when that is the way on, else send.
@@ -290,6 +300,11 @@ internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean
 
 /** A check after a send that got no answer finds the object changed: maybe by that send. */
 internal fun changedSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_changed), txt(R.string.notice_op_changed_body), tone = Tone.CAUTION, scope = Scope.OPERATION)
+
+/** A check after a send that got no answer finds the name it creates taken: maybe by that send. */
+internal fun existsSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_exists), txt(R.string.notice_op_exists_body), tone = Tone.CAUTION, scope = Scope.OPERATION)
+
+private const val CONFLICT = 409
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable

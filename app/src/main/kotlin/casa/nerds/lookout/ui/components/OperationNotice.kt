@@ -49,8 +49,9 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     failure.kind == FailureKind.FORBIDDEN -> Notice(Cause.DENIED, txt(R.string.notice_op_denied), txt(R.string.notice_op_denied_body), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
     // Refused credentials or certificates are told as a read's: the same page mends them.
     failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
-    api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun) R.string.notice_op_rejected_check else R.string.notice_op_rejected), said, scope = Scope.OPERATION)
-    api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+    // Only a check that is a dry run of the API server says so; a sheet without one prepares its request alone.
+    api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), said, scope = Scope.OPERATION)
+    api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
     failure.kind.connection -> unanswered(failure, dryRun, recheck)
     // Lookout's own words: a guard of the change refused it before it left.
@@ -66,19 +67,21 @@ private fun rejected(code: Int): Boolean = code in 400..499 && code !in NOT_REJE
 /** No answer: a check is asked again; a send that may have reached the server is read again before anything is resent. */
 private fun unanswered(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
   when {
-    dryRun -> notChecked(failure)
+    dryRun -> notChecked(failure, recheck)
     // The request never left: no such name, nothing at the address.
     failure.kind == FailureKind.NO_NAME || failure.kind == FailureKind.REFUSED ->
-      Notice(Cause.DISCONNECTED, failure.kind.toNotice().title, txt(R.string.notice_op_not_sent_body, failure.sentence), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK).takeIf { recheck }.orEmpty())
+      Notice(Cause.DISCONNECTED, failure.kind.toNotice().title, txt(R.string.notice_op_not_sent_body, failure.sentence), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     // Sent, and no answer came back, or the network went away on the way: the server may have applied it.
     else -> unknown(failure, dryRun = false, recheck = recheck)
   }
 
-private fun notChecked(failure: ReadFailure): Notice =
-  Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+private fun notChecked(failure: ReadFailure, recheck: Boolean): Notice =
+  Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
+
+private fun recheckIf(recheck: Boolean): List<Fix> = if (recheck) listOf(Fix.RECHECK) else emptyList()
 
 private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
-  if (dryRun) notChecked(failure)
+  if (dryRun) notChecked(failure, recheck)
   else
     Notice(
       Cause.FAILED,
@@ -88,7 +91,7 @@ private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): No
       tone = Tone.CRITICAL,
       recovery = Recovery.RETRY,
       scope = Scope.OPERATION,
-      fixes = listOf(Fix.RECHECK).takeIf { recheck }.orEmpty(),
+      fixes = recheckIf(recheck),
     )
 
 /**

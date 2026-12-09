@@ -277,6 +277,8 @@
     <string name="notice_op_unknown_look">No answer came back: the change may or may not have been applied. Look at what the cluster holds before sending it again.</string>
     <string name="notice_op_changed">The object changed since the check</string>
     <string name="notice_op_changed_body">It may hold the change sent before. Open it again to see what it holds now.</string>
+    <string name="notice_op_exists">It exists already</string>
+    <string name="notice_op_exists_body">The send before may have made it. Look at it before sending again.</string>
     <string name="notice_op_not_checked">Not checked</string>
     <string name="notice_op_unknown">Change not confirmed</string>
     <string name="notice_op_unknown_body">No answer came back: the change may or may not have been applied. Check again to read the live state before sending it again.</string>

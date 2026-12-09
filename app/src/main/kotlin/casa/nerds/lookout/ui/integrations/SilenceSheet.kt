@@ -237,8 +237,9 @@ private fun AlertWriteSheet(
   var unconfirmed by remember { mutableStateOf(false) }
 
   LaunchedEffect(action) {
-    error = null
-    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = changeNotice(app, it, dryRun = false, recheck = false) }
+    // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
+    if (!unconfirmed) error = null
+    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = changeNotice(app, it, dryRun = true, recheck = false) }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second

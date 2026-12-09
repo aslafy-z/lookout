@@ -111,6 +111,7 @@ class OperationNoticeTest {
     val offline = ReadFailure.of(SocketTimeoutException("timeout"), online = false)
     assertEquals(FailureKind.OFFLINE, offline.kind)
     assertEquals("Change not confirmed", operationNotice(SocketTimeoutException("timeout"), offline, dryRun = false).title.en())
+    assertEquals(true, notice(UnknownHostException("homelab.example")).body!!.en().startsWith("Nothing was sent."))
   }
 
   @Test
@@ -145,6 +146,16 @@ class OperationNoticeTest {
     val n = operationNotice(SocketTimeoutException("timeout"), ReadFailure.of(SocketTimeoutException("timeout")), dryRun = false, recheck = false)
     assertEquals(emptyList<Fix>(), n.fixes)
     assertEquals(true, n.body!!.en().contains("Look at what the cluster holds"))
+  }
+
+  @Test
+  fun aPrepareThatIsNoDryRunNeitherSaysSoNorOffersACheck() {
+    assertEquals("Change rejected", operationNotice(KubeApiException(422, "bad matcher"), ReadFailure.of(KubeApiException(422, "bad matcher")), dryRun = true, recheck = false).title.en())
+    val timeout = SocketTimeoutException("timeout")
+    operationNotice(timeout, ReadFailure.of(timeout), dryRun = true, recheck = false).let {
+      assertEquals("Not checked", it.title.en())
+      assertEquals(emptyList<Fix>(), it.fixes)
+    }
   }
 
   @Test
