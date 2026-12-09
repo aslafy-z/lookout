@@ -774,15 +774,24 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   message of another day carries its date, the buffer going back to the
   boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy and Share. Copy, Share and Save to… take the lines on screen, as
-  filtered, each with its time as shown, the pod of merged lines, and the
-  level of a structured line. Share hands a plain text file
+  Copy and the menu (Share…, Save to…, Colors from the log). Copy, Share
+  and Save to… take the lines on screen, as filtered, each with its time
+  as shown, the pod of merged lines, and the level of a structured line. Share hands a plain text file
   (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the phone until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
-  lines until tapped. Pods: current or previous run, and a workload's pods
+  lines until tapped. A line written with escape codes (a colored console
+  logger) shows the colors and styles of its SGR codes in the theme's sixteen
+  ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
+  moves, erasing, titles and a link's address are dropped (a link keeps its
+  text), and so are a stray `\r` and other control characters. A code that
+  lost its escape byte on the way (`[32m`) is read in a line that also
+  holds a bare reset `[0m`. The filter, Errors only, Copy, Share, the times
+  read in a line and the resume after a reconnect all use the text without
+  codes. "Colors from the log" in the menu turns the colors off, for every
+  log, and is remembered. Pods: current or previous run, and a workload's pods
   merged by time, each tagged and filterable. A workload's pods are listed
   by its label selector, and at most 20 of them are read and followed, the
   failing ones first, then those that restarted or are not ready, the

@@ -131,6 +131,15 @@ Not colors of the interface:
   color of a screen: where every row is a machine, the hue says nothing.
 - `series` colors tell the pods of a merged log apart and mean nothing
   else. The terminal has the sixteen colors a shell expects.
+- A log line shows the colors its escape codes ask for, from `ansi`:
+  sixteen theme colors (the fail, warn, OK and green hues, the two layer
+  hues, and three grays of text), each readable on the log, on the tint of
+  a line that just came and on an error line (`ContrastTest`). The bright
+  half repeats the normal one; 256 and 24-bit colors take the nearest of
+  the sixteen (`Ansi`, `ui/logs/Ansi.kt`). A background is a faint wash
+  (`ansiWash`, 12 % over the log), never a fill, and an error line drops it
+  for its own. Dim is the faint text, bold the semibold cut. "Colors from
+  the log", in the log's menu, turns them off for every log.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
