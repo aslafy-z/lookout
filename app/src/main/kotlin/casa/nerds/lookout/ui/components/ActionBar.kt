@@ -38,7 +38,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Recovery
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Cause
 
 /** What an action does, which sets its place in an [ActionBar]: reads first, removals last. */
 enum class ActionRole {
@@ -65,9 +70,9 @@ class PageAction(val label: String, val role: ActionRole, val primary: Boolean =
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button as long as the row has room, in
  * that order; the others are in the menu at the end. [reason] says why some are dimmed,
- * [notice] what the last one did, in the failing color when it [failed], in the warning color
- * when it did only [partial]ly what was asked, in the secondary color while what it started is
- * still [working]. A page without actions has no bar.
+ * [notice] what the last one did ([actionNotice]): a note when it worked or is still [working],
+ * an inline notice when it [failed] or did only [partial]ly what was asked. A page without
+ * actions has no bar.
  */
 @Composable
 fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, partial: Boolean = false, working: Boolean = false) {
@@ -77,16 +82,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      notice?.let {
-        val color =
-          when {
-            failed -> MaterialTheme.colorScheme.error
-            partial -> LookoutTheme.colors.healthWarn
-            working -> MaterialTheme.colorScheme.onSurfaceVariant
-            else -> LookoutTheme.colors.healthOk
-          }
-        Text(it, style = MaterialTheme.typography.bodySmall, color = color)
-      }
+      notice?.let { NoticeView(actionNotice(it, failed, partial, working)) }
       // In a pane the buttons gather at the end: why some are dimmed goes in the room they leave at the start.
       val beside = LocalPane.current.large
       if (!beside) reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -216,3 +212,17 @@ private val TARGET = 48.dp
 private val GAP = 8.dp
 
 private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
+
+/**
+ * What the last action of a page answered, as a notice: a green note when it worked, a gray one
+ * while what it started is still [working], red when it [failed], amber when it did only
+ * [partial]ly what was asked.
+ */
+internal fun actionNotice(text: String, failed: Boolean, partial: Boolean, working: Boolean): Notice =
+  when {
+    failed -> Notice(Cause.FAILED, raw(text), tone = Tone.CRITICAL, recovery = Recovery.NONE, scope = Scope.SECTION)
+    partial -> Notice(Cause.FAILED, raw(text), tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
+    working -> Notice(Cause.INFO, raw(text), scope = Scope.SECTION)
+    else -> Notice(Cause.SUCCESS, raw(text), scope = Scope.SECTION)
+  }

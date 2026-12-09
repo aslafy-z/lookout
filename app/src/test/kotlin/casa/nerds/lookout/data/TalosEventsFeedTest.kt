@@ -1,7 +1,8 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosEvent
-import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -46,7 +47,7 @@ class TalosEventsFeedTest {
     val state = feed.await { it.events?.size == 2 }
     assertEquals(setOf(Triple("cp1", "10.0.0.1", "e-10.0.0.1"), Triple("w1", "10.0.0.2", "e-10.0.0.2")), state.events!!.map { Triple(it.machine, it.node, it.event.id) }.toSet())
     assertEquals(2 to 2, state.machines to state.followed)
-    assertEquals(emptyMap<String, Txt>(), state.problems)
+    assertEquals(emptyMap<String, ReadFailure>(), state.problems)
   }
 
   @Test
@@ -73,11 +74,11 @@ class TalosEventsFeedTest {
         batch = 10,
       )
     val broken = feed.await { it.problems.isNotEmpty() }
-    assertEquals(mapOf("cp1" to raw("connection reset")), broken.problems)
+    assertEquals(mapOf("cp1" to raw("connection reset")), broken.problems.mapValues { it.value.sentence })
     assertEquals(listOf("a", "b"), broken.events!!.map { it.event.id })
     val resumed = feed.await { it.events?.size == 3 }
     assertEquals(listOf("a", "b", "c"), resumed.events!!.map { it.event.id })
-    assertEquals(emptyMap<String, Txt>(), resumed.problems)
+    assertEquals(emptyMap<String, ReadFailure>(), resumed.problems)
     assertEquals(listOf("tail", "b"), asked.toList())
   }
 
@@ -112,5 +113,19 @@ class TalosEventsFeedTest {
     val first = state.events!!.filter { it.machine == "m01" }
     assertEquals("10.0.0.1-20", first.first().event.id)
     assertNull(state.events.firstOrNull { it.machine == "m13" })
+  }
+
+  @Test
+  fun machinesThatFailAlikeAreOnePartAndARoleIsNotAMachineThatDoesNotAnswer() {
+    val expired = ReadFailure.of(GrpcException(16, "authentication handshake failed"))
+    val role = ReadFailure.of(GrpcException(7, "not authorized"))
+    val n = talosEventsNotice(mapOf("cp1" to expired, "cp2" to expired, "w1" to role), machines = 6)!!
+    assertEquals("Talos events of 3 of 6 machines not read", n.title.en())
+    assertEquals(listOf("cp1, cp2", "w1"), n.parts.map { it.title.en() })
+    assertEquals(listOf(Tone.CRITICAL, Tone.NEUTRAL), n.parts.map { it.tone })
+    assertEquals(Tone.CRITICAL, n.loudest)
+    assertEquals(Glyph.PARTIAL, n.glyph)
+    assertEquals(listOf(Fix.TALOS_SETTINGS), n.fixes)
+    assertEquals(null, talosEventsNotice(emptyMap(), 6))
   }
 }

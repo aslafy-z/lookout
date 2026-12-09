@@ -195,7 +195,6 @@
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
     <string name="events_talos">Talos machines</string>
-    <string name="events_talos_problem">Talos events of %1$s: %2$s</string>
     <string name="events_talos_capped">Talos events of the first %1$d of %2$d machines</string>
     <string name="events_filter_placeholder">Object, reason or message</string>
     <string name="events_facet_namespace">Namespace</string>
@@ -298,6 +297,10 @@
     <string name="managed_upgrade_body">A new chart or new values put Git\'s state back. Make the change in Git to keep it.</string>
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
+    <plurals name="events_talos_partial">
+        <item quantity="one">Talos events of %1$d of %2$d machine not read</item>
+        <item quantity="other">Talos events of %1$d of %2$d machines not read</item>
+    </plurals>
     <string name="clock_yesterday">yesterday %1$s</string>
     <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>

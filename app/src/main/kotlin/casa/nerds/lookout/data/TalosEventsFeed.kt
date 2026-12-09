@@ -17,13 +17,15 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plural
 
 /** What is known of the events of a cluster's Talos machines. */
 data class TalosEventsState(
   /** Null until a machine answered or failed. */
   val events: List<MachineEvent>? = null,
-  /** Why the stream of a machine is down, by the machine's name. */
-  val problems: Map<String, Txt> = emptyMap(),
+  /** Why the stream of a machine is down, by the machine's name, put in its kind. */
+  val problems: Map<String, ReadFailure> = emptyMap(),
   /** How many machines run Talos, and how many of them are followed. */
   val machines: Int = 0,
   val followed: Int = 0,
@@ -53,7 +55,7 @@ class TalosEventsFeed(
         val all = machines()
         val followed = all.take(MAX_MACHINES)
         kept.keys.retainAll(followed.map { it.first }.toSet())
-        val problems = HashMap<String, Txt>()
+        val problems = HashMap<String, ReadFailure>()
         var answered = kept.isNotEmpty()
         fun publish() {
           trySend(TalosEventsState(if (answered) kept.values.flatten() else null, problems.toMap(), all.size, followed.size))
@@ -85,7 +87,7 @@ class TalosEventsFeed(
                 if (after != null) kept.remove(name)
                 // One sentence a machine: its kind's, else what Talos said, in the few words of its calls.
                 val failure = ReadFailure.of(e)
-                problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) grpcFailure(e.code, e.message.orEmpty()) else failure.sentence
+                problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) failure.copy(sentence = grpcFailure(e.code, e.message.orEmpty())) else failure
                 answered = true
                 publish()
                 delay(backoff)
@@ -119,4 +121,25 @@ class TalosEventsFeed(
     private const val FIRST_RETRY = 2_000L
     private const val MAX_RETRY = 60_000L
   }
+}
+
+/**
+ * The machines whose Talos events do not come, as one partial notice of the [machines] there
+ * are: one part per failure, naming the machines it holds, so an expired talosconfig is one
+ * part for every machine rather than the same sentence once a machine, and a refused role is
+ * not told as a machine that does not answer. Null when every machine answers.
+ */
+fun talosEventsNotice(problems: Map<String, ReadFailure>, machines: Int): Notice? {
+  if (problems.isEmpty()) return null
+  val parts =
+    problems.entries
+      .groupBy({ (_, f) -> f.kind to f.sentence }, { it.key })
+      .map { (key, names) -> key to names.sorted() }
+      .sortedBy { (_, names) -> names.first() }
+      .map { (key, names) ->
+        val (kind, sentence) = key
+        kind.toNotice().onTalos().copy(title = Txt.Raw(names.joinToString(", ")), body = sentence, scope = Scope.ROW)
+      }
+  val fixes = parts.flatMap { it.fixes }.distinct()
+  return Notice(Cause.FAILED, plural(R.plurals.events_talos_partial, machines, problems.size, machines), tone = Tone.NEUTRAL, recovery = if (Fix.RETRY in fixes) Recovery.AUTOMATIC else Recovery.PERSON, scope = Scope.SECTION, fixes = fixes, parts = parts)
 }
