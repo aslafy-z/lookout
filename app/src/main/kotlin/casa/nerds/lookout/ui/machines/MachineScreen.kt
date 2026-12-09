@@ -78,7 +78,7 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.line
@@ -202,7 +202,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadProblem(s.failure, Modifier.padding(16.dp)) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadFailed(s.failure, Modifier.padding(16.dp), onRetry = pull) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -428,7 +428,7 @@ fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
   val error = state.error
   when {
     error == null -> Reading(reading)
-    detail -> ReadProblem(error)
+    detail -> ReadFailed(error)
     else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
   }
 }

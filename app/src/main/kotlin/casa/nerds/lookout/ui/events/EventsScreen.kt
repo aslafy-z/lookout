@@ -4,6 +4,7 @@ import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
@@ -140,12 +141,12 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-      is EventsUiState.Failed -> Message(s.problem.line(R.string.events_failed), null, null)
+      is EventsUiState.Failed -> ReadFailed(s.problem, Modifier.padding(16.dp), other = R.string.events_failed, onRetry = viewModel::refresh)
       is EventsUiState.Live ->
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
-            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, onRetry = viewModel::refresh, navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
@@ -271,7 +272,7 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: () -> Unit, navigate: (NavKey) -> Unit) {
   // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
   val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
   val now = Instant.now()
@@ -289,7 +290,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     if (state.problem != null) {
-      item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
+      item(key = "problem") { ReadFailed(state.problem, Modifier.padding(4.dp), other = R.string.events_failed, onRetry = onRetry) }
     }
     state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
     if (!state.query.isEmpty) {
@@ -389,7 +390,7 @@ private fun TalosNotes(talos: TalosEventsState) {
   if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
   Selectable(Modifier.padding(4.dp)) {
     Column {
-      talos.problems.toSortedMap().forEach { (machine, why) -> Text(stringResource(R.string.events_talos_problem, machine, why.text()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+      talos.problems.toSortedMap().forEach { (machine, why) -> ReadFailed(stringResource(R.string.events_talos_problem, machine, why.text())) }
       if (talos.followed < talos.machines) {
         Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }

@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NodeUsageParse
@@ -88,9 +89,10 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
       UsageCard(stringResource(R.string.metrics_cpu), now.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
       UsageCard(stringResource(R.string.metrics_memory), now.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
     }
-    val error = usage?.error?.line(R.string.metrics_unreachable) ?: if (usage == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
+    val failure = usage?.error
     when {
-      error != null -> SourceLine(error)
+      failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } })
+      usage == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
       now != null -> SourceLine(stringResource(R.string.top_source, source))
       read == null -> Reading(stringResource(R.string.metrics_reading_now), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_node_unread))
@@ -131,9 +133,10 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
   val loaded = read?.collectOnPage()?.value
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
-    val error = loaded?.error?.line(R.string.metrics_unreachable) ?: if (read == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
+    val failure = loaded?.error
     when {
-      error != null -> SourceLine(error)
+      failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { read.refresh(Priority.USER) })
+      read == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
       loaded?.value == null -> Reading(stringResource(R.string.metrics_reading, METRICS_SERVER), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_source, METRICS_SERVER))
     }

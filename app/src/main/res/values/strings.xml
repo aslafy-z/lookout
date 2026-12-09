@@ -239,6 +239,7 @@
     <string name="metrics_none">No metrics found, or they are turned off</string>
     <string name="metrics_source_generic">metrics</string>
     <string name="events_failed">Cannot read the cluster: %1$s</string>
+    <string name="read_retry">Retry</string>
     <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
@@ -680,7 +681,6 @@
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_reading_now">Reading what it uses now…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
-    <string name="metrics_retry">Retry</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
     <string name="mimir_tenant">Tenant</string>
     <string name="mimir_tenant_change">Change</string>
@@ -722,7 +722,6 @@
     <string name="metrics_restarts_scale">%1$s per bar · %2$s</string>
     <string name="metrics_restarts_described">Restarts over the last %2$s: %1$d</string>
     <string name="load_no_cluster">No cluster selected.</string>
-    <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_updating">Updating</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
