@@ -4,6 +4,8 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.OwnerKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -36,6 +38,7 @@ import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.NowSnapshot
+import casa.nerds.lookout.store.SavedOwner
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.ui.integrations.Views
 import java.time.Duration
@@ -165,6 +168,8 @@ sealed interface NowUiState {
     val argoSyncs: List<Change.ArgoSync> = emptyList(),
     /** The Argo CD app of each workload an app manages: a failing workload's item opens it. */
     val owners: Map<WorkloadRef, Owner> = emptyMap(),
+    /** The owners a snapshot kept, of its failing workloads: until Argo CD's apps are read again ([withSavedOwners]). */
+    val savedOwners: Map<WorkloadRef, Owner> = emptyMap(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
     /** The Argo CD apps with something under way and no trouble: listed after every item, in no count. Never saved: it is told live. */
     val argoUnderWay: List<AttentionItem.ArgoUnderWay> = emptyList(),
@@ -212,6 +217,20 @@ internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
   )
 }
 
+/**
+ * The owners a snapshot kept stand in until Argo CD's apps are read again, unless Argo CD is found
+ * gone: the owner line of a failing workload's card is there from the first frame instead of
+ * coming in later and pushing the list down.
+ */
+internal fun NowUiState.Ready.withSavedOwners(): NowUiState.Ready =
+  if (NowPart.GIT_OPS in saved && !(integrationsFound && !argo) && savedOwners.isNotEmpty()) copy(owners = savedOwners + owners) else this
+
+/** The Argo CD apps of the failing workloads listed, which a snapshot keeps. */
+internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
+  val failing = core.orEmpty().filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload }
+  return failing.mapNotNull { w -> owners[w]?.takeIf { it.kind == OwnerKind.ARGO_APP }?.let { o -> (o.target as? ObjectKey)?.let { SavedOwner(w, it) } } }
+}
+
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
@@ -238,7 +257,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -254,7 +273,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)

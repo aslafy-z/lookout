@@ -359,6 +359,8 @@ private fun NowContent(
   val pane = LocalPane.current
   val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val entries = s.list?.entries.orEmpty()
+  // On a large screen a failing workload's card names its owner from the first frame, as the snapshot kept it.
+  val owned = if (pane.large) s.withSavedOwners() else s
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
@@ -523,7 +525,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), s.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -537,7 +539,7 @@ private fun NowContent(
           if (open) {
             itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), s.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }

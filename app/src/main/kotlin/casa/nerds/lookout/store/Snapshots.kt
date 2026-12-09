@@ -4,6 +4,8 @@ import android.content.Context
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.ObjectKey
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +88,12 @@ data class NowSnapshot(
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),
+  /** The Argo CD app of each failing workload listed, so its item names it from the first frame. */
+  val owners: List<SavedOwner> = emptyList(),
 )
+
+/** The Argo CD app [app] (its page) that manages [workload]. */
+@Serializable data class SavedOwner(val workload: WorkloadRef, val app: ObjectKey)
 
 /** The events Events last showed for a cluster, for a cold start. */
 @Serializable data class EventsSnapshot(val events: List<casa.nerds.lookout.kube.KubeEvent>, val savedAt: Long)
