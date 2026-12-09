@@ -130,8 +130,9 @@ class LookoutApplication : Application() {
 
   /**
    * The phone's default network, null while it has none; a new collector gets the current one
-   * first. A live stream on a network that went away can hang without failing, so live logs open
-   * their streams again when it changes. Registered while someone collects it.
+   * first, read from the system then, so what comes after it is a change. A live stream on a
+   * network that went away can hang without failing, so live logs open their streams again when
+   * it changes. Registered while someone collects it.
    */
   val defaultNetwork: Flow<Network?> by lazy {
     callbackFlow {
@@ -141,6 +142,8 @@ class LookoutApplication : Application() {
               close()
               return@callbackFlow
             }
+        // The callback says nothing while there is no network: the first value is read here.
+        trySend(manager.activeNetwork)
         val callback =
           object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -155,7 +158,8 @@ class LookoutApplication : Application() {
         awaitClose { manager.unregisterNetworkCallback(callback) }
       }
       .distinctUntilChanged()
-      .shareIn(appScope, SharingStarted.WhileSubscribed(), replay = 1)
+      // The last network is forgotten once nobody collects: a later collector starts from the network then.
+      .shareIn(appScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
   }
 
   /** Whether the phone has a network that reaches the internet, as the system says now. */

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -252,9 +253,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
-   * second, so lines of that second come again).
+   * second, so lines of that second come again). Over HTTP/1.1, which has no ping, a stream
+   * quiet for [idleMs] ends with [StreamIdleException]: its connection may be gone without a word.
    */
-  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}): Flow<String> = callbackFlow {
+  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}, idleMs: Long = STREAM_IDLE_MS): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
     launch(STREAMS) {
@@ -263,7 +265,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           if (!response.isSuccessful) throw KubeApiException.from(response)
           answered()
           val source = response.body.source()
-          while (true) send(source.readUtf8Line() ?: break)
+          val pinged = response.protocol == Protocol.HTTP_2
+          if (!pinged) source.timeout().timeout(idleMs, TimeUnit.MILLISECONDS)
+          try {
+            while (true) send(source.readUtf8Line() ?: break)
+          } catch (e: java.net.SocketTimeoutException) {
+            throw if (pinged) e else StreamIdleException(idleMs)
+          }
         }
         close()
       } catch (e: Exception) {
@@ -348,6 +356,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     /** How often an open stream's connection is pinged: one that does not answer fails within twice this. */
     private const val STREAM_PING_SECONDS = 15L
 
+    /** How long a followed log over HTTP/1.1 (no ping) may stay quiet before it is opened again. */
+    const val STREAM_IDLE_MS = 120_000L
+
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
       ignoreUnknownKeys = true
@@ -409,6 +420,9 @@ sealed interface WatchEvent<out T> {
 }
 
 /** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
+/** A followed log said nothing for [idleMs] on a connection with no ping: it is opened again, quietly. */
+class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms")
+
 class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {

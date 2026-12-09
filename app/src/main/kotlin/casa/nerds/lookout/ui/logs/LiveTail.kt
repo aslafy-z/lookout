@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.batched
+import casa.nerds.lookout.kube.StreamIdleException
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -55,27 +56,36 @@ data class Reconnected(val at: Instant, val away: Int)
 /**
  * Drops what a stream opened again sends a second time: the lines up to the last one [shown] of
  * its source. With times (a pod's log, read again from the second of its last line), a line older
- * than that one goes, and one of the same time goes when it was shown. Without (a Talos service
- * replaying its last lines), the lines up to where the last ones shown appear go; a replay that
- * does not hold them has a gap before it and is kept whole ([settle]).
+ * than that one goes, and one of the same time goes when it was shown; a line without a time of
+ * its own (a stack trace's next line) goes with the line before it, unless that is the last one
+ * shown. Without (a Talos service replaying its last lines), the lines up to where the last ones
+ * shown appear go; a replay that does not hold them has a gap before it and is kept whole
+ * ([settle]).
  */
 class Resume(shown: List<LogLine>) {
-  private val at = shown.lastOrNull()?.instant
+  private val last = shown.lastOrNull()
+  private val at = last?.instant
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.takeLastWhile { it.instant == at }.toHashSet()
   private val anchor = if (at == null) shown.takeLast(ANCHOR) else emptyList()
   private val held = ArrayList<LogLine>()
   private var through = at == null && anchor.isEmpty()
 
+  /** Without times: whether lines are held until the last ones shown appear in the replay. */
+  val holding: Boolean
+    get() = at == null && !through
+
+  /** With times: whether the line before was dropped, which a line without a time follows. */
+  private var dropping = false
+
   /** The lines of [line] to show: none while it may still be a line shown before. */
   fun take(line: LogLine): List<LogLine> {
     if (through) return listOf(line)
     if (at != null) {
-      val time = line.instant ?: return listOf(line)
-      return when {
-        time.isBefore(at) -> emptyList()
-        time == at && line in sameTime -> emptyList()
-        else -> listOf(line)
-      }
+      val time = line.instant ?: return if (dropping) emptyList() else listOf(line)
+      val drop = time.isBefore(at) || time == at && line in sameTime
+      // What follows the last line shown was not shown.
+      dropping = drop && line != last
+      return if (drop) emptyList() else listOf(line)
     }
     held += line
     if (held.size >= anchor.size && held.subList(held.size - anchor.size, held.size) == anchor) {
@@ -111,7 +121,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * [silenceAnswers] a while without failing, for a stream that cannot tell): a stream that
  * ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
- * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
+ * source ([Resume]: the lines it sent, which [shown] gives at first), so nothing is lost or
+ * shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
  * went to the background); [reopen] opens again the ones that are not over. While a stream is
  * down, the page that runs this waits for it ([PageReads], an overdue read). Sources come and go
@@ -147,9 +158,29 @@ class LiveTail(
   val lastLineAt: StateFlow<Instant?> = _lastLineAt.asStateFlow()
 
   private val jobs = HashMap<String, Job>()
-  private val incoming = Channel<LogLine>(Channel.UNLIMITED)
+
+  /** The lines of the log shown, batched by [batches]; each [start] has its own, so no line of a log cleared reaches the next. */
+  private var incoming = Channel<LogLine>(Channel.UNLIMITED)
   private var batches: Job? = null
   private var stoppedAt: Instant? = null
+
+  /** Between [stop] and a [reopen] of all: the screen is away, and no stream opens. */
+  private var stopped = false
+
+  /** The sources [start] or [add] gave while [stopped], opened for the first time by [reopen]. */
+  private val unopened = HashSet<String>()
+
+  /**
+   * The last lines each source sent, as many as [Resume] looks at: a stream opened again follows
+   * on from them, not from the screen, which lacks the ones still in the batch.
+   */
+  private val sent = HashMap<String, ArrayDeque<LogLine>>()
+
+  /**
+   * The time of the last line of each source that had one, which its stream opened again starts
+   * from: kept here, since a quiet source's lines can leave the lines the screen keeps.
+   */
+  private val sentAt = HashMap<String, Instant>()
 
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
@@ -158,26 +189,49 @@ class LiveTail(
   fun start(sources: List<String>) {
     clear()
     _states.value = sources.associateWith { TailState.Live }
-    if (batches?.isActive != true) batches = scope.launch { incoming.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
-    sources.forEach { follow(it, reconnect = false) }
+    val lines = Channel<LogLine>(Channel.UNLIMITED).also { incoming = it }
+    batches = scope.launch { lines.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
+    sources.forEach(::first)
   }
 
   /** Opens a stream for [source] too, which joined the log (a new pod of the workload). */
   fun add(source: String) {
     if (source in _states.value) return
     _states.update { it + (source to TailState.Live) }
-    follow(source, reconnect = false)
+    first(source)
+  }
+
+  /** Opens [source]'s stream for the first time, or once the screen is back. */
+  private fun first(source: String) {
+    if (stopped) unopened += source else follow(source, reconnect = false)
+  }
+
+  /** Opens the stream of [source] again, though it failed or was over: its container runs now. It follows on from its last line. */
+  fun revive(source: String) {
+    if (source !in _states.value) return
+    synchronized(jobs) { jobs.remove(source)?.cancel() }
+    set(source, TailState.Live)
+    first(source)
   }
 
   /** Closes the stream of [source] and forgets it: it left the log, and a marker says so. */
   fun remove(source: String) {
     synchronized(jobs) { jobs.remove(source)?.cancel() }
+    sent.remove(source)
+    sentAt.remove(source)
+    unopened.remove(source)
     _states.update { it - source }
   }
 
-  /** Closes every stream and forgets them: another log is shown. */
+  /** Closes every stream and forgets them, with the lines still on their way: another log is shown. */
   fun clear() {
-    stop()
+    cancel()
+    batches?.cancel()
+    batches = null
+    incoming.close()
+    sent.clear()
+    sentAt.clear()
+    unopened.clear()
     stoppedAt = null
     away = 0
     _states.value = emptyMap()
@@ -185,24 +239,31 @@ class LiveTail(
     _settled.value = false
   }
 
-  /** Closes every stream and keeps how each stood, to [reopen] them later. */
+  /** Closes every stream and keeps how each stood, to [reopen] them later; none opens meanwhile. */
   fun stop() {
+    cancel()
+    stopped = true
+    if (stoppedAt == null && _states.value.isNotEmpty()) stoppedAt = clock()
+  }
+
+  private fun cancel() =
     synchronized(jobs) {
       jobs.values.forEach { it.cancel() }
       jobs.clear()
     }
-    if (stoppedAt == null && _states.value.isNotEmpty()) stoppedAt = clock()
-  }
 
   /**
    * Opens again the streams that are not over: with [all], every one that is not open now (the
    * screen came back); else only the broken ones, at once and with their attempts anew (a person
    * asked). With [force], open ones too: the network changed, and a stream on the old one may hang
-   * without ever failing.
+   * without ever failing. After [stop], only [all] opens any: the screen is back.
    */
   fun reopen(all: Boolean, force: Boolean = false) {
+    if (stopped && !all) return
+    stopped = false
     val since = stoppedAt
     stoppedAt = null
+    unopened.toList().also { unopened.clear() }.forEach { if (it in _states.value) follow(it, reconnect = false) }
     _states.value.forEach { (source, state) ->
       val running = synchronized(jobs) { jobs[source]?.isActive == true }
       val broken = state is TailState.Reconnecting || state is TailState.Failed
@@ -224,16 +285,18 @@ class LiveTail(
   private fun follow(source: String, reconnect: Boolean) {
     val job =
       scope.launch {
+        val incoming = incoming
         var reopening = reconnect
         var attempt = 0
         while (true) {
-          val resume = Resume(shown(source))
-          val since = shown(source).lastOrNull { it.instant != null }?.instant
+          val resume = Resume(sentBy(source))
+          val since = sentAt[source]
           var broke: Exception? = null
           var healthy = false
           try {
             coroutineScope {
               var caughtUp = 0
+              var received = 0
               // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
               val answered = CompletableDeferred<Unit>()
               // A stream that says nothing for a while ends the log's wait for lines; one whose source
@@ -247,9 +310,13 @@ class LiveTail(
               val settling =
                 launch {
                   answered.await()
-                  delay(SETTLE_MS)
+                  // A replay without times is over once its lines stop coming a while: on a slow link it takes longer than that.
+                  do {
+                    val before = received
+                    delay(SETTLE_MS)
+                  } while (resume.holding && received != before)
                   quiet.cancel()
-                  resume.settle().forEach { incoming.send(it) }
+                  resume.settle().forEach { send(incoming, source, it) }
                   healthy = true
                   _settled.value = true
                   attempt = 0
@@ -258,20 +325,23 @@ class LiveTail(
                 }
               open(source, since) { answered.complete(Unit) }.collect { line ->
                 answered.complete(Unit)
+                received++
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
-                  incoming.send(shownLine)
+                  send(incoming, source, shownLine)
                 }
               }
               settling.cancel()
               quiet.cancel()
-              resume.settle().forEach { incoming.send(it) }
+              resume.settle().forEach { send(incoming, source, it) }
             }
           } catch (e: CancellationException) {
             throw e
           } catch (e: Exception) {
             broke = e
           }
+          // Quiet longer than a connection with no ping can be trusted: opened again at once, as it stood; a dead one fails there.
+          if (broke is StreamIdleException && healthy) continue
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
           val end =
@@ -306,6 +376,26 @@ class LiveTail(
     synchronized(jobs) { jobs[source] = job }
   }
 
+  /** The last lines [source] sent; at its first opening, the ones shown of it. */
+  private fun sentBy(source: String): List<LogLine> =
+    sent
+      .getOrPut(source) {
+        val shown = shown(source)
+        shown.lastOrNull { it.instant != null }?.instant?.let { sentAt[source] = it }
+        ArrayDeque(shown.takeLast(KEPT))
+      }
+      .toList()
+
+  /** Sends [line] of [source] on to the batch, and keeps it as the last one [source] sent. */
+  private suspend fun send(incoming: Channel<LogLine>, source: String, line: LogLine) {
+    val last = sent.getOrPut(source) { ArrayDeque() }
+    last.addLast(line)
+    line.instant?.let { sentAt[source] = it }
+    // As many as [Resume] reads: its last [Resume.ANCHOR], or every last one of the same time.
+    while (last.size > KEPT || last.size > Resume.ANCHOR && (line.instant == null || last.first().instant != line.instant)) last.removeFirst()
+    incoming.send(line)
+  }
+
   /** [source] is open again after [caughtUp] lines written while it was down. */
   private fun cameBack(source: String, caughtUp: Int) {
     synchronized(this) { away += caughtUp }
@@ -332,5 +422,8 @@ class LiveTail(
     const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
+
+    /** The most last lines kept of a source for [Resume]: lines of one same time beyond that are rare. */
+    private const val KEPT = 1_000
   }
 }

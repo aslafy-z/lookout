@@ -191,11 +191,17 @@ fun LogPane(
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
         LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
         LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
+        LogBody.HIDDEN ->
+          Column {
+            Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            tail?.invoke()
+          }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
@@ -238,18 +244,23 @@ internal enum class LogBody {
   FAILED,
   READING,
   EMPTY,
+
+  /** There are lines, and the filters hide them all. */
+  HIDDEN,
   LINES,
 }
 
 /**
  * What the lines area shows: a failure with no line to keep, the skeleton while lines are read
- * (the first ones, or older ones the filter needs), the empty answer, or the lines.
+ * (the first ones, or older ones the filter needs), the empty answer, lines all [hidden] by the
+ * filters, or the lines.
  */
-internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean): LogBody =
+internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false): LogBody =
   when {
     !empty -> LogBody.LINES
     failed -> LogBody.FAILED
     reading -> LogBody.READING
+    hidden -> LogBody.HIDDEN
     else -> LogBody.EMPTY
   }
 

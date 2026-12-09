@@ -2,6 +2,11 @@ package casa.nerds.lookout.ui.logs
 
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.ContainerState
+import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.StateRunning
+import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.kube.StreamIdleException
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.time.Instant
@@ -14,6 +19,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -223,6 +229,172 @@ class LiveTailTest {
     val held = listOf("7", "8").flatMap { gap.take(plain(it)) }
     assertEquals(emptyList<LogLine>(), held)
     assertEquals(listOf("7", "8"), gap.settle().map { it.text })
+  }
+
+  @Test
+  fun resumeWithTimesDropsReplayedLinesWithoutTime() {
+    // A continuation line (a stack trace's) has no time of its own: it goes with the line before it.
+    val cont = LogLine(null, "    at Foo.bar(Foo.kt:1)")
+    val shown = listOf(line(1, "panic"), cont, line(2, "b"))
+    val resume = Resume(shown)
+    assertEquals(listOf("c"), listOf(line(1, "panic"), cont, line(2, "b"), line(3, "c")).flatMap { resume.take(it) }.map { it.text })
+    // One written after the last line shown was not shown: it stays.
+    val after = Resume(listOf(line(1, "a"), line(2, "b")))
+    assertEquals(listOf("    at Foo.bar(Foo.kt:1)", "c"), listOf(line(1, "a"), line(2, "b"), cont, line(3, "c")).flatMap { after.take(it) }.map { it.text })
+  }
+
+  @Test
+  fun aClearedLogDeliversNothingToTheNextOne() = runTest {
+    // Another container, run or pod is shown while lines of the old streams wait in the batch.
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "old container"))
+    runCurrent()
+    f.tail.clear()
+    f.screen.clear()
+    f.tail.start(listOf("web"))
+    runCurrent()
+    advanceTimeBy(LiveTail.BATCH_MS + 50)
+    assertEquals(emptyList<String>(), f.screen.map { it.text })
+  }
+
+  @Test
+  fun forcedReopenDoesNotDoubleALineStillInTheBatch() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].send(line(2, "b"))
+    runCurrent()
+    // "b" is sent but not delivered yet (the batch window) when the network changes.
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    f.opens[1].send(line(1, "a"))
+    f.opens[1].send(line(2, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("a", "b"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aQuietSourceKeepsItsResumePointWhenItsLinesLeaveTheScreen() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // A noisy pod next to it pushes its only line out of the lines kept.
+    f.screen.clear()
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    assertEquals(t0.plusSeconds(1), f.sinces[1])
+    f.opens[1].send(line(1, "a"))
+    f.opens[1].send(line(2, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("b"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun nothingOpensWhileTheScreenIsAway() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.stop()
+    // The first load ends in the background, and a pod joins meanwhile.
+    f.tail.start(listOf("web"))
+    f.tail.add("web-2")
+    runCurrent()
+    advanceTimeBy(60_000)
+    assertEquals(0, f.opens.size)
+    f.tail.reopen(all = true)
+    runCurrent()
+    assertEquals(2, f.opens.size)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertTrue(f.tail.states.value.values.all { it == TailState.Live })
+  }
+
+  @Test
+  fun aSlowReplayWithoutTimesIsNotShownTwice() = runTest {
+    fun plain(t: String) = LogLine(null, t)
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // A slow link: the replay takes longer than SETTLE_MS, a line every 600 ms.
+    (1..5).forEach {
+      f.opens[1].send(plain("$it"))
+      advanceTimeBy(600)
+    }
+    f.opens[1].send(plain("6"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aFailedPodWhoseContainerRunsNowStreamsAgain() = runTest {
+    // A pod joined while its image was pulling: its log was refused until its attempts ran out.
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    repeat(LiveTail.ATTEMPTS + 1) { i ->
+      f.opens[i].close(IOException("container is waiting to start"))
+      runCurrent()
+      if (i < LiveTail.ATTEMPTS) advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    val failed = f.tail.states.value["web"]
+    assertTrue(failed is TailState.Failed)
+    val waiting = ContainerStatus(name = "app", state = ContainerState(waiting = StateWaiting("ContainerCreating")))
+    val running = ContainerStatus(name = "app", state = ContainerState(running = StateRunning("2026-12-09T05:52:00Z")))
+    assertFalse(reopens(failed, waiting, null))
+    assertFalse(reopens(TailState.Live, running, null))
+    assertTrue(reopens(failed, running, null))
+    // Opened again once per start of the container: a stream that fails on a running container stays failed.
+    assertFalse(reopens(failed, running, "2026-12-09T05:52:00Z"))
+    f.tail.revive("web")
+    runCurrent()
+    f.opens.last().send(line(1, "started"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(listOf("started"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aStreamThatEndedWithItsContainerOpensAgainOnceItRunsAgain() {
+    // The container exited and restarted before the first read of the pods: the restart count never changed.
+    val exited = TailState.Ended(TailEnd.Exited(1, t0))
+    val running = ContainerStatus(name = "app", restartCount = 1, state = ContainerState(running = StateRunning("2026-12-09T05:51:04Z")))
+    val crashLooping = ContainerStatus(name = "app", restartCount = 1, state = ContainerState(waiting = StateWaiting("CrashLoopBackOff")))
+    assertTrue(reopens(exited, running, null))
+    assertFalse(reopens(exited, crashLooping, null))
+    assertFalse(reopens(TailState.Ended(TailEnd.Deleted), running, null))
+  }
+
+  @Test
+  fun aQuietStreamWithoutPingOpensAgainQuietly() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Over HTTP/1.1 nothing came for a while: the stream ends as idle.
+    f.opens[0].close(StreamIdleException(120_000))
+    runCurrent()
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(2, f.opens.size)
+    assertEquals(t0.plusSeconds(1), f.sinces[1])
+    assertNull(f.tail.reconnected.value)
+  }
+
+  @Test
+  fun aPodDeletedWhileFollowedIsNotReadAgain() {
+    // Another container is picked after web-b was deleted: its stream would only answer 404.
+    assertEquals(listOf("web-a", "web-c"), readAgain(listOf("web-a", "web-b", "web-c"), setOf("web-b"), listOf("web-a", "web-c", "web-d"), 3))
+    // Every pod read is gone: the next ones of the workload are read.
+    assertEquals(listOf("web-d"), readAgain(listOf("web-b"), setOf("web-b"), listOf("web-d"), 3))
   }
 
   @Test

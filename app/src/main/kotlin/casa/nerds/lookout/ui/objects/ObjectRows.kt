@@ -23,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -50,6 +49,7 @@ import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.widen
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -94,19 +94,9 @@ internal fun SeeAll(total: Int, search: String?, open: Boolean, counted: Boolean
 
 /**
  * A row reaches [BLEED] into the page's gutter on each side, the start padding of a [ListRow]:
- * its pressed shape has room, and its glyph and text line up with the section titles.
+ * its glyph and text line up with the section titles.
  */
-internal fun Modifier.bleed(): Modifier =
-  layout { measurable, constraints ->
-    val extra = BLEED.roundToPx()
-    if (!constraints.hasBoundedWidth) {
-      val p = measurable.measure(constraints)
-      return@layout layout(p.width, p.height) { p.place(0, 0) }
-    }
-    val width = constraints.maxWidth + 2 * extra
-    val p = measurable.measure(constraints.copy(minWidth = (constraints.minWidth + 2 * extra).coerceAtMost(width), maxWidth = width))
-    layout(constraints.maxWidth, p.height) { p.place(-extra, 0) }
-  }
+internal fun Modifier.bleed(): Modifier = widen(BLEED)
 
 private val BLEED = 8.dp
 
@@ -165,7 +155,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
       c.failing -> Health.FAIL
       else -> Health.PENDING
     }
-  ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+  ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
     NameLine(name) { FoldChevron(open) }
     c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val restarts = s?.restartCount ?: 0
@@ -193,7 +183,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
 @Composable
 internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
   val health = ObjectLists.health(p)
-  ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+  ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
     NameLine(p.metadata.name) { OpensChevron() }
     Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
   }
@@ -206,7 +196,7 @@ internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
 @Composable
 internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> Unit) {
   val target = e.pod?.let { ObjectKey("Pod", namespace, it) }
-  ListRow(onClick = { target?.let(navigate) }, enabled = target != null, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) }) {
+  ListRow(onClick = { target?.let(navigate) }, enabled = target != null, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) }) {
     if (target != null) NameLine(e.pod.orEmpty()) { OpensChevron() }
     else Selectable { Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     if (e.pod != null) Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -231,7 +221,7 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
   ListRow(
     onClick = { if (folds) open = !open else target?.let(navigate) },
     enabled = e.tap != RowTap.NONE,
-    modifier = Modifier.bleed(),
+    modifier = Modifier.bleed(), edge = BLEED,
     // A published host has its browser control at the end of the row, centered on its two lines.
     verticalAlignment = if (e.url != null) Alignment.CenterVertically else Alignment.Top,
     leading = health?.let { { RowGlyph(it) } },
