@@ -26,6 +26,12 @@ class UpdateSettings internal constructor(private val prefs: SharedPreferences, 
   /** False when an app store installed Lookout: the store updates it, and nothing of this feature shows or runs. */
   val sideloaded: Boolean = isSideload(installer, packageName)
 
+  /**
+   * Lookout installed the running build itself: an update the person confirmed in it. An install
+   * by adb, a file manager or a store names another installer.
+   */
+  val selfInstalled: Boolean = installer == packageName
+
   /** Whether this install can update itself: sideloaded, and a build of a release channel. */
   val available: Boolean = sideloaded && installed.channel != null
 
