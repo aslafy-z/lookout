@@ -59,7 +59,7 @@ sealed interface FleetUiState {
   data class Ready(
     val cluster: String,
     /** The key of the cluster the machines are of: for a moment after a switch, the one before. */
-    val key: String = "",
+    val key: String,
     /** Null until the node list answered once. */
     val machines: List<FleetMachine>? = null,
     /** The pods by the machine they run on, for rows painted after the pod list arrived. */
