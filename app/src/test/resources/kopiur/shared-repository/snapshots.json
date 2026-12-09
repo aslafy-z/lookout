@@ -1,0 +1,614 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "app",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "app-often"
+    },
+    "name": "app-often-20261209025202",
+    "namespace": "team-a",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "app-often"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "app"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T02:54:28.753950901+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:54:26Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:26Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:03Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:24Z",
+      "message": "credential Secret(s) projected into the mover namespace",
+      "observedGeneration": 1,
+      "reason": "Projected",
+      "status": "True",
+      "type": "CredentialsAvailable"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T02:54:24.141914888+00:00"
+    },
+    "logTail": "Snapshot created: e6c36fd19815e842665d625609686651",
+    "observedGeneration": 1,
+    "origin": "scheduled",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": true
+     },
+     "repository": {
+      "kind": "ClusterRepository",
+      "name": "shared"
+     },
+     "sources": [
+      {
+       "pvc": "team-a/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "team-a",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "kopiaSnapshotID": "e6c36fd19815e842665d625609686651"
+    },
+    "stats": {
+     "filesNew": 1,
+     "sizeBytes": 3000000
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T02:54:25.820816838+00:00",
+     "startTime": "2026-12-09T02:54:25.805465202+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T03:00:01Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "app",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "app-often"
+    },
+    "name": "app-often-20261209030000",
+    "namespace": "team-a",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "app-often"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "app"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T03:00:07.801117687+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T03:00:04Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T03:00:04Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T03:00:04Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T03:00:01.536658911+00:00"
+    },
+    "logTail": "Snapshot created: b403176df1dd49259b980e036b181fd9",
+    "observedGeneration": 1,
+    "origin": "scheduled",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": true
+     },
+     "repository": {
+      "kind": "ClusterRepository",
+      "name": "shared"
+     },
+     "sources": [
+      {
+       "pvc": "team-a/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "team-a",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "kopiaSnapshotID": "b403176df1dd49259b980e036b181fd9"
+    },
+    "stats": {
+     "filesNew": 1,
+     "sizeBytes": 3000000
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T03:00:04.336395121+00:00",
+     "startTime": "2026-12-09T03:00:04.332565848+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:53:55Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "app"
+    },
+    "name": "app-manual-1",
+    "namespace": "team-b"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "policyRef": {
+     "name": "app"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T02:54:39.154591053+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:54:35Z",
+      "message": "credential Secret(s) projected into the mover namespace",
+      "observedGeneration": 1,
+      "reason": "Projected",
+      "status": "True",
+      "type": "CredentialsAvailable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:37Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:37Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:37Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T02:54:35.747432228+00:00"
+    },
+    "logTail": "Snapshot created: cab488c11428e9f071987c45ca1bbd3a",
+    "observedGeneration": 1,
+    "origin": "manual",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": true
+     },
+     "repository": {
+      "kind": "ClusterRepository",
+      "name": "shared"
+     },
+     "sources": [
+      {
+       "pvc": "team-b/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "team-b",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "kopiaSnapshotID": "cab488c11428e9f071987c45ca1bbd3a"
+    },
+    "stats": {
+     "filesNew": 1,
+     "sizeBytes": 3000000
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T02:54:37.364490192+00:00",
+     "startTime": "2026-12-09T02:54:37.351409604+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:53:56Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "missing-claim"
+    },
+    "name": "missing-claim-manual-1",
+    "namespace": "team-b"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "policyRef": {
+     "name": "missing-claim"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:54:40Z",
+      "message": "credential Secret(s) projected into the mover namespace",
+      "observedGeneration": 1,
+      "reason": "Projected",
+      "status": "True",
+      "type": "CredentialsAvailable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:40Z",
+      "message": "source PVC `team-b/not-there` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "False",
+      "type": "SourcePvcAvailable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:40Z",
+      "message": "source PVC `team-b/not-there` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:40Z",
+      "message": "source PVC `team-b/not-there` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:40Z",
+      "message": "source PVC `team-b/not-there` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T02:54:40.770363873+00:00"
+    },
+    "observedGeneration": 1,
+    "phase": "Pending"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:53:56Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "app-local"
+    },
+    "name": "app-local-manual-1",
+    "namespace": "team-c"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "policyRef": {
+     "name": "app-local"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T02:54:02.709129189+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:53:59Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:53:59Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:53:59Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T02:53:56.867756226+00:00"
+    },
+    "logTail": "Snapshot created: 7cfe1e272539104da730f6a8ed28d6b1",
+    "observedGeneration": 1,
+    "origin": "manual",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": false
+     },
+     "repository": {
+      "kind": "Repository",
+      "name": "local",
+      "namespace": "team-c"
+     },
+     "sources": [
+      {
+       "pvc": "team-c/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "team-c",
+      "sourcePath": "/pvc/app-data",
+      "username": "app-local"
+     },
+     "kopiaSnapshotID": "7cfe1e272539104da730f6a8ed28d6b1"
+    },
+    "stats": {
+     "filesNew": 1,
+     "sizeBytes": 3000000
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T02:53:59.608615188+00:00",
+     "startTime": "2026-12-09T02:53:59.572807919+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T02:53:56Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "app"
+    },
+    "name": "app-manual-1",
+    "namespace": "team-c"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "policyRef": {
+     "name": "app"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T02:54:45.795992302+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:54:41Z",
+      "message": "credential Secret(s) projected into the mover namespace",
+      "observedGeneration": 1,
+      "reason": "Projected",
+      "status": "True",
+      "type": "CredentialsAvailable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:43Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:43Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:54:43Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T02:54:41.162638023+00:00"
+    },
+    "logTail": "Snapshot created: d79d9d09f8bfd3f694a06d24dca9b8e4",
+    "observedGeneration": 1,
+    "origin": "manual",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": true
+     },
+     "repository": {
+      "kind": "ClusterRepository",
+      "name": "shared"
+     },
+     "sources": [
+      {
+       "pvc": "team-c/app-data",
+       "sourcePath": "/pvc/app-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "team-c",
+      "sourcePath": "/pvc/app-data",
+      "username": "app"
+     },
+     "kopiaSnapshotID": "d79d9d09f8bfd3f694a06d24dca9b8e4"
+    },
+    "stats": {
+     "filesNew": 1,
+     "sizeBytes": 3000000
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T02:54:42.973127108+00:00",
+     "startTime": "2026-12-09T02:54:42.951782796+00:00"
+    }
+   }
+  }
+ ]
+}

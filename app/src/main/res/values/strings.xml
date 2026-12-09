@@ -3601,6 +3601,18 @@
         <item quantity="one">The quick maintenance failed on its last run</item>
         <item quantity="other">The quick maintenance failed on its last %1$d runs</item>
     </plurals>
+    <plurals name="kopiur_snapshot_count">
+        <item quantity="one">%1$d snapshot</item>
+        <item quantity="other">%1$d snapshots</item>
+    </plurals>
+    <plurals name="kopiur_namespace_count">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
+    <plurals name="kopiur_imported">
+        <item quantity="one">%1$d imported</item>
+        <item quantity="other">%1$d imported</item>
+    </plurals>
     <plurals name="kopiur_failed_in_a_row">
         <item quantity="one">failed once</item>
         <item quantity="other">failed %1$d times in a row</item>
@@ -3647,6 +3659,7 @@
     <string name="kopiur_pruned">%1$d pruned</string>
     <string name="kopiur_target_populator">Volume populator: a claim that names this restore gets its data</string>
     <string name="list_kopiur_snapshots">Snapshots</string>
+    <string name="list_kopiur_snapshots_in">Snapshots in %1$s</string>
     <string name="link_kopiur_policy">policy</string>
     <string name="link_kopiur_last_snapshot">last snapshot</string>
     <string name="link_kopiur_snapshot">snapshot</string>
@@ -3713,11 +3726,10 @@
     <string name="label_kopiur_mode">Mode</string>
     <string name="label_kopiur_suspended">Suspended</string>
     <string name="label_kopiur_allowed">Namespaces allowed</string>
-    <string name="label_kopiur_allowed_count">Namespaces using it</string>
     <string name="label_kopiur_maintenance">Maintenance</string>
     <string name="label_kopiur_probe_failures">Probes failed</string>
     <string name="label_kopiur_last_probe">Last probe</string>
-    <string name="label_kopiur_discovered">Snapshots found</string>
+    <string name="label_kopiur_last_scan">In the repository at the last scan</string>
     <string name="label_kopiur_server">Kopia server</string>
     <string name="label_kopiur_quick">Quick pass</string>
     <string name="label_kopiur_full">Full pass</string>
