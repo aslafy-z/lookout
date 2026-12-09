@@ -183,8 +183,13 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!compact) item {
           Text(
-            if (state.indexing) stringResource(R.string.search_indexing, state.cluster.orEmpty())
-            else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
+            // With a rail the cluster is named there.
+            when {
+              LocalPane.current.clusterInRail && state.indexing -> stringResource(R.string.search_indexing_here)
+              LocalPane.current.clusterInRail -> stringResource(R.string.search_indexed_here, state.indexed)
+              state.indexing -> stringResource(R.string.search_indexing, state.cluster.orEmpty())
+              else -> stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty())
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -256,7 +261,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
       val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
+        // A compact list is its rows: creating belongs to the full width.
+        if (listed != null && state.cluster != null && !compact) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
           NothingFound(state) { viewModel.query.value = "talos:" }
         }

@@ -2,7 +2,6 @@ package casa.nerds.lookout.ui.events
 
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
-import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.clickable
@@ -265,12 +264,15 @@ private fun subtitle(state: EventsUiState): String =
           state.connected -> null
           else -> stringResource(R.string.events_reconnecting)
         }
-      listOfNotNull(state.cluster, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
+      // With a rail the cluster is named there.
+      listOfNotNull(state.cluster.takeIf { !LocalPane.current.clusterInRail }, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
     }
   }
 
 @Composable
 private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
+  // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
+  val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
   val now = Instant.now()
   val list = rememberLazyListState()
   // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
@@ -298,7 +300,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
       }
     }
     items(state.rows, key = { "row|" + it.key }) { row ->
-      EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+      EventCard(row, now, selected = row.key == marked, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
     }
   }
 }
@@ -311,9 +313,8 @@ private fun target(row: EventRow): NavKey? {
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventCard(row: EventRow, now: Instant, selected: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
   val target = target(row)
-  val selected = isSelected(target)
   if (LocalPane.current.compact) {
     ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
       Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
