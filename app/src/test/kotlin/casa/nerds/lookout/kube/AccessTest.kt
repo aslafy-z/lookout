@@ -184,6 +184,16 @@ class AccessTest {
   }
 
   @Test
+  fun anAnonymousRefusalLearnedFromAReviewIsStillACredentialsProblem() = runTest {
+    // The review says no, so no list across the cluster is sent: each namespace answers that no credentials reached it.
+    serve { MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\" in API group \"\" in the namespace \"media\""}""") }
+    val kube = client("media", "shop")
+    val e = runCatching { kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } }.exceptionOrNull()
+    assertTrue(e is ListRefusedException)
+    assertEquals(FailureKind.CREDENTIALS, ReadFailure.of(e!!).kind)
+  }
+
+  @Test
   fun anotherFailureThanA403IsThrown() = runTest {
     serve(allowedEverywhere = true) { MockResponse(code = 500, body = """{"kind":"Status","code":500,"message":"etcd is down"}""") }
     val kube = client("media")

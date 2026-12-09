@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.TxtIOException
 import casa.nerds.lookout.text.txt
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -128,6 +129,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
     }
     val said = refusals[what]
     if (!what.namespaced) throw ListRefusedException(what, said)
+    // A namespace's 403 tells why when an access review kept the list from being asked across the cluster (no credentials reached the server, say).
+    val inNamespace = AtomicReference<KubeApiException?>()
     val answers: Map<String?, T> = coroutineScope {
       namespaces()
         .map { namespace ->
@@ -137,6 +140,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
               namespace to read(namespace)
             } catch (e: KubeApiException) {
               if (e.code != FORBIDDEN) throw e
+              inNamespace.compareAndSet(null, e)
               null
             }
           }
@@ -145,7 +149,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
         .filterNotNull()
         .toMap()
     }
-    if (answers.isEmpty()) throw ListRefusedException(what, said)
+    if (answers.isEmpty()) throw ListRefusedException(what, said ?: inNamespace.get())
     return answers
   }
 
