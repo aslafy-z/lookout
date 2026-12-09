@@ -543,15 +543,15 @@ A log opened from a list rather than a page (Logs on an item of Now, a
 link from a notification or a chat) gets that page put under it on the back stack
 (`push`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
 DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
-itself when it has none or cannot be read, the workload of a merged log,
-the machine of a Talos log. The list that opens the log names its owner
+itself when it has none or a link's read of it fails. The list that opens the log names its owner
 (`OwnedLog`), so both open together, and that is decided once: what the
 stack does later (a tab, the owner's arrow) never brings the owner back.
 A link opens the log over its pod's page at once; the page of the pod's
 workload takes that place once the pod is read (`ownerUnder`), only while
 the pod's page is still right under the log. A log opened from a
 page (its pod, its workload, a ReplicaSet, a machine) goes back to that
-page, and is never put over a second copy of its owner. In two panes the
+page, and is never put over a second copy of its owner; a merged log and
+a Talos log open from a page only. In two panes the
 owner is the page beside the list: under a docked log, it shows beside
 the list at once; beside a compact list, Back gives it the right pane.
 

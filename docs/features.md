@@ -798,7 +798,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   else the first regular one. Logs on a pod's page, on a failing workload
   of Now and on a container row open on that container. Back from a log
   opened from Now or a link lands on what it belongs to: the pod's workload
-  (a pod of none, itself), the workload of a merged log. When the kubelet answers that
+  (a pod of none, itself). When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
