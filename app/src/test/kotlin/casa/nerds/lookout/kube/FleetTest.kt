@@ -97,6 +97,13 @@ class FleetTest {
   }
 
   @Test
+  fun theMachineThatMostNeedsALookComesFirstWhateverItsGroup() {
+    val ms = listOf(Fleet.machine(node("cp-1", null, cp = true), now), Fleet.machine(node("worker-1", null), now), Fleet.machine(node("worker-3", null, ready = false), now))
+    assertEquals("the control planes lead the groups", "cp-1", Fleet.groups(ms, FleetGrouping.ROLE).first().machines.first().name)
+    assertEquals("worker-3", Fleet.worstFirst(ms).first().name)
+  }
+
+  @Test
   fun aMachineThatDoesNotAnswerIsDown() {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)

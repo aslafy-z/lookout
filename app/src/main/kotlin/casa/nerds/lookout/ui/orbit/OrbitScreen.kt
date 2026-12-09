@@ -98,9 +98,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
-    // Beside the list, before the person opens anything: its first machine, the one that most needs a look.
-    val first = if (compact) groups.firstOrNull()?.machines?.firstOrNull() else machines?.let { Fleet.sites(it).firstOrNull()?.machines?.firstOrNull() }
-    OfferRest(listOfNotNull(first?.let { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone?.firstOrNull()?.let { MachineKey(it.machine.address, it.name) }), settled = machines != null || s.problem != null || s.noNodeAccess)
+    // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
+    val rows = remember(machines, alone, s.talos) { machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone.orEmpty().map { MachineKey(it.machine.address, it.name) } }
+    OfferRest(rows, settled = machines != null || s.problem != null || s.noNodeAccess)
     val side = if (pane.compact) 4.dp else 16.dp
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
