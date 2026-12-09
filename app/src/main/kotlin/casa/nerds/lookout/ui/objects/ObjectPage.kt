@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
@@ -270,7 +271,8 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
     val width = if (LocalPane.current.large) maxWidth else 0.dp
     val columns = pageColumns(width, hasTop, weights)
     if (pageColumnCount(width) == 1 || columns.size + (if (hasTop) 1 else 0) < 2) {
-      LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      // One column in a wide pane (a page with no sections, a Helm release) keeps a reader's line.
+      LazyColumn(Modifier.readableWidth(), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         top()
         sections(model.sections.indices)
       }

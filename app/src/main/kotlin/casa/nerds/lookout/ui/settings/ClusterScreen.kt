@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
@@ -149,7 +150,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
     val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
         is ContextStatus.Broken -> item { BrokenNote(status) }

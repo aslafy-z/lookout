@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -68,6 +69,16 @@ fun PageBack(onBack: () -> Unit) {
     else -> IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
   }
 }
+
+/**
+ * A page of flat rows or of one column on a large screen: a line as long as a reader takes in,
+ * from the start of the pane, not a label at one edge and its value at the other. Nothing on a phone.
+ */
+@Composable
+fun Modifier.readableWidth(): Modifier = if (LocalPane.current.large) widthIn(max = READABLE_WIDTH) else this
+
+/** The widest a page of rows gets: 640 dp of content and its gutters. */
+private val READABLE_WIDTH = 672.dp
 
 /** The controls of the dock at the end of the header of the page in it: the whole window, the strip, Close. Nothing on any other page. */
 @Composable
