@@ -203,6 +203,9 @@ class LiveTail(
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
+  /** Whether a source reopened since the last reconnect came through: one that ends or fails meanwhile is no reconnect. */
+  private var back = false
+
   /** Opens a stream for each of [sources], following on from the lines shown. */
   fun start(sources: List<String>) {
     clear()
@@ -252,6 +255,7 @@ class LiveTail(
     unopened.clear()
     stoppedAt = null
     away = 0
+    back = false
     _states.value = emptyMap()
     _reconnected.value = null
     _settled.value = false
@@ -434,7 +438,10 @@ class LiveTail(
 
   /** [source] is open again after [caughtUp] lines written while it was down. */
   private fun cameBack(source: String, caughtUp: Int) {
-    synchronized(this) { away += caughtUp }
+    synchronized(this) {
+      away += caughtUp
+      back = true
+    }
     set(source, TailState.Live)
     settleReconnect()
   }
@@ -448,12 +455,18 @@ class LiveTail(
     else _reconnected.update { it?.let { last -> Reconnected(clock(), last.away + lines) } }
   }
 
-  /** Once no stream is being opened again, the reconnect is over and says how many lines it brought. */
+  /** Once no stream is being opened again, the reconnect is over and says how many lines it brought, if one came back. */
   private fun settleReconnect() {
     val states = _states.value.values
     if (states.any { it is TailState.Reconnecting } || states.none { it is TailState.Live }) return
-    val lines = synchronized(this) { away.also { away = 0 } }
-    _reconnected.value = Reconnected(clock(), lines)
+    val (lines, came) =
+      synchronized(this) {
+        (away to back).also {
+          away = 0
+          back = false
+        }
+      }
+    if (came) _reconnected.value = Reconnected(clock(), lines)
   }
 
   companion object {

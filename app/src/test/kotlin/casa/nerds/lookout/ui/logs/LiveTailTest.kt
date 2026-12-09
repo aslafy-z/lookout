@@ -806,4 +806,25 @@ class LiveTailTest {
     assertTrue(resume.matched)
   }
 
+  /** One pod of two breaks, then turns out deleted at its next opening: nothing came back, so no "Reconnected". */
+  @Test
+  fun aStreamThatEndsWhileReconnectingSaysNoReconnect() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web-a", "web-b"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    f.opens[1].send(line(1, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // The pod is being deleted: its stream breaks, and it is not gone yet.
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    assertTrue(f.tail.states.value["web-a"] is TailState.Reconnecting)
+    f.end = TailEnd.Deleted
+    advanceTimeBy(backoffMs(1) + 1)
+    f.opens[2].close()
+    runCurrent()
+    assertEquals(TailState.Ended(TailEnd.Deleted), f.tail.states.value["web-a"])
+    assertEquals(TailState.Live, f.tail.states.value["web-b"])
+    assertNull(f.tail.reconnected.value)
+  }
 }
