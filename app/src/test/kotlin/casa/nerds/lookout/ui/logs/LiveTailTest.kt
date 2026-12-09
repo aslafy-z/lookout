@@ -516,6 +516,14 @@ class LiveTailTest {
   }
 
   @Test
+  fun aRunningContainerWithoutAStartIsRevivedOnce() {
+    val failed = TailState.Failed(t0, failure)
+    val running = ContainerStatus(name = "app", state = ContainerState(running = StateRunning(null)))
+    assertTrue(reopens(failed, running, null))
+    assertFalse(reopens(failed, running, revivedFor(running)))
+  }
+
+  @Test
   fun aPodDeletedWhileFollowedIsNotReadAgain() {
     // Another container is picked after web-b was deleted: its stream would only answer 404.
     assertEquals(listOf("web-a", "web-c"), readAgain(listOf("web-a", "web-b", "web-c"), setOf("web-b"), listOf("web-a", "web-c", "web-d"), 3))

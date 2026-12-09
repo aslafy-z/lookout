@@ -260,13 +260,16 @@ internal fun readAgain(pods: List<String>, deleted: Set<String>, order: List<Str
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
  * [status], running: the stream ended with a container that exited (this one is its restart), or
  * failed (the container was not started yet while it was tried). Once per start of the container:
- * [revivedFor] is the start it was opened again for last.
+ * [revivedFor] is the start it was opened again for last ([revivedFor] of its status then).
  */
 internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?): Boolean {
-  val running = status?.state?.running ?: return false
+  if (status?.state?.running == null) return false
   val down = state is TailState.Failed || state is TailState.Ended && state.end is TailEnd.Exited
-  return down && (revivedFor == null || running.startedAt != revivedFor)
+  return down && revivedFor != revivedFor(status)
 }
+
+/** The start of [status]'s container a stream is opened again for: its time, or one mark for a container that does not tell it. */
+internal fun revivedFor(status: ContainerStatus): String = status.state.running?.startedAt ?: "?"
 
 /** What is past the oldest line of a history on screen. */
 enum class Older {
@@ -351,7 +354,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private val deleted = HashSet<String>()
 
   /** The container start each pod's stream was last opened again for, after it failed or ended. */
-  private val revived = HashMap<String, String?>()
+  private val revived = HashMap<String, String>()
 
   /**
    * Where the stream of each pod read starts while it has no line to follow on from: its
@@ -667,8 +670,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at)
       }
       // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
-      if (revive) {
-        revived[name] = status?.state?.running?.startedAt
+      if (revive && status != null) {
+        revived[name] = revivedFor(status)
         tail.revive(name)
       }
       val s = _state.value
