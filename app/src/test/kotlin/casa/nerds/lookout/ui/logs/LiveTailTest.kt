@@ -421,6 +421,37 @@ class LiveTailTest {
     assertEquals((written + line(4, "new")).map { it.text }, f.screen.map { it.text })
   }
 
+  /** A pod whose log was empty at the load, or not started yet, follows on from its container's start. */
+  @Test
+  fun aSourceWithNoLineYetResumesFromItsStart() = runTest {
+    val opens = ArrayList<Channel<LogLine>>()
+    val sinces = ArrayList<Instant?>()
+    val tail =
+      LiveTail(
+        backgroundScope,
+        open = { _, since, answered ->
+          sinces += since
+          answered()
+          Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow()
+        },
+        ended = { _, _ -> null },
+        describe = { failure },
+        shown = { emptyList() },
+        deliver = {},
+        clock = { t0.plusMillis(testScheduler.currentTime) },
+        startOf = { t0.minusSeconds(30) },
+      )
+    tail.start(listOf("web"))
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    opens[0].close(IOException("Software caused connection abort"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    assertEquals(2, opens.size)
+    // Lines written while the stream was down come only with a time to read from.
+    assertEquals(listOf(t0.minusSeconds(30), t0.minusSeconds(30)), sinces)
+  }
+
   @Test
   fun aCleanCloseOfAQuietStreamOpensAgainQuietly() = runTest {
     val f = Fixture(this, t0)

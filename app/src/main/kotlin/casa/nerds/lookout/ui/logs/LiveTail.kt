@@ -147,7 +147,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
  * went to the background); [reopen] opens again the ones that are not over. While a stream is
  * down, the page that runs this waits for it ([PageReads], an overdue read). Sources come and go
- * ([add], [remove]) as pods do; [onEnd] hears of each that is over.
+ * ([add], [remove]) as pods do; [onEnd] hears of each that is over. A source with no line yet
+ * opens from [startOf] (its container's start), so it misses none of its first lines.
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -159,6 +160,7 @@ class LiveTail(
   private val clock: () -> Instant = Instant::now,
   private val silenceAnswers: Boolean = false,
   private val onEnd: (source: String, end: TailEnd) -> Unit = { _, _ -> },
+  private val startOf: (source: String) -> Instant? = { null },
 ) {
   private val _states = MutableStateFlow<Map<String, TailState>>(emptyMap())
   val states: StateFlow<Map<String, TailState>> = _states.asStateFlow()
@@ -311,7 +313,7 @@ class LiveTail(
         var attempt = 0
         while (true) {
           val resume = Resume(sentBy(source))
-          val since = sentAt[source]
+          val since = sentAt[source] ?: startOf(source)
           var broke: Exception? = null
           var healthy = false
           var lastLine = clock()
