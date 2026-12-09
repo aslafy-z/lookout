@@ -1,0 +1,462 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "config",
+    "namespace": "home"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "ClusterRepository",
+     "name": "shared"
+    },
+    "retention": {
+     "keepHourly": 24
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "config-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T01:10:13.577665495+00:00",
+     "scanRequestedIdentity": "config@home:/pvc/config-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:06Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "observedGeneration": 1,
+    "repositorySummary": "shared",
+    "resolved": {
+     "identity": {
+      "hostname": "home",
+      "sourcePath": "/pvc/config-data",
+      "username": "config"
+     },
+     "sources": [
+      {
+       "pvc": "home/config-data",
+       "sourcePath": "/pvc/config-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 1
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "archive",
+    "namespace": "media"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "Repository",
+     "name": "offsite"
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "photos-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "repository(ies) not Ready: Repository/media/offsite. Work against them waits until they recover; available repositories keep going.",
+      "observedGeneration": 1,
+      "reason": "RepositoryNotReady",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "repository(ies) not Ready: Repository/media/offsite. Work against them waits until they recover; available repositories keep going.",
+      "observedGeneration": 1,
+      "reason": "RepositoryNotReady",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "repository(ies) not Ready: Repository/media/offsite. Work against them waits until they recover; available repositories keep going.",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "repository(ies) not Ready: Repository/media/offsite. Work against them waits until they recover; available repositories keep going.",
+      "observedGeneration": 1,
+      "reason": "RepositoryNotReady",
+      "status": "False",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "observedGeneration": 1,
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "archive"
+     },
+     "sources": [
+      {
+       "pvc": "media/photos-data",
+       "sourcePath": "/pvc/photos-data"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "database",
+    "namespace": "media"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "Repository",
+     "name": "primary"
+    },
+    "retention": {
+     "keepDaily": 7
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "database-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T01:10:09.394888346+00:00",
+     "scanRequestedIdentity": "database@media:/pvc/database-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "observedGeneration": 1,
+    "repositorySummary": "primary",
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/database-data",
+      "username": "database"
+     },
+     "sources": [
+      {
+       "pvc": "media/database-data",
+       "sourcePath": "/pvc/database-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 1
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:10Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "notes",
+    "namespace": "media"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "hooks": {
+     "beforeSnapshot": [
+      {
+       "httpRequest": {
+        "timeout": "10s",
+        "url": "http://notifier.media.svc:8080/freeze"
+       }
+      }
+     ]
+    },
+    "repository": {
+     "kind": "Repository",
+     "name": "primary"
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "notes-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T01:22:10.864484123+00:00",
+     "scanRequestedIdentity": "notes@media:/pvc/notes-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "observedGeneration": 1,
+    "repositorySummary": "primary",
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/notes-data",
+      "username": "notes"
+     },
+     "sources": [
+      {
+       "pvc": "media/notes-data",
+       "sourcePath": "/pvc/notes-data"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "finalizers": [
+     "kopiur.home-operations.com/policy-cleanup"
+    ],
+    "name": "photos",
+    "namespace": "media"
+   },
+   "spec": {
+    "copyMethod": "Direct",
+    "defaultDeletionPolicy": "Delete",
+    "groupBy": "VolumeGroupSnapshot",
+    "repository": {
+     "kind": "Repository",
+     "name": "primary"
+    },
+    "retention": {
+     "keepDaily": 7,
+     "keepLatest": 5
+    },
+    "sources": [
+     {
+      "pvc": {
+       "name": "photos-data"
+      },
+      "readOnly": true,
+      "sourcePathStrategy": "PvcName"
+     }
+    ]
+   },
+   "status": {
+    "adoption": {
+     "lastScanMatched": 0,
+     "lastScanUnmatched": 0,
+     "scanRequestedAt": "2026-12-09T01:10:09.405787715+00:00",
+     "scanRequestedIdentity": "photos@media:/pvc/photos-data",
+     "skippedByRetention": 0,
+     "totalAdopted": 0
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "SnapshotPolicy reconciled; retention enforced",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "every referenced repository is Ready",
+      "observedGeneration": 1,
+      "reason": "AllRepositoriesReady",
+      "status": "True",
+      "type": "RepositoriesReady"
+     }
+    ],
+    "lastSuccessfulSnapshot": "2026-12-09T01:20:02.825964788+00:00",
+    "observedGeneration": 1,
+    "repositorySummary": "primary",
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "sources": [
+      {
+       "pvc": "media/photos-data",
+       "sourcePath": "/pvc/photos-data"
+      }
+     ]
+    },
+    "retention": {
+     "activeSnapshotCount": 3
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,159 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "ClusterRepository",
+   "metadata": {
+    "annotations": {
+     "kopiur.home-operations.com/catalog-scan-requested-at": "2026-12-09T01:10:13.577665495+00:00"
+    },
+    "creationTimestamp": "2026-12-09T01:10:06Z",
+    "name": "shared"
+   },
+   "spec": {
+    "allowedNamespaces": {
+     "list": [
+      "home"
+     ]
+    },
+    "backend": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "shared-creds",
+        "namespace": "kopiur-system"
+       }
+      },
+      "bucket": "shared",
+      "endpoint": "s3.storage.svc.cluster.local:8333",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "create": {
+     "enabled": true
+    },
+    "encryption": {
+     "passwordSecretRef": {
+      "key": "KOPIA_PASSWORD",
+      "name": "shared-creds",
+      "namespace": "kopiur-system"
+     }
+    },
+    "mode": "ReadWrite",
+    "onNamespaceDelete": "Orphan"
+   },
+   "status": {
+    "allowedNamespaceCount": 1,
+    "backend": "S3",
+    "catalog": {
+     "coverage": "Complete",
+     "discoveredBackupCount": 0,
+     "foreignSnapshotCount": 0,
+     "lastRefreshAt": "2026-12-09T01:10:19.101821970+00:00",
+     "scanRequestAttemptAt": "2026-12-09T01:10:14.132645893+00:00",
+     "scanRequestHonored": "2026-12-09T01:10:13.577665495+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Bootstrapped"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "content-index blob count is within the configured threshold",
+      "observedGeneration": 1,
+      "reason": "Healthy",
+      "status": "True",
+      "type": "IndexBlobHealth"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "the last health probe reached the backend and the repository is present",
+      "observedGeneration": 1,
+      "reason": "Reachable",
+      "status": "True",
+      "type": "BackendReachable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "0 pending Snapshot deletions, below the threshold of 10",
+      "observedGeneration": 1,
+      "reason": "BelowThreshold",
+      "status": "False",
+      "type": "MassDeletionHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "maintenance is enabled for ClusterRepository shared, but the operator could not create its Maintenance in namespace kopiur-system (retried every reconcile; error in the operator log). Fix: check the namespace exists and the operator has RBAC to write Maintenance there",
+      "observedGeneration": 1,
+      "reason": "MaintenanceApplyFailed",
+      "status": "False",
+      "type": "MaintenanceConfigured"
+     }
+    ],
+    "health": {
+     "lastHealthyAt": "2026-12-09T01:10:19.095114058+00:00",
+     "lastProbeAt": "2026-12-09T01:10:19.095114058+00:00"
+    },
+    "observedGeneration": 1,
+    "parameters": {
+     "blobRetention": {
+      "enabled": false,
+      "mode": "",
+      "period": "0s"
+     },
+     "epoch": {
+      "advanceOnCount": 20,
+      "advanceOnSizeMiB": 10,
+      "checkpointFrequency": 7,
+      "cleanupSafetyMargin": "4h",
+      "deleteParallelism": 4,
+      "enabled": true,
+      "minDuration": "24h",
+      "refreshFrequency": "20m"
+     }
+    },
+    "phase": "Ready",
+    "resolvedCredentialVersion": "856",
+    "storageStats": {
+     "indexBlobCount": 2,
+     "indexBlobCountAt": "2026-12-09T01:10:12Z",
+     "snapshotCount": 0,
+     "totalSizeBytes": 0
+    },
+    "uniqueId": "c9cc851178824baf052d249d426a13e130b73b9020a237540b20ec884658e830"
+   }
+  }
+ ]
+}
