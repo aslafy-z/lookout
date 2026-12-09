@@ -1793,8 +1793,7 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
   not built in carries its API group as kubectl writes it,
   `<kind>.<group>` (`Certificate.cert-manager.io`). An object of an
   integration opens on the integration's screen;
-- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the page of its
-  workload (the pod's own when it has none);
+- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
 - `lookout://machine/<node>`: the machine's page, the same one
   `lookout://object/Node/<node>` opens.
 
