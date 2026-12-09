@@ -55,17 +55,21 @@ data class Reconnected(val at: Instant, val away: Int)
 
 /**
  * Drops what a stream opened again sends a second time: the lines up to the last one [shown] of
- * its source. With times (a pod's log, read again from the second of its last line), a line older
- * than that one goes, and one of the same time goes when it was shown; a line without a time of
- * its own (a stack trace's next line) goes with the line before it, unless that is the last one
- * shown. Without (a Talos service replaying its last lines), the lines up to where the last ones
- * shown appear go; a replay that does not hold them has a gap before it and is kept whole
- * ([settle]).
+ * its source. With times (a pod's log, read again from the second of its last line with a time),
+ * a line older than that one goes, and one of the same time goes when it was shown; a line
+ * without a time of its own (a stack trace's next line) goes with the line before it, and after
+ * the last one with a time as many go as were shown after it. Without (a Talos service replaying
+ * its last lines), the lines up to where the last ones shown appear go; a replay that does not
+ * hold them has a gap before it and is kept whole ([settle]).
  */
 class Resume(shown: List<LogLine>) {
-  private val last = shown.lastOrNull()
+  private val lastTimed = shown.indexOfLast { it.instant != null }
+  private val last = shown.getOrNull(lastTimed)
   private val at = last?.instant
-  private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.takeLastWhile { it.instant == at }.toHashSet()
+  private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.subList(0, lastTimed + 1).takeLastWhile { it.instant == null || it.instant == at }.filterTo(HashSet()) { it.instant != null }
+
+  /** With times: the lines without a time shown after the last one with a time (the frames of its stack trace). */
+  private val after = if (at == null) 0 else shown.size - 1 - lastTimed
   private val anchor = if (at == null) shown.takeLast(ANCHOR) else emptyList()
   private val held = ArrayList<LogLine>()
   private var through = at == null && anchor.isEmpty()
@@ -77,14 +81,26 @@ class Resume(shown: List<LogLine>) {
   /** With times: whether the line before was dropped, which a line without a time follows. */
   private var dropping = false
 
+  /** With times: how many more lines without a time to drop after the last line with a time shown. */
+  private var trailing = 0
+
   /** The lines of [line] to show: none while it may still be a line shown before. */
   fun take(line: LogLine): List<LogLine> {
     if (through) return listOf(line)
     if (at != null) {
-      val time = line.instant ?: return if (dropping) emptyList() else listOf(line)
+      val time = line.instant
+      if (time == null) {
+        if (dropping) return emptyList()
+        if (trailing > 0) {
+          trailing--
+          return emptyList()
+        }
+        return listOf(line)
+      }
       val drop = time.isBefore(at) || time == at && line in sameTime
-      // What follows the last line shown was not shown.
+      // What follows the last line shown was shown only as far as its lines without a time were.
       dropping = drop && line != last
+      trailing = if (line == last) after else 0
       return if (drop) emptyList() else listOf(line)
     }
     held += line
@@ -391,8 +407,9 @@ class LiveTail(
     val last = sent.getOrPut(source) { ArrayDeque() }
     last.addLast(line)
     line.instant?.let { sentAt[source] = it }
-    // As many as [Resume] reads: its last [Resume.ANCHOR], or every last one of the same time.
-    while (last.size > KEPT || last.size > Resume.ANCHOR && (line.instant == null || last.first().instant != line.instant)) last.removeFirst()
+    // As many as [Resume] reads: its last [Resume.ANCHOR], or every last one of the last time with the lines without a time after them.
+    val at = sentAt[source]
+    while (last.size > KEPT || last.size > Resume.ANCHOR && (at == null || last.first().instant != at)) last.removeFirst()
     incoming.send(line)
   }
 

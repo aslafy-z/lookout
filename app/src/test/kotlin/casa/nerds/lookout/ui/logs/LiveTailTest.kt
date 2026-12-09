@@ -31,6 +31,8 @@ class LiveTailTest {
 
   private fun line(s: Long, text: String) = LogLine(null, text, t0.plusSeconds(s))
 
+  private fun cont(text: String) = LogLine(null, text)
+
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
@@ -387,6 +389,35 @@ class LiveTailTest {
     assertEquals(2, f.opens.size)
     assertEquals(t0.plusSeconds(1), f.sinces[1])
     assertNull(f.tail.reconnected.value)
+  }
+
+  /** A Talos service log with RFC 3339 times whose last line shown is a stack trace's, the same trace written earlier. */
+  @Test
+  fun resumeAfterARepeatedTraceDoesNotReplayTheLinesBetween() {
+    val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
+    val shown = listOf(line(1, "panic")) + trace + line(2, "x") + line(3, "panic") + trace
+    val resume = Resume(shown)
+    val out = (shown + line(4, "new")).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("new"), out.map { it.text })
+  }
+
+  /** The same through LiveTail: the lines it keeps of a source end on the trace. */
+  @Test
+  fun aTalosReopenAfterARepeatedTraceShowsNothingTwice() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
+    val written = listOf(line(1, "panic")) + trace + line(2, "x") + line(3, "panic") + trace
+    written.forEach { f.opens[0].send(it) }
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // Talos replays its last lines, then the new one.
+    (written + line(4, "new")).forEach { f.opens[1].send(it) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals((written + line(4, "new")).map { it.text }, f.screen.map { it.text })
   }
 
   @Test
