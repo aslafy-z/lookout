@@ -955,7 +955,8 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
   } else {
     Column {
       if (divider) RowHairline(nested = false)
-      row(Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { stateDescription = state }.padding(start = rowStart(nested = false), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp))
+      // Without Snooze the chevron keeps the column of the other rows' chevrons.
+      row(Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { stateDescription = state }.padding(start = rowStart(nested = false), top = ROW_TOP, bottom = ROW_BOTTOM, end = if (onSnooze == null) 16.dp else 4.dp))
     }
   }
 }
