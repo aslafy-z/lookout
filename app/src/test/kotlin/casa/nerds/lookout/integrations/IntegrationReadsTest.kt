@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.VersionOf
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
@@ -26,6 +27,9 @@ class IntegrationReadsTest {
 
   private val answers = mutableMapOf<String, String>()
 
+  /** The paths the API server refuses (403). */
+  private val refused = mutableSetOf<String>()
+
   @Before
   fun start() {
     server.dispatcher =
@@ -34,6 +38,7 @@ class IntegrationReadsTest {
           val target = request.target
           if (target.startsWith("/apis/authorization.k8s.io/")) return MockResponse(body = """{"status":{"allowed":true}}""")
           asked += target
+          if (target.substringBefore('?') in refused) return MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
           return answers[target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404,"message":"the server could not find the requested resource"}""")
         }
       }
@@ -97,5 +102,22 @@ class IntegrationReadsTest {
     answers["/apis/ceph.rook.io/v1/namespaces/rook-ceph/cephblockpools"] = """{"items":[{"metadata":{"name":"fast","namespace":"rook-ceph"},"spec":{"replicated":{"size":3}}}]}"""
     val served = versions("ceph.rook.io/CephBlockPool" to "v1", "ceph.rook.io/CephFilesystem" to "v2", "ceph.rook.io/CephObjectStore" to "v2")
     assertEquals(listOf("fast"), CephReads.pools(kube(), served, "rook-ceph").map { it.name })
+  }
+
+  @Test
+  fun aReadOfSeveralKindsIsRefusedWhenNoKindTheClusterServesAnswered() = runTest {
+    refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+    // The helm-controller is not there: only the refused kind is served.
+    val error = runCatching { IntegrationReads.flux(kube(), versions("kustomize.toolkit.fluxcd.io/Kustomization" to "v1")) }.exceptionOrNull()
+    assertTrue(error is ListRefusedException)
+  }
+
+  @Test
+  fun aReadOfSeveralKindsKeepsTheKindsThatAnswer() = runTest {
+    refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+    answers["/apis/helm.toolkit.fluxcd.io/v2/helmreleases"] = list("web")
+    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    assertEquals(emptyList<String>(), kustomizations.map { it.toString() })
+    assertEquals(1, releases.size)
   }
 }

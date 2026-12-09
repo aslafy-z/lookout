@@ -154,13 +154,6 @@ class Integrations(context: Context) {
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
-  /**
-   * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
-   * that fails keeps what the last good one found, so a flaky link never turns into "nothing
-   * found"; it fails only when none of the first three ever worked.
-   * Services and nodes are read as far as the credentials allow (`KubeClient.access`): what
-   * they do not allow is not a failure.
-   */
   /** What [read] lists, none when the credentials may not list it: discovery only looks for what is there. */
   private suspend fun <T> refusedAsNone(read: suspend () -> List<T>): List<T> =
     try {
@@ -169,6 +162,13 @@ class Integrations(context: Context) {
       emptyList()
     }
 
+  /**
+   * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
+   * that fails keeps what the last good one found, so a flaky link never turns into "nothing
+   * found"; it fails only when none of the first three ever worked.
+   * Services and nodes are read as far as the credentials allow (`KubeClient.access`): what
+   * they do not allow is not a failure.
+   */
   suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
     val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups } }

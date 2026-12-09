@@ -433,7 +433,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     launch { data.access.state.mapNotNull { it.value?.let(NowRefusals::limited) }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } } }
     launch {
       // A list refused across the cluster is learned when it is first read: the access is looked at again after each read.
-      combine(data.cronJobsOfJobs.state, data.shortWorkloads.state, data.pendingClaims.state, data.cronJobs.state) { a, b, c, d -> listOf(a.fetchedAt, b.fetchedAt, c.fetchedAt, d.fetchedAt, a.error, b.error, c.error, d.error) }
+      val reads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs).map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
+      combine(reads) { it.toList() }
         .distinctUntilChanged()
         .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }
     }
@@ -524,6 +525,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   autoscalerState = m.autoscalerState.takeIf { autoscaler },
                   autoscalerGroups = m.autoscalerGroups.takeIf { autoscaler },
                   autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
+                  refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),

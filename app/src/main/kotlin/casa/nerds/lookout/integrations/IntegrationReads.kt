@@ -32,10 +32,10 @@ object IntegrationReads {
    * without its helm-controller, and a kind gone since discovery (404) leaves the other.
    */
   suspend fun flux(kube: KubeClient, versionOf: VersionOf): Pair<List<JsonObject>, List<JsonObject>> = coroutineScope {
-    val refusals = CopyOnWriteArrayList<ListRefusedException>()
-    val kustomizations = async { kept(refusals) { listed(kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") } }
-    val releases = async { kept(refusals) { listed(kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") } }
-    (kustomizations.await() to releases.await()).also { if (refusals.size == 2) throw refusals.first() }
+    val kinds = Kinds()
+    val kustomizations = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") }
+    val releases = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") }
+    (kustomizations.await() to releases.await()).also { kinds.check() }
   }
 
   /** The lists of Velero Now reads, as JSON. */
@@ -43,13 +43,13 @@ object IntegrationReads {
 
   /** Velero's Schedules, Backups, BackupStorageLocations and Restores, each read on its own. */
   suspend fun velero(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {
-    val refusals = CopyOnWriteArrayList<ListRefusedException>()
-    fun read(kind: String, plural: String) = async { kept(refusals) { listed(kube, versionOf, VeleroPages.GROUP, kind, plural) } }
+    val kinds = Kinds()
+    fun read(kind: String, plural: String) = async { kept(kinds, kube, versionOf, VeleroPages.GROUP, kind, plural) }
     val schedules = read("Schedule", "schedules")
     val backups = read("Backup", "backups")
     val locations = read("BackupStorageLocation", "backupstoragelocations")
     val restores = read("Restore", "restores")
-    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await()).also { if (refusals.size == 4) throw refusals.first() }
+    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await()).also { kinds.check() }
   }
 
   /** The lists of Kopiur Now reads, as JSON: its Repositories and ClusterRepositories in one. */
@@ -57,8 +57,8 @@ object IntegrationReads {
 
   /** Kopiur's SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances, each read on its own. */
   suspend fun kopiur(kube: KubeClient, versionOf: VersionOf): KopiurLists = coroutineScope {
-    val refusals = CopyOnWriteArrayList<ListRefusedException>()
-    fun read(kind: String, plural: String) = async { kept(refusals) { listed(kube, versionOf, KopiurPages.GROUP, kind, plural) } }
+    val kinds = Kinds()
+    fun read(kind: String, plural: String) = async { kept(kinds, kube, versionOf, KopiurPages.GROUP, kind, plural) }
     val schedules = read("SnapshotSchedule", "snapshotschedules")
     val snapshots = read("Snapshot", "snapshots")
     val repositories = read("Repository", "repositories")
@@ -66,20 +66,33 @@ object IntegrationReads {
     val maintenances = read("Maintenance", "maintenances")
     // A ClusterRepository is read whole or not at all: limited credentials skip it.
     val shared = async { runCatching { gone404 { versionOf(KopiurPages.GROUP, "ClusterRepository")?.let { v -> items(kube.raw("/apis/${KopiurPages.GROUP}/$v/clusterrepositories")) }.orEmpty() } }.getOrDefault(emptyList()) }
-    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { if (refusals.size == 5) throw refusals.first() }
+    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { kinds.check() }
+  }
+
+  /** The kinds of one read of several: those the credentials refused, and whether one answered. */
+  private class Kinds {
+    val refusals = CopyOnWriteArrayList<ListRefusedException>()
+    @Volatile var answered = false
+
+    /** Fails as refused when a kind was refused and none the cluster serves answered. */
+    fun check() {
+      if (!answered && refusals.isNotEmpty()) throw refusals.first()
+    }
   }
 
   /**
-   * One kind of a read of several, none when the credentials may not list it, so the others
-   * still count; [refusals] keeps the refusal, for the read to fail as refused when every kind is.
+   * One kind of a read of several, none when the cluster does not serve it or the credentials
+   * may not list it, so the others still count; [kinds] keeps what happened.
    */
-  private suspend fun kept(refusals: MutableList<ListRefusedException>, read: suspend () -> List<JsonObject>): List<JsonObject> =
-    try {
-      gone404(read)
+  private suspend fun kept(kinds: Kinds, kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String): List<JsonObject> {
+    if (versionOf(group, kind) == null) return emptyList()
+    return try {
+      gone404 { listed(kube, versionOf, group, kind, plural).also { kinds.answered = true } }
     } catch (e: ListRefusedException) {
-      refusals += e
+      kinds.refusals += e
       emptyList()
     }
+  }
 
   private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =
     try {
