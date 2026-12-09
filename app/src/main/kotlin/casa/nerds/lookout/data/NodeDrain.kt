@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
@@ -62,6 +63,8 @@ data class DrainState(
   val checked: Boolean = false,
   val cordoned: Boolean = false,
   val pods: Map<String, PodDrain> = emptyMap(),
+  /** The node's pods were read again once this drain cordoned it ([plan] holds the ones that landed since). */
+  val relisted: Boolean = false,
 ) {
   fun step(pod: DrainPod): DrainStep = pods[pod.uid]?.step ?: DrainStep.WAITING
 
@@ -166,19 +169,7 @@ class NodeDrain(
     coroutineScope {
       plan.targets(withBare).filter { it.uid !in _state.value.checks }.map { pod ->
         async {
-          val check =
-            limit.withPermit {
-              try {
-                val _ = write(evict(pod), true, null)
-                DrainCheck(ok = true)
-              } catch (e: CancellationException) {
-                throw e
-              } catch (e: KubeApiException) {
-                DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
-              } catch (e: Exception) {
-                DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
-              }
-            }
+          val check = limit.withPermit { check(pod) }
           _state.update { it.copy(checks = it.checks + (pod.uid to check)) }
         }
       }.awaitAll()
@@ -202,10 +193,11 @@ class NodeDrain(
     if (!_state.value.cordoned) {
       val _ = write(WriteAction.Cordon(node, cordon = true), false, confirmed)
       _state.update { it.copy(cordoned = true) }
-      // Read again once cordoned, when nothing lands on the node any more: a pod scheduled since the
-      // sheet read its plan goes too, as kubectl's drain, which lists the pods after the cordon.
-      plan = withLate(plan)
     }
+    // Read again once cordoned, when the scheduler places nothing more there: a pod scheduled since the sheet read its
+    // plan goes too, as kubectl's drain lists the pods after its cordon. A read that failed or was stopped is tried
+    // again by the next run.
+    if (!plan.cordoned && !_state.value.relisted) plan = withLate(plan)
     val targets = plan.targets(withBare)
     while (true) {
       // Also the pods asked again while the others were stopping.
@@ -218,8 +210,9 @@ class NodeDrain(
   }
 
   /**
-   * [plan] with the pods the node holds now that it did not: the plan's own pods keep their place
-   * and their checks. A read that fails leaves the plan as the sheet showed it.
+   * [plan] with the pods the node holds now that it did not, each checked by a dry run as the
+   * plan's were. Only a pod the sheet would have shown without a warning is added: one a
+   * controller starts again, with no `emptyDir` data to lose. A read that fails leaves the plan.
    */
   private suspend fun withLate(plan: DrainPlan): DrainPlan {
     val known = plan.pods.map { it.uid }.toSet()
@@ -231,10 +224,25 @@ class NodeDrain(
       } catch (e: Exception) {
         return plan
       }
-    val late = now.pods.filter { it.uid !in known }
-    if (late.isEmpty()) return plan
-    return plan.copy(pods = plan.pods + late).also { grown -> _state.update { it.copy(plan = grown) } }
+    val late = now.pods.filter { it.uid !in known && it.fate == DrainFate.EVICT && it.emptyDirs.isEmpty() }
+    for (pod in late) _state.update { it.copy(checks = it.checks + (pod.uid to check(pod))) }
+    val grown = plan.copy(pods = plan.pods + late)
+    _state.update { it.copy(plan = grown, relisted = true) }
+    return grown
   }
+
+  /** The dry run of the eviction of [pod]. */
+  private suspend fun check(pod: DrainPod): DrainCheck =
+    try {
+      val _ = write(evict(pod), true, null)
+      DrainCheck(ok = true)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: KubeApiException) {
+      DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
+    } catch (e: Exception) {
+      DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
+    }
 
   private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
     set(pod, PodDrain(DrainStep.EVICTING))

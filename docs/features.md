@@ -1934,8 +1934,11 @@ own tool does:
   longer finds it (every 2 s), held with the API server's words on a 429,
   or failed. A held or failed pod has Retry; Stop sends no further
   eviction. Once the node is cordoned its pods are read again, and a pod
-  scheduled there since the plan was read is added and evicted too, as
-  `kubectl drain` lists the pods after its cordon. Each Eviction carries the
+  scheduled there since the plan was read is checked by a dry run, added and
+  evicted too, as `kubectl drain` lists the pods after its cordon; only a pod
+  a controller starts again and without an `emptyDir` is added, the ones the
+  sheet would have warned about stay. A read that fails or is stopped is
+  tried again by the next run. Each Eviction carries the
   pod's UID as a precondition, so a pod that took the name since the plan
   is never evicted in its place. The node
   stays cordoned afterwards. Once something was sent the sheet closes with

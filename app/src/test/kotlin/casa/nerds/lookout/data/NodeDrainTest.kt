@@ -119,7 +119,7 @@ class NodeDrainTest {
   }
 
   @Test
-  fun aPodThatLandedAfterThePlanIsEvictedToo() = runTest {
+  fun aPodThatLandedAfterThePlanIsCheckedAndEvictedToo() = runTest {
     val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
     val d = drain()
     d.plan()
@@ -127,8 +127,67 @@ class NodeDrainTest {
     plan = plan.copy(pods = plan.pods + late)
     d.run(withBare = false, freshProof())
     assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
+    // Like every pod of the plan, its eviction passed a dry run first.
+    assertEquals(listOf("web-2"), evictions(real = false))
     assertEquals(DrainStep.GONE, d.state.value.step(late))
     assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aLatePodTheSheetWouldHaveWarnedAboutStays() = runTest {
+    val bare = DrainPod("shop", "debug", "u-bare", null, DrainFate.BARE)
+    val scratch = DrainPod("shop", "cache-2", "u-scratch", "ReplicaSet cache", DrainFate.EVICT, emptyDirs = listOf("tmp"))
+    val d = drain()
+    d.plan()
+    plan = plan.copy(pods = plan.pods + bare + scratch)
+    d.run(withBare = true, freshProof())
+    // A pod without a controller or with an emptyDir the person never saw is not evicted unasked.
+    assertEquals(listOf("web-1", "api-1", "lonely"), evictions(real = true))
+  }
+
+  @Test
+  fun aFailedOrStoppedReReadIsTriedAgainByTheNextRun() = runTest {
+    val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
+    var fail = true
+    var reads = 0
+    val d =
+      NodeDrain(
+        "n1",
+        // The sheet's own read answers; the drain's after the cordon fails until told otherwise.
+        readPlan = { if (reads++ > 0 && fail) error("timeout") else plan },
+        podsThere = { emptySet() },
+        write = { action, dryRun, proof -> gate.write(dryRun, proof) { sent += action to dryRun; Sent("X", "/x", null) } },
+        confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
+        pause = {},
+      )
+    d.plan()
+    plan = plan.copy(pods = plan.pods + late)
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1"), evictions(real = true))
+    fail = false
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
+    // Read once it answered: a third run reads no more.
+    d.run(withBare = false, freshProof())
+    assertEquals(1, sent.count { it.first == WriteAction.Cordon("n1", cordon = true) })
+  }
+
+  @Test
+  fun aNodeCordonedBeforeTheDrainIsNotReadAgain() = runTest {
+    plan = plan.copy(cordoned = true)
+    var reads = 0
+    val d =
+      NodeDrain(
+        "n1",
+        readPlan = { reads++; plan },
+        podsThere = { emptySet() },
+        write = { action, dryRun, proof -> gate.write(dryRun, proof) { sent += action to dryRun; Sent("X", "/x", null) } },
+        confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
+        pause = {},
+      )
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(1, reads)
   }
 
   @Test
