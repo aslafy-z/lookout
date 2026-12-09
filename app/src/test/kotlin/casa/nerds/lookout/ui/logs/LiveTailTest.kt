@@ -723,7 +723,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithAnotherBootFractionShowsNothingTwice() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
-    val resume = Resume(shown, timed = false, textOnly = true)
+    val resume = Resume(shown, timed = false, drifting = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 600), kmsg(10_050, "eth0: carrier on", 600), kmsg(12_000, "new", 600))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  new"), out.map { it.text })
@@ -734,7 +734,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithASmallerBootFractionLosesNothing() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 600))
-    val resume = Resume(shown, timed = false, textOnly = true)
+    val resume = Resume(shown, timed = false, drifting = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_200, "eth0: carrier on", 200))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  eth0: carrier on"), out.map { it.text })
@@ -825,6 +825,130 @@ class LiveTailTest {
     runCurrent()
     assertEquals(TailState.Ended(TailEnd.Deleted), f.tail.states.value["web-a"])
     assertEquals(TailState.Live, f.tail.states.value["web-b"])
+    assertNull(f.tail.reconnected.value)
+  }
+
+  /** A link flaps twice: the last 3 lines shown are written again while away, after another message; the copy shown is found by its time, nothing between is lost. */
+  @Test
+  fun aKernelSequenceWrittenAgainWhileAwayKeepsTheLinesBetween() {
+    val flap = listOf("eth0: link down", "eth0: link up", "eth0: carrier on")
+    val shown = flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 200) }
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay =
+      flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 600) } +
+        kmsg(12_000, "nf_conntrack: table full", 600) +
+        flap.mapIndexed { i, t -> kmsg(15_000L + i * 100, t, 600) } +
+        kmsg(16_000, "new", 600)
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("nf_conntrack: table full") + flap + "new", out.map { it.text.removePrefix("kern.info  ") })
+  }
+
+  /** The node's clock was stepped while away (NTP): every kernel time moved, and the last lines shown are still found by their text. */
+  @Test
+  fun aKernelReplayAfterAClockStepStillFindsTheLastLinesByText() {
+    val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay = listOf(kmsg(10_000, "eth0: link up", 30_600), kmsg(10_050, "eth0: carrier on", 30_600), kmsg(12_000, "new", 30_600))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("kern.info  new"), out.map { it.text })
+    assertTrue(resume.matched)
+  }
+
+  /** klog writes microseconds: lines written again in the second of the last ones shown, after them, are kept. */
+  @Test
+  fun klogLinesWrittenAgainInTheSecondOfTheLastShownAreKept() {
+    fun k(us: String, text: String) = LogLine.parseService("I1209 10:00:$us    1234 $text")
+    val shown = listOf(k("00.100000", "a.go:1] A"), k("00.200000", "b.go:1] B"), k("00.300000", "c.go:1] C"))
+    val resume = Resume(shown, timed = false)
+    val away = listOf(k("00.400000", "d.go:1] D"), k("00.500000", "a.go:1] A"), k("00.600000", "b.go:1] B"), k("00.700000", "c.go:1] C"), k("01.000000", "e.go:1] E"))
+    val out = (shown + away).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(away.map { it.text }, out.map { it.text })
+  }
+
+  /** The same for Go log with microseconds (log.Lmicroseconds). */
+  @Test
+  fun goLogLinesWrittenAgainInTheSecondOfTheLastShownAreKept() {
+    fun g(us: String, text: String) = LogLine.parseService("2026/12/09 10:00:$us $text")
+    val shown = listOf(g("00.100000", "A"), g("00.200000", "B"), g("00.300000", "C"))
+    val resume = Resume(shown, timed = false)
+    val away = listOf(g("00.400000", "D"), g("00.500000", "A"), g("00.600000", "B"), g("00.700000", "C"), g("01.000000", "E"))
+    val out = (shown + away).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(away.map { it.text }, out.map { it.text })
+  }
+
+  /** A Go log clock that does not read is compared as written, the same at every read: still found. */
+  @Test
+  fun anUnreadableGoLogClockStillMatches() {
+    fun g(hms: String, text: String) = LogLine.parseService("2026/12/09 $hms $text")
+    val shown = listOf(g("25:61:61", "A"), g("25:61:61", "B"), g("25:61:61", "C"))
+    val resume = Resume(shown, timed = false)
+    val out = (shown + g("25:61:62", "new")).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("new"), out.map { it.text })
+  }
+
+  /** Pods whose streams are told apart by source: [last] is the newest opening of one. */
+  private class Pods(scope: TestScope, start: Instant) {
+    val opens = ArrayList<Pair<String, Channel<LogLine>>>()
+    var end: TailEnd? = null
+    val screen = ArrayList<LogLine>()
+    val tail =
+      LiveTail(
+        scope.backgroundScope,
+        open = { source, _, answered ->
+          answered()
+          Channel<LogLine>(Channel.UNLIMITED).also { opens += source to it }.consumeAsFlow()
+        },
+        ended = { _, _ -> end },
+        describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
+        shown = { s -> screen.filter { it.source == s } },
+        deliver = { screen += it },
+        clock = { start.plusMillis(scope.testScheduler.currentTime) },
+      )
+
+    fun last(source: String) = opens.last { it.first == source }.second
+  }
+
+  /** One pod came back while another reconnected, then both ended: no stream is back, so a later end says no "Reconnected". */
+  @Test
+  fun noReconnectIsToldLongAfterOneThatEndedWithNothingLive() = runTest {
+    val f = Pods(this, t0)
+    f.tail.start(listOf("a", "b"))
+    runCurrent()
+    f.last("a").send(LogLine(null, "a1", t0.plusSeconds(1), source = "a"))
+    f.last("b").send(LogLine(null, "b1", t0.plusSeconds(1), source = "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // The network changes: both open again. b keeps failing; a comes back.
+    f.last("b").close(IOException("reset"))
+    f.last("a").close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    f.last("b").close(IOException("refused"))
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["a"])
+    assertTrue(f.tail.states.value["b"] is TailState.Reconnecting)
+    assertNull(f.tail.reconnected.value)
+    // a's container exits, then b's: nothing is live, and no reconnect was told.
+    f.end = TailEnd.Exited(1, null)
+    f.last("a").close()
+    runCurrent()
+    // b's third opening (2 s after its second failure), closed before it settles.
+    advanceTimeBy(801)
+    f.last("b").close()
+    runCurrent()
+    assertTrue(f.tail.states.value["a"] is TailState.Ended)
+    assertTrue(f.tail.states.value["b"] is TailState.Ended)
+    assertNull(f.tail.reconnected.value)
+    // Both containers run again (crash loop): revived, first openings, no reconnect.
+    f.end = null
+    f.tail.revive("a")
+    f.tail.revive("b")
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // a exits again: no stream came back since.
+    f.end = TailEnd.Exited(1, null)
+    f.last("a").close()
+    runCurrent()
     assertNull(f.tail.reconnected.value)
   }
 }

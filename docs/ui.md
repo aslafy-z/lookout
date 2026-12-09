@@ -854,13 +854,16 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   the whole kernel buffer, or a service's last 500 lines. Its replay is held
   until it stops for 1 s, 5 s at most from its first line, and shows what
   follows the last place where the last 3 lines shown appear, in order: a
-  service's lines by their text and the time written in them, stamped once
-  when the line is written; the kernel's by their text alone, as a kernel
-  line's time is worked out again from the uptime at each read and moves by
-  up to a second. A replay that does not hold them shows whole, after a
-  "↺ replayed after reconnect" marker, as its first lines may repeat some
-  above. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at once
-  when a person taps Follow or Retry. When the phone's network changes
+  service's lines by their text and the time written in them, to the
+  fraction of a second it carries, stamped once when the line is written;
+  the kernel's by their text and a time within 1 s of their own, as a
+  kernel line's time is worked out again from the uptime at each read and
+  moves by up to a second, and by their text alone when no copy is found so
+  (the node's clock was stepped while away). A replay that
+  does not hold them shows whole, after a "↺ replayed after reconnect"
+  marker, as its first lines may repeat some above. One that breaks is
+  opened again after 1, 2, 4, 8, 16 s, and at once when a person taps
+  Follow or Retry. When the phone's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
   old network can hang without ever failing. The API server's stream
   connections are pinged every 15 s, so one the network left without a word

@@ -82,7 +82,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       silenceAnswers = true,
       // Replayed, never read from a time. A service line's time is written in it; the kernel's is worked out again at each read.
       timed = false,
-      textOnly = key.service == null,
+      drifting = key.service == null,
     )
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
