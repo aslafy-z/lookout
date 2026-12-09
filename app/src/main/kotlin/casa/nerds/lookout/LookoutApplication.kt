@@ -1,5 +1,6 @@
 package casa.nerds.lookout
 
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.channels.awaitClose
@@ -128,10 +129,11 @@ class LookoutApplication : Application() {
   fun failure(e: Throwable): ReadFailure = clusters.selected.value?.let { data(it).failure(e) } ?: ReadFailure.of(e, online = online())
 
   /**
-   * Each time a network comes up (and once for the one there when collected): live streams that
-   * broke while there was none are opened again then. Registered while someone collects it.
+   * The phone's default network, null while it has none; a new collector gets the current one
+   * first. A live stream on a network that went away can hang without failing, so live logs open
+   * their streams again when it changes. Registered while someone collects it.
    */
-  val networkBack: Flow<Unit> by lazy {
+  val defaultNetwork: Flow<Network?> by lazy {
     callbackFlow {
         val manager =
           getSystemService(ConnectivityManager::class.java)
@@ -142,13 +144,18 @@ class LookoutApplication : Application() {
         val callback =
           object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-              trySend(Unit)
+              trySend(network)
+            }
+
+            override fun onLost(network: Network) {
+              trySend(null)
             }
           }
         manager.registerDefaultNetworkCallback(callback)
         awaitClose { manager.unregisterNetworkCallback(callback) }
       }
-      .shareIn(appScope, SharingStarted.WhileSubscribed())
+      .distinctUntilChanged()
+      .shareIn(appScope, SharingStarted.WhileSubscribed(), replay = 1)
   }
 
   /** Whether the phone has a network that reaches the internet, as the system says now. */

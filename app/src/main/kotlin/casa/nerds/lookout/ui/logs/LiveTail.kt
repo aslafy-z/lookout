@@ -177,16 +177,17 @@ class LiveTail(
 
   /**
    * Opens again the streams that are not over: with [all], every one that is not open now (the
-   * screen came back); else only the broken ones, at once and with their attempts anew (the
-   * network came back, a person asked).
+   * screen came back); else only the broken ones, at once and with their attempts anew (a person
+   * asked). With [force], open ones too: the network changed, and a stream on the old one may hang
+   * without ever failing.
    */
-  fun reopen(all: Boolean) {
+  fun reopen(all: Boolean, force: Boolean = false) {
     val since = stoppedAt
     stoppedAt = null
     _states.value.forEach { (source, state) ->
       val running = synchronized(jobs) { jobs[source]?.isActive == true }
       val broken = state is TailState.Reconnecting || state is TailState.Failed
-      if (state is TailState.Ended || !(broken || (all && !running))) return@forEach
+      if (state is TailState.Ended || !(broken || force || (all && !running))) return@forEach
       synchronized(jobs) { jobs.remove(source)?.cancel() }
       val down =
         when (state) {

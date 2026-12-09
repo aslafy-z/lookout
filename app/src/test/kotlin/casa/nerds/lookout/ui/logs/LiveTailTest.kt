@@ -168,6 +168,25 @@ class LiveTailTest {
   }
 
   @Test
+  fun anotherNetworkOpensEveryStreamAgainFromItsLastLine() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    // The stream hangs on the network that went away: it never fails by itself.
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    assertEquals(2, f.opens.size)
+    assertEquals(t0.plusSeconds(1), f.sinces[1])
+    f.opens[1].send(line(1, "a"))
+    f.opens[1].send(line(5, "b"))
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    assertEquals(listOf("a", "b"), f.screen.map { it.text })
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+  }
+
+  @Test
   fun resumeWithTimesDropsWhatWasShown() {
     val shown = listOf(line(1, "a"), line(2, "b"), line(2, "c"))
     val resume = Resume(shown)

@@ -601,7 +601,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   The streams close while the screen is in the background and open again
   when it is back, from the last line shown, so nothing is lost or shown
   twice; one that breaks is opened again after 1, 2, 4, 8, 16 s, and at
-  once when the network comes back or a person taps Follow or Retry.
+  once when a person taps Follow or Retry. When the phone's network changes
+  (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
+  old network can hang without ever failing.
 - **Failed**: after those attempts, `ReadFailed` with Retry in this row,
   where the missing lines would be, never over the lines. It leaves as soon
   as a stream is open again.

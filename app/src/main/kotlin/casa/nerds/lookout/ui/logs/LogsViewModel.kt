@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
@@ -332,8 +333,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private var windowStart: Instant = Instant.EPOCH
 
   init {
-    // A network that comes back opens again the streams that broke meanwhile.
-    viewModelScope.launch { app.networkBack.collect { if (foreground) tail.reopen(all = false) } }
+    // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
+    viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
     viewModelScope.launch {
       try {
         val d = app.currentData() ?: refuse(txt(R.string.error_no_cluster))

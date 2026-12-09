@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.ui.logs.TailEnd
 import casa.nerds.lookout.ui.logs.RECONNECTED_MS
 import casa.nerds.lookout.ui.logs.tailStatus
@@ -79,7 +80,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
 
   init {
     tail.start(listOf(SOURCE))
-    viewModelScope.launch { app.networkBack.collect { if (foreground) tail.reopen(all = false) } }
+    // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
+    viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
