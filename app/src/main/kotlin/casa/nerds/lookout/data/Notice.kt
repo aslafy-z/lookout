@@ -219,6 +219,8 @@ fun FailureKind.toNotice(): Notice {
   // What Lookout reads again by itself, Retry makes sooner; what a person mends opens where it is mended.
   val fixes =
     when {
+      // Nothing at the address, or a name that does not resolve: the address may be wrong as much as the way.
+      this == FailureKind.REFUSED || this == FailureKind.NO_NAME -> listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS)
       recovery == Recovery.AUTOMATIC -> listOf(Fix.RETRY)
       this == FailureKind.SIGN_IN -> listOf(Fix.SIGN_IN)
       this == FailureKind.TALOS_CREDENTIALS -> listOf(Fix.TALOS_SETTINGS)
