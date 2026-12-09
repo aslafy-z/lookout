@@ -57,7 +57,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * One log line; [source] is the pod it came from when several are merged, [severe] a level the
- * line carries (kernel err, klog E) that the text alone would not show.
+ * line carries (kernel err, klog E) that the text alone would not show. [text] is clean of escape
+ * codes ([Ansi]): a filter, a copy, a resume and the times read in it never see one.
  */
 data class LogLine(
   val time: String?,
@@ -77,6 +78,8 @@ data class LogLine(
    * which a pod log's resume and a line's identity in the list rely on; [Resume] compares it itself.
    */
   val stamp: String? = null,
+  /** The runs of [text] its SGR codes styled, read once where the line is made; left out of [equals], as they come with the text. */
+  val styles: List<AnsiRun> = emptyList(),
   /**
    * Which line this is, unique in the process: a list keys its rows on it, so a row keeps its
    * state as lines come. Kept by [copy] (a line read apart is the same line), left out of [equals]
@@ -126,10 +129,14 @@ data class LogLine(
     fun stored(line: StoredLine, tagged: Boolean, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
       val time = dated(line.time, zone, today)
       val source = line.pod.takeIf { tagged }
-      if (line.fields.isEmpty()) return LogLine(time, line.text, line.time, source)
-      val read = StructuredLog.ofFields(line.text, line.fields)
-      return LogLine(time, line.text, line.time, source, severe = read.severe, level = read.level, fields = read.fields)
+      val text = Ansi.parse(line.text)
+      if (line.fields.isEmpty()) return LogLine(time, text.text, line.time, source, styles = text.runs)
+      val read = StructuredLog.ofFields(text.text, line.fields.map { (k, v) -> k to Ansi.strip(v) })
+      return LogLine(time, text.text, line.time, source, severe = read.severe, level = read.level, fields = read.fields, styles = text.runs)
     }
+
+    /** A line with no time of its own to read, as written but for its escape codes. */
+    fun plain(raw: String): LogLine = Ansi.parse(raw).let { LogLine(null, it.text, styles = it.runs) }
 
     /** Talos runs on UTC: a wall-clock time from its logs, for today, on the phone's clock. */
     private fun utcClock(hms: String): String =
@@ -140,11 +147,19 @@ data class LogLine(
      * when that is not [today]: the last lines of a quiet container can be days old.
      */
     fun parse(raw: String, source: String? = null, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
+      val clean = Ansi.parse(raw)
+      return timed(clean, source, zone, today) ?: LogLine(null, clean.text, source = source, styles = clean.runs)
+    }
+
+    /** [line] split at the RFC 3339 timestamp it starts with, else null. */
+    private fun timed(line: AnsiText, source: String?, zone: java.time.ZoneId, today: java.time.LocalDate): LogLine? {
+      val raw = line.text
       val space = raw.indexOf(' ')
       val head = if (space > 0) raw.substring(0, space) else ""
-      if (head.length < 20 || head[4] != '-' || head[10] != 'T') return LogLine(null, raw, source = source)
+      if (head.length < 20 || head[4] != '-' || head[10] != 'T') return null
       val instant = runCatching { Instant.parse(head) }.getOrNull()
-      return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), raw.substring(space + 1), instant, source)
+      val rest = line.drop(space + 1)
+      return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), rest.text, instant, source, styles = rest.runs)
     }
 
     /**
@@ -162,6 +177,8 @@ data class LogLine(
     private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")
     private val GO_LOG = Regex("""^(\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)?) (.*)$""")
     private val KLOG = Regex("""^([IWEF])(\d{4} (\d\d:\d\d:\d\d)\.\d+)\s+\d+ (.*)$""")
+    /** A clock alone, as colored console loggers (zerolog, zap's console) start a line: `23:27:26 INF …`. */
+    private val CLOCK_LOG = Regex("""^((\d\d:\d\d:\d\d)(?:\.\d+)?)\s+(.*)$""")
     private val JSON_TS = Regex(""""ts":"(\d{4}-\d\d-\d\dT[^"]+)"""")
     private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
 
@@ -170,22 +187,32 @@ data class LogLine(
      * kernel buffer goes back to the boot, so its time carries the day when that is not [today].
      */
     fun parseDmesg(raw: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
-      val m = DMESG.find(raw) ?: return LogLine(null, raw)
-      val (facility, level, stamp, hms, text) = m.destructured
+      val clean = Ansi.parse(raw)
+      val m = DMESG.find(clean.text) ?: return LogLine(null, clean.text, styles = clean.runs)
+      val (facility, level, stamp, hms) = m.destructured
       val instant = runCatching { Instant.parse(stamp) }.getOrNull()
-      return LogLine(instant?.let { dated(it, zone, today) } ?: hms, "$facility.$level  $text", instant, severe = level in SEVERE_KERNEL)
+      val text = clean.drop(m.groups[5]!!.range.first).after("$facility.$level  ")
+      return LogLine(instant?.let { dated(it, zone, today) } ?: hms, text.text, instant, severe = level in SEVERE_KERNEL, styles = text.runs)
     }
 
-    /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */
+    /**
+     * A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog, a
+     * clock alone or JSON. The time is read from the clean text, where a colored logger's codes
+     * around it are gone.
+     */
     fun parseService(raw: String): LogLine {
-      parse(raw).takeIf { it.time != null }?.let { return it }
-      GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], stamp = it.groupValues[1]) }
-      KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[3]), it.groupValues[4], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F", stamp = it.groupValues[2]) }
-      JSON_TS.find(raw)?.let { m ->
+      val clean = Ansi.parse(raw)
+      val text = clean.text
+      fun rest(m: MatchResult, group: Int) = clean.drop(m.groups[group]!!.range.first)
+      timed(clean, null, java.time.ZoneId.systemDefault(), java.time.LocalDate.now())?.let { return it }
+      GO_LOG.find(text)?.let { m -> return rest(m, 3).let { LogLine(utcClock(m.groupValues[2]), it.text, stamp = m.groupValues[1], styles = it.runs) } }
+      KLOG.find(text)?.let { m -> return rest(m, 4).let { LogLine(utcClock(m.groupValues[3]), it.text, severe = m.groupValues[1] == "E" || m.groupValues[1] == "F", stamp = m.groupValues[2], styles = it.runs) } }
+      CLOCK_LOG.find(text)?.let { m -> return rest(m, 3).let { LogLine(utcClock(m.groupValues[2]), it.text, stamp = m.groupValues[1], styles = it.runs) } }
+      JSON_TS.find(text)?.let { m ->
         val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrElse { m.groupValues[1].drop(11).take(8) }
-        return LogLine(time, raw, severe = JSON_LEVEL.containsMatchIn(raw))
+        return LogLine(time, text, severe = JSON_LEVEL.containsMatchIn(text), styles = clean.runs)
       }
-      return LogLine(null, raw)
+      return LogLine(null, text, styles = clean.runs)
     }
 
     /** Lines matching [filter], as a regex when it is one, else as plain text. */
