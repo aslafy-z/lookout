@@ -452,9 +452,10 @@ the pane shows the shape of a page (header, headline, rows), and a saved
 snapshot fills both panes as it does a phone.
 
 **The row whose page shows** is marked: the selection color
-(`primaryContainer`) behind a flat row, inside the list's edges and at a
-container's corner as a `ListRow`, its text where it was; a 2 dp `primary`
-outline for a card. Beside a log or a shell the row of what it reads is
+(`primaryContainer`) across the whole row, a flat row or a `ListRow`, in a
+full list and a compact one: from one edge of the list to the other,
+square, from the hairline above to the one below, its text where it was;
+a 2 dp `primary` outline for a card. Beside a log or a shell the row of what it reads is
 marked (a pod's card on Now for the log of its pod), and in Events the
 newest event of that object only. Beside the page of a machine its card would say the
 same twice: Machines is flat rows there, as for a large cluster.

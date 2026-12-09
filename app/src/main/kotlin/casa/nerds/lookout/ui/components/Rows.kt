@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -72,7 +74,16 @@ fun ListRow(
   trailing: (@Composable RowScope.() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+  // The mark fills the row's whole box, square, under the press of its shape.
+  val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = Corners.card,
+    color = if (selected) Color.Transparent else MaterialTheme.colorScheme.surface,
+    contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+    modifier = modifier.fillMaxWidth().then(mark).heightIn(min = 48.dp),
+  ) {
     Row(Modifier.padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = verticalAlignment, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Column(Modifier.weight(1f), content = content)
