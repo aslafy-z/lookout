@@ -842,11 +842,13 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   twice. A pod's log is read again from the time of its last line shown, and
   the lines already shown are left out by their time. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening replays
-  the whole kernel buffer, or a service's last 500 lines, and a kernel line's
-  time moves by up to a second from one read to the next. Its replay is held
+  the whole kernel buffer, or a service's last 500 lines. Its replay is held
   until it stops for 1 s, 5 s at most from its first line, and shows what
-  follows the last place where the last 3 lines shown appear, by their text
-  alone and in order; a replay that does not hold them shows whole, after a
+  follows the last place where the last 3 lines shown appear, in order: a
+  service's lines by their text and the time written in them, stamped once
+  when the line is written; the kernel's by their text alone, as a kernel
+  line's time is worked out again from the uptime at each read and moves by
+  up to a second. A replay that does not hold them shows whole, after a
   "↺ replayed after reconnect" marker, as its first lines may repeat some
   above. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at once
   when a person taps Follow or Retry. When the phone's network changes

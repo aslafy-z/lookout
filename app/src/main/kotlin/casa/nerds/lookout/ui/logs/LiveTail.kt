@@ -59,12 +59,13 @@ data class Reconnected(val at: Instant, val away: Int)
  * older than the last one shown goes, one of the same time goes when it was shown, and a line
  * without a time goes with the line before it, except after the last line shown, where it is kept,
  * as it may not have been shown (a pod's log has none). Without (a Talos log: a service replaying
- * its last lines, the kernel its whole buffer, whose times move by up to a second from one read to
- * the next), the replay is held until it is over ([settle]), and only what follows the last place
- * where the last [ANCHOR] lines shown appear, by their text and in order, is kept; a replay where
- * they do not appear is kept whole, and [matched] says so, for a marker before it.
+ * its last lines, the kernel its whole buffer), the replay is held until it is over ([settle]), and
+ * only what follows the last place where the last [ANCHOR] lines shown appear, in order, is kept: a
+ * line found by its text and the time written in it, or with [textOnly] (the kernel, whose times
+ * are worked out again from the uptime at each read, up to a second apart) by its text alone. A
+ * replay where they do not appear is kept whole, and [matched] says so, for a marker before it.
  */
-class Resume(shown: List<LogLine>, timed: Boolean) {
+class Resume(shown: List<LogLine>, timed: Boolean, private val textOnly: Boolean = false) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
   private val at = last?.instant
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.filterTo(HashSet()) { it.instant == at }
@@ -99,7 +100,7 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
     held += line
     recent.addLast(line)
     if (recent.size > anchor.size) recent.removeFirst()
-    if (recent.size == anchor.size && anchor.indices.all { recent[it].text == anchor[it].text }) {
+    if (recent.size == anchor.size && anchor.indices.all { same(recent[it], anchor[it]) }) {
       held.clear()
       matched = true
     }
@@ -111,6 +112,9 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
     through = true
     return held.toList().also { held.clear() }
   }
+
+  /** The same line as the source wrote it: its day, which a line's clock shows only on another day than today, aside. */
+  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (textOnly || (a.instant ?: a.time) == (b.instant ?: b.time))
 
   companion object {
     /** How many last lines shown are looked for in a replay. */
@@ -136,7 +140,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * opens from [startOf] (its container's start), so it misses none of its first lines. Without
  * [timed], a source replays its last lines at each opening: the replay is held until it stops
  * for [SETTLE_MS], at most [REPLAY_HOLD_MS] from its first line, and one that does not hold the
- * last lines shown comes after a [LogMarker.Replayed] line.
+ * last lines shown comes after a [LogMarker.Replayed] line; [textOnly] finds them by their text
+ * alone, not the time written in them ([Resume]).
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -150,6 +155,7 @@ class LiveTail(
   private val onEnd: (source: String, end: TailEnd) -> Unit = { _, _ -> },
   private val startOf: (source: String) -> Instant? = { null },
   private val timed: Boolean = true,
+  private val textOnly: Boolean = false,
 ) {
   private val _states = MutableStateFlow<Map<String, TailState>>(emptyMap())
   val states: StateFlow<Map<String, TailState>> = _states.asStateFlow()
@@ -301,7 +307,7 @@ class LiveTail(
         var reopening = reconnect
         var attempt = 0
         while (true) {
-          val resume = Resume(sentBy(source), timed)
+          val resume = Resume(sentBy(source), timed, textOnly)
           val since = sentAt[source] ?: startOf(source)
           var broke: Exception? = null
           var healthy = false
