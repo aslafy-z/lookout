@@ -146,10 +146,16 @@ private const val FLING_SECONDS = 0.15f
  * the window has a horizontal one ([toFold], from the fold to the bottom of the area), never
  * under [LargeScreen.DOCK_MIN] and never past what leaves the panes a phone on its side.
  */
-fun dockHeight(height: Dp, fraction: Float, toFold: Dp? = null): Dp {
-  val most = (height - TWO_PANES_MIN_HEIGHT).coerceAtLeast(LargeScreen.DOCK_MIN)
-  return (toFold ?: (height * fraction)).coerceIn(LargeScreen.DOCK_MIN, most)
-}
+fun dockHeight(height: Dp, fraction: Float, toFold: Dp? = null): Dp = (toFold ?: (height * fraction)).coerceIn(LargeScreen.DOCK_MIN, dockMost(height))
+
+/** The most an open dock takes of a pane area [height] high: what leaves the panes a phone on its side. */
+private fun dockMost(height: Dp): Dp = (height - TWO_PANES_MIN_HEIGHT).coerceAtLeast(LargeScreen.DOCK_MIN)
+
+/**
+ * The height a drag of [by] (down is positive) takes a dock [from] high to, in a pane area
+ * [height] high: never past its most, so a drag back moves it at once, and never under its strip.
+ */
+fun dockDragged(from: Dp, by: Dp, height: Dp): Dp = (from - by).coerceIn(LargeScreen.DOCK_STRIP, dockMost(height))
 
 /**
  * The share of a pane area [height] high a dock opens at: [DOCK_FRACTION], less where that would

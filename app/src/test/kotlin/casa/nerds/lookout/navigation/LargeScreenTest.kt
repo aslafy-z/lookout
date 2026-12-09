@@ -240,6 +240,13 @@ class LargeScreenTest {
   }
 
   @Test
+  fun aDragStopsWhereTheDockDoes() {
+    assertEquals("the panes keep 480 dp of 1200", 720.dp, dockDragged(700.dp, (-300).dp, 1200.dp))
+    assertEquals("dragged back from the top, it moves at once", 620.dp, dockDragged(dockDragged(700.dp, (-300).dp, 1200.dp), 100.dp, 1200.dp))
+    assertEquals("down to its strip, which a let go under 160 dp makes", 48.dp, dockDragged(200.dp, 400.dp, 1200.dp))
+  }
+
+  @Test
   fun aShortPaneAreaGivesTheDockItsLeastHeight() {
     assertEquals("under 680 dp nothing leaves the panes 480", 200.dp, dockHeight(600.dp, 0.4f))
     assertEquals(200.dp, dockHeight(680.dp, 0.9f))

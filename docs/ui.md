@@ -369,9 +369,9 @@ under the last line: Follow is in the header, not over the lines. The
 panes above a dock leave the navigation bar to it, which keeps its last
 line above the bar. It opens at 40 % of the height, less where that would
 leave the panes under 560 dp, never under 200 dp (its header and three
-lines) and never past what leaves the panes 480 dp; dragged under its
-least height it folds to a strip of 48 dp that names the log, still read
-behind it. A row, a link or a tab
+lines) and never past what leaves the panes 480 dp; a drag stops at that
+most, so a drag back moves it at once. Dragged under its least height it
+folds to a strip of 48 dp that names the log, still read behind it. A row, a link or a tab
 changes the panes and leaves the dock. The log is the top of the back
 stack in every layout: Back gives the window back to the panes if the dock
 took it, then closes the dock, then acts on the panes; the arrow of a page
@@ -386,8 +386,9 @@ the screen (a `FoldingFeature` that occludes) parts them at its two edges:
 the list ends where it starts, the page starts where it ends. The fold is
 measured from the start of the panes, on the right in a right-to-left
 language. A flat fold lets the dock
-cross it, its handle in the right half; in a book posture the dock keeps
-to the right half, under the page. A horizontal fold of a tall window
+cross it: its header row drags it across the crease, and its grip, with
+"Taller dock" and "Shorter dock", stands in the right half; in a book
+posture the dock keeps to the right half, under the page. A horizontal fold of a tall window
 with two panes carries the top of the dock.
 
 **No empty pane.** A pane never shows a blank or a sentence about itself,

@@ -329,7 +329,7 @@ private data class LargeScene(
     val fraction = state.dockFraction ?: dockFraction(area)
     val height = dockHeight(area, fraction, toFold)
     var dragged by remember { mutableStateOf<Dp?>(null) }
-    val drag = rememberDraggableState { delta -> dragged = (dragged ?: height) - with(density) { delta.toDp() } }
+    val drag = rememberDraggableState { delta -> dragged = dockDragged(dragged ?: height, with(density) { delta.toDp() }, area) }
     LaunchedEffect(dragged) { dragged?.let { state.dockFraction = dockHeight(area, it / area) / area } }
     // On a horizontal fold the dock's top is the fold: nothing to drag.
     val handle =
