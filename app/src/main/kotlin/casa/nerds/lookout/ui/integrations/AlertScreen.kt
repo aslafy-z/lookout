@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -212,7 +213,8 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (silences.isEmpty()) {
-      Text(loaded.error?.line() ?: stringResource(if (loaded.value == null) R.string.alert_silences_reading else R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (loaded.value == null && loaded.error == null) Reading(stringResource(R.string.alert_silences_reading))
+      else Text(loaded.error?.line() ?: stringResource(R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     silences.forEach { s ->
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

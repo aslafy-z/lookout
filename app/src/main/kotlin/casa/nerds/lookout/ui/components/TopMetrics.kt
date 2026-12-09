@@ -89,14 +89,12 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
       UsageCard(stringResource(R.string.metrics_memory), now.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
     }
     val error = usage?.error?.line(R.string.metrics_unreachable) ?: if (usage == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
-    SourceLine(
-      when {
-        error != null -> error
-        now != null -> stringResource(R.string.top_source, source)
-        read == null -> stringResource(R.string.metrics_reading_now)
-        else -> stringResource(R.string.top_node_unread)
-      }
-    )
+    when {
+      error != null -> SourceLine(error)
+      now != null -> SourceLine(stringResource(R.string.top_source, source))
+      read == null -> Reading(stringResource(R.string.metrics_reading_now), style = MaterialTheme.typography.labelSmall)
+      else -> SourceLine(stringResource(R.string.top_node_unread))
+    }
   }
 }
 
@@ -134,13 +132,11 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
     val error = loaded?.error?.line(R.string.metrics_unreachable) ?: if (read == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
-    SourceLine(
-      when {
-        error != null -> error
-        loaded?.value == null -> stringResource(R.string.metrics_reading, METRICS_SERVER)
-        else -> stringResource(R.string.top_source, METRICS_SERVER)
-      }
-    )
+    when {
+      error != null -> SourceLine(error)
+      loaded?.value == null -> Reading(stringResource(R.string.metrics_reading, METRICS_SERVER), style = MaterialTheme.typography.labelSmall)
+      else -> SourceLine(stringResource(R.string.top_source, METRICS_SERVER))
+    }
   }
 }
 

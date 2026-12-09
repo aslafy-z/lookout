@@ -624,6 +624,7 @@
 
     <string name="search_placeholder">Name, kind: or ns:</string>
     <string name="search_indexing">Indexing the objects of %1$s…</string>
+    <string name="search_reading">Reading what this search needs…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
     <string name="search_pinned">Pinned</string>
