@@ -211,13 +211,15 @@ package `casa.nerds.lookout`).
   to its single-pane scene. Each key has a pane (`paneOf`): a list holds
   the left pane, a screen that needs the width (logs, a shell, a Talos
   log) narrows the list beside it, every other screen is a detail. Each
-  screen opens and closes from its own pane (`openFrom`, `closeFrom`),
-  under the docked log when there is one (`underDock`). What the person
+  screen opens and closes from its own pane (`openInPanes`, `openFrom`,
+  `closeFrom`), under the docked log when there is one (`underDock`). What the person
   did to the panes (`PaneState`: the list width held beside a page, the
   dock's height and state, what each list offers at rest) is saved with
   the activity. A page reads its pane from `LocalPane`
   (`navigation/PaneInfo.kt`); the page a list shows at rest keeps its view
-  models in `RestStore`, outside the back stack.
+  models in `RestStore`, outside the back stack, and its own `PageFrame`.
+  What a list offers at rest is kept per cluster; a switch of cluster in
+  two panes closes the pages of the old one (`closeClusterPages`).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `navigation/Routes.kt`: the screen an object opens on when it is not its
   object page: an integration's screen, and for a Node the page of its
