@@ -188,4 +188,14 @@ class NoticeTest {
     assertEquals("Import the config again from Rancher.", n.body?.en())
     assertNull(n.detail)
   }
+
+  @Test
+  fun stalePartsReadAMomentApartAreOneProblemAsOldAsTheOldest() {
+    val prometheus = Source("Prometheus")
+    val failure = ReadFailure.of(SocketTimeoutException("timeout"))
+    val reports = (0L..3L).map { i -> Report(listOf("pod", "metrics", "chart$i"), failure.toNotice(Scope.SECTION, source = prometheus).stale(since.plusMillis(i * 7))) }
+    val placed = place(reports).single()
+    assertEquals(listOf("pod", "metrics"), placed.at)
+    assertEquals(Freshness.Stale(since), placed.notice.freshness)
+  }
 }

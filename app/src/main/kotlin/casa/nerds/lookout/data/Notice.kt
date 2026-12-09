@@ -283,7 +283,7 @@ data class Placement(val at: List<String>, val notice: Notice, val covered: List
 
 /**
  * Deduplication at the narrowest common scope: reports of one problem (one source, and the same
- * notice wherever it shows) are told once at the longest path they share. A report without a
+ * notice wherever it shows, whenever each part was last read) are told once at the longest path they share. A report without a
  * source, or alone with its problem, stays where it was reported; so do two failures of one
  * source that differ (a 403 on one list and a timeout on another). A group placed at the page
  * or above it takes the page's scope; deeper, a section's.
@@ -291,7 +291,7 @@ data class Placement(val at: List<String>, val notice: Notice, val covered: List
 fun place(reports: List<Report>): List<Placement> =
   reports
     .withIndex()
-    .groupBy { (i, r) -> if (r.notice.source == null) i else r.notice.copy(scope = Scope.SECTION) }
+    .groupBy { (i, r) -> if (r.notice.source == null) i else r.notice.copy(scope = Scope.SECTION, freshness = r.notice.freshness.let { if (it is Freshness.Stale) STALE else it }) }
     .values
     .map { group ->
       val rs = group.map { it.value }
@@ -299,6 +299,11 @@ fun place(reports: List<Report>): List<Placement> =
       else {
         val at = rs.map { it.path }.reduce { a, b -> a.zip(b).takeWhile { (x, y) -> x == y }.map { it.first } }
         val scope = if (at.size <= 1) Scope.PAGE else Scope.SECTION
-        Placement(at, rs[0].notice.copy(scope = scope), rs.map { it.path })
+        // Content read at different times is as old as the oldest of it.
+        val oldest = rs.mapNotNull { (it.notice.freshness as? Freshness.Stale)?.since }.minOrNull()
+        Placement(at, rs[0].notice.copy(scope = scope, freshness = oldest?.let(Freshness::Stale) ?: rs[0].notice.freshness), rs.map { it.path })
       }
     }
+
+/** Stale content of any age, as one key: parts read a moment apart fail as one problem. */
+private val STALE = Freshness.Stale(Instant.EPOCH)
