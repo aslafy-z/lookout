@@ -150,6 +150,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       onRetry = viewModel::retry,
       onPause = viewModel::toggleFollow,
+      arrival = viewModel.arrival.collectAsStateWithLifecycle().value,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, onRetry = viewModel::reconnect, podName = ::shortPod) } },
       reading =
         when {

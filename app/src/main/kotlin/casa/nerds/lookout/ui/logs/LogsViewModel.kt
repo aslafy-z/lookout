@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlinx.coroutines.flow.drop
@@ -337,6 +338,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
+
+  private val arrivals = Arrivals()
+  private val _arrival = MutableStateFlow<Arrival?>(null)
+
+  /** The last batch of live lines that came while followed, for its brief tint. */
+  val arrival: StateFlow<Arrival?> = _arrival.asStateFlow()
 
   /** Whether the screen is in the foreground: streams are opened again only then. */
   private var foreground = true
@@ -730,6 +737,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private suspend fun deliver(batch: List<LogLine>) =
     withContext(Dispatchers.Default) {
       _state.update { it.received(batch, MAX_LINES) }
+      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow)?.let { _arrival.value = it }
     }
 
   private companion object {

@@ -1,5 +1,15 @@
 package casa.nerds.lookout.ui.logs
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.State
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.platform.LocalDensity
@@ -101,6 +111,7 @@ fun LogPane(
   reading: String? = null,
   onRetry: (() -> Unit)? = null,
   onPause: (() -> Unit)? = null,
+  arrival: Arrival? = null,
   tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
@@ -122,6 +133,11 @@ fun LogPane(
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
+  // With animations off (the system's "Remove animations"), arrivals get no tint.
+  val context = LocalContext.current
+  val motion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+  // A state, not a value: a line reads it in a derived state, so only the lines of a new batch recompose.
+  val arrived = rememberUpdatedState(arrival.takeIf { motion })
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
@@ -186,7 +202,7 @@ fun LogPane(
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
-              itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth) }
+              itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -281,13 +297,27 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: State<Arrival?>) {
   line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   var open by remember { mutableStateOf(false) }
+  // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
+  // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
+  val fade = remember(line) { Animatable(0f) }
+  LaunchedEffect(line) {
+    snapshotFlow { arrived.value?.takeIf { line in it }?.id }
+      .filterNotNull()
+      .distinctUntilChanged()
+      .collectLatest {
+        fade.snapTo(1f)
+        fade.animateTo(0f, tween(Arrivals.FADE_MS))
+      }
+  }
+  val tint = MaterialTheme.colorScheme.surfaceContainerHighest
   val error = line.isError
   Row(
     Modifier.fillMaxWidth()
       .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+      .drawBehind { if (fade.value > 0f) drawRect(tint, alpha = fade.value) }
       .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
       .padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,0 +1,66 @@
+package casa.nerds.lookout.ui.logs
+
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ArrivalsTest {
+
+  private val t0 = Instant.parse("2026-12-09T06:00:00Z")
+
+  private fun lines(n: Int, from: Int = 0) = (from until from + n).map { LogLine(null, "line $it", t0.plusMillis(it.toLong()), source = "web") }
+
+  @Test
+  fun aBatchThatComesWhileFollowedIsTintedWhole() {
+    val batch = lines(3)
+    val arrival = Arrivals().take(batch, 0, following = true)
+    assertNotNull(arrival)
+    assertTrue(batch.all { it in arrival!! })
+  }
+
+  @Test
+  fun aPausedLogTintsNothing() {
+    assertNull(Arrivals().take(lines(3), 0, following = false))
+  }
+
+  @Test
+  fun aBurstTintsItsNewestLinesOnly() {
+    val batch = lines(100)
+    val arrival = Arrivals().take(batch, 0, following = true)!!
+    assertEquals(Arrivals.MAX_TINTED, batch.count { it in arrival })
+    assertTrue(batch.last() in arrival)
+    assertFalse(batch.first() in arrival)
+  }
+
+  @Test
+  fun aFloodIsNotTinted() {
+    val arrivals = Arrivals()
+    var at = 0L
+    var tinted = 0
+    // 300 lines a second, in batches of 45 every 150 ms.
+    repeat(20) { i ->
+      if (arrivals.take(lines(45, i * 45), at, following = true) != null) tinted++
+      at += 150
+    }
+    assertTrue("only the first batches of a flood are tinted, got $tinted", tinted <= 5)
+    // The pace falls again: the next batch is tinted.
+    assertNotNull(arrivals.take(lines(2, 9_000), at + 2_000, following = true))
+  }
+
+  @Test
+  fun markersAreEventsNotArrivals() {
+    val marker = LogMarker.line("web-2", LogMarker.Joined, t0)
+    assertNull(Arrivals().take(listOf(marker), 0, following = true))
+  }
+
+  @Test
+  fun aLineReadApartIsStillTheLineThatArrived() {
+    val raw = LogLine("06:00:00", """{"level":"info","msg":"served"}""", t0, source = "web")
+    val arrival = Arrivals().take(listOf(raw), 0, following = true)!!
+    assertTrue(StructuredLog.apply(raw) in arrival)
+  }
+}

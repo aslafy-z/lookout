@@ -232,7 +232,12 @@ of the navigation bar stay as Material draws them.
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
-  filling).
+  filling). Lines arriving in a followed log are what changed: each batch
+  gets a tint of `surfaceContainerHighest` that fades in 800 ms, the batch
+  together, so the log's pace reads as pulses (`Arrivals`,
+  `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
+  second (a flood would only flicker), none for a paused log, a history, a
+  previous run or older lines, and none with the system's animations off.
 - A card inside a card, a card around one row.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
