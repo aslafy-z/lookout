@@ -828,8 +828,10 @@ editor names them for the person to set.
   `LoadContent`, an object's or a machine's page, Events, Machines) tells
   its failed read as an expanded notice where its content would be, and
   the Node of a machine page that stands on Talos and a chart or the
-  numbers of a metrics panel as inline ones; another part of a page (a
-  section, a log, a sheet) tells it with `ReadFailed`
+  numbers of a metrics panel as inline ones; a log tells it as a notice
+  too (in its room when it has no line, over its lines when its stream
+  dropped, in its tail row when the stream could not be opened again);
+  another part of a page (a section) tells it with `ReadFailed`
   (`ui/components/ReadFailed.kt`), a glyph, the sentence of the kind
   (`ReadFailure.line()`, which names the source once), the failure in its
   own words folded under Details, and Retry when asking again may help:
@@ -941,7 +943,11 @@ fails) get one notice from the panel, dated by the oldest chart when they
 were drawn before, and each keeps only a gray "Metrics not read" line
 where it has nothing to draw; a store that does not answer at all (a
 timeout, no pod behind its service) is told once by the panel and its
-charts with nothing to draw leave.
+charts with nothing to draw leave. The Talos events of machines that do
+not answer are one partial notice on Events: one part per failure naming
+the machines it holds (an expired talosconfig is one part, not one
+sentence per machine), each with its own icon and tone, so a role a
+machine refuses is gray and not told as a machine that does not answer.
 
 **Fixes are contextual**: a screen hands `NoticeView` the fixes it can do
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
@@ -1145,8 +1151,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the
-  buttons says why. What the last action did shows there too. That line is
-  the one place a page says its cluster is read-only: cards do not repeat it.
+  buttons says why. What the last action did shows there too, as a notice
+  (`actionNotice`): a green note when it worked, a gray one while what it
+  started still runs, an amber inline notice when it did only part of what
+  was asked (a drain with pods left), a red one when it failed. The line of
+  why actions are dimmed is the one place a page says its cluster is
+  read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind. The one
