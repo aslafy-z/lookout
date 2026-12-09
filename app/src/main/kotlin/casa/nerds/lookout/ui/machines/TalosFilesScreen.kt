@@ -131,7 +131,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
         // Nothing to try again: the path is never asked for.
         Refusal(null, stringResource(R.string.files_refused, refusal.text()))
       } else {
-        LoadContent(read) { at ->
+        LoadContent(read, navigate, talos = true) { at ->
           when (at) {
             is TalosPath.Directory -> Directory(at, path, open, { sheet = it }, transfer)
             is TalosPath.File -> {

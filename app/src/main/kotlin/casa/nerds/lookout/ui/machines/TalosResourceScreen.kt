@@ -46,6 +46,11 @@ import casa.nerds.lookout.ui.objects.PageHeader
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.ui.components.NoticeView
 
 /**
  * One resource of a machine, on the page every object has ([PageBody]): its metadata as
@@ -56,7 +61,7 @@ import kotlinx.coroutines.withContext
  * opens, held by this page only and shown behind [SecureWindow].
  */
 @Composable
-fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
+fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
   val catalog = data?.talosCatalog
   val type = loaded(catalog).value?.find(key.type)
@@ -90,9 +95,9 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
     Box(Modifier.weight(1f)) {
       if (type == null) {
         // The catalog is still being read, could not be, or does not hold this type.
-        LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+        LoadContent(catalog, navigate, talos = true) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
       } else {
-        LoadContent(read) { now ->
+        LoadContent(read, navigate, talos = true) { now ->
           when {
             page != null ->
               PageBody(

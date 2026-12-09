@@ -97,7 +97,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.alerts) {
+          LoadContent(data.alerts, navigate) {
             if (alert == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }

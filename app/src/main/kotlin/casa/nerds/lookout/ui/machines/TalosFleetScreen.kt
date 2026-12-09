@@ -70,7 +70,7 @@ private const val MAX_MACHINES = 12
 /** The type picker of the fleet view: a type opens its resources on every machine. */
 @Composable
 fun TalosFleetTypesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  TalosTypePicker(stringResource(R.string.talos_fleet_scope), onBack) { navigate(TalosFleetKey(it.type)) }
+  TalosTypePicker(stringResource(R.string.talos_fleet_scope), onBack, navigate) { navigate(TalosFleetKey(it.type)) }
 }
 
 /**

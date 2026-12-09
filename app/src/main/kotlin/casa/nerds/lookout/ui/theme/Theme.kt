@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /** Colors with a fixed meaning that Material color roles do not cover. */
 @Immutable
@@ -33,7 +34,23 @@ data class LookoutColors(
   val machine: Color,
   val textTertiary: Color,
   val series: List<Color>,
+  /** The colors of a notice per tone ([casa.nerds.lookout.data.Tone]): a fact, what a write answered, a caution, what is blocked. */
+  val noticeNeutral: NoticeColors,
+  val noticePositive: NoticeColors,
+  val noticeCaution: NoticeColors,
+  val noticeCritical: NoticeColors,
 )
+
+/**
+ * A notice of one tone: its icon in [glyph], on [wash], a faint tint of the glyph over the
+ * container gray, edged by [edge], a stronger tint. The words stay in the neutral text colors.
+ */
+@Immutable
+data class NoticeColors(val glyph: Color, val wash: Color, val edge: Color)
+
+/** A notice tinted by [glyph]: 8 % of it in light, 12 % in dark, over the container gray; the edge is 22 % over the wash. */
+private fun noticeColors(p: Palette, glyph: Color) =
+  lerp(p.surfaceLow, glyph, if (p.dark) 0.12f else 0.08f).let { wash -> NoticeColors(glyph, wash, lerp(wash, glyph, 0.22f)) }
 
 private fun lookoutColors(p: Palette) =
   LookoutColors(
@@ -53,6 +70,11 @@ private fun lookoutColors(p: Palette) =
     machine = p.machine,
     textTertiary = p.textTertiary,
     series = p.series,
+    // A fact takes no tint: the container gray, the hairline and the second text color.
+    noticeNeutral = NoticeColors(p.textSecondary, p.surfaceLow, p.hairline),
+    noticePositive = noticeColors(p, p.healthOk),
+    noticeCaution = noticeColors(p, p.glyphWarn),
+    noticeCritical = noticeColors(p, p.glyphFail),
   )
 
 /**

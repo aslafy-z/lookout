@@ -82,7 +82,7 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.silences_title), loadedAlerts.value?.first?.service?.toString() ?: stringResource(R.string.silences_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
-      LoadContent(data.silences) { silences ->
+      LoadContent(data.silences, navigate) { silences ->
         val now = Instant.now()
         val all = remember(silences) { SilenceState.entries.associateWith { Silences.listed(silences, it, now, recent = null) } }
         val recent = remember(silences) { Silences.listed(silences, SilenceState.EXPIRED, now) }
@@ -193,7 +193,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.silences) {
+          LoadContent(data.silences, navigate) {
             if (silence == null || state == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.silence_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }

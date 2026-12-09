@@ -95,7 +95,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     WhenOn(IntegrationKind.ARGO_CD) {
       FilterField(text, stringResource(R.string.argo_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
-        LoadContent(apps) { listed ->
+        LoadContent(apps, navigate) { listed ->
           val all = live.value ?: listed
           val filter = ArgoAppFilter(states, project, text)
           val view by

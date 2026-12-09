@@ -102,12 +102,17 @@ The grammar, in the order a screen is checked against it:
    (`ReadFailure.line()`); a failure of no known kind keeps its own words.
    The page of what failed (the cluster page for the way to the API server,
    a machine's page for its Talos API) shows the sentence with the failure
-   in its own words folded under Details (`ReadFailed`). A cause is told
+   in its own words folded under Details (`ReadFailed`); a page on
+   `LoadContent` tells it as a notice (see "Notices"). A cause is told
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip in a row.
+   what Now puts first and for a banner (a failing condition of an Argo CD
+   app); never for a chip in a row. A notice takes a wash of
+   its tone instead (`NoticeColors`): a quarter of the strength of a status
+   fill, under words in the neutral text colors, so it says the status
+   without being the loudest thing on the page.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -216,9 +221,14 @@ of the navigation bar stay as Material draws them.
   fill except a dot or the mark's square: one weight, so no icon weighs
   more than its neighbour.
 - Shown at 24 dp in a header and the navigation bar, at 20 dp inside a
-  row, a chip or a button.
+  row, a chip or a button. A notice's icon is 24 dp expanded, 20 dp compact
+  or inline, and 16 dp on a row, a note or a part of a partial result.
 - Tinted with a text color, or with blue when it can be tapped. Health is
-  a `HealthGlyph`, never an icon.
+  a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
+  names the nature of the problem (stale, disconnected, denied, rejected,
+  failed, partial, managed, info, success, `ic_notice_*`) and takes the
+  glyph color of its tone; on a row it stays gray, the row's glyph carrying
+  its health.
 - Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
   icon is added when a screen needs it.
 
@@ -780,28 +790,125 @@ editor names them for the person to set.
 - **Empty**: one sentence in the secondary color where the list would be
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
-- **Failed**: every failed read is told by one component, `ReadFailed`
-  (`ui/components/ReadFailed.kt`), where its content would be: on a page,
-  a chart, a section, a log in any mode, a sheet. A glyph, the sentence
-  (`ReadFailure.line()`, which names the source once: "VictoriaLogs has
-  no running pod"), the failure in its own words folded under Details,
-  and Retry when asking again may help. Its tone comes from the kind of
-  the failure (`FailureKind.tone()`): **amber** (`DEGRADED`) when the way
-  or the server fails (offline, a name that does not resolve, refused, no
-  answer, a 5xx, a store with no running pod, a failure of no known kind):
-  it may pass, so the sentence is in the first text color and Retry is
-  offered; **red** (`FAILING`) when who asks is refused or not trusted (a
-  certificate, credentials, a sign-in, a 403) or nothing can be read (no
-  cluster): asking again changes nothing until a person does, so the
-  sentence is in the failing color and there is no Retry. A row of a list
-  keeps its one plain sentence (rule 6). The answer of a write, a field
-  that does not validate and a refusal of a gate are not failed reads and
-  keep their own lines.
+- **Failed**: a page that reads through `LoadContent` and has nothing to
+  show tells its failed read as an expanded notice where its content would
+  be; a part of a page (a chart, a section, a log, a sheet) tells it with
+  `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence of
+  the kind (`ReadFailure.line()`, which names the source once), the failure
+  in its own words folded under Details, and Retry when asking again may
+  help: amber (`FailureTone.DEGRADED`) when the way or the server fails, red
+  (`FAILING`) when who asks is refused or not trusted. A row of a list keeps
+  its one plain sentence (rule 6). The answer of a write, a field that does
+  not validate and a refusal of a gate are not failed reads and keep their
+  own lines. See "Notices" for the tones, the words and the fixes.
 - **Stale**: when a refresh fails over content already shown, the content
-  stays and a banner at the bottom says since when it is old
-  (`RefreshProblem`).
+  stays and a compact notice above it says since when it is old, why, and
+  what helps (see "Notices").
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
+
+### Notices
+
+What went wrong, what is old, what is missing and what a change answered
+are told by one component, `NoticeView` (`ui/components/Notice.kt`), from one
+typed model, `Notice` (`data/Notice.kt`). The anatomy is the same
+everywhere; only the footprint changes.
+
+**The model.** A notice holds separate answers to separate questions, so
+none of them is read from another:
+
+- **Cause**, why it is shown: disconnected (the way to a server), denied
+  (credentials, a certificate, a role), rejected (a change the server turned
+  down), failed (a 5xx, a failure of no known kind), managed, info, success.
+  It picks the icon and the default title.
+- **Tone**, the only input to its color: neutral (gray, a fact), positive
+  (green, what a write answered), caution (amber), critical (red).
+- **Recovery**, which picks its fixes: Lookout reads again by itself (Retry
+  makes it sooner), asking again may pass, a person has to change something
+  (the fix opens where it is changed), or nothing to do. Amber does not mean
+  Retry and red does not mean no Retry.
+- **Freshness** of the content beside it: live, stale since a time, or
+  missing.
+- **Scope**, where the cause lives: a page (or every page of a cluster), a
+  section, a row, or a change in a sheet.
+
+A failed read becomes a notice in one place, `FailureKind.toNotice()` and
+`ReadFailure.toNotice()`: the way or the server failing (offline, a name
+that does not resolve, refused, no answer, a 5xx, a failure of no known
+kind) is **amber** and passes by itself, with Retry, and Cluster settings
+too when nothing answers at the address or the name does not resolve (the
+address may be wrong); credentials, a client or server certificate, a
+sign-in or a handshake refused are **red** until a person imports a new
+config or signs in, with Cluster settings, Sign in or Talos settings and
+no Retry; a role that may not read something is **gray**, a fact of the
+credentials rather than a fault, with See access. A page that timed out is
+amber. The title is short and natural ("Connection timed out", "Access
+denied", "Credentials refused"), the body is the kind's sentence with its
+next step, and what the server or the client said is kept whole as the
+technical details. A failure of no known kind keeps its own words as the
+body.
+
+**The anatomy**, in this order, each slot only when there is something to
+put in it: the icon; the title, with the age beside it for stale content;
+the reason; the parts of a partial result, each with its own icon and
+words; "Technical details", folded, in Mono, selectable, with Copy; the
+fixes, verbs in the one accent, the first a tonal button when expanded and
+text buttons elsewhere. Titles and reasons stay in the neutral text colors:
+the color lives in the icon, the wash and the edge.
+
+**The footprint** follows from the scope and the freshness, never from the
+caller (`Notice.presentation`), so no screen puts a full card in a chart:
+
+- **Expanded**, a page with nothing to show and a change in a sheet: a
+  container with the corners of a card, a wash of the tone (8 % of its
+  glyph color over the container gray in light, 12 % in dark,
+  `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
+  `titleMedium` and `bodyMedium`; on a large screen it keeps the readable
+  width of a page.
+- **Compact**, a page that keeps its last content: the same container on
+  the 16 dp gutter, folded to the headline (for stale content, when it was
+  read: "Data from 14:02", `clockOf`, on up to two lines) and one line
+  with the age ("12 min ago", `ageOf`, left out under a minute) and the
+  reason, a chevron, and the first fix at its end, or under the words from
+  a font scale of 1.5. A tap on the strip unfolds the whole reason, the
+  details and every fix under it, in a part that scrolls past 40 % of the
+  window's height so the content keeps room; the details are outside the
+  tapped line, so they stay selectable. Stale content is told from the
+  first failed refresh and keeps what it shows. The strip slides in and
+  out, so the rows under it do not jump when a read fails or passes again.
+- **Inline**, a part of a page (a chart, a section, a tab): the same slots
+  on the host's content edge, with no container of its own, so a failure
+  never draws a box in a card. A row keeps its one line, with a gray icon:
+  the row's `HealthGlyph` carries its health (rule 5).
+- **Note**, a fact or a result the person expects that asks nothing (tone
+  neutral or positive, no recovery, no fix but opening what it names): one
+  sentence of `bodySmall` on the container gray, the title in the first text
+  color and the explanation after it in the second, a 16 dp icon, gray for a
+  fact and green for a result, that wraps and is never cut. When it opens
+  what it names, the whole note is the target, 48 dp, with a chevron.
+
+`clockOf` names the day once it is not today ("yesterday 14:02", "Tue
+14:02" within the week, "3 Dec 14:02" within the year, "3 Dec 2025"
+before it), so an old snapshot is never read as this week's.
+
+**One cause, one notice.** Notices with the same source and cause are one
+problem: `place()` puts it once at the longest path they share (a tab, a
+panel, the page) and the parts it covers show only a quiet placeholder.
+
+**Fixes are contextual**: a screen hands `NoticeView` the fixes it can do
+(`clusterFixes`: Retry, and the cluster or Talos page when the screen can
+open them), and a fix the screen cannot do is not shown.
+
+A screen reader hears an expanded, compact or inline notice as a live
+region, at once when the tone is critical and when idle otherwise. The age
+of stale content is not read out (the headline says the clock time), so
+its count does not read the notice again every minute.
+
+On a page that reads the Talos API, the fix for refused credentials opens
+the Talos page, where the talosconfig is mended, and "See access" is not
+offered: the cluster's access is Kubernetes roles.
+
+Field validation keeps Material's own supporting text and is not a notice.
 
 ### Updating
 
@@ -831,7 +938,7 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
 - **Errors and offline**: the line ends when the read fails; the failure
-  is told as before (the message, `RefreshProblem`). It is no error color:
+  is told as before (its notice). It is no error color:
   it says something is on its way, not how it went.
 - **Two panes**: each pane is a page with its own line; a change on the right
   that touches what the list on the left shows runs the line on both.
