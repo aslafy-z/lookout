@@ -1874,6 +1874,13 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale reads the live count of the scale subresource when the sheet checks
+  it and again when it is sent, and sends a merge patch held to the
+  `metadata.resourceVersion` it read. When the cluster has another count than
+  the page showed (an autoscaler moved it), the sheet says so and counts from
+  the live one; a count that moves between the check and the send is refused
+  ("nothing was sent") and the sheet starts again from the new count. A
+  conflict from the status alone (a pod got ready) is sent again on a new read.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
   set here is undone at its next sync. "Change the autoscaler's range

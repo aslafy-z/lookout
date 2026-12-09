@@ -34,13 +34,71 @@ class KubeWritesTest {
     assertTrue(r.body!!.utf8().contains("kubectl.kubernetes.io/restartedAt"))
   }
 
+  private fun scale(replicas: Int?, version: String) = MockResponse(body = """{"metadata":{"resourceVersion":"$version"},"spec":{${replicas?.let { "\"replicas\":$it" }.orEmpty()}}}""")
+
   @Test
-  fun scaleUsesTheScaleSubresource() = runTest {
+  fun scaleReadsTheLiveCountThenSendsItsChangeHeldToThatVersion() = runTest {
+    server.enqueue(scale(1, "7"))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.Scale("StatefulSet", "db", "pg", from = 1, to = 3), dryRun = false)
+    val sent = writes().apply(WriteAction.Scale("StatefulSet", "db", "pg", from = 1, to = 3), dryRun = false)
+    assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg/scale", server.takeRequest().target)
     val r = server.takeRequest()
+    assertEquals("PATCH", r.method)
     assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg/scale?fieldManager=lookout", r.target)
-    assertEquals("""{"spec":{"replicas":3}}""", r.body!!.utf8())
+    assertEquals("""{"metadata":{"resourceVersion":"7"},"spec":{"replicas":3}}""", r.body!!.utf8())
+    assertEquals(r.body!!.utf8(), sent.body)
+  }
+
+  @Test
+  fun aScaleFromACountTheClusterNoLongerHasIsRefusedWithTheLiveCount() = runTest {
+    // The page showed 3; an autoscaler has since gone to 10: sending 4 would stop six pods.
+    server.enqueue(scale(10, "9"))
+    val error = runCatching { writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4), dryRun = true) }.exceptionOrNull()
+    assertEquals(10, (error as ScaleMovedException).live)
+    assertEquals("The replicas are 10 on the cluster now, not 3: nothing was sent.", error.en())
+    assertEquals(1, server.requestCount)
+  }
+
+  @Test
+  fun aScaleWhoseCountMovesBeforeItLandsIsRefused() = runTest {
+    server.enqueue(scale(3, "7"))
+    server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","code":409,"message":"the object has been modified"}"""))
+    server.enqueue(scale(10, "9"))
+    val error = runCatching { writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4), dryRun = false) }.exceptionOrNull()
+    assertEquals(10, (error as ScaleMovedException).live)
+    assertEquals(3, server.requestCount)
+  }
+
+  @Test
+  fun aScaleIsSentAgainWhenOnlyTheStatusMovedUnderIt() = runTest {
+    server.enqueue(scale(3, "7"))
+    server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","code":409,"message":"the object has been modified"}"""))
+    server.enqueue(scale(3, "8"))
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4), dryRun = false)
+    repeat(3) { server.takeRequest() }
+    assertEquals("""{"metadata":{"resourceVersion":"8"},"spec":{"replicas":4}}""", server.takeRequest().body!!.utf8())
+  }
+
+  @Test
+  fun aScaleRefusedEveryTimeWhileTheCountStaysIsGivenUpWithoutAMovedCount() = runTest {
+    repeat(3) { n ->
+      server.enqueue(scale(3, "${7 + n}"))
+      server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","code":409,"message":"the object has been modified"}"""))
+    }
+    server.enqueue(scale(3, "10"))
+    val error = runCatching { writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4), dryRun = false) }.exceptionOrNull()
+    assertEquals("The workload kept changing while the scale was sent: nothing was sent.", (error as TxtException).en())
+    assertEquals(7, server.requestCount)
+  }
+
+  @Test
+  fun aScaleFromZeroReadsTheCountTheScaleLeavesOut() = runTest {
+    server.enqueue(scale(null, "7"))
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 0, to = 1), dryRun = true)
+    server.takeRequest()
+    assertEquals("""{"metadata":{"resourceVersion":"7"},"spec":{"replicas":1}}""", server.takeRequest().body!!.utf8())
   }
 
   @Test

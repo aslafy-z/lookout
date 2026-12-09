@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.WriteGate
+import casa.nerds.lookout.kube.ScaleMovedException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.txt
@@ -121,6 +122,15 @@ class ConfirmStepsTest {
     // Nor does a range left as it is.
     assertFalse(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 4), passed = true, busy = false))
     assertTrue(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 6), passed = true, busy = false))
+  }
+
+  @Test
+  fun aScaleTheClusterMovedUnderStartsAgainFromTheLiveCount() {
+    val asked = WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4)
+    // Nothing is picked for the person: the count to send starts again at the live one.
+    assertEquals(asked.copy(from = 10, to = 10), rebased(asked, ScaleMovedException(10, 3)))
+    assertEquals(null, rebased(asked, IllegalStateException("refused")))
+    assertEquals(null, rebased(restart, ScaleMovedException(10, 3)))
   }
 
   private companion object {
