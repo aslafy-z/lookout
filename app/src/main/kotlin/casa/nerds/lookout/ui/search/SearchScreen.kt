@@ -206,6 +206,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     // The empty page says it in its first line; a search says what it waits for under the field.
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
+    if (state.notSearched.isNotEmpty()) {
+      Text(stringResource(R.string.search_not_searched, state.notSearched.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    }
 
     // Right after a switch the index is still the cluster before's: beside a page, never under the new name.
     val selectedKey = app.clusters.selected.collectAsStateWithLifecycle().value?.key
@@ -394,6 +397,8 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
   Column(Modifier.padding(horizontal = if (compact) COMPACT_TEXT else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
       state.notFound != null -> Text(stringResource(R.string.search_not_found, state.notFound), color = quiet)
+      // The line under the field already says this kind was not searched.
+      state.kindNotSearched -> Unit
       !state.talosScope -> {
         Text(stringResource(R.string.search_none), color = quiet)
         if (state.talos) {

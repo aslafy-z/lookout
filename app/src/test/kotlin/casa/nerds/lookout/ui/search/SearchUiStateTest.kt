@@ -261,4 +261,21 @@ class SearchUiStateTest {
     assertEquals(listOf("web-1-a"), read.hits.map { it.obj.name })
     assertEquals(raw("forbidden"), family("uses:cm/web-config ", UsesRead(null, raw("forbidden"))).problem)
   }
+
+  @Test
+  fun kindsTheCredentialsMayNotListAreToldAsNotSearched() {
+    // A role that may list pods only: a Deployment's name finds nothing, and Search says it did not look there.
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val refused = listOf("Service", "Deployment")
+    val byName = searchUiState("c", pods, null, "cart", 50, null, null, talos = false, refused = refused)
+    assertTrue(byName.hits.isEmpty())
+    assertEquals(listOf("Deployment", "Service"), byName.notSearched)
+    assertFalse(byName.kindNotSearched)
+    val byKind = searchUiState("c", pods, null, "kind:deploy web", 50, null, null, talos = false, refused = refused)
+    assertEquals(listOf("Deployment"), byKind.notSearched)
+    assertTrue("said in place of No objects match", byKind.kindNotSearched)
+    val podsAsked = searchUiState("c", pods, null, "kind:pod web", 50, null, null, talos = false, refused = refused)
+    assertEquals(emptyList<String>(), podsAsked.notSearched)
+    assertEquals(emptyList<String>(), searchUiState("c", pods, null, "", 50, null, null, talos = false, refused = refused).notSearched)
+  }
 }
