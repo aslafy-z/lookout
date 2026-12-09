@@ -159,6 +159,12 @@ class LiveTail(
   private var batches: Job? = null
   private var stoppedAt: Instant? = null
 
+  /** Between [stop] and a [reopen] of all: the screen is away, and no stream opens. */
+  private var stopped = false
+
+  /** The sources [start] or [add] gave while [stopped], opened for the first time by [reopen]. */
+  private val unopened = HashSet<String>()
+
   /**
    * The last lines each source sent, as many as [Resume] looks at: a stream opened again follows
    * on from them, not from the screen, which lacks the ones still in the batch.
@@ -180,14 +186,19 @@ class LiveTail(
     _states.value = sources.associateWith { TailState.Live }
     val lines = Channel<LogLine>(Channel.UNLIMITED).also { incoming = it }
     batches = scope.launch { lines.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
-    sources.forEach { follow(it, reconnect = false) }
+    sources.forEach(::first)
   }
 
   /** Opens a stream for [source] too, which joined the log (a new pod of the workload). */
   fun add(source: String) {
     if (source in _states.value) return
     _states.update { it + (source to TailState.Live) }
-    follow(source, reconnect = false)
+    first(source)
+  }
+
+  /** Opens [source]'s stream for the first time, or once the screen is back. */
+  private fun first(source: String) {
+    if (stopped) unopened += source else follow(source, reconnect = false)
   }
 
   /** Closes the stream of [source] and forgets it: it left the log, and a marker says so. */
@@ -195,17 +206,19 @@ class LiveTail(
     synchronized(jobs) { jobs.remove(source)?.cancel() }
     sent.remove(source)
     sentAt.remove(source)
+    unopened.remove(source)
     _states.update { it - source }
   }
 
   /** Closes every stream and forgets them, with the lines still on their way: another log is shown. */
   fun clear() {
-    stop()
+    cancel()
     batches?.cancel()
     batches = null
     incoming.close()
     sent.clear()
     sentAt.clear()
+    unopened.clear()
     stoppedAt = null
     away = 0
     _states.value = emptyMap()
@@ -213,24 +226,31 @@ class LiveTail(
     _settled.value = false
   }
 
-  /** Closes every stream and keeps how each stood, to [reopen] them later. */
+  /** Closes every stream and keeps how each stood, to [reopen] them later; none opens meanwhile. */
   fun stop() {
+    cancel()
+    stopped = true
+    if (stoppedAt == null && _states.value.isNotEmpty()) stoppedAt = clock()
+  }
+
+  private fun cancel() =
     synchronized(jobs) {
       jobs.values.forEach { it.cancel() }
       jobs.clear()
     }
-    if (stoppedAt == null && _states.value.isNotEmpty()) stoppedAt = clock()
-  }
 
   /**
    * Opens again the streams that are not over: with [all], every one that is not open now (the
    * screen came back); else only the broken ones, at once and with their attempts anew (a person
    * asked). With [force], open ones too: the network changed, and a stream on the old one may hang
-   * without ever failing.
+   * without ever failing. After [stop], only [all] opens any: the screen is back.
    */
   fun reopen(all: Boolean, force: Boolean = false) {
+    if (stopped && !all) return
+    stopped = false
     val since = stoppedAt
     stoppedAt = null
+    unopened.toList().also { unopened.clear() }.forEach { if (it in _states.value) follow(it, reconnect = false) }
     _states.value.forEach { (source, state) ->
       val running = synchronized(jobs) { jobs[source]?.isActive == true }
       val broken = state is TailState.Reconnecting || state is TailState.Failed

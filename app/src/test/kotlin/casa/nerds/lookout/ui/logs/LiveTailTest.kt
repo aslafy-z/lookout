@@ -291,6 +291,23 @@ class LiveTailTest {
   }
 
   @Test
+  fun nothingOpensWhileTheScreenIsAway() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.stop()
+    // The first load ends in the background, and a pod joins meanwhile.
+    f.tail.start(listOf("web"))
+    f.tail.add("web-2")
+    runCurrent()
+    advanceTimeBy(60_000)
+    assertEquals(0, f.opens.size)
+    f.tail.reopen(all = true)
+    runCurrent()
+    assertEquals(2, f.opens.size)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertTrue(f.tail.states.value.values.all { it == TailState.Live })
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
