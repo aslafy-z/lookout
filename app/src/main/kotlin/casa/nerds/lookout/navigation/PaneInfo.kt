@@ -101,6 +101,7 @@ private const val REST_SETTLE_MS = 1_500L
 
 /**
  * Switches to another cluster, as the cluster switchers do. In two panes a shell open beside the
- * list would close with the switch: the person is asked first. Null: the switch is at once.
+ * list would close with the switch: the person is asked first. Provided by the app around its
+ * whole navigation, the rail included: a switcher composed without it is a fault.
  */
-val LocalClusterSwitch = staticCompositionLocalOf<((StoredCluster) -> Unit)?> { null }
+val LocalClusterSwitch = staticCompositionLocalOf<(StoredCluster) -> Unit> { error("No cluster switch provided") }

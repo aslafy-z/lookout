@@ -242,7 +242,7 @@ fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, 
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
       clusters.forEach { c ->
         ClusterPickRow(c, c == cluster) {
-          switch?.invoke(c) ?: app.clusters.select(c)
+          switch(c)
           onDismiss()
         }
       }

@@ -274,6 +274,8 @@ fun LookoutApp() {
     app.links.done(incoming)
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
+    // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster) {
     Navigation(
       screen,
       current,
@@ -299,7 +301,7 @@ fun LookoutApp() {
     ) {
       // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
       if (screen.pending) return@Navigation
-      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan), LocalClusterSwitch provides switchCluster, LocalImportSpan provides importSpan) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan), LocalImportSpan provides importSpan) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes
@@ -443,6 +445,7 @@ fun LookoutApp() {
         BackHandler(enabled = dockTookWindow) { panes.dockExpanded = false }
       }
       }
+    }
     }
     // Over the app, so Now is already loading behind the last step; under the lock.
     when (onboarding) {

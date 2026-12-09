@@ -321,7 +321,7 @@ private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
       clusters.forEach { c ->
         val switch = LocalClusterSwitch.current
         ClusterPickRow(c, c == selected) {
-          switch?.invoke(c) ?: app.clusters.select(c)
+          switch(c)
           onDismiss()
         }
       }
