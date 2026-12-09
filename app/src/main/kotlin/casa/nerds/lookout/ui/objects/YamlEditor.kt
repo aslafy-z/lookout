@@ -259,6 +259,15 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     val keyboardDown by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
+    // A keyboard that never leaves (a hardware keyboard's toolbar keeps an inset) must not hide the question.
+    var keyboardWaited by remember { mutableStateOf(false) }
+    LaunchedEffect(leaving) {
+      keyboardWaited = false
+      if (leaving) {
+        delay(KEYBOARD_WAIT_MS)
+        keyboardWaited = true
+      }
+    }
     val ask = {
       if (!draft.untouched) {
         keyboard?.hide()
@@ -337,7 +346,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
       }
     }
-    if (leaving && keyboardDown) {
+    if (leaving && (keyboardDown || keyboardWaited)) {
       PaneDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.yaml_leave_title)) },
@@ -449,3 +458,6 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
   }
 
 private const val READ_AFTER_MS = 250L
+
+/** How long the YAML leave question waits for the keyboard to go before it opens anyway. */
+private const val KEYBOARD_WAIT_MS = 700L
