@@ -858,16 +858,22 @@ the color lives in the icon, the wash and the edge.
 caller (`Notice.presentation`), so no screen puts a full card in a chart:
 
 - **Expanded**, a page with nothing to show and a change in a sheet: a
-  container with the corners of a card, a wash of the tone (8 % of its glyph
-  color over the container gray in light, 12 % in dark, `NoticeColors.wash`)
-  and a 1 dp edge of the tone, a 24 dp icon, `titleMedium` and `bodyMedium`.
+  container with the corners of a card, a wash of the tone (8 % of its
+  glyph color over the container gray in light, 12 % in dark,
+  `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
+  `titleMedium` and `bodyMedium`; on a large screen it keeps the readable
+  width of a page.
 - **Compact**, a page that keeps its last content: the same container on
-  the 16 dp gutter, one row folded (the headline and the reason, each cut to
-  a line, the first fix at its end). A tap on the line unfolds the whole reason, the
-  details and every fix under it; the details are outside the tapped line,
-  so they stay selectable. Stale content says when it was read ("Showing
-  data from 14:02", `clockOf`) and how long ago ("12 min ago", `ageOf`), from
-  the first failed refresh, and keeps what it shows.
+  the 16 dp gutter, folded to the headline (for stale content, when it was
+  read: "Data from 14:02", `clockOf`, on up to two lines) and one line
+  with the age ("12 min ago", `ageOf`, left out under a minute) and the
+  reason, a chevron, and the first fix at its end, or under the words from
+  a font scale of 1.5. A tap on the strip unfolds the whole reason, the
+  details and every fix under it, in a part that scrolls past 40 % of the
+  screen's height so the content keeps room; the details are outside the
+  tapped line, so they stay selectable. Stale content is told from the
+  first failed refresh and keeps what it shows. The strip slides in and
+  out, so the rows under it do not jump when a read fails or passes again.
 - **Inline**, a part of a page (a chart, a section, a tab): the same slots
   on the host's content edge, with no container of its own, so a failure
   never draws a box in a card. A row keeps its one line, with a gray icon:
