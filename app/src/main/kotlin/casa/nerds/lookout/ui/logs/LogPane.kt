@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
@@ -109,8 +108,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
- * [ReadFailed], and [onRetry] reads it again. A live log ends with [tail], the row that says how
+ * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with a notice
+ * ([NoticeView]), and [onRetry] reads it again. A live log ends with [tail], the row that says how
  * its streams stand; the reader's scroll away from the newest line calls [onPause].
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
@@ -254,6 +253,10 @@ fun LogPane(
       }
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
+    // A failure after lines arrived (a dropped stream) sits above them, so no line hides under it.
+    if (error != null && shown.isNotEmpty()) {
+      NoticeView(error.toNotice(Scope.SECTION), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
+    }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty()) }
@@ -294,10 +297,6 @@ fun LogPane(
               }
             }
           }
-      }
-      // A failure after lines arrived (a dropped stream) stays readable above them.
-      if (error != null && shown.isNotEmpty()) {
-        NoticeView(error.toNotice(Scope.SECTION), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 8.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
       }
       if (following && dock == null) {
         ExtendedFloatingActionButton(

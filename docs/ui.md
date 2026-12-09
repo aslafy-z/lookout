@@ -943,10 +943,10 @@ fails) get one notice from the panel, dated by the oldest chart when they
 were drawn before, and each keeps only a gray "Metrics not read" line
 where it has nothing to draw; a store that does not answer at all (a
 timeout, no pod behind its service) is told once by the panel and its
-charts with nothing to draw leave. The Talos events of machines that do
-not answer are one partial notice on Events: one part per failure naming
-the machines it holds (an expired talosconfig is one part, not one
-sentence per machine), each with its own icon and tone, so a role a
+charts with nothing to draw leave. The Talos events of the followed
+machines that do not answer are one partial notice on Events: one part per
+failure naming the machines it holds (an expired talosconfig is one part
+for every machine it stops), each with its own icon and tone, so a role a
 machine refuses is gray and not told as a machine that does not answer.
 
 **Fixes are contextual**: a screen hands `NoticeView` the fixes it can do
@@ -1046,9 +1046,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   behind a proxy without HTTP/2), which has no ping, a log quiet for 2 min
   is opened again, quietly, as is one a proxy closes after 10 s or more of
   quiet (its idle timeout).
-- **Failed**: after those attempts, `ReadFailed` with Retry in this row,
-  where the missing lines would be, never over the lines. It leaves as soon
-  as a stream is open again.
+- **Failed**: after those attempts, an inline notice with Retry in this
+  row, where the missing lines would be, never over the lines. It leaves
+  as soon as a stream is open again.
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
   ends its skeleton there and shows this row alone).
