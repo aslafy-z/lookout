@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.ui.layout.Layout
@@ -80,7 +81,6 @@ import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.ui.machines.CredentialsMark
-import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.KindColumn
@@ -156,7 +156,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         )
       }
     }
-    if (state.indexing) ProgressBar(null, Modifier.padding(horizontal = 16.dp))
+    // The empty page says it in its first line; a search says what it waits for under the field.
+    if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     state.problem?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
@@ -168,12 +169,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       var namespacesHidden by remember(state.namespaces.size) { mutableIntStateOf(0) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item {
-          Text(
-            if (state.indexing) stringResource(R.string.search_indexing, state.cluster.orEmpty())
-            else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          if (state.indexing) Reading(stringResource(R.string.search_indexing, state.cluster.orEmpty()))
+          else Text(stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (pins.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_pinned)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }

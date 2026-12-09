@@ -143,6 +143,42 @@ class PageReadsTest {
   }
 
   @Test
+  fun aReadAPersonChoseIsWaitedForFromItsFirstRead() = runTest {
+    val gate = CompletableDeferred<Unit>()
+    val resource = Resource(backgroundScope, FetchQueue()) { gate.await(); "7d" }
+    // The page's poll starts the first read; the person's choice raises it.
+    resource.refresh(Priority.VISIBLE)
+    assertNull(resource.waiting.value)
+    resource.ask()
+    assertEquals(Wait.PERSON, resource.waiting.value)
+    gate.complete(Unit)
+    runCurrent()
+    assertNull(resource.waiting.value)
+    assertEquals("7d", resource.state.value.value)
+  }
+
+  @Test
+  fun aReadAPersonChoseIsReadAgainOnlyWhenNotCurrent() = runTest {
+    var reads = 0
+    val gate = CompletableDeferred<Unit>()
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 30_000, clock = { start + testScheduler.currentTime }) { if (++reads > 1) gate.await(); reads }
+    resource.refresh(Priority.VISIBLE).await()
+    // Back on a window read a moment ago: it shows at once, nothing to wait for.
+    resource.ask()
+    runCurrent()
+    assertEquals(1, reads)
+    assertNull(resource.waiting.value)
+    advanceTimeBy(30_000)
+    resource.ask()
+    runCurrent()
+    assertEquals(2, reads)
+    assertEquals(Wait.PERSON, resource.waiting.value)
+    gate.complete(Unit)
+    runCurrent()
+    assertNull(resource.waiting.value)
+  }
+
+  @Test
   fun thePersonIsTheStrongestWait() {
     assertEquals(Wait.PERSON, stronger(Wait.OVERDUE, Wait.PERSON))
     assertEquals(Wait.WRITE, stronger(Wait.WRITE, Wait.OVERDUE))

@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
@@ -69,7 +70,8 @@ private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coer
 @Composable
 fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key) }
+  val page = LocalPageReads.current
+  val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -123,6 +125,12 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       modifier = Modifier.weight(1f).padding(top = 8.dp),
       exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
+      reading =
+        when {
+          state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
+          state.previous -> stringResource(R.string.logs_previous_reading)
+          else -> null
+        },
       older =
         if (!state.history) null
         else

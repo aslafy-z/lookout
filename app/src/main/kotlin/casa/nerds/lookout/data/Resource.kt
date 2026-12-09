@@ -233,6 +233,17 @@ class Resource<T>(
     }
 
   /**
+   * A person chose to see this read (a chart's window, say): it is read now at [Priority.USER],
+   * and the page waits for it, unless its value is younger than the poll and read without a
+   * failure. A read already on its way is raised to that priority and waited for.
+   */
+  fun ask() {
+    val last = _state.value
+    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < poll) return
+    refresh(Priority.USER)
+  }
+
+  /**
    * Shows [value], a first answer of the read on its way, before that read ends: a read with a
    * fast part and a slow one shows the fast one at once, and its result replaces it.
    */

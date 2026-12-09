@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
@@ -162,7 +163,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
           if (guarded) {
             when (val v = verdict) {
-              null -> Text(stringResource(R.string.talos_op_quorum_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              null -> Reading(stringResource(R.string.talos_op_quorum_reading))
               is QuorumVerdict.Safe -> Text(v.reason.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               is QuorumVerdict.NoMargin -> Text(v.reason.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
               is QuorumVerdict.Refused -> Text(stringResource(R.string.talos_op_refused, v.reason.text()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

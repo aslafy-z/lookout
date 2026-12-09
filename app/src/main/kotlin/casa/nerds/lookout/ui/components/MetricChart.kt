@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -137,6 +138,15 @@ private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
   }
 }
 
+/**
+ * A chart on its first read, inside a [ChartCard]: [Reading] in the middle of the room the
+ * chart will take, so the card keeps its size when the chart comes.
+ */
+@Composable
+fun ChartReading(text: String) {
+  Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT + READING_EXTRA), contentAlignment = Alignment.Center) { Reading(text) }
+}
+
 /** Counts over time inside a [ChartCard], one bar each, the latest at the end, over a value axis. */
 @Composable
 fun BarChart(bars: List<Double>, described: String) {
@@ -205,6 +215,9 @@ private fun rememberAxis(top: Double, unit: ChartUnit, height: Dp): MeasuredAxis
 
 private val LINE_HEIGHT = 80.dp
 private val BAR_HEIGHT = 56.dp
+
+/** What a drawn chart takes besides its plot: the line over it, and its value beside the title. */
+private val READING_EXTRA = 20.dp
 
 private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float, from: Float) {
   if (dashed) {
