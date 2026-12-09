@@ -243,4 +243,13 @@ class PanesTest {
     assertEquals(listOf(Tabs, machine, pod), stack)
   }
 
+  @Test
+  fun onlyTheTabsStandAloneOnTheLeft() {
+    val lists = listOf(SearchKey("web"), AlertsKey, SilencesKey, ArgoAppsKey, HelmReleasesKey, SettingsKey, TalosFleetTypesKey)
+    for (wide in WidePlace.entries.filter { it != WidePlace.ALONE }) {
+      assertEquals(TwoPanes(list = 0, detail = null), large(wide, Tabs))
+      for (list in lists) assertEquals("$list, $wide", TwoPanes(list = 0, detail = 1), large(wide, Tabs, list))
+      for (list in lists) assertEquals("$list under a dock, $wide", if (wide == WidePlace.DOCK) TwoPanes(list = 0, detail = 1, dock = 2) else null, large(wide, Tabs, list, logs).takeIf { wide == WidePlace.DOCK })
+    }
+  }
 }
