@@ -560,7 +560,15 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
             if (ceph) launch { followCeph(data, update) }
             if (ceph) launch { followRefusal(data.cephClusters.state, NowTile.CEPH, update) }
-            if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { NowRefusals.refused(it) } }) { it.any { r -> r } }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.INTEGRATIONS, r)) } } }
+            if (reads.isNotEmpty())
+              launch {
+                // Refused whole, or read in part: a list of it refused across the cluster (Backups, where Schedules answered).
+                val whole = combine(reads.map { r -> r.state.map { NowRefusals.refused(it) } }) { it.any { r -> r } }
+                val partly = data.access.state.map { l -> l.value?.let { NowRefusals.partly(it, inUse) } == true }
+                combine(whole, partly) { w, p -> w || p }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.INTEGRATIONS, r)) } }
+              }
+            // The access learns a list refused when it is read: it is looked at again after each read of an integration.
+            if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.refresh(data.access, priority = Priority.BACKGROUND) } }
             if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead).read(NowPart.CERTIFICATES) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items).read(NowPart.DATABASES) } } }
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }

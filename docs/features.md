@@ -1603,11 +1603,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
   says "Not allowed" in place of a count, and the other lists are still
   looked at. When any list Now reads was refused across the cluster (nodes,
-  pods, events, Jobs, CronJobs, claims, workloads, an integration's lists),
-  an empty Now says "Nothing found in what you may read", never "Nothing
-  needs you", and a line under it opens the cluster page. A read made of
-  several lists (Flux, Velero, Kopiur, the workloads short of pods) keeps
-  the lists it may read and fails as refused only when every one is. The widget does the same for its
+  pods, events, Jobs, CronJobs, claims, workloads, a list of an
+  integration in use), or an integration's read was refused, an empty Now
+  says "Nothing found in what you may read", never "Nothing needs you",
+  and a line under it opens the cluster page. A read made of several
+  lists (Flux, Velero, Kopiur, the scrapes of the monitoring operators,
+  Helm's two storages, the workloads short of pods) keeps the lists it may
+  read and fails as refused only when no kind the cluster serves answered;
+  with one of them refused, what it found is not all there is, and Now
+  does not call that quiet either. The widget does the same for its
   headline and its tiles. The cluster page says in one line, under
   Access, that the access is limited and to which namespaces, with a field
   to add a namespace and Remove on each added one; the list is kept per

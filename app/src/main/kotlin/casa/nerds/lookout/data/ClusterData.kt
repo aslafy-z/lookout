@@ -710,6 +710,7 @@ class ClusterData(
       val vpas = IntegrationReads.listed(kube, ::versionOf, Vpas.GROUP, Vpas.KIND, Vpas.PLURAL)
       val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
       val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
+      // A namespace refuses its pods only where the pods are refused across the cluster, which already keeps Now from calling the cluster quiet.
       val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
@@ -737,6 +738,7 @@ class ClusterData(
       val found = integrations.ready(kube)
       coroutineScope {
         val monitors =
+          // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
           Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { Triple(group, k, runCatching { MonitoringReads.list(kube, ::versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
         if (monitors.all { it.third.isEmpty() }) return@coroutineScope emptyList()
         val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, ::versionOf, found)) }

@@ -145,6 +145,10 @@ object NowRefresh {
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
+    // Read last: the lists refused across the cluster are known once every read above was made.
+    listOf(alerts, apps, ceph, certificates, databases, vpas, flux, velero, kopiur, karpenter, autoscaler, scrapes, helm).awaitAll()
+    val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
+    val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
     NowReads(
       nodes = nodes,
       pods = Attention.withDetails(lines, detailed),
@@ -167,9 +171,10 @@ object NowRefresh {
       velero = velero.await(),
       kopiur = kopiur.await(),
       failed = failed,
-      refused = refused + setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }),
-      // Read last: the lists refused across the cluster are known once every read above was made.
-      limited = runCatching { NowRefusals.limited(data.call(Priority.BACKGROUND) { it.access.view() }) }.getOrDefault(false),
+      refused =
+        refused +
+          setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }, NowTile.INTEGRATIONS.takeIf { access != null && NowRefusals.partly(access, inUse) }),
+      limited = access?.let(NowRefusals::limited) ?: false,
     )
   }
 

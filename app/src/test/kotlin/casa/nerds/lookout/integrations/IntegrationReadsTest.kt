@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.ui.now.NowRefusals
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -14,6 +15,7 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -120,4 +122,28 @@ class IntegrationReadsTest {
     assertEquals(emptyList<String>(), kustomizations.map { it.toString() })
     assertEquals(1, releases.size)
   }
+
+  @Test
+  fun aVeleroReadWithItsBackupsRefusedKeepsTheSchedulesAndCountsAsReadInPart() = runTest {
+    refused += "/apis/velero.io/v1/backups"
+    answers["/apis/velero.io/v1/schedules"] = list("daily")
+    val kube = kube()
+    val read = IntegrationReads.velero(kube, versions("velero.io/Schedule" to "v1", "velero.io/Backup" to "v1"))
+    assertEquals(1, read.schedules.size)
+    assertEquals(0, read.backups.size)
+    // A failed backup is never read: Now may not say nothing needs a person.
+    val access = kube.access.view()
+    assertTrue(NowRefusals.partly(access, setOf(IntegrationKind.VELERO)))
+    assertFalse("an integration not in use", NowRefusals.partly(access, setOf(IntegrationKind.FLUX)))
+  }
+
+  @Test
+  fun aKopiurClusterRepositoryListRefusedCountsAsReadInPart() = runTest {
+    refused += "/apis/${casa.nerds.lookout.kube.KopiurPages.GROUP}/v1alpha1/clusterrepositories"
+    val kube = kube()
+    val served = versions(*IntegrationReads.KOPIUR.map { "${casa.nerds.lookout.kube.KopiurPages.GROUP}/${it.first}" to "v1alpha1" }.toTypedArray(), "${casa.nerds.lookout.kube.KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
+    IntegrationReads.kopiur(kube, served)
+    assertTrue(NowRefusals.partly(kube.access.view(), setOf(IntegrationKind.KOPIUR)))
+  }
 }
+

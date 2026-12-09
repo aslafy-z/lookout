@@ -3,11 +3,20 @@ package casa.nerds.lookout.ui.now
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.refused
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.AccessView
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Replicas
+import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.store.NowSummary
 
 /**
@@ -34,6 +43,35 @@ object NowRefusals {
 
   /** Whether the credentials may not read all of what Now reads: the nodes, or every namespace of a list Now reads. */
   fun limited(access: AccessView): Boolean = access.limited || access.refused.any { it in READ }
+
+  /** The lists of the monitoring operators' scrapes Now reads, whichever operator is found: the scrapes, their scrapers and the Services they pick. */
+  private val SCRAPES =
+    (Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))
+      .mapNotNull { (group, kind) -> MonitoringReads.PLURALS[kind]?.let { Listed(group, it) } }
+      .toSet() + Listed.SERVICES
+
+  /** The lists Now reads of [kind], each through the access of the connection; none for an integration read otherwise (through a service, one object). */
+  fun lists(kind: IntegrationKind): Set<Listed> =
+    when (kind) {
+      IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
+      IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
+      IntegrationKind.CERT_MANAGER -> setOf(Listed(IntegrationPages.CERT_MANAGER, "certificates"))
+      IntegrationKind.CLOUDNATIVE_PG -> setOf(Listed(IntegrationPages.CNPG, "clusters"))
+      // Its pods come from the shared pod list, which Now reads anyway.
+      IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
+      IntegrationKind.FLUX -> setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases"))
+      IntegrationKind.VELERO -> IntegrationReads.VELERO.map { Listed(VeleroPages.GROUP, it.second) }.toSet()
+      IntegrationKind.KOPIUR -> IntegrationReads.KOPIUR.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + IntegrationReads.KOPIUR_SHARED
+      IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
+      IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
+      else -> emptySet()
+    }
+
+  /**
+   * Whether a list of an integration in [inUse] was refused across the cluster: the read kept
+   * what it could (Schedules without Backups, say), so what it found is not all there is.
+   */
+  fun partly(access: AccessView, inUse: Set<IntegrationKind>): Boolean = inUse.any { kind -> lists(kind).any { it in access.refused } }
 
   /** The headline when nothing needs a person: quiet only when every list was read whole. */
   @StringRes fun quiet(summary: NowSummary): Int = if (summary.quietKnown) R.string.now_quiet else R.string.now_quiet_limited

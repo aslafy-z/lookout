@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeNode
@@ -61,6 +62,16 @@ class NowRefusalsTest {
     // An Alertmanager behind an auth proxy answers 403 itself: the credentials may read it, the service said no.
     val service = ReadFailure.of(KubeApiException(403, "HTTP 403: Forbidden", proxied = true))
     assertFalse(NowRefusals.refused(null, service))
+  }
+
+  @Test
+  fun aListOfAnIntegrationInUseRefusedAcrossTheClusterCountsItAsReadInPart() {
+    fun refusing(vararg lists: Listed) = AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = lists.toSet())
+    assertTrue(NowRefusals.partly(refusing(Listed("", "secrets")), setOf(IntegrationKind.HELM)))
+    assertTrue(NowRefusals.partly(refusing(Listed("monitoring.coreos.com", "servicemonitors")), setOf(IntegrationKind.VM_OPERATOR)))
+    assertTrue(NowRefusals.partly(refusing(Listed("kustomize.toolkit.fluxcd.io", "kustomizations")), setOf(IntegrationKind.FLUX)))
+    assertFalse("no integration in use reads it", NowRefusals.partly(refusing(Listed("", "secrets")), setOf(IntegrationKind.VELERO)))
+    assertFalse(NowRefusals.partly(refusing(), IntegrationKind.entries.toSet()))
   }
 
   @Test
