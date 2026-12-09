@@ -75,6 +75,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     argoResources = argo.await()?.second,
     argoCascade = argo.await()?.first ?: false,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
+    unread = metadata.state.value.value?.unread.orEmpty().sorted().takeIf { index != null }.orEmpty(),
   )
 }
 

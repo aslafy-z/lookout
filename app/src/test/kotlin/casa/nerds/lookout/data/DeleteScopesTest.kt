@@ -9,6 +9,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeleteScopesTest {
@@ -40,4 +41,23 @@ class DeleteScopesTest {
   fun aListThatFailedOtherwiseLeavesTheIndexUnknown() {
     assertNull(deleteIndex(Loaded(error = offline), Loaded(value = deployment, fetchedAt = 1)))
   }
+
+  @Test
+  fun onlyARefusalIsToldAsRefusedAnotherFailureIsAFailedRead() {
+    val refusal = { e: Throwable -> e is casa.nerds.lookout.kube.ListRefusedException }
+    val secrets = casa.nerds.lookout.kube.ListRefusedException(casa.nerds.lookout.kube.Listed("", "secrets"))
+    val index =
+      metadataIndex(
+        listOf("Deployment", "Secret", "HorizontalPodAutoscaler"),
+        listOf(Result.success(deployment.objects.take(1)), Result.failure(secrets), Result.failure(java.net.SocketTimeoutException("timeout"))),
+        refusal,
+      )
+    assertEquals(listOf("Secret"), index.refused)
+    assertEquals(listOf("HorizontalPodAutoscaler"), index.unread)
+    assertEquals(1, index.objects.size)
+    // Every kind refused is an empty index; every kind failing with one failed read is that failure.
+    assertEquals(listOf("Secret"), metadataIndex(listOf("Secret"), listOf(Result.failure(secrets)), refusal).refused)
+    assertTrue(runCatching { metadataIndex(listOf("Secret", "Service"), listOf(Result.failure(secrets), Result.failure(java.io.IOException("HTTP 503"))), refusal) }.exceptionOrNull() is java.io.IOException)
+  }
 }
+

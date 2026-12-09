@@ -209,6 +209,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     if (state.notSearched.isNotEmpty()) {
       Text(stringResource(R.string.search_not_searched, state.notSearched.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
+    if (state.notRead.isNotEmpty()) {
+      Text(stringResource(R.string.search_not_read, state.notRead.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    }
 
     // Right after a switch the index is still the cluster before's: beside a page, never under the new name.
     val selectedKey = app.clusters.selected.collectAsStateWithLifecycle().value?.key

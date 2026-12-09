@@ -292,4 +292,14 @@ class SearchUiStateTest {
     // A kind that was searched still says the object is not there.
     assertEquals("secret/db-pass", searchUiState("c", pods, null, "uses:secret/db-pass ", 50, null, null, talos = false, refused = listOf("Deployment")).notFound)
   }
+
+  @Test
+  fun aKindWhoseReadFailedIsToldAsAFailedReadNotARefusal() {
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val s = searchUiState("c", pods, null, "kind:secret db", 50, null, null, talos = false, unread = listOf("Secret"))
+    assertEquals(emptyList<String>(), s.notSearched)
+    assertEquals(listOf("Secret"), s.notRead)
+    assertTrue(s.kindNotSearched)
+  }
 }
+

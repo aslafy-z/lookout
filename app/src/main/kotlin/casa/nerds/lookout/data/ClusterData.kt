@@ -167,8 +167,21 @@ interface Clients {
 /** The resource a read asked for by id, or null when the machine has none under that id. */
 data class TalosFound(val resource: CosiResource?)
 
-/** Search's index of every kind but pods, and the kinds the cluster refused. */
-data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>)
+/** Search's index of every kind but pods, the kinds the credentials may not list, and those whose read failed otherwise. */
+data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>, val unread: List<String> = emptyList())
+
+/**
+ * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
+ * whose list was refused ([refusal]) is told as refused, one whose read failed otherwise (a
+ * timeout, a 5xx, a 404) as unread. Every kind failing is a failure, unless every one was refused
+ * (a role for pods only): then the index holds none and the pods still search.
+ */
+internal fun metadataIndex(kinds: List<String>, results: List<Result<List<IndexedObject>>>, refusal: (Throwable) -> Boolean): MetadataIndex {
+  val failed = kinds.zip(results).mapNotNull { (kind, read) -> read.exceptionOrNull()?.let { kind to it } }
+  if (failed.size == kinds.size) failed.firstOrNull { !refusal(it.second) }?.let { throw it.second }
+  val (refused, unread) = failed.partition { refusal(it.second) }
+  return MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused.map { it.first }, unread.map { it.first })
+}
 
 /**
  * Every read of one cluster goes through here: the lists several screens show, each read once
@@ -1005,11 +1018,8 @@ class ClusterData(
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
-      val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
-      // Kinds the cluster does not serve (no Gateway API, say) are skipped. Every kind failing is a failure, unless the credentials
-      // may list none of them (a role for pods only): then the index holds none, each kind named as refused, and the pods still search.
-      if (refused.size == kinds.size) results.mapNotNull { it.exceptionOrNull() }.firstOrNull { it !is ListRefusedException }?.let { throw it }
-      MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused)
+      // Kinds the cluster does not serve (no Gateway API, say) are skipped.
+      metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
     }
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */

@@ -187,6 +187,7 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
           if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
             Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (scope.unlisted.isNotEmpty()) Text(stringResource(R.string.delete_unlisted, scope.unlisted.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (scope.unread.isNotEmpty()) Text(stringResource(R.string.delete_unread, scope.unread.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
         failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

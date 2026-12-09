@@ -712,6 +712,7 @@
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
+    <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
     <string name="search_talos">Talos</string>
@@ -1197,6 +1198,7 @@
     </plurals>
     <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
     <string name="delete_unlisted">Not counted: these credentials may not list %1$s.</string>
+    <string name="delete_unread">Not counted: reading %1$s failed.</string>
     <plurals name="delete_crd_objects">
         <item quantity="one">Its one %2$s goes with it.</item>
         <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
