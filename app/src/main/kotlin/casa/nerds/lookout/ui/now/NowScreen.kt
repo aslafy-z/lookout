@@ -432,8 +432,6 @@ private fun NowContent(
     }
     // A compact list is its rows: the tiles, the ports and the pins belong to the full width.
     if (!pane.compact) {
-      // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
-      val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW)
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
           Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
@@ -479,6 +477,8 @@ private fun NowContent(
             }
           }
         }
+      // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
+      val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW, tiles = TILES_PER_ROW + integrationTiles.size)
       // The three tiles of every cluster lead the first row; the integrations fill it and the rows after.
       // Over an open dock the list keeps its height for the items: the tiles come back with the room.
       val beside = integrationTiles.take(perRow - TILES_PER_ROW)
@@ -1184,9 +1184,15 @@ private val TILE_GAP = 8.dp
  * How many tiles a row of a pane [width] wide holds: three on a phone and in a list as wide as
  * one (null: no pane, a phone), more in a list the person dragged wider, seven at most. In a
  * [short] window a tile takes its narrowest, one line for its label, so the first item shows.
+ * Of [tiles] in all, the last row never holds one alone where one more a row fits at the
+ * narrowest.
  */
-internal fun tilesPerRow(width: Dp?, short: Boolean = false): Int =
-  if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / ((if (short) TILE_SHORT_WIDTH else TILE_MIN_WIDTH) + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
+internal fun tilesPerRow(width: Dp?, short: Boolean = false, tiles: Int = 0): Int {
+  if (width == null) return TILES_PER_ROW
+  val fits = { tile: Dp -> ((width - 32.dp + TILE_GAP) / (tile + TILE_GAP)).toInt() }
+  val perRow = fits(if (short) TILE_SHORT_WIDTH else TILE_MIN_WIDTH).coerceIn(TILES_PER_ROW, 7)
+  return if (tiles > perRow && tiles % perRow == 1 && perRow < 7 && fits(TILE_SHORT_WIDTH) > perRow) perRow + 1 else perRow
+}
 
 /** The least size of a tile's count, as a share of its own: still read at a glance. */
 private const val TILE_COUNT_LEAST = 0.7f

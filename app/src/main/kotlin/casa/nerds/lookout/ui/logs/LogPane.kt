@@ -262,8 +262,8 @@ fun LogPane(
   }
 }
 
-/** From this width of pane the chips and the filter of a log fit on one line. */
-private val ONE_LINE_FROM = 720.dp
+/** From this width of pane the chips and the filter of a log fit on one line: four chips of a pod's log and a filter of 280 dp. */
+private val ONE_LINE_FROM = 840.dp
 
 /** From this width a dock holds its header, chips, filter and controls on one row. */
 private val ONE_ROW_FROM = 1100.dp

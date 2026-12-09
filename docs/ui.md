@@ -298,8 +298,9 @@ phone either way up, the cover of a foldable) nothing here applies.
 
 **Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
-the cluster in use at its top (a tap opens the clusters to pick from in a
-menu beside it), the four tabs at mid-height, Settings at its foot. Under a
+the cluster in use at its top, on one line (smaller down to 9 sp, then
+cut in its middle; a tap opens the clusters to pick from in a menu beside
+it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
 bar, Now's pill opens the same menu by the pill while a page shows beside
 the list (`ClusterMenu`): a sheet in the middle of the window would cross a
 fold. With a rail no page names the cluster or
@@ -480,7 +481,9 @@ of one column (a Helm release) keep 640 dp of content from the start of
 the pane. While a page reads, a pane shows the shape of a page, not a
 spinner. In a window under 800 dp of height Now's tiles take their
 narrowest, four to a list as wide as a phone, with less padding and a
-smaller label, which most labels hold on one line. Now's tiles stand from the
+smaller label, which most labels hold on one line. A row of tiles never
+ends on a tile alone where one more a row fits at their narrowest: seven
+tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload's card its owner line ("In Argo CD app media"), which the
@@ -488,7 +491,7 @@ snapshot keeps until Argo CD's apps are read again. An Overview, a machine's too
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
 keeps the first, the sections share the others in order, and each column
 scrolls by itself; the columns start level. A log puts its chips and its
-filter on one line from 720 dp, and a log shorter than its pane starts at
+filter on one line from 840 dp, and a log shorter than its pane starts at
 its top.
 
 **Sheets** are 560 dp wide at most and open over the pane that asked

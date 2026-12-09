@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRail
@@ -55,13 +58,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DemoTag
-import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.settings.ClusterPickRow
@@ -176,8 +179,11 @@ private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolea
   }
 }
 
+/** The least size of the cluster's name in the rail: a longer name is cut in its middle past it. */
+private val RAIL_NAME_LEAST = 9.sp
+
 /**
- * The cluster in use at the top of the rail: its name on two lines at most, the Demo tag, and a
+ * The cluster in use at the top of the rail: its name on one line, the Demo tag, and a
  * tap to switch. The clusters to pick from open in a menu beside it, by the finger that asked,
  * with the way to Settings ([onManage]) at its foot.
  */
@@ -201,7 +207,16 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
       }
       Spacer(Modifier.height(4.dp))
-      Text(breakable(name), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+      // One line: smaller down to a floor, then cut in its middle; the menu names it whole.
+      val style = MaterialTheme.typography.labelSmall
+      BasicText(
+        name,
+        Modifier.padding(horizontal = 4.dp),
+        style = style.copy(fontFamily = Mono, textAlign = TextAlign.Center, color = LocalContentColor.current),
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = RAIL_NAME_LEAST, maxFontSize = style.fontSize),
+      )
       if (cluster.demo) {
         Spacer(Modifier.height(4.dp))
         DemoTag()
