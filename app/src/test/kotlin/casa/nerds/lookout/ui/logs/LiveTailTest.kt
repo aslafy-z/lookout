@@ -843,15 +843,46 @@ class LiveTailTest {
     assertEquals(listOf("nf_conntrack: table full") + flap + "new", out.map { it.text.removePrefix("kern.info  ") })
   }
 
-  /** The node's clock was stepped while away (NTP): every kernel time moved, and the last lines shown are still found by their text. */
+  /** The node's clock was stepped while away (NTP): every kernel time moved, no copy is near, and the replay shows whole after the marker. */
   @Test
-  fun aKernelReplayAfterAClockStepStillFindsTheLastLinesByText() {
+  fun aKernelReplayAfterAClockStepShowsWholeAfterTheMarker() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
     val resume = Resume(shown, timed = false, drifting = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 30_600), kmsg(10_050, "eth0: carrier on", 30_600), kmsg(12_000, "new", 30_600))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
-    assertEquals(listOf("kern.info  new"), out.map { it.text })
-    assertTrue(resume.matched)
+    assertEquals(replay.map { it.text }, out.map { it.text })
+    assertFalse(resume.matched)
+  }
+
+  /** The kernel buffer wrapped while away: the copy shown is gone, and a later copy of its text does not hide what comes before it. */
+  @Test
+  fun aKernelBufferWrappedWhileAwayShowsWholeAfterTheMarker() {
+    val flap = listOf("eth0: link down", "eth0: link up", "eth0: carrier on")
+    val shown = flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 200) }
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay =
+      listOf(kmsg(12_000, "nf_conntrack: table full", 600)) +
+        flap.mapIndexed { i, t -> kmsg(15_000L + i * 100, t, 600) } +
+        kmsg(16_000, "new", 600)
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("nf_conntrack: table full") + flap + "new", out.map { it.text.removePrefix("kern.info  ") })
+    assertFalse(resume.matched)
+  }
+
+  /** The clock stepped while away and the last lines shown were written again: no copy is near, and nothing between them is dropped. */
+  @Test
+  fun aKernelClockStepWithARepeatKeepsTheLinesBetween() {
+    val flap = listOf("eth0: link down", "eth0: link up", "eth0: carrier on")
+    val shown = flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 200) }
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay =
+      flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 30_600) } +
+        kmsg(12_000, "nf_conntrack: table full", 30_600) +
+        flap.mapIndexed { i, t -> kmsg(15_000L + i * 100, t, 30_600) } +
+        kmsg(16_000, "new", 30_600)
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(flap + "nf_conntrack: table full" + flap + "new", out.map { it.text.removePrefix("kern.info  ") })
+    assertFalse(resume.matched)
   }
 
   /** klog writes microseconds: lines written again in the second of the last ones shown, after them, are kept. */

@@ -64,9 +64,8 @@ data class Reconnected(val at: Instant, val away: Int)
  * only what follows the last place where the last [ANCHOR] lines shown appear, in order, is kept: a
  * line found by its text and the time written in it, or with [drifting] (the kernel, whose times
  * are worked out again from the uptime at each read, up to a second apart) by its text and a time
- * within [DRIFT] of its own, else, when no copy is found so (the node's clock stepped while away),
- * by its text alone. A replay where they do not appear is kept whole, and [matched] says so, for a
- * marker before it.
+ * within [DRIFT] of its own. A replay where they do not appear (the buffer wrapped, or the node's
+ * clock stepped while away) is kept whole, and [matched] says so, for a marker before it.
  */
 class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean = false) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
@@ -87,9 +86,6 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
   var matched = false
     private set
 
-  /** With [drifting]: whether a copy of the last lines shown was found near their own times; one found by its text alone then counts no more. */
-  private var nearMatched = false
-
   /** With times: whether the line before was dropped, which a line without a time follows. The one before the first is older than it. */
   private var dropping = true
 
@@ -107,9 +103,7 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
     recent.addLast(line)
     if (recent.size > anchor.size) recent.removeFirst()
     if (recent.size == anchor.size && anchor.indices.all { same(recent[it], anchor[it]) }) {
-      val close = !drifting || anchor.indices.all { near(recent[it], anchor[it]) }
-      if (close || !nearMatched) held.clear()
-      nearMatched = nearMatched || close
+      held.clear()
       matched = true
     }
     return emptyList()
@@ -121,8 +115,9 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
     return held.toList().also { held.clear() }
   }
 
-  /** The same line as the source wrote it: its text, and its time as written ([LogLine.stamp]), else its instant, else its clock. */
-  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (drifting || (a.stamp ?: a.instant ?: a.time) == (b.stamp ?: b.instant ?: b.time))
+  /** The same line as the source wrote it: its text, and its time as written ([LogLine.stamp]), else its instant, else its clock; with [drifting], a time [near] its own. */
+  private fun same(a: LogLine, b: LogLine) =
+    a.text == b.text && if (drifting) near(a, b) else (a.stamp ?: a.instant ?: a.time) == (b.stamp ?: b.instant ?: b.time)
 
   /** Whether a kernel line read again is the one shown: its time moved by [DRIFT] at most. */
   private fun near(a: LogLine, b: LogLine): Boolean {
@@ -159,7 +154,7 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * [timed], a source replays its last lines at each opening: the replay is held until it stops
  * for [SETTLE_MS], at most [REPLAY_HOLD_MS] from its first line, and one that does not hold the
  * last lines shown comes after a [LogMarker.Replayed] line; [drifting] finds them by their text
- * and a time within a second, else by their text alone ([Resume]).
+ * and a time within a second ([Resume]).
  */
 class LiveTail(
   private val scope: CoroutineScope,

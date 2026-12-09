@@ -847,11 +847,8 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   follows the last place where the last 3 lines shown appear, in order: a
   service's lines by their text and the time written in them, to the
   fraction of a second it carries, stamped once when the line is written;
-  the kernel's by their text and a time within 1 s of their own, as a
-  kernel line's time is worked out again from the uptime at each read and
-  moves by up to a second, and by their text alone when no copy is found so
-  (the node's clock was stepped while away). A replay that
-  does not hold them shows whole, after a "↺ replayed after reconnect"
+  the kernel's by their text and a time within 1 s of their own. A replay
+  that does not hold them shows whole, after a "↺ replayed after reconnect"
   marker, as its first lines may repeat some above. One that breaks is
   opened again after 1, 2, 4, 8, 16 s, and at once when a person taps
   Follow or Retry. When the phone's network changes
