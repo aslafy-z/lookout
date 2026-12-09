@@ -30,15 +30,8 @@ import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
-import casa.nerds.lookout.navigation.HelmReleaseKey
-import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.OwnerLink
-import casa.nerds.lookout.navigation.Owners
-import casa.nerds.lookout.integrations.Helm
-import casa.nerds.lookout.integrations.IntegrationKind
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import casa.nerds.lookout.navigation.ownerChain
+import casa.nerds.lookout.navigation.logOwner
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -217,8 +210,8 @@ data class LogsUiState(
   /** The pods the history shown has lines of, past ones included. */
   val historyPods: List<String> = emptyList(),
   val older: Older = Older.MORE,
-  /** What the log belongs to, each a link: its workload (the pod itself when it has none), then who owns that. */
-  val belongs: List<OwnerLink> = emptyList(),
+  /** The page the log belongs to ([logOwner]); null while the pod that tells it is read. */
+  val owner: NavKey? = null,
 ) {
   /** The lines of the pod picked, before the text filter. */
   val fromPod: List<LogLine>
@@ -284,7 +277,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         previous = key.previous,
         follow = !key.previous,
         // The logs of a workload belong to it from the start; a pod's wait for the read that names its workload.
-        belongs = if (key.kind == "Pod") emptyList() else ownerChain(WorkloadRef(key.kind, key.namespace, key.name), null),
+        owner = if (key.kind == "Pod") null else logOwner(key),
       )
     )
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
@@ -315,6 +308,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             if (e.code != 404 || store == null) throw e
             emptyList()
           }
+        _state.update { it.copy(owner = logOwner(key, pods.firstOrNull()?.takeIf { key.kind == "Pod" })) }
         if (pods.isEmpty()) {
           if (store == null) refuse(txt(R.string.logs_no_pods))
           // Nothing runs to read a log from: what the store kept is all there is.
@@ -322,10 +316,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           loadHistory()
           return@launch
         }
-        val workload = if (key.kind == "Pod") pods.first().workload else WorkloadRef(key.kind, key.namespace, key.name)
-        if (key.kind == "Pod") _state.update { it.copy(belongs = ownerChain(workload, null)) }
-        // Who owns the workload comes after, from a read of its own: the log does not wait for it.
-        launch { ownerOf(d, workload)?.let { owner -> _state.update { it.copy(belongs = ownerChain(workload, owner)) } } }
         val containers = PodLogs.containers(pods)
         val pick = key.container ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
         val restarted = PodLogs.restarted(pods)
@@ -335,7 +325,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
         if (key.history && store != null) setHistory(true, asked = false) else reload()
       } catch (e: Exception) {
-        _state.update { it.copy(loading = false, error = app.failure(e)) }
+        // A pod that could not be read is the page its log belongs to: it says why.
+        _state.update { it.copy(loading = false, error = app.failure(e), owner = it.owner ?: logOwner(key)) }
       }
     }
   }
@@ -357,33 +348,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
     return c.listPods(key.namespace, selector).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
   }
-
-  /**
-   * The Argo CD app, Flux object or Helm release that owns [workload], from its labels and
-   * annotations; null when nothing does, or when it cannot be read: the log names the workload alone.
-   */
-  private suspend fun ownerOf(d: ClusterData, workload: WorkloadRef): Owner? =
-    try {
-      val type = ResourceTypes.forKind(workload.kind) ?: return null
-      val meta = d.call(Priority.USER) { it.raw(type.path(workload.namespace, workload.name)) }["metadata"] as? JsonObject
-      fun strings(field: String) = (meta?.get(field) as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }
-      val labels = strings("labels")
-      val annotations = strings("annotations")
-      val argo = Owners.argoApp(labels, annotations)
-      val flux = Owners.flux(labels)
-      val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
-      val apps = if (argo != null && argoOn) d.argoApps.last.value.value ?: d.argoApps.current() else null
-      // The release is read only when nothing else owns the workload, and linked only while Helm stores it.
-      val helm =
-        Helm.managing(annotations)
-          ?.takeIf { argo == null && flux == null && app.integrations.active(IntegrationKind.HELM) != null }
-          ?.let { (namespace, name) -> HelmReleaseKey(namespace, name).takeIf { Helm.stores(d.helmReleases.last.value.value ?: d.helmReleases.current(), namespace, name) } }
-      Owners.of(argo, argoOn, apps, flux, app.integrations.active(IntegrationKind.FLUX) != null, helm)
-    } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
-    } catch (_: Exception) {
-      null
-    }
 
   fun pickContainer(name: String) {
     if (_state.value.history) {

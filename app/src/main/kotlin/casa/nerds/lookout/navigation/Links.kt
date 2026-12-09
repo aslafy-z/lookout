@@ -111,7 +111,8 @@ object Links {
    * Where [target] opens. An object of an integration opens on the integration's screen, like
    * anywhere else in the app, and a Node on the page of its machine, which a machine link names
    * too, unless [catalog] says the cluster serves its kind at no version the screen knows.
-   * Logs sit over their pod, so Back from them reaches it.
+   * A log opens over the tab alone: the page it belongs to goes under it once its pod is read
+   * ([ownerUnder]), so Back from it lands on the pod's workload.
    */
   fun route(target: LinkTarget, catalog: ApiCatalog? = null): LinkRoute =
     when (target) {
@@ -128,7 +129,7 @@ object Links {
           else -> LinkRoute(TopLevel.SEARCH, listOf(key))
         }
       }
-      is LinkTarget.Logs -> LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", target.namespace, target.pod), LogsKey(target.namespace, target.pod)))
+      is LinkTarget.Logs -> LinkRoute(TopLevel.SEARCH, listOf(LogsKey(target.namespace, target.pod)))
       is LinkTarget.Machine -> LinkRoute(TopLevel.ORBIT, listOf(MachineKey(null, target.node)))
     }
 

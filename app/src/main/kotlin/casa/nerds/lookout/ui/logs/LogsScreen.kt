@@ -1,8 +1,5 @@
 package casa.nerds.lookout.ui.logs
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +47,6 @@ import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
-import casa.nerds.lookout.ui.components.text
-import casa.nerds.lookout.navigation.OwnerLink
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -72,11 +68,13 @@ private fun roleLabel(role: ContainerRole): Int? =
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
 
 @Composable
-fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+fun LogsScreen(key: LogsKey, onBack: () -> Unit, onOwner: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  // Back from the log lands on what it belongs to, once the read names it.
+  LaunchedEffect(state.owner) { state.owner?.let(onOwner) }
 
   val docked = LocalDock.current?.expanded == false
   val pods = if (state.history) state.shownPods else state.allPods
@@ -96,7 +94,6 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
           Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           some?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          OwnerLinks(state.belongs, navigate)
           gone?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
         }
         DockActions()
@@ -159,7 +156,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       head =
         if (!docked) null
         else {
-          { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), links = state.belongs, navigate = navigate, subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
+          { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
         },
       chips = {
         if (docked && state.containers.size > 1) items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
@@ -194,25 +191,5 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         }
       },
     )
-  }
-}
-
-/**
- * What a log belongs to, as links on one line of its header, under the subtitle ("Deployment
- * web · Argo CD app shop"), each opening that page: the way forward from a log, Back keeping
- * the way back. Links in a sentence, blue, in the subtitle's type and spacing. Each is a
- * clickable of its own, so it takes taps over the 48 dp of a minimum touch target without
- * taking that room; between two links, the nearer one takes the tap.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun OwnerLinks(links: List<OwnerLink>, navigate: (NavKey) -> Unit) {
-  if (links.isEmpty()) return
-  val style = MaterialTheme.typography.bodySmall
-  FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-    links.forEachIndexed { i, link ->
-      if (i > 0) Text(" · ", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(link.label.text(), style = style, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { navigate(link.target) })
-    }
   }
 }

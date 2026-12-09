@@ -139,8 +139,8 @@ class LinksTest {
   }
 
   @Test
-  fun logsOpenOverTheirPod() {
-    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", "media", "jellyfin-0"), LogsKey("media", "jellyfin-0"))), Links.route(LinkTarget.Logs("media", "jellyfin-0")))
+  fun logsOpenAloneOverTheirTab() {
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(LogsKey("media", "jellyfin-0"))), Links.route(LinkTarget.Logs("media", "jellyfin-0")))
   }
 
   @Test

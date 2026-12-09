@@ -88,6 +88,8 @@ import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
 import casa.nerds.lookout.navigation.openInPanes
+import casa.nerds.lookout.navigation.logOwner
+import casa.nerds.lookout.navigation.ownerUnder
 import casa.nerds.lookout.navigation.rememberLargeScreen
 import casa.nerds.lookout.navigation.underDock
 import casa.nerds.lookout.navigation.LinkPlan
@@ -399,7 +401,7 @@ fun LookoutApp() {
                   }
               }
             }
-            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
+            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), onOwner = { backStack.ownerUnder(key, it) }) } }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
@@ -412,7 +414,10 @@ fun LookoutApp() {
             entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<TalosLogKey> { key -> Dockable(key) { TalosLogScreen(key, onBack = backFrom(key)) } }
+            entry<TalosLogKey> { key ->
+              LaunchedEffect(key) { logOwner(key)?.let { backStack.ownerUnder(key, it) } }
+              Dockable(key) { TalosLogScreen(key, onBack = backFrom(key)) }
+            }
             entry<VeleroFileKey> { key -> Dockable(key) { VeleroFileScreen(key, onBack = backFrom(key)) } }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
