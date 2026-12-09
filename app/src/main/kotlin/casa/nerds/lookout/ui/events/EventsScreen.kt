@@ -100,10 +100,10 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.flow.drop
-import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.components.StaleStrip
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,7 +156,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Failed -> Column(Modifier.padding(16.dp)) { NoticeView(s.problem.toNotice(), fixes = clusterFixes(navigate, viewModel::refresh)) }
       is EventsUiState.Live -> {
         // The events known stay, dated, while the watch cannot follow the cluster.
-        s.problem?.let { p -> NoticeView(p.toNotice().stale(Instant.ofEpochMilli(s.problemSince ?: System.currentTimeMillis())), fixes = clusterFixes(navigate, viewModel::refresh), now = rememberNow()) }
+        StaleStrip(s.problem?.toNotice()?.stale(Instant.ofEpochMilli(s.problemSince ?: System.currentTimeMillis())), clusterFixes(navigate, viewModel::refresh))
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.

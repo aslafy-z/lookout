@@ -68,11 +68,11 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
-import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
  * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
@@ -111,7 +111,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val fixes = clusterFixes(navigate, vm::refresh)
     // Machines read before stay, dated by the list that failed, while it cannot be read again.
     val staleSince = s.problemSince?.takeIf { machines != null }
-    staleSince?.let { since -> s.problem?.let { p -> NoticeView(p.toNotice().stale(Instant.ofEpochMilli(since)), fixes = fixes, now = rememberNow()) } }
+    StaleStrip(staleSince?.let { since -> s.problem?.toNotice()?.stale(Instant.ofEpochMilli(since)) }, fixes)
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)

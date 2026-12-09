@@ -106,11 +106,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
-import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
  * One machine of the cluster: its Kubernetes Node and, where a talosconfig is paired and it runs
@@ -225,7 +225,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
     // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
-    (s as? ObjectUiState.Ready)?.problem?.let { p -> NoticeView(p.toNotice().stale(s.since ?: Instant.now()), fixes = clusterFixes(navigate, pull), now = rememberNow()) }
+    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
     PullToRead(pull, Modifier.fillMaxSize()) {
