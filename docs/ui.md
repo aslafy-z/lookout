@@ -102,12 +102,14 @@ The grammar, in the order a screen is checked against it:
    (`ReadFailure.line()`); a failure of no known kind keeps its own words.
    The page of what failed (the cluster page for the way to the API server,
    a machine's page for its Talos API) shows the sentence with the failure
-   in its own words folded under Details (`ReadFailed`). A cause is told
+   in its own words (see "Failures" for where they show). A cause is told
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip in a row.
+   what Now puts first, a banner (`StaleBanner`, and its amber
+   `healthWarnContainer`) and a refusal in a sheet (`Refusal`); never for a
+   chip in a row.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -526,28 +528,77 @@ editor names them for the person to set.
 - **Empty**: one sentence in the secondary color where the list would be
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
-- **Failed**: every failed read is told by one component, `ReadFailed`
-  (`ui/components/ReadFailed.kt`), where its content would be: on a page,
-  a chart, a section, a log in any mode, a sheet. A glyph, the sentence
-  (`ReadFailure.line()`, which names the source once: "VictoriaLogs has
-  no running pod"), the failure in its own words folded under Details,
-  and Retry when asking again may help. Its tone comes from the kind of
-  the failure (`FailureKind.tone()`): **amber** (`DEGRADED`) when the way
-  or the server fails (offline, a name that does not resolve, refused, no
-  answer, a 5xx, a store with no running pod, a failure of no known kind):
-  it may pass, so the sentence is in the first text color and Retry is
-  offered; **red** (`FAILING`) when who asks is refused or not trusted (a
-  certificate, credentials, a sign-in, a 403) or nothing can be read (no
-  cluster): asking again changes nothing until a person does, so the
-  sentence is in the failing color and there is no Retry. A row of a list
-  keeps its one plain sentence (rule 6). The answer of a write, a field
-  that does not validate and a refusal of a gate are not failed reads and
-  keep their own lines.
+- **Failed**: a failed read is told where its content would be, by the one
+  of the five patterns of "Failures" below that fits the room it takes.
 - **Stale**: when a refresh fails over content already shown, the content
-  stays and a banner at the bottom says since when it is old
-  (`RefreshProblem`).
+  stays and `StaleBanner` says since when it is old (see "Failures").
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
+
+### Failures
+
+Five patterns tell a failure, one for each room it can take, in
+`ui/components/Failures.kt`. They share one anatomy so a failure reads the
+same wherever it lands: the shape of its tone first, then one sentence with
+the next step, then what the failure said in its own words, then the one
+action that can help.
+
+The tone comes from the kind of the failure (`FailureKind.tone()`), never
+from the screen:
+
+- **Amber** (`DEGRADED`): the way or the server fails (offline, a name that
+  does not resolve, refused, no answer, a 5xx, a store with no running pod,
+  a failure of no known kind). It may pass by itself, so the sentence keeps
+  the first text color and **Retry** is offered.
+- **Red** (`FAILING`): who asks is refused or not trusted (a certificate,
+  credentials, a sign-in, a 403), or there is no cluster. Asking again
+  changes nothing until a person does: the sentence is in the failing color
+  and there is no Retry. Where the cure is on the cluster's page (a
+  certificate, credentials, a sign-in), a whole page offers **Open the
+  cluster** in its place.
+
+The sentence is `ReadFailure.line()` (its kind's words with the next step,
+naming the source once: "VictoriaLogs has no running pod"); a failure of no
+known kind is told in its own words. What it said (`ReadFailure.said`) is
+shown in Mono, the same words a person would paste in a ticket.
+
+| Pattern | When | Shape | Sentence | Its own words | Action |
+|---|---|---|---|---|---|
+| `FailedPage` | Nothing of the page or pane could be read | 24 dp glyph, 24 dp under the header, on the gutter | `titleMedium` | Inline, in an inset block (`surfaceContainerLow`) | Retry (amber) or Open the cluster (red, when it cures), an outlined button under the words |
+| `FailedPart` | A part of a page that reads on its own: a chart, a section, a card, the field of a sheet that reads, a log before its first line | 12 dp glyph where `Reading` had its spinner | `bodySmall` | Folded: the sentence and a fold chevron are one tap target that unfolds them under the sentence | Retry, a text button at the end of the line (amber) |
+| `StaleBanner` | A refresh failed while what was read before stays on screen: a page, a log whose stream ended | A full-width strip at the top of the content, under the header, filled with `healthWarnContainer` or `errorContainer` | `bodySmall`: "As of 05:12, not read now." and the sentence | None: the page of what failed has them | Retry at the end of the strip (amber) |
+| `RowProblem` | A row of a list whose thing failed; the rows of a partial failure | The row's own glyph, none of its own | `bodySmall`, the second line of the row; red text only on a red row | None: the page of the thing has them | None: the row opens its page |
+| `Refusal` | A sheet whose dry run or write was refused | An inset block filled with `errorContainer`, the diamond in it | `bodyMedium` | Inline, in Mono under the sentence | None: the sheet's own button stays, disabled |
+
+- **A partial failure** (some machines answer and others do not) is a
+  `FailedPart` that counts what did not answer ("2 of 6 machines did not
+  answer"); its fold holds a `RowProblem` for each, its name in Mono first.
+  What answered shows as usual.
+- **How they stack.** One failure is told once a page, at the largest room
+  it took: a page that failed whole has no part that fails too, and a
+  failure of the way to the API server or of the credentials is told by
+  the page (or the Now headline), while the parts keep what they had or say
+  "Not read" in gray. The line of the page (see "Updating") runs above the
+  header while a Retry or a poll reads again; a `StaleBanner` under the
+  header stays until a read answers, so the two never take the same place.
+  On Now, the "As of" line under the headline is the stale line of the
+  page, and the problem line under it opens the cluster.
+- **Not a read.** A field that does not validate takes Material's
+  supporting text, red, under the field. What a write answered is the
+  notice above the action bar (`ActionBar`), green when it worked and red
+  when it failed; Lookout has no snackbar, so a result never hides the
+  actions or leaves before it is read.
+
+Why these five: the room a failure takes decides how loud it can be. A
+whole page has nothing else to show, so its failure takes the size of a
+title and shows everything a person needs to act without a tap. A part
+lives among other parts that work: it takes the place and the size of the
+spinner that came before it, and keeps the words folded. Old data that
+stays on screen is the one case where what is read is wrong without
+looking wrong: it takes a filled strip, at the top where the eye starts,
+not under the content. A row says one thing, in its glyph. A refusal in a
+sheet is why the button does not work: it is filled so it is not taken
+for the request above it.
 
 ### Updating
 
@@ -577,7 +628,7 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
 - **Errors and offline**: the line ends when the read fails; the failure
-  is told as before (the message, `RefreshProblem`). It is no error color:
+  is told as before (`StaleBanner`, see "Failures"). It is no error color:
   it says something is on its way, not how it went.
 - **Two panes**: each pane is a page with its own line; a change on the right
   that touches what the list on the left shows runs the line on both.
