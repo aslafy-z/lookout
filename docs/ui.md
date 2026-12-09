@@ -374,8 +374,8 @@ marks its row:
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
   busiest namespace; with a query, the first found;
-- Alerts, Silences, Settings: their first row (the cluster in use for
-  Settings).
+- Alerts, Silences, the Argo CD apps, the Helm releases, Settings: their
+  first row (the cluster in use for Settings).
 
 That page is not on the back stack and has no arrow: Back behaves as if
 nothing were open, and it is no recent object. While the list still reads,

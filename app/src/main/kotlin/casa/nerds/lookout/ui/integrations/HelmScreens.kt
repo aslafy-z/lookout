@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.navigation.OfferRest
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,6 +123,8 @@ fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           val v = view ?: return@LoadContent
           val now = Instant.now()
+          // Beside the list, before the person opens anything: its first release.
+          OfferRest(v.shown.firstOrNull()?.let { HelmReleaseKey(it.namespace, it.name) })
           LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
             if (list.secretsDenied) item(key = "denied") { Note(stringResource(R.string.helm_secrets_denied), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) }
             item(key = "summary") {
