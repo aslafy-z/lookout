@@ -318,7 +318,7 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
       onDispose { panel.reads -= read }
     }
   }
-  val loaded = read?.state?.collectAsStateWithLifecycle()?.value
+  val loaded = read?.collectOnPage()?.value
   return MetricState(loaded?.value, loaded?.error, read == null, loaded?.refreshing == true, LocalStoreDown.current, name)
 }
 

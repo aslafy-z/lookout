@@ -19,6 +19,19 @@ package `casa.nerds.lookout`).
   `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
   (nodes, pods); `data/TalosAfter.kt` the keyed reads a Talos change touches
   (its machine's, etcd's), and follows the machine until it settled.
+- A page knows whether it shows what is current from the data layer, not
+  from flags of its own (`data/PageReads.kt`). Each read says why a page
+  would wait for it (`Wait`): a person asked (`Priority.USER`), a change was
+  sent and the read that shows it is not in (`Resource.expect` and
+  `Resource.stale` with `Wait.WRITE`, the next read of an object page after
+  its write), or a poll replaces a value older than its poll. A page's
+  coroutines carry its `PageReads`: the scope of its view models
+  (`pageScope`), the collections of its composables (`collectOnPage`), and
+  `ClusterData.call` under `Waiting`. A `Resource` or the events feed
+  collected there counts as the page's while it is collected, and
+  `PageReads.waiting` is the strongest wait among them. Every entry of the
+  back stack, and every tab, is a `PageFrame` (`ui/components/PageFrame.kt`),
+  which draws the line of `docs/ui.md`, "Updating".
 - A shared list is read as far as the credentials allow (`kube/Access.kt`,
   `KubeClient.access`). When a connection opens, one
   `SelfSubjectAccessReview` each asks whether pods, events, nodes and

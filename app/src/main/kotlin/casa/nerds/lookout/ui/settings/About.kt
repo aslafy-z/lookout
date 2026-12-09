@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,10 +123,10 @@ internal fun clusterVersions(): List<Pair<String, String>> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
   val data = cluster?.let(app::data)
-  val kubernetes = data?.version?.state?.collectAsStateWithLifecycle()?.value?.value
+  val kubernetes = data?.version?.collectOnPage()?.value?.value
   // Where etcd opens is a control plane reached with the paired talosconfig.
   val controlPlane = rememberViews().firstNotNullOfOrNull { it.key as? EtcdKey }
-  val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).state.collectAsStateWithLifecycle().value.value?.version else null
+  val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).collectOnPage().value.value?.version else null
   return listOfNotNull(kubernetes?.let { "Kubernetes" to it }, talos?.let { "Talos" to it })
 }
 

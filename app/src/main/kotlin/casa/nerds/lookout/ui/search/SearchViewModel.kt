@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -110,7 +112,7 @@ enum class Grouping {
  * shared pod list and metadata index, followed only while the screen shows.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
+class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   // The view model outlives a cluster switch on the Search tab, so everything follows the selection.
   private val clusterData: Flow<ClusterData?> =

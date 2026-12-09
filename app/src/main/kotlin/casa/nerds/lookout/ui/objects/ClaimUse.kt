@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +50,7 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
  */
 @Composable
 internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>) {
-  val loaded: Loaded<VolumeUse> = read.state.collectAsStateWithLifecycle().value
+  val loaded: Loaded<VolumeUse> = read.collectOnPage().value
   val use = loaded.value
   val fill = use?.of(namespace, claim)
   val line =

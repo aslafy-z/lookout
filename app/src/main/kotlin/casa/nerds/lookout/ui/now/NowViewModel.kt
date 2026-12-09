@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
 import androidx.lifecycle.ViewModel
@@ -50,10 +52,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -190,19 +190,14 @@ sealed interface NowUiState {
 
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class NowViewModel(private val app: LookoutApplication) : ViewModel() {
+class NowViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   /** What the screen last showed, for the moment it is shown again. */
   private var last: NowUiState.Ready? = null
-  private val _pulling = MutableStateFlow(false)
-
-  /** A refresh the user pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   fun refresh() {
-    _pulling.value = true
     refreshRequests.trySend(Unit)
   }
 
@@ -260,14 +255,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
-              try {
-                coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
-                  launch { data.events.refresh() }
-                }
-              } finally {
-                // Also when another cluster is selected in the middle of the pull.
-                _pulling.value = false
+              coroutineScope {
+                launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
+                launch { data.events.refresh() }
               }
             }
           }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -91,7 +92,8 @@ import casa.nerds.lookout.ui.theme.Corners
 @Composable
 fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit, active: Boolean = true) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: SearchViewModel = viewModel { SearchViewModel(app).apply { query.value = initial } }
+  val page = LocalPageReads.current
+  val viewModel: SearchViewModel = viewModel { SearchViewModel(app, page).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.rowList
 import androidx.compose.ui.Alignment
@@ -98,7 +98,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val projectName = a.spec.project
   val projects =
     rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
-      ?.let { it.state.collectAsStateWithLifecycle().value.value }
+      ?.let { it.collectOnPage().value.value }
   val now = Instant.now()
   val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
   val allResults = rememberSaveable { mutableStateOf(false) }

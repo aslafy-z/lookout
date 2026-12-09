@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.LocalPageReads
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,7 +97,6 @@ import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,9 +114,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val app = LocalContext.current.applicationContext as LookoutApplication
   val data = rememberClusterData()
   val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
-  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey) }
+  val page = LocalPageReads.current
+  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val nodePulling by viewModel.pulling.collectAsStateWithLifecycle()
   val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   // While the page is on screen it reads the Node again now and then, as the shared lists poll.
@@ -160,22 +161,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var debugShell by remember { mutableStateOf(false) }
   var talosOp by remember { mutableStateOf<TalosOp?>(null) }
 
-  var talosPulling by remember { mutableStateOf(false) }
-  val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
     viewModel.pull()
     // What the machine uses now is the read the Machines list shares, refreshed with the page.
-    val reads = listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads
-    if (reads.isNotEmpty()) {
-      talosPulling = true
-      scope.launch {
-        try {
-          reads.map { it.refresh(Priority.USER) }.awaitAll()
-        } finally {
-          talosPulling = false
-        }
-      }
-    }
+    (listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads).forEach { it.refresh(Priority.USER) }
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -205,7 +194,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Whether Talos can tell of the machine is not known yet either.
         s is ObjectUiState.Loading || paired == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
-          PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+          PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadProblem(s.failure, Modifier.padding(16.dp)) }
           }
@@ -219,7 +208,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
-    PullToRefreshBox(isRefreshing = nodePulling || talosPulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+    PullToRead(pull, Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
         Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Selectable {
@@ -419,9 +408,9 @@ private enum class MachineTab {
 /** The Talos service whose restart takes a member away from etcd for a moment. */
 private const val ETCD = "etcd"
 
-/** What a read last told, or an empty state when there is no cluster to read from. */
+/** What a read last told, or an empty state when there is no cluster to read from. It counts among the reads of the page. */
 @Composable
-fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
+fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.collectOnPage()?.value ?: Loaded()
 
 /**
  * The state of one read: why it failed, or [reading] while it has not answered. On the page of

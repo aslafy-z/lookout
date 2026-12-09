@@ -63,7 +63,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val etcd =
     rememberRead("etcd|${key.node}") { Etcd.read(talosCall { talos().etcdViews(key.node) }) }
 
-  val (_, pull) = rememberPull(etcd)
+  val pull = rememberPull(etcd)
   val app = LocalContext.current.applicationContext as LookoutApplication
   val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()

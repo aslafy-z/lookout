@@ -126,6 +126,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -225,14 +226,17 @@ class ClusterData(
   /**
    * Makes the shared lists [action] changed stale ([AfterWrite]), a moment later: the API server
    * takes that moment to show a change, and the evictions of a drain come one after the other.
+   * The pages that show them wait for that read ([Wait.WRITE]) from the change on.
    */
   private fun wrote(action: WriteAction) {
     AfterWrite.of(action).map { if (it == AfterWrite.Shared.NODES) nodes else pods }.forEach { list ->
+      // A page that shows the list waits from now until the read that shows the change.
+      list.expect(Wait.WRITE)
       if (staling.add(list))
         scope.launch {
           delay(WRITE_SETTLE)
           staling.remove(list)
-          list.stale()
+          list.stale(why = Wait.WRITE)
         }
     }
   }
@@ -1191,10 +1195,19 @@ class ClusterData(
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
     reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
 
-  /** One read that nothing else shares, in its turn. */
+  /**
+   * One read that nothing else shares, in its turn. Made under [Waiting] on a page ([PageReads]
+   * in the caller's context), the page waits for it while it runs.
+   */
   suspend fun <T> call(priority: Priority = Priority.VISIBLE, block: suspend (KubeClient) -> T): T {
-    val kube = kube()
-    return queue.run(queue.ticket(priority)) { block(kube) }
+    val context = currentCoroutineContext()
+    val page = context[PageReads]
+    val why = context[Waiting]?.why
+    val read: suspend () -> T = {
+      val kube = kube()
+      queue.run(queue.ticket(priority)) { block(kube) }
+    }
+    return if (page != null && why != null) page.call(why, read) else read()
   }
 
   /** Reads [parts] again ahead of any background read, and returns once they all answered. */

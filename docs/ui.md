@@ -296,9 +296,9 @@ page:
 
 A list opened on the right (Alerts from Now) moves to the left once it
 opens something. A hairline (`outlineVariant`) parts the panes. Each pane
-is a page with its own header and its own action bar; the page itself does
-not know where it is. A sheet or a dialog opens over the whole window, as on
-a phone.
+is a page with its own header, its own line while it updates and its own
+action bar; the page itself does not know where it is. A sheet or a dialog
+opens over the whole window, as on a phone.
 
 Back pops the right pane first, then empties it; then it behaves as on a
 phone (another tab returns to Now, Now leaves the app). A row of the list
@@ -479,6 +479,48 @@ editor names them for the person to set.
 - **Stale**: when a refresh fails over content already shown, the content
   stays and a banner at the bottom says since when it is old
   (`RefreshProblem`).
+- **Updating**: while content already shown is being brought up to date,
+  a line runs along the top of the page (`LoadLine`). See "Updating".
+
+### Updating
+
+A page that shows what it read and reads it again says so with one line: an
+indeterminate bar 2 dp high along the top edge of the page, under the status
+bar, over the top of the header, in the gray of every bar of progress
+(`usage`) on no track. It shows on every page the same way because no page
+draws it: every entry of the back stack and every tab is a `PageFrame`
+(`ui/components/PageFrame.kt`), and the line follows the page's reads in the
+data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
+
+- **When.** While a read the page collects is on its way and someone waits
+  for it: a person asked (a pull, Refresh), a change was sent from here or
+  touched what the page shows and the read that shows it is not in yet (a
+  Restart, a Scale, a cordon, a Talos service restart), or what the page shows
+  is older than its poll and is being read again (a page opened again on an
+  old value). A routine poll, a first read (the spinner says it) and a
+  retry after a failure (the failure says it) show nothing.
+- **No flicker.** A person's or a change's wait shows at once; an overdue
+  read shows only after 500 ms, so a read that answers sooner shows nothing.
+  Once shown, the line stays 500 ms at least, and reads in a row make one
+  line.
+- **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
+  gesture took, the line says the rest, so a pull and a write look alike.
+- **Errors and offline**: the line ends when the read fails; the failure
+  is told as before (the message, `RefreshProblem`). It is no error color:
+  it says something is on its way, not how it went.
+- **Two panes**: each pane is a page with its own line; a change on the right
+  that touches what the list on the left shows runs the line on both.
+- **Sheets** have none: a sheet's button tells its own work, and the line of
+  the page under it keeps running.
+- **A screen reader** hears "Updating" when a person or a change waits,
+  once, as a polite live region; an overdue read is not announced. The
+  widget has no line.
+- **Why a line at the top.** It takes no room, so nothing on the page moves
+  when it comes and goes; every page has a top edge, while not every page
+  has an "As of" line to turn into "Updating"; and it moves only while
+  something is on its way, which is the information it carries. A pulse on
+  the values that changed would be motion for its own sake (see Never), and
+  would say nothing before the answer.
 
 ### Tabs
 

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -38,7 +40,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -148,14 +149,12 @@ private fun FleetMachine.told(t: FleetTalos) =
  * lists; the Talos API is read only on open and on a pull, as it costs a call per machine.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
+class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   /** What the screen last showed, under its cluster's key, for the moment it is shown again. */
   private var last: Pair<String, FleetUiState.Ready>? = null
-  private val _pulling = MutableStateFlow(false)
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   /** The cluster shown, for what the person changes about its view. */
   private var shown: String? = null
@@ -181,7 +180,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   fun refresh() {
-    _pulling.value = true
     refreshRequests.trySend(Unit)
   }
 
@@ -222,12 +220,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             }
             while (true) {
               refreshRequests.receive()
-              try {
-                data.refresh(*followed.toTypedArray())
-              } finally {
-                // Also when another cluster is selected in the middle of the pull.
-                _pulling.value = false
-              }
+              data.refresh(*followed.toTypedArray())
             }
           }
       }

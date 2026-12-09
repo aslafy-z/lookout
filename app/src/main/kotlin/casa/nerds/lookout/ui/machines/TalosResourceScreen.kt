@@ -66,7 +66,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
     return
   }
   val read = remember(data, key.node, type, key.id) { if (data == null || type == null) null else data.talosResource(key.node, type, key.id) }
-  val (_, pull) = rememberPull(read)
+  val pull = rememberPull(read)
   // What the resource last held stays on the page when it goes away while shown.
   val last = remember(read) { Ref<CosiResource>() }
   val found = loaded(read).value

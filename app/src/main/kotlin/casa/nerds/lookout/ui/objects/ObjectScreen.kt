@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -118,7 +120,6 @@ import kotlinx.coroutines.delay
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.integrations.ArgoProgress
@@ -132,9 +133,9 @@ import casa.nerds.lookout.ui.integrations.argoNotice
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
-  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
+  val page = LocalPageReads.current
+  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
   // While the page is on screen it reads the object again now and then, as the shared lists poll.
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(viewModel) {
@@ -180,7 +181,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
-        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
+        PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
           Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.failure.line(), color = MaterialTheme.colorScheme.error) } }
         }
@@ -305,7 +306,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           { tab = it },
           Modifier.fillMaxSize(),
           browse = browse,
-          pulling = pulling,
           // A pull on a claim's page asks the kubelets again too.
           onPull = {
             viewModel.pull()

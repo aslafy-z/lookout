@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
 fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
-  val all = app.data(cluster).argoApps.state.collectAsStateWithLifecycle().value.value
+  val all = app.data(cluster).argoApps.collectOnPage().value.value
   val apps by produceState<List<ArgoApp>?>(null, all, scope) { value = all?.let { withContext(Dispatchers.Default) { ArgoProjects.apps(it, scope) } } }
   return apps
 }
