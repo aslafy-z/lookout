@@ -170,6 +170,19 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     restores that failed in the last day, and the ones still running after
     6 h. An item opens the schedule (its backups worst first), the backup,
     the location or the restore;
+  - with Kopiur found: the snapshots that failed in the last day, one item
+    per SnapshotSchedule that made them, or per policy for the ones made by
+    hand (with how many and why the last one failed: its failure, else the
+    condition that names it, such as a hook; a later snapshot that
+    succeeded heals the group); snapshots pending for over 15 min with
+    Kopiur's reason (a missing claim, missing credentials; left out when
+    their repository is listed already); Repositories and
+    ClusterRepositories that failed, are degraded, or did not come up
+    within 15 min, with Kopiur's message (not while suspended); schedules
+    Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+    over 30 min past (not while suspended); restores that failed in the
+    last day, that wait on something for over 15 min, or that run for over
+    6 h; Maintenances whose quick or full pass failed on its last runs;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
@@ -250,7 +263,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   fields or a macro such as `@hourly`) and their time zone, UTC when they
   name none; the next backup of each Velero Schedule within the hour, by
   Velero's own rule: the first time of its cron after its last backup,
-  `@every` counted from that backup, paused ones aside) and "Changed lately" (the last sync of each Argo CD app
+  `@every` counted from that backup, paused ones aside); the next snapshot
+  of each Kopiur SnapshotSchedule within the hour, at the time Kopiur wrote
+  in its status (jitter included), suspended ones aside) and "Changed lately" (the last sync of each Argo CD app
   and the latest deployed revision of each Helm release, within 7 days, the
   newest first). A section with nothing to tell is not shown, and both go
   as soon as an item is listed.
@@ -472,7 +487,31 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   bucket and prefix, config, default, access mode, last validation and
   sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
   maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
-  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); the
+  kinds of Kopiur (`kopiur.home-operations.com/v1alpha1`): a
+  SnapshotSchedule (its cron, in words for the common shapes in its time
+  zone, Kopiur's `H` as written; jitter; the next run as Kopiur planned it;
+  the last run and how it went, the last success, failures in a row, the
+  policy, and the snapshots it made, failed first), a SnapshotPolicy (its
+  repository, claims or selector, copy method, what it keeps, the kopia
+  identity, the last snapshot and verification, and its snapshots), a
+  Snapshot (its phase in words, size, new bytes, files, how long it took,
+  how it was made, the kopia snapshot and identity, the claims, the
+  repository or the one it was copied from, why it failed with kopia's
+  own words, why it waits, its deletion policy, and the log tail Kopiur
+  keeps in its status; links to its schedule, policy, repository, claim and
+  its mover Job while that Job is there, whose page has its logs), a
+  Restore (from which snapshot or policy, into which claim, bytes and files
+  restored, why it failed, retries, log tail), a Repository or
+  ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
+  snapshots and bytes it holds, index blobs, last healthy probe, backend
+  and bucket, mode, namespaces allowed, maintenance crons, snapshots found
+  by its catalog; a condition that asks for a look, such as a Maintenance
+  it could not create, under the headline), a Maintenance (its quick and
+  full passes: last run, next run, space reclaimed, failures; the run asked
+  by hand; the lease holder), a RepositoryReplication or
+  SnapshotReplication (last copy, next run, bytes or snapshots copied, and
+  the copies a SnapshotReplication made); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
   (the workload they size, linked; the update mode in plain words, an unknown
   one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
   ConfigUnsupported in plain words; per container the target and its range
@@ -956,7 +995,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API, Flux and Velero, whose kinds have pages
+  cert-manager, CloudNativePG, Gateway API, Flux, Velero and Kopiur, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a
@@ -2165,6 +2204,32 @@ own tool does:
   past 16 MiB keeps its end, and says so. On a cluster set read-only the
   same buttons show the velero command that reads the file, and nothing is
   created.
+- Kopiur, as its kubectl plugin changes it: Back up now on a
+  SnapshotPolicy and on a SnapshotSchedule that names one policy (a
+  Snapshot that names the policy, labelled as made by hand and named
+  `<policy>-manual-<time>`, as `kubectl kopiur snapshot now`; the schedule
+  runs as planned); Suspend and Resume on a SnapshotSchedule
+  (`spec.schedule.suspend`), a SnapshotPolicy, a Repository, a
+  ClusterRepository and both replications (`spec.suspend`), as `kubectl
+  kopiur suspend`; Run now on a Maintenance (quick, or full with its
+  switch) and on a replication, through the `run-requested` annotation
+  stamped with the time of the ask (and `run-mode`), as `kubectl kopiur
+  maintenance run` and `replication run`; Restore on a Snapshot that
+  succeeded and saved one claim of its namespace: a Restore
+  (`restore-<snapshot>-<time>`) into a new claim
+  `<claim>-restored-<time>`, of the size, access modes and storage class
+  of the claim it was taken from (read when the dry run is made), as
+  `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
+  exists is written over, and the new claim stays when the Restore is
+  deleted. A restore in place or of some paths only is left to the plugin.
+  Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
+  into the deletion of the kopia snapshot unless its `deletionPolicy` is
+  Retain or Orphan; the sheet says so. The files in a snapshot are not
+  read: Kopiur serves them only through a session pod the plugin starts
+  and execs into, with the repository's credentials, which is no request
+  the API answers. Its logs are the mover Job's, linked from the snapshot
+  or restore while the Job is kept, and the tail Kopiur keeps in its
+  status after that.
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.

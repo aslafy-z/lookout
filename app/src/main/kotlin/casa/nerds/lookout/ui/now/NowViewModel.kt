@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -120,6 +121,8 @@ sealed interface NowUiState {
     val flux: List<AttentionItem> = emptyList(),
     /** Velero's schedules, backups, storage locations and restores that need a person. */
     val velero: List<AttentionItem> = emptyList(),
+    /** Kopiur's schedules, snapshots, repositories, restores and maintenances that need a person. */
+    val kopiur: List<AttentionItem> = emptyList(),
     /** Karpenter's NodePools that launch nothing and NodeClaims stuck before they are ready, and Cluster Autoscaler's trouble. */
     val karpenter: List<AttentionItem> = emptyList(),
     val autoscaler: List<AttentionItem> = emptyList(),
@@ -182,7 +185,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate, velero) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate, velero, kopiur) }
   }
 }
 
@@ -217,7 +220,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -233,7 +236,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules))
                 }
             }
             send(current)
@@ -409,7 +412,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators and Velero while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators, Velero and Kopiur while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -431,6 +434,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val vpas = IntegrationKind.VERTICAL_POD_AUTOSCALER in inUse
           val flux = IntegrationKind.FLUX in inUse
           val velero = IntegrationKind.VELERO in inUse
+          val kopiur = IntegrationKind.KOPIUR in inUse
           val karpenter = IntegrationKind.KARPENTER in inUse
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
@@ -445,6 +449,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.vpaTrouble.takeIf { vpas },
               data.fluxTrouble.takeIf { flux },
               data.velero.takeIf { velero },
+              data.kopiur.takeIf { kopiur },
               data.karpenterTrouble.takeIf { karpenter },
               data.autoscalerTrouble.takeIf { autoscaler },
               data.scrapeTrouble.takeIf { scrapes },
@@ -482,7 +487,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               vpas = if (vpas) it.vpas else emptyList(),
               flux = if (flux) it.flux else emptyList(),
               velero = if (velero) it.velero else emptyList(),
-              runsAhead = if (velero) it.runsAhead else it.runsAhead - VELERO_RUNS,
+              kopiur = if (kopiur) it.kopiur else emptyList(),
+              runsAhead = (if (velero) it.runsAhead else it.runsAhead - VELERO_RUNS).let { r -> if (kopiur) r else r - KOPIUR_RUNS },
               karpenter = if (karpenter) it.karpenter else emptyList(),
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
               scrapes = if (scrapes) it.scrapes else emptyList(),
@@ -504,6 +510,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items).read(NowPart.FLUX) } } }
             if (velero) launch { followVelero(data, update) }
+            if (kopiur) launch { followKopiur(data, update) }
             if (karpenter)
               launch {
                 data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -530,6 +537,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       while (true) {
         val runs = withContext(Dispatchers.Default) { VeleroPages.runsAhead(read.schedules, Instant.now()) }
         update { if (it.runsAhead[VELERO_RUNS].orEmpty() != runs) it.withRuns(VELERO_RUNS, runs) else it }
+        delay(RECHECK)
+      }
+    }
+  }
+
+  /** Kopiur's items, and its next snapshots within the hour, worked out again as time passes between two reads. */
+  private suspend fun followKopiur(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    data.kopiur.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
+      update { it.copy(kopiur = read.trouble).read(NowPart.KOPIUR) }
+      while (true) {
+        val runs = withContext(Dispatchers.Default) { KopiurPages.runsAhead(read.schedules, Instant.now()) }
+        update { if (it.runsAhead[KOPIUR_RUNS].orEmpty() != runs) it.withRuns(KOPIUR_RUNS, runs) else it }
         delay(RECHECK)
       }
     }
@@ -698,6 +717,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
     /** The source of Velero's next backups in [NowUiState.Ready.runsAhead]. */
     const val VELERO_RUNS = "velero"
+
+    /** The source of Kopiur's next snapshots in [NowUiState.Ready.runsAhead]. */
+    const val KOPIUR_RUNS = "kopiur"
 
     /** How often what time alone changes is looked at again between two reads: a pending Helm release against its grace, the runs within the hour. */
     const val RECHECK = 60_000L

@@ -32,6 +32,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.CertificatesRead
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VeleroRead
+import casa.nerds.lookout.kube.KopiurRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -612,6 +613,16 @@ class ClusterData(
     Resource(scope, queue, poll = SLOW_POLL) {
       val read = IntegrationReads.velero(kube(), ::versionOf)
       withContext(Dispatchers.Default) { VeleroRead(Attention.velero(read.schedules, read.backups, read.locations, read.restores, Instant.now()), read.schedules) }
+    }
+
+  /**
+   * What of Kopiur needs a person, and its SnapshotSchedules, whose next snapshots "Coming up"
+   * tells. Kopiur writes each next run on its schedule, so the lists are read seldom.
+   */
+  val kopiur: Resource<KopiurRead> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val read = IntegrationReads.kopiur(kube(), ::versionOf)
+      withContext(Dispatchers.Default) { KopiurRead(Attention.kopiur(read.schedules, read.snapshots, read.repositories, read.restores, read.maintenances, Instant.now()), read.schedules) }
     }
 
   /**

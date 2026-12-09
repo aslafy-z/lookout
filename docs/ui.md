@@ -698,6 +698,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
+| When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: an item for a sync that runs past 30 min |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
@@ -731,7 +732,9 @@ rules that keep it calm:
   first: the next run of each CronJob that is not suspended, worked out
   from its schedule and time zone with the phone's clock
   (`kube/CronSchedule.kt`), and the next backup of each Velero Schedule
-  (`VeleroPages.runsAhead`, under the key `velero`). Another source of planned runs (the schedules of
+  (`VeleroPages.runsAhead`, under the key `velero`), and the next snapshot
+  of each Kopiur SnapshotSchedule at the time Kopiur wrote in its status
+  (`KopiurPages.runsAhead`, under the key `kopiur`). Another source of planned runs (the schedules of
   an integration) adds its own as `ComingUp.Run`, under its own key of
   `NowUiState.Ready.runsAhead` (`withRuns`): the section sorts and caps them
   with the rest.
