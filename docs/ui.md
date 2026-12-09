@@ -330,7 +330,8 @@ nothing else.
   13 letters, and a problem is the failure glyph at the row's end, read
   out by a screen reader; two names of one kind that would read alike drop
   the start they share for "…" and are cut at their end, so where they
-  part shows (`ui/search/ToldApart.kt`);
+  part shows, the match still marked and the whole name read out
+  (`ui/search/ToldApart.kt`);
   ranks and groups as a glyph and a count; the tiles, chips, filters and
   second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;

@@ -496,7 +496,8 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
  * An object found, pinned or opened lately: its kind in the first column ([KindColumn]), left out
  * where the search names the one kind listed, then its name and, under it, its namespace and what
  * else matched. A compact row gives the name its width: the kind goes on the line under it, on one
- * line, and a problem is the failure glyph at its end, read out by a screen reader.
+ * line, and a problem is the failure glyph at its end, read out by a screen reader. [shown] is the
+ * name as a compact list tells it from a like one ([toldApart]).
  */
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, shown: String? = null, onClick: () -> Unit) {
@@ -512,8 +513,19 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
         else { { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } }
       },
   ) {
-    // A name told apart from a like one starts where they part: its end is what gives way.
-    Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+    // A name told apart from a like one starts where they part, its match still marked, and its end
+    // is what gives way; a screen reader reads it whole.
+    val full = highlighted(name, hit)
+    val text = shown?.let { AnnotatedString("…") + full.subSequence(name.length - it.length + 1, name.length) } ?: full
+    Text(
+      text,
+      fontFamily = Mono,
+      style = MaterialTheme.typography.bodyMedium,
+      maxLines = 1,
+      softWrap = false,
+      overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis,
+      modifier = if (shown != null) Modifier.semantics { contentDescription = name } else Modifier,
+    )
     if (compact) {
       if (showKind) Text(KindLabel.of(kind).replace('\n', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = kind })
     } else {
