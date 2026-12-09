@@ -271,10 +271,11 @@ fun LookoutApp() {
             else if (docked && owner == backStack.last()) dock.onClose
             else { { backStack.underDock(docked) { if (owner in this) closeFrom(owner) } } }
           }
-        // A log that took the window from the dock offers the way back under the panes.
+        // A log that took the window from the dock offers the way back under the panes. One call
+        // site for both, so the log keeps its own state (its place, its filters) across the change.
         @Composable
         fun Dockable(key: NavKey, content: @Composable () -> Unit) {
-          if (dockTookWindow && key == backStack.last()) CompositionLocalProvider(LocalDock provides expandedDock, content = content) else content()
+          CompositionLocalProvider(LocalDock provides if (dockTookWindow && key == backStack.last()) expandedDock else LocalDock.current, content = content)
         }
         val screens =
           entryProvider {
