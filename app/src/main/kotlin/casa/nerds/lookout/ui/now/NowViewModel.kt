@@ -134,6 +134,8 @@ sealed interface NowUiState {
     val autoscalerAt: String? = null,
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
+    /** The integrations in use were found for this state: until then a snapshot's tiles may stand in ([withSavedTiles]). */
+    val integrationsFound: Boolean = false,
     val helm: List<AttentionItem> = emptyList(),
     /** Talos machines with a service that is not healthy, and etcd when it raises an alarm or has no margin left. */
     val talos: List<AttentionItem> = emptyList(),
@@ -190,6 +192,24 @@ sealed interface NowUiState {
       get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate, velero, kopiur) }
   }
 }
+
+/**
+ * The tiles of a state whose integrations are not found yet, from the readings it holds (a
+ * snapshot's): a tile stands from the first frame instead of coming in once its integration is
+ * found, which pushes the list down at a cold start or a switch. Cluster Autoscaler's tile needs
+ * its namespace, which no snapshot keeps; etcd's opens on any control plane until its member list
+ * is read again.
+ */
+internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready =
+  if (integrationsFound) this
+  else
+    copy(
+      argo = argo || summary.apps != null,
+      ceph = ceph || summary.cephHealth != null,
+      etcd = etcd ?: summary.etcdMembers?.let { EtcdKey(null) },
+      helmOn = helmOn || summary.helmReleases != null,
+      karpenterOn = karpenterOn || summary.nodePools != null,
+    )
 
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -487,6 +507,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               scrapes = if (scrapes) it.scrapes else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
+              integrationsFound = true,
               karpenterOn = karpenter,
               autoscalerAt = autoscalerAt.takeIf { autoscaler },
               alerts = if (alerts) it.alerts else emptyList(),

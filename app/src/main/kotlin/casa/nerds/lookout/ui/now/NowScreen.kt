@@ -450,23 +450,25 @@ private fun NowContent(
       // One tile per integration in use, each a third of a row like the tiles above: up to three on
       // one row, rows of three past that, so no label is cut to a quarter of the width.
       val m = s.summary
+      // On a large screen a snapshot's tiles stand from the first frame: the list does not move down as integrations are found.
+      val t = if (pane.large) s.withSavedTiles() else s
       val integrationTiles =
         buildList<@Composable RowScope.() -> Unit> {
-          if (s.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) } }
-          if (s.ceph)
+          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) } }
+          if (t.ceph)
             add {
               val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
               Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") { navigate(CephKey) }
             }
-          s.etcd?.let { key ->
+          t.etcd?.let { key ->
             add {
               // Without a leader etcd lists no member: the tile counts those that answer, and says so.
               val label = if (m.etcdNoLeader) R.plurals.now_tile_etcd_no_leader else R.plurals.now_tile_etcd
               Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader) { navigate(key) }
             }
           }
-          if (s.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
-          if (s.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
+          if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
+          if (t.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
           s.autoscalerAt?.let { ns ->
             add {
               Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {

@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.store.NowSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,15 @@ class NowSavedTest {
     // etcd answered through Talos meanwhile: what it told stays.
     assertEquals(2, back.summary.etcdMembers)
     assertTrue(back.saved.isEmpty())
+  }
+
+  @Test
+  fun aSnapshotKeepsTheTilesItHoldsAReadingFor() {
+    val tiles = snapshot.copy(summary = NowSummary(apps = 7, cephHealth = "OK", etcdMembers = 3, helmReleases = 3)).withSavedTiles()
+    assertTrue(tiles.argo && tiles.ceph && tiles.helmOn && tiles.etcd != null)
+    assertFalse("no NodePool read", tiles.karpenterOn)
+    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().argo)
+    assertFalse("found since: Argo CD turned off", snapshot.copy(summary = NowSummary(apps = 7), integrationsFound = true).withSavedTiles().argo)
   }
 
   private companion object {
