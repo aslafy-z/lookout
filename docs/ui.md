@@ -1038,18 +1038,19 @@ thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
 - **On a stale page** (a read failed after the page was shown) the actions
-  stay enabled, and those that could undo a change made since are held to
-  the live object when sent, never to the page's old copy. A scale reads
-  the live count and is held to its version, a delete to the object's uid,
-  an edit to the version the page read, a restart sets a time and changes
-  nothing else, a drain reads the node's pods again once it is cordoned
-  and holds each eviction to the pod's uid, and the reboot of a control-
-  plane machine or a restart of its etcd reads etcd again right before the
-  call. A change the cluster moved away from is refused, not sent over it.
-  A drain evicts a pod that landed since its plan only when the sheet
-  would have shown it without a warning (a controller starts it again, no
-  `emptyDir`), after a dry run. An autoscaler's new range is sent as it
-  is, over whatever range the autoscaler has now.
+  stay enabled. Most are held to the live object when sent, never to the
+  page's old copy: a scale reads the live count and is held to its
+  version, a delete to the object's uid, an edit to the version the page
+  read, a restart sets a time and changes nothing else, a drain reads the
+  node's pods again once it is cordoned and holds each eviction to the
+  pod's uid, and the reboot of a control-plane machine or a restart of its
+  etcd reads etcd again right before the call. A change the cluster moved
+  away from is refused, not sent over it. A drain evicts a pod that landed
+  since its plan only when the sheet would have shown it without a warning
+  (a controller starts it again, no `emptyDir`), after a dry run. Two are
+  sent as the page read them, over what the cluster has now: an
+  autoscaler's new range, and an Argo CD sync to the revision the page
+  read.
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
