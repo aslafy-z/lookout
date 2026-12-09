@@ -724,7 +724,10 @@ internal fun heldInGit(action: WriteAction): Boolean =
     action is WriteAction.EditYaml ||
     action is WriteAction.CronSuspend ||
     action is WriteAction.RolloutPause ||
-    action is WriteAction.Rollback
+    action is WriteAction.Rollback ||
+    action is WriteAction.FluxSuspend ||
+    action is WriteAction.VeleroPause ||
+    action is WriteAction.KopiurSuspend
 
 /**
  * What the sheet of a change on an object Argo CD or Flux keeps as Git has it tells, named

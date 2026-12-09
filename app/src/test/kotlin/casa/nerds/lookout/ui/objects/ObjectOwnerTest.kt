@@ -85,5 +85,6 @@ class ObjectOwnerTest {
   fun onlyAChangeGitHoldsIsCautioned() {
     assertEquals(true, heldInGit(WriteAction.Scale("Deployment", "shop", "web", 2, 3)))
     assertEquals(false, heldInGit(WriteAction.Restart("Deployment", "shop", "web")))
+    assertEquals(false, heldInGit(WriteAction.RunCronJob("shop", "backup", "backup-manual-1")))
   }
 }
