@@ -723,7 +723,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithAnotherBootFractionShowsNothingTwice() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
-    val resume = Resume(shown, timed = false)
+    val resume = Resume(shown, timed = false, textOnly = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 600), kmsg(10_050, "eth0: carrier on", 600), kmsg(12_000, "new", 600))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  new"), out.map { it.text })
@@ -734,7 +734,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithASmallerBootFractionLosesNothing() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 600))
-    val resume = Resume(shown, timed = false)
+    val resume = Resume(shown, timed = false, textOnly = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_200, "eth0: carrier on", 200))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  eth0: carrier on"), out.map { it.text })
@@ -789,5 +789,42 @@ class LiveTailTest {
     // 1 s after the last line, and one batch.
     advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 1)
     assertEquals(listOf("1", "2", "3", "4", "5", "6", "7"), f.screen.map { it.text })
+  }
+
+  /** A klog line as a Talos service writes it: its time is in what was written, the same at every read. */
+  private fun klog(hms: String, text: String) = LogLine(hms, text)
+
+  /** A busy service writes its last 3 lines shown again while the stream is down: the copy shown is found by its time too, nothing is dropped. */
+  @Test
+  fun aServiceThatWritesItsLastLinesAgainWhileAwayDropsNothing() {
+    val block = listOf("housekeeping start", "pods synced", "housekeeping end")
+    val shown = listOf(klog("10:00:00", "probe ok")) + block.map { klog("10:00:01", it) }
+    val resume = Resume(shown, timed = false)
+    val away = listOf(klog("10:00:05", "probe ok")) + block.map { klog("10:00:11", it) } + klog("10:00:12", "new")
+    val out = (shown + away).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(away.map { it.text }, out.map { it.text })
+    assertTrue(resume.matched)
+  }
+
+  /** One pod of two breaks, then turns out deleted at its next opening: nothing came back, so no "Reconnected". */
+  @Test
+  fun aStreamThatEndsWhileReconnectingSaysNoReconnect() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web-a", "web-b"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    f.opens[1].send(line(1, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // The pod is being deleted: its stream breaks, and it is not gone yet.
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    assertTrue(f.tail.states.value["web-a"] is TailState.Reconnecting)
+    f.end = TailEnd.Deleted
+    advanceTimeBy(backoffMs(1) + 1)
+    f.opens[2].close()
+    runCurrent()
+    assertEquals(TailState.Ended(TailEnd.Deleted), f.tail.states.value["web-a"])
+    assertEquals(TailState.Live, f.tail.states.value["web-b"])
+    assertNull(f.tail.reconnected.value)
   }
 }
