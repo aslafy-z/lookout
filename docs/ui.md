@@ -413,7 +413,8 @@ list that changes as a query is typed or as events come does not turn
 the pane over. It reads with the lists on screen, not ahead of them as a
 page the person opened does. What a list offers is the cluster's: a switch
 to another cluster closes the pages still open, a docked log above all,
-and leaves Settings and the clusters' pages.
+and leaves Settings and the clusters' pages. A shell open beside the list
+is asked about first: the switch would cut it.
 
 Only a tab can stand alone on the left: any other list opens on the right
 of the list it came from, and moves left once it opens something.

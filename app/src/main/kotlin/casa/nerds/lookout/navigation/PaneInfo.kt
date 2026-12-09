@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.store.StoredCluster
 import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.delay
 
@@ -95,3 +96,9 @@ private const val REST_SETTLE_MS = 1_500L
 
 /** Whether the row that opens [target] is the one whose page shows beside the list. */
 @Composable fun isSelected(target: NavKey?): Boolean = target != null && target.toString() in LocalPane.current.selected
+
+/**
+ * Switches to another cluster, as the cluster switchers do. In two panes a shell open beside the
+ * list would close with the switch: the person is asked first. Null: the switch is at once.
+ */
+val LocalClusterSwitch = staticCompositionLocalOf<((StoredCluster) -> Unit)?> { null }

@@ -55,6 +55,7 @@ import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
+import casa.nerds.lookout.navigation.LocalClusterSwitch
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -307,8 +308,9 @@ private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       clusters.forEach { c ->
+        val switch = LocalClusterSwitch.current
         ClusterPickRow(c, c == selected) {
-          app.clusters.select(c)
+          switch?.invoke(c) ?: app.clusters.select(c)
           onDismiss()
         }
       }

@@ -177,8 +177,9 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
       Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
         Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
         clusters.forEach { c ->
+          val switch = LocalClusterSwitch.current
           ClusterPickRow(c, c == cluster) {
-            app.clusters.select(c)
+            switch?.invoke(c) ?: app.clusters.select(c)
             onSwitching(false)
           }
         }

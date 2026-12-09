@@ -74,6 +74,8 @@ import casa.nerds.lookout.navigation.ListAnchor
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.LocalRestOffers
+import casa.nerds.lookout.navigation.LocalClusterSwitch
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.navigation.NavPlace
 import casa.nerds.lookout.navigation.Navigation
 import casa.nerds.lookout.navigation.PaneInfo
@@ -209,6 +211,9 @@ fun LookoutApp() {
     linkSwitch = null
     lastCluster = inUse
   }
+  // In two panes a switch would close a shell open beside the list: the person says so first.
+  var shellAsk by remember { mutableStateOf<StoredCluster?>(null) }
+  val switchCluster: (StoredCluster) -> Unit = { c -> if (screen.twoPanes && c.key != inUse && backStack.any { it is ShellKey }) shellAsk = c else app.clusters.select(c) }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
   // A link may name a kind as kubectl takes it (cephclusters, cephcluster.ceph.rook.io): the
@@ -266,7 +271,7 @@ fun LookoutApp() {
       },
       label = { TabLabel(it) },
     ) {
-      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL)) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL), LocalClusterSwitch provides switchCluster) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes
@@ -433,6 +438,20 @@ fun LookoutApp() {
   val stored by app.clusters.clusters.collectAsStateWithLifecycle()
   cloudToAsk.firstNotNullOfOrNull { asked -> stored.firstOrNull { it.key == asked } }?.takeIf { !locked }?.let { asking ->
     key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.value -= asking.key } }
+  }
+  shellAsk?.takeIf { !locked }?.let { c ->
+    AlertDialog(
+      onDismissRequest = { shellAsk = null },
+      title = { Text(stringResource(R.string.link_switch_title, clusterName(c))) },
+      text = { Text(stringResource(R.string.shell_switch_text)) },
+      confirmButton = {
+        TextButton(onClick = {
+          shellAsk = null
+          app.clusters.select(c)
+        }) { Text(stringResource(R.string.link_switch)) }
+      },
+      dismissButton = { TextButton(onClick = { shellAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
+    )
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
