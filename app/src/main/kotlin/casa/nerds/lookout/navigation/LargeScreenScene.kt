@@ -112,7 +112,8 @@ class LargeScreenSceneStrategy(
 
 /**
  * [list], beside it [detail], and under both [dock]. The scene is the list's: what opens beside
- * it changes in place, and the page turns only when another list takes the left pane.
+ * it changes in place, and the page turns only when another list takes the left pane or the
+ * window changes where a log goes.
  */
 private data class LargeScene(
   val list: NavEntry<NavKey>,
@@ -125,7 +126,8 @@ private data class LargeScene(
   val controls: DockControls,
   val rest: @Composable (NavKey) -> Unit,
 ) : Scene<NavKey> {
-  override val key: Any = LargeScene::class to list.contentKey
+  // A window resized across the height where a log docks is another scene: the log's page changes pane, which Navigation does between scenes, not inside one.
+  override val key: Any = Triple(LargeScene::class, list.contentKey, screen.wide)
   override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail, dock)
   override val content: @Composable () -> Unit = {
     BoxWithConstraints(Modifier.fillMaxSize()) {
