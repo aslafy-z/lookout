@@ -3,6 +3,8 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
@@ -105,5 +107,16 @@ class NowSavedTest {
     assertEquals("the pod read whole", "0/6 nodes are available: 6 Insufficient memory.", (whole.core?.single() as AttentionItem.Unschedulable).message)
     val other = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "other"), null, emptyList())
     assertEquals("another workload has nothing to keep", listOf(other), whole.assessed(listOf(other), 2_002_000L, failedMeanwhile = false).core)
+  }
+
+  @Test
+  fun aReplacedPodDoesNotKeepTheMessageOfThePodBefore() {
+    val frigate = WorkloadRef("Deployment", "home", "frigate")
+    val old = KubePod(PodMeta(name = "frigate-6d9f-abcde", namespace = "home"))
+    val replaced = KubePod(PodMeta(name = "frigate-7c41-fghij", namespace = "home"))
+    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 6 Insufficient cpu.", listOf(old))
+    val shown = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), readAt = 1_000_000L)
+    val next = shown.assessed(listOf(AttentionItem.Unschedulable(frigate, null, listOf(replaced))), 2_000_000L, failedMeanwhile = false)
+    assertNull((next.core?.single() as AttentionItem.Unschedulable).message)
   }
 }

@@ -67,12 +67,18 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
   }
 
 /**
- * These items with the scheduler's message a workload's pods had in [shown] (the snapshot, or the
- * read before) where they carry none yet: the pods' table lines have no message, which comes once
- * the pods are read whole. Its row keeps its words and its height in between.
+ * These items with the scheduler's message the same pod had in [shown] (the snapshot, or the read
+ * before) where they carry none yet: the pods' table lines have no message, which comes once the
+ * pods are read whole. Its row keeps its words and its height in between. A replacement pod starts
+ * with none; a pod that is not read whole again (past the pods read whole per poll, or its read
+ * failed) keeps its own last message.
  */
 internal fun List<AttentionItem>.withMessagesOf(shown: List<AttentionItem>?): List<AttentionItem> {
-  val messages = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().mapNotNull { u -> u.message?.let { u.workload to it } }.toMap()
+  val messages = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().mapNotNull { u -> u.message?.let { u.said to it } }.toMap()
   if (messages.isEmpty()) return this
-  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null) messages[item.workload]?.let { item.copy(message = it) } ?: item else item }
+  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null) messages[item.said]?.let { item.copy(message = it) } ?: item else item }
 }
+
+/** The workload and the pod the scheduler's message is read from. */
+private val AttentionItem.Unschedulable.said
+  get() = workload to pods.firstOrNull()?.metadata?.let { it.namespace to it.name }
