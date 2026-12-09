@@ -374,9 +374,11 @@ fun LookoutApp() {
         val strategy =
           remember(screen, panes, dockTookWindow, dock) {
             LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
-              remember(key) { restStore.show(key) }
+              // The same key names another object in another cluster: its view models are not kept across a switch.
+              val cluster = panes.cluster
+              remember(cluster, key) { restStore.show(cluster, key) }
               // No entry of the back stack: it takes its own line, as the decorators give the others.
-              CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(key) { PageFrame { screens(key).Content() } } }
+              CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(cluster, key) { PageFrame { screens(key).Content() } } }
             }
           }
         NavDisplay(
@@ -470,15 +472,19 @@ private fun TabLabel(text: String) {
   BasicText(text, style = style.copy(color = LocalContentColor.current), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = size))
 }
 
-/** The view models of the page a list shows beside it at rest: they live until another page takes its place. */
+/**
+ * The view models of the page a list shows beside it at rest: they live until another page takes
+ * its place, or the same page of another cluster.
+ */
 class RestStore : ViewModel(), ViewModelStoreOwner {
   override val viewModelStore = ViewModelStore()
-  private var shown: NavKey? = null
+  private var shown: Pair<String?, NavKey>? = null
 
-  /** [key] is the page at rest: the view models of the one before it are cleared. */
-  fun show(key: NavKey) {
-    if (shown != null && shown != key) viewModelStore.clear()
-    shown = key
+  /** [key] of [cluster] is the page at rest: the view models of the one before it are cleared. */
+  fun show(cluster: String?, key: NavKey) {
+    val next = cluster to key
+    if (shown != null && shown != next) viewModelStore.clear()
+    shown = next
   }
 
   override fun onCleared() = viewModelStore.clear()
