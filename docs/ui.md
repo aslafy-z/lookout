@@ -715,28 +715,37 @@ person who taps its words.
   reach without scrolling.
 - Its action is one 56 dp full-width button at the bottom, Cancel under
   it. "Where actions go" says which sheets keep their buttons in view.
-- A change sheet (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, the
-  silence sheet) tells its dry run and its send as notices
+- A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
-  passed is a green note; a change the API server turned down (a 4xx) is
-  "Change rejected" in red, in the server's words, nothing to retry as is; a
-  role that may not make it (a 403) is "Not allowed" in gray; a send with no
-  answer is "Change not confirmed", red, because it may or may not have been
+  passed is a green note; a change the API server turned down (a 4xx but
+  401, 403, 408 and 429) or a guard of Lookout refused is "Change
+  rejected" or "Not sent" in red, in their words, nothing to retry as is;
+  a role that may not make it (a 403) is "Not allowed" in gray; a send
+  with no answer, or a link that broke with the request on its way, is
+  "Change not confirmed", red, because it may or may not have been
   applied; a check with no answer is "Not checked", amber; a request that
-  never left (offline, no such name) says nothing was sent. When reading
-  the live state again is the way on, the sheet's own button says "Check
-  again" and runs a new dry run, so a blip never locks Confirm until the
-  sheet is reopened; the change is sent only from a check that passed. A
-  gate that stopped it before the cluster (the screen lock cancelled or not
-  set, a read-only cluster) is a gray note: nothing was sent, nothing is
-  wrong.
-- The sheet of a change on an object Argo CD or Flux keeps as Git has it
-  carries the owner banner's fact as an inline caution, worded for what the
-  owner does with it: self-heal undoes it within moments, a manual sync
-  shows it as drift until someone syncs, Flux at its next reconcile or
-  upgrade, a suspended owner not until it resumes; each says to make the
-  change in Git to keep it (`managedCaution`). The page itself never shows
-  it as a warning.
+  never left (no such name, nothing at the address) says nothing was sent.
+  In `ConfirmWrite` and `ConfirmDelete`, when reading the live state again
+  is the way on, the sheet's own button says "Check again" and runs a new
+  dry run, so a blip never locks Confirm until the sheet is reopened, and
+  the change is sent only from a check that passed; a delete with no
+  answer whose check then finds the object gone is told as done. The
+  silence sheet has no dry run: a silence with no answer is not sent again
+  from it, and its words say to look before sending again. A gate that
+  stopped the change before the cluster (the screen lock cancelled or not
+  set, a read-only cluster, the demo) is a gray note: nothing was sent,
+  nothing is wrong. `ConfirmCreate` tells its gates so; the documents it
+  creates keep their own lines.
+- The sheet of a change Git holds (a count, a range, an edit, a pause, a
+  suspend, a rollback, a delete) on an object Argo CD or Flux keeps as Git
+  has it carries the owner banner's fact as an inline caution, worded for
+  what the owner does with it: self-heal undoes it within moments, an
+  automated sync at its next sync, a manual sync shows it as drift until
+  someone syncs, Flux at its next reconcile or upgrade, a suspended owner
+  not until it resumes; each says to make the change in Git to keep it
+  (`managedCaution`). A restart, a run, a backup or a refresh change
+  nothing Git holds and carry none. The page itself never shows it as a
+  warning.
 
 ### Details folds
 
