@@ -35,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -227,14 +228,21 @@ fun LookoutApp() {
   val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold)
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
-  val switchCluster: (StoredCluster) -> Unit = { c ->
-    val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, inUse) }
-    if (screen.twoPanes && c.key != inUse && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+  // Read when asked, not when composed: a lambda kept by a page (navigateFrom) outlives a cluster switch.
+  val clusterNow by rememberUpdatedState(inUse)
+  val twoPanesNow by rememberUpdatedState(screen.twoPanes)
+  val switchCluster: (StoredCluster) -> Unit = remember(backStack) {
+    { c ->
+      val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) }
+      if (twoPanesNow && c.key != clusterNow && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+    }
   }
   // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
-  val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act ->
-    val shell = if (screen.twoPanes) backStack.shellClosedBy(change)?.takeIf { it.asksBeforeClosing(app.shell.open.value, inUse) } else null
-    if (shell != null) shellExit = ShellExit(shell, null, act) else act()
+  val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = remember(backStack) {
+    { change, act ->
+      val shell = if (twoPanesNow) backStack.shellClosedBy(change)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) } else null
+      if (shell != null) shellExit = ShellExit(shell, null, act) else act()
+    }
   }
   // A tab opened from the rail, the bar, or a tile or line of a page beside a shell asks too.
   val openTab: (TopLevel) -> Unit = { tab -> askingShell({ underDock(docked) { while (size > 1) removeAt(lastIndex) } }) { open(tab) } }
