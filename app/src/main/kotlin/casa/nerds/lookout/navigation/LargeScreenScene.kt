@@ -198,7 +198,7 @@ private data class LargeScene(
             val width = drawn().roundToInt().coerceAtLeast(0)
             // Under its compact width the list slides out from under the divider instead of being squeezed.
             val list = measurable.measure(Constraints.fixed(maxOf(width, leastPx), constraints.maxHeight))
-            layout(width, constraints.maxHeight) { list.place(0, 0) }
+            layout(width, constraints.maxHeight) { list.placeRelative(0, 0) }
           },
         ) {
           Box(Modifier.fillMaxSize()) {
