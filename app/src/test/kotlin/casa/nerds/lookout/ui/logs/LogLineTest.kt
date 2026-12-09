@@ -77,6 +77,13 @@ class LogLineTest {
     assertEquals(null, LogLine.parseService("plain text").time)
   }
 
+  /** A JSON "ts" shorter than a clock (minutes only) keeps what it has instead of throwing. */
+  @Test
+  fun aShortJsonTsDoesNotThrow() {
+    val line = LogLine.parseService("""{"ts":"2026-12-09T10:00Z","msg":"x"}""")
+    assertEquals(null, line.instant)
+  }
+
   @Test
   fun showsThePhonesTimeZone() {
     TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
