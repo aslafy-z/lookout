@@ -885,4 +885,70 @@ class LiveTailTest {
     val out = (shown + g("25:61:62", "new")).flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("new"), out.map { it.text })
   }
+
+  /** Pods whose streams are told apart by source: [last] is the newest opening of one. */
+  private class Pods(scope: TestScope, start: Instant) {
+    val opens = ArrayList<Pair<String, Channel<LogLine>>>()
+    var end: TailEnd? = null
+    val screen = ArrayList<LogLine>()
+    val tail =
+      LiveTail(
+        scope.backgroundScope,
+        open = { source, _, answered ->
+          answered()
+          Channel<LogLine>(Channel.UNLIMITED).also { opens += source to it }.consumeAsFlow()
+        },
+        ended = { _, _ -> end },
+        describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
+        shown = { s -> screen.filter { it.source == s } },
+        deliver = { screen += it },
+        clock = { start.plusMillis(scope.testScheduler.currentTime) },
+      )
+
+    fun last(source: String) = opens.last { it.first == source }.second
+  }
+
+  /** One pod came back while another reconnected, then both ended: no stream is back, so a later end says no "Reconnected". */
+  @Test
+  fun noReconnectIsToldLongAfterOneThatEndedWithNothingLive() = runTest {
+    val f = Pods(this, t0)
+    f.tail.start(listOf("a", "b"))
+    runCurrent()
+    f.last("a").send(LogLine(null, "a1", t0.plusSeconds(1), source = "a"))
+    f.last("b").send(LogLine(null, "b1", t0.plusSeconds(1), source = "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // The network changes: both open again. b keeps failing; a comes back.
+    f.last("b").close(IOException("reset"))
+    f.last("a").close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    f.last("b").close(IOException("refused"))
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["a"])
+    assertTrue(f.tail.states.value["b"] is TailState.Reconnecting)
+    assertNull(f.tail.reconnected.value)
+    // a's container exits, then b's: nothing is live, and no reconnect was told.
+    f.end = TailEnd.Exited(1, null)
+    f.last("a").close()
+    runCurrent()
+    // b's third opening (2 s after its second failure), closed before it settles.
+    advanceTimeBy(801)
+    f.last("b").close()
+    runCurrent()
+    assertTrue(f.tail.states.value["a"] is TailState.Ended)
+    assertTrue(f.tail.states.value["b"] is TailState.Ended)
+    assertNull(f.tail.reconnected.value)
+    // Both containers run again (crash loop): revived, first openings, no reconnect.
+    f.end = null
+    f.tail.revive("a")
+    f.tail.revive("b")
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // a exits again: no stream came back since.
+    f.end = TailEnd.Exited(1, null)
+    f.last("a").close()
+    runCurrent()
+    assertNull(f.tail.reconnected.value)
+  }
 }

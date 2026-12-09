@@ -473,10 +473,20 @@ class LiveTail(
     else _reconnected.update { it?.let { last -> Reconnected(clock(), last.away + lines) } }
   }
 
-  /** Once no stream is being opened again, the reconnect is over and says how many lines it brought, if one came back. */
+  /**
+   * Once no stream is being opened again, the reconnect is over and says how many lines it brought,
+   * if one came back and is live; with none live, it is over with nothing to say.
+   */
   private fun settleReconnect() {
     val states = _states.value.values
-    if (states.any { it is TailState.Reconnecting } || states.none { it is TailState.Live }) return
+    if (states.any { it is TailState.Reconnecting }) return
+    if (states.none { it is TailState.Live }) {
+      synchronized(this) {
+        away = 0
+        back = false
+      }
+      return
+    }
     val (lines, came) =
       synchronized(this) {
         (away to back).also {
