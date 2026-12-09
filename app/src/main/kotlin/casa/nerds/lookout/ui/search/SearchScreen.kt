@@ -502,6 +502,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
     val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
-    if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // A compact row is its kind and its name: the line under it leaves, as every compact list's.
+    if (where.isNotEmpty() && !LocalPane.current.compact) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
