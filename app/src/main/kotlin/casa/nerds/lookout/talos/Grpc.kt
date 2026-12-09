@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -78,8 +79,12 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     awaitClose { call.cancel() }
   }
 
-  /** No read timeout: a followed log can stay quiet for minutes. */
-  private val streamHttp by lazy { http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build() }
+  /**
+   * No read timeout: a followed log can stay quiet for minutes. A ping instead, on connections of
+   * its own (others' would not be pinged), fails a connection the network left without a word, so
+   * its streams break and are opened again.
+   */
+  private val streamHttp by lazy { http.newBuilder().connectionPool(ConnectionPool()).readTimeout(0, TimeUnit.SECONDS).pingInterval(STREAM_PING_SECONDS, TimeUnit.SECONDS).build() }
 
   private fun request(method: String, request: ByteArray, headers: Map<String, String>) = builder(method, headers).post(frame(request).toRequestBody(GRPC)).build()
 
@@ -131,6 +136,9 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
   companion object {
     internal val GRPC = "application/grpc".toMediaType()
+
+    /** How often a stream's connection is pinged: one that does not answer fails within twice this. */
+    private const val STREAM_PING_SECONDS = 15L
 
     fun frame(message: ByteArray): ByteArray =
       ByteBuffer.allocate(5 + message.size).put(0).putInt(message.size).put(message).array()

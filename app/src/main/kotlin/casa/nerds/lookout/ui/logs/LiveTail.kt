@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.batched
+import casa.nerds.lookout.kube.StreamIdleException
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -339,6 +340,8 @@ class LiveTail(
           } catch (e: Exception) {
             broke = e
           }
+          // Quiet longer than a connection with no ping can be trusted: opened again at once, as it stood; a dead one fails there.
+          if (broke is StreamIdleException && healthy) continue
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
           val end =

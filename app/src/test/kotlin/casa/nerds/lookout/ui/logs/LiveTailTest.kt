@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.kube.StreamIdleException
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.time.Instant
@@ -370,6 +371,22 @@ class LiveTailTest {
     assertTrue(reopens(exited, running, null))
     assertFalse(reopens(exited, crashLooping, null))
     assertFalse(reopens(TailState.Ended(TailEnd.Deleted), running, null))
+  }
+
+  @Test
+  fun aQuietStreamWithoutPingOpensAgainQuietly() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Over HTTP/1.1 nothing came for a while: the stream ends as idle.
+    f.opens[0].close(StreamIdleException(120_000))
+    runCurrent()
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(2, f.opens.size)
+    assertEquals(t0.plusSeconds(1), f.sinces[1])
+    assertNull(f.tail.reconnected.value)
   }
 
   @Test

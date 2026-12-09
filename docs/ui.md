@@ -608,7 +608,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   shown are left out once the replay stops coming. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at
   once when a person taps Follow or Retry. When the phone's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
-  old network can hang without ever failing.
+  old network can hang without ever failing. The connections of streams,
+  the API server's and Talos's, are pinged every 15 s, so one the network
+  left without a word fails and opens again; over HTTP/1.1 (an API server
+  behind a proxy without HTTP/2), which has no ping, a log quiet for 2 min
+  is opened again, quietly.
 - **Failed**: after those attempts, `ReadFailed` with Retry in this row,
   where the missing lines would be, never over the lines. It leaves as soon
   as a stream is open again.
