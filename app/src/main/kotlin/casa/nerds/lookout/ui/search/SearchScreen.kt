@@ -92,6 +92,11 @@ import casa.nerds.lookout.ui.machines.CredentialsMark
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.KindColumn
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.kube.KindLabel
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -490,21 +495,31 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 /**
  * An object found, pinned or opened lately: its kind in the first column ([KindColumn]), left out
  * where the search names the one kind listed, then its name and, under it, its namespace and what
- * else matched. [shown] is the name as a compact list tells it from a like one ([toldApart]).
+ * else matched. A compact row gives the name its width: the kind goes on the line under it, on one
+ * line, and a problem is the failure glyph at its end, read out by a screen reader.
  */
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, shown: String? = null, onClick: () -> Unit) {
+  val compact = LocalPane.current.compact
+  val problem = hit?.obj?.problem
   ListRow(
     onClick,
     selected = selected,
-    leading = if (showKind) { { KindColumn(kind) } } else null,
-    trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
+    leading = if (showKind && !compact) { { KindColumn(kind) } } else null,
+    trailing =
+      problem?.let { problem ->
+        if (compact) { { HealthGlyph(Health.FAIL, Modifier.padding(end = 8.dp).semantics { contentDescription = problem }, describe = false) } }
+        else { { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } }
+      },
   ) {
     // A name told apart from a like one starts where they part: its end is what gives way.
     Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
-    val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
-    val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
-    // A compact row is its kind and its name: the line under it leaves, as every compact list's.
-    if (where.isNotEmpty() && !LocalPane.current.compact) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (compact) {
+      if (showKind) Text(KindLabel.of(kind).replace('\n', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = kind })
+    } else {
+      val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
+      val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
+      if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
   }
 }

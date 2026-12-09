@@ -324,10 +324,13 @@ nothing else.
 **The list has four widths**, its anchors:
 
 - *folded*: out of sight, the right pane has the room;
-- *compact*, 152 dp: a glyph (or the kind column), the name cut in its
-  middle and one line of state a row; two names of one kind that would
-  read alike drop the start they share for "…" and are cut at their end,
-  so where they part shows (`ui/search/ToldApart.kt`);
+- *compact*, 152 dp: a glyph, the name cut in its middle and one line of
+  state a row; where rows are of several kinds (Search) the kind column
+  leaves for that line, as its label on one line, so the name keeps about
+  13 letters, and a problem is the failure glyph at the row's end, read
+  out by a screen reader; two names of one kind that would read alike drop
+  the start they share for "…" and are cut at their end, so where they
+  part shows (`ui/search/ToldApart.kt`);
   ranks and groups as a glyph and a count; the tiles, chips, filters and
   second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;
@@ -518,8 +521,11 @@ objects, the objects of a Helm release) starts every row with its kind, in
 the kind column (`KindColumn` in `ui/components/Rows.kt`), whatever the
 kind: built in, of an integration or of any CRD. The line under the name
 then says the namespace and nothing for a cluster-scoped object, so the
-kind is never said twice. The label (`kube/KindLabel.kt`) is at most two
-lines of 8 letters, in `labelMedium` and the second text color:
+kind is never said twice. In a compact list, where that line leaves, the
+label takes its place under the name, its lines joined on one line in
+`labelSmall`, and the name gets the column's width. The label
+(`kube/KindLabel.kt`) is at most two lines of 8 letters, in `labelMedium`
+and the second text color:
 
 1. The short name Lookout types the kind as: `deploy`, `svc`, `pvc`, `hpa`.
 2. Else the kind in lowercase when it fits a line: `pod`, `restore`,
