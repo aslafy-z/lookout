@@ -344,8 +344,9 @@ private data class LargeScene(
           },
         )
     val docked = remember(controls, handle) { controls.withHandle(handle) }
-    // The dock keeps its last line and Follow above the navigation bar the panes left it.
-    Box(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background).windowInsetsPadding(NAV_BOTTOM)) {
+    // The dock keeps its last line and Follow above the navigation bar the panes left it, and starts past a hinge on its fold.
+    val hinge = if (toFold != null) screen.dockFoldGap else 0.dp
+    Box(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background).windowInsetsPadding(NAV_BOTTOM).padding(top = hinge)) {
       // A filter typed in the dock itself keeps it open over the keyboard.
       Box(Modifier.fillMaxSize().onFocusChanged { typedIn = it.hasFocus }.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         CompositionLocalProvider(LocalDock provides docked) { dock.Content() }

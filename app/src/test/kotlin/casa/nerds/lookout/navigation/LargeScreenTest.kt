@@ -104,6 +104,11 @@ class LargeScreenTest {
     assertNull("too little above the fold for the panes", LargeScreen.of(859.dp, 954.dp, Fold(vertical = false, at = 440.dp, halfOpened = true)).dockFold)
     assertNull("too short for two panes over a dock", LargeScreen.of(841.dp, 701.dp, Fold(vertical = false, at = 350.dp, halfOpened = true)).dockFold)
     assertNull("one pane", LargeScreen.of(704.dp, 933.dp, Fold(vertical = false, at = 466.dp, halfOpened = false)).dockFold)
+    assertNull("the bar takes 80 dp of what is under the fold", LargeScreen.of(800.dp, 1280.dp, Fold(vertical = false, at = 1050.dp, halfOpened = true)).dockFold)
+    val hinge = LargeScreen.of(800.dp, 1280.dp, Fold(vertical = false, at = 640.dp, halfOpened = true, gap = 40.dp))
+    assertEquals(640.dp, hinge.dockFold)
+    assertEquals("the dock starts past the hinge", 40.dp, hinge.dockFoldGap)
+    assertNull("no room for the dock past the hinge", LargeScreen.of(800.dp, 1280.dp, Fold(vertical = false, at = 990.dp, halfOpened = true, gap = 40.dp)).dockFold)
   }
 
   @Test

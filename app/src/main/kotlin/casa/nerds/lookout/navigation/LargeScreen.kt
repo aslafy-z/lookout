@@ -56,9 +56,10 @@ enum class ListAnchor {
  * How a window lays out: where the tabs are, whether two panes fit beside them, where a log goes,
  * and the widths the list rests at ([anchors], empty with one pane). [foldAt] is the vertical fold
  * the panes split on, from the start of the panes, and [foldGap] what a hinge hides past it;
- * [dockFold] the horizontal fold the dock's top sits on, from the top of the window.
+ * [dockFold] the horizontal fold the dock's top sits on, from the top of the window, and
+ * [dockFoldGap] what a hinge hides under it.
  */
-data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null, val foldGap: Dp = 0.dp) {
+data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null, val foldGap: Dp = 0.dp, val dockFoldGap: Dp = 0.dp) {
   companion object {
     /** The layout of a window of [width] by [height], with [fold] when it lies on one; [rtl]: the rail and the list are on the right. */
     fun of(width: Dp, height: Dp, fold: Fold? = null, rtl: Boolean = false): LargeScreen {
@@ -77,10 +78,12 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
         put(ListAnchor.FULL, full)
         if (foldAt == null && room / 2 - full >= ANCHOR_GAP) put(ListAnchor.HALF, room / 2)
       }
-      // The room under a bar: the panes over a dock need it, the rail takes none of the height.
-      val tall = height - (if (nav == NavPlace.BAR) BAR_HEIGHT else 0.dp) >= DOCK_MIN_HEIGHT
-      val dockFold = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && height - it.at >= DOCK_MIN }?.at
-      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, dockFold, if (foldAt != null) vertical.gap else 0.dp)
+      // The room over a bar: the panes over a dock need it, the rail takes none of the height.
+      val panes = height - (if (nav == NavPlace.BAR) BAR_HEIGHT else 0.dp)
+      val tall = panes >= DOCK_MIN_HEIGHT
+      // A horizontal fold carries the dock when the dock past it, and past what a hinge hides, keeps its least height above the bar.
+      val horizontal = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && panes - it.at - it.gap >= DOCK_MIN }
+      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, horizontal?.at, if (foldAt != null) vertical.gap else 0.dp, horizontal?.gap ?: 0.dp)
     }
 
     /** Under this width a window is a phone. */
