@@ -86,6 +86,10 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Fix
 
 /** How a source (a pod of a workload) is tagged on its lines. */
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
@@ -252,7 +256,7 @@ fun LogPane(
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
-        LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
+        LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty()) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
         LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -293,7 +297,7 @@ fun LogPane(
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) {
-        ReadFailed(error, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp), onRetry = onRetry)
+        NoticeView(error.toNotice(Scope.SECTION), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 8.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
       }
       if (following && dock == null) {
         ExtendedFloatingActionButton(

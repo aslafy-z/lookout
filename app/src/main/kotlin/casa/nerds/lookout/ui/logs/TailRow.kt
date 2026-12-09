@@ -20,11 +20,14 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Fix
 
 /** What a live log's last row says of its streams. */
 sealed interface TailStatus {
@@ -90,7 +93,7 @@ private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, r
 fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podName: (String) -> String = { it }) {
   val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp)
   when (status) {
-    is TailStatus.Failed -> ReadFailed(status.failure, modifier, onRetry = onRetry)
+    is TailStatus.Failed -> NoticeView(status.failure.toNotice(Scope.SECTION), modifier, fixes = mapOf(Fix.RETRY to onRetry))
     is TailStatus.Paused ->
       Row(modifier.clickable(onClick = onResume), verticalAlignment = Alignment.CenterVertically) {
         RowText(if (status.newLines == 0) stringResource(R.string.tail_paused) else pluralStringResource(R.plurals.tail_paused_new, status.newLines, status.newLines))
