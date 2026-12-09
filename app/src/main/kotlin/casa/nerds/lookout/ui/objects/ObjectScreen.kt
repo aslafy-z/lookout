@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -181,7 +182,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
     above()
     when (val s = state) {
-      ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+      ObjectUiState.Loading -> if (LocalPane.current.panes) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.

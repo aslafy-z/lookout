@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -206,7 +207,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     if (detail == null && !talos) {
       when {
         // Whether Talos can tell of the machine is not known yet either.
-        s is ObjectUiState.Loading || paired == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+        s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.panes) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
           PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.

@@ -76,6 +76,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.PageSkeleton
 
 /**
  * The panes of a window with room for two ([LargeScreen.twoPanes]): a list on the left, what it
@@ -166,9 +167,13 @@ private data class LargeScene(
     val target = with(density) { screen.anchors.getValue(anchor).toPx() }
     LaunchedEffect(target, anchor) {
       state.anchor = anchor
-      if (state.listWidth.value < 0f) state.listWidth.snapTo(target) else state.listWidth.animateTo(target, spring(stiffness = SLIDE_STIFFNESS))
+      if (slide) state.listWidth.animateTo(target, spring(stiffness = SLIDE_STIFFNESS)) else state.listWidth.snapTo(target)
     }
+    val shownAnchor = remember { mutableStateOf<ListAnchor?>(null) }
     val width = with(density) { (if (state.listWidth.value < 0f) target else state.listWidth.value).toDp() }
+      // A new anchor slides there; the same anchor in a window that changed (a fold read after the first frame, a resize) is there at once.
+      val slide = state.listWidth.value >= 0f && shownAnchor.value.let { it != null && it != anchor }
+      shownAnchor.value = anchor
     BoxWithConstraints(modifier.fillMaxWidth()) {
       // Where each pane lies across the window, once the list has settled: a sheet opens over the pane that asked.
       val rail = if (screen.nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp
@@ -389,19 +394,6 @@ private fun anchorName(anchor: ListAnchor): Int =
     ListAnchor.HALF -> R.string.pane_half
   }
 
-/** The right pane while its list has not read what to show: the shape of a page, header, headline and rows. */
+/** The right pane while its list has not read what to show: the shape of a page. */
 @Composable
-private fun RestSkeleton() {
-  val bar = MaterialTheme.colorScheme.surfaceContainerHigh
-  Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp)) {
-    Box(Modifier.size(220.dp, 24.dp).background(bar, Corners.inset))
-    Spacer(Modifier.height(8.dp))
-    Box(Modifier.size(120.dp, 12.dp).background(bar, Corners.inset))
-    Spacer(Modifier.height(32.dp))
-    Box(Modifier.size(160.dp, 20.dp).background(bar, Corners.inset))
-    repeat(4) {
-      Spacer(Modifier.height(16.dp))
-      Box(Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainer, Corners.card))
-    }
-  }
-}
+private fun RestSkeleton() = PageSkeleton()
