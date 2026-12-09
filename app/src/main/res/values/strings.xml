@@ -597,6 +597,8 @@
     <string name="logs_marker_joined_described">Pod %1$s joined the log at %2$s</string>
     <string name="logs_marker_left_described">Pod %1$s left the log, %2$s, at %3$s</string>
     <string name="logs_marker_restarted_described">The container of pod %1$s restarted, attempt %2$d, at %3$s</string>
+    <string name="logs_marker_replayed">↺ replayed after reconnect</string>
+    <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>
