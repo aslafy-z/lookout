@@ -103,8 +103,16 @@ class NowWidgetModelTest {
   }
 
   @Test
+  fun aSummaryWhoseAccessIsNotKnownIsNotToldQuiet() {
+    // Now saves its snapshot before the access was read after the lists: the app says Checking, the widget may not say quiet.
+    val unknown = one(snapshot(emptyList(), summary = NowSummary(limited = null)), emptyMap(), namesHidden = false)
+    assertEquals(0, unknown.count)
+    assertTrue(unknown.limited)
+  }
+
+  @Test
   fun nothingFoundWhereTheCredentialsMayNotReadEverythingIsNotQuiet() {
-    assertFalse(one(snapshot(emptyList()), emptyMap(), namesHidden = false).limited)
+    assertFalse(one(snapshot(emptyList(), summary = NowSummary(limited = false)), emptyMap(), namesHidden = false).limited)
     val limited = one(snapshot(emptyList(), summary = NowSummary(refused = setOf(NowTile.NODES), limited = true)), emptyMap(), namesHidden = false)
     assertEquals(0, limited.count)
     assertTrue(limited.limited)

@@ -176,7 +176,7 @@ object NowRefresh {
       refused =
         refused +
           setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }, NowTile.INTEGRATIONS.takeIf { access != null && NowRefusals.partly(access, inUse) }),
-      limited = access?.let(NowRefusals::limited) ?: false,
+      limited = access?.let(NowRefusals::limited),
     )
   }
 

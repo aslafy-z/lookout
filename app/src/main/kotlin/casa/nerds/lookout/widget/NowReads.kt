@@ -56,8 +56,8 @@ data class NowReads(
   val failed: Set<IntegrationKind> = emptySet(),
   /** The tiles whose list the credentials may not read; their part above is empty and is not counted. */
   val refused: Set<NowTile> = emptySet(),
-  /** The credentials may not read the nodes or every namespace. */
-  val limited: Boolean = false,
+  /** The credentials may not read the nodes or every namespace; null when the access could not be read. */
+  val limited: Boolean? = false,
 ) {
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].

@@ -64,9 +64,9 @@ sealed interface NowWidgetModel {
     val count: Int
       get() = clusters.sumOf { it.count }
 
-    /** Some cluster was read with credentials that may not read all of it: nothing found is not quiet. */
+    /** Some cluster was read with credentials that may not read all of it, or not yet known to read all: nothing found is not quiet. */
     val limited: Boolean
-      get() = clusters.any { c -> c.summary?.let { it.limited == true || it.refused.isNotEmpty() } == true }
+      get() = clusters.any { c -> c.summary?.let { it.limited != false || it.refused.isNotEmpty() } == true }
 
     val failing: Int
       get() = clusters.sumOf { it.failing }
