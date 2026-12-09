@@ -83,7 +83,7 @@ class DemoData(private val root: JsonObject) {
     /** A time as the API server, Alertmanager and the log endpoint write one, to the second or finer. */
     private val TIME = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z""")
 
-    fun parse(text: String): DemoData = DemoData(json.parseToJsonElement(text) as JsonObject)
+    fun parse(text: String): DemoData = DemoData(DemoSidecars.add(json.parseToJsonElement(text) as JsonObject))
 
     fun read(input: InputStream): DemoData = input.bufferedReader().use { parse(it.readText()) }
 
