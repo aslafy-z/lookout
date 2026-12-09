@@ -16,11 +16,14 @@ with the cluster at its top and Settings at its foot. A log opens beside
 the list, which narrows by itself to a glyph, a name and a count a row;
 with 1000 dp of height under the tabs it docks under both panes instead,
 its header one row that drags it, and stays while they change. The divider
-drags between four widths. Another cluster closes the pages still open. The rules are in
-[ui.md](ui.md), "Large screens". A phone, also on its side, keeps one page
-at a time.
+drags between four widths; on a fold its handle keeps a gutter of the
+page beside it. Another cluster closes the pages still open (a shell open
+beside the list asks first): until its lists have read, they and the pane
+beside them show their skeleton or the page each list offered when that
+cluster was last in use. The rules are in [ui.md](ui.md), "Large
+screens". A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet, which only switches: a tap on a cluster puts it in use and
+cluster sheet (beside a page, a menu by the pill), which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
 and each has its page; there too, the radio of a cluster puts it in use and
 the rest of its row opens its page. Every
