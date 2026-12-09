@@ -42,6 +42,9 @@ data class Listed(val group: String, val resource: String, val namespaced: Boole
 /** A list the credentials may not read: refused across the cluster and in every namespace tried, or a list without namespaces refused. */
 class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(txt(R.string.read_list_refused, what.resource), cause)
 
+/** Nothing has told yet what the credentials may read: no access review answered and no list reached the API server. */
+class AccessUnknownException : TxtIOException(txt(R.string.read_access_unknown))
+
 /** What the credentials may do in one namespace, as a SelfSubjectRulesReview answers. */
 data class NamespaceRules(
   /** The API server could not tell every rule (a webhook authorizer, say): a list not found here may still be allowed. */
@@ -111,6 +114,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
   private val learning = Mutex()
   @Volatile private var asked = false
 
+  /** Whether the API server told anything: an access review answered, or a list was answered or refused. */
+  @Volatile private var learned = false
+
   /**
    * [read] across the cluster (null), or once per namespace when the cluster refuses that: the
    * answers by namespace. A namespace that refuses the list is left out. A list without
@@ -121,9 +127,10 @@ class Access(private val server: String, private val http: OkHttpClient, private
     askOnce()
     if (what !in refused) {
       try {
-        return mapOf(null to read(null))
+        return mapOf<String?, T>(null to read(null)).also { learned = true }
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
+        learned = true
         refusals.putIfAbsent(what, e)
         refused += what
       }
@@ -138,9 +145,10 @@ class Access(private val server: String, private val http: OkHttpClient, private
           async {
             if (!rulesOf(namespace).mayList(what)) return@async null
             try {
-              namespace to read(namespace)
+              (namespace to read(namespace)).also { learned = true }
             } catch (e: KubeApiException) {
               if (e.code != FORBIDDEN) throw e
+              learned = true
               inNamespace.compareAndSet(null, e)
               null
             }
@@ -157,9 +165,14 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** The items of [what] the credentials may read: the whole list, or those of each namespace one after the other. */
   suspend fun <T> list(what: Listed, read: suspend (namespace: String?) -> List<T>): List<T> = perScope(what, read).values.flatten()
 
-  /** What is known of the access by now, asking the API server first when nothing was asked yet. */
+  /**
+   * What is known of the access by now, asking the API server first when nothing was asked yet.
+   * Fails ([AccessUnknownException]) while the API server told nothing: offline, a full access
+   * would be claimed from no answer at all.
+   */
   suspend fun view(): AccessView {
     askOnce()
+    if (!learned) throw AccessUnknownException()
     return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.toSet())
   }
 
@@ -171,7 +184,16 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (asked) return
     learning.withLock {
       if (asked) return
-      coroutineScope { Listed.ASKED_FIRST.map { what -> async { if (runCatching { mayListEverywhere(what) }.getOrNull() == false) refused += what } }.awaitAll() }
+      coroutineScope {
+        Listed.ASKED_FIRST.map { what ->
+            async {
+              val allowed = runCatching { mayListEverywhere(what) }.getOrNull() ?: return@async
+              learned = true
+              if (!allowed) refused += what
+            }
+          }
+          .awaitAll()
+      }
       asked = true
     }
   }

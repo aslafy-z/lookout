@@ -257,6 +257,7 @@
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
     <string name="read_forbidden">These credentials may connect, not read this.</string>
     <string name="read_list_refused">%1$s may not be listed with these credentials</string>
+    <string name="read_access_unknown">What these credentials may read is not known yet: the API server has not answered.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_problem_open">Open the cluster page</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>

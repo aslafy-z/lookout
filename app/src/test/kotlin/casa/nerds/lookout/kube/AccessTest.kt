@@ -194,6 +194,16 @@ class AccessTest {
   }
 
   @Test
+  fun anAccessThatLearnedNothingIsNotToldAsFullAccess() = runTest {
+    // Offline, or reviews not served and no list sent yet: nothing says what may be read, so nothing is claimed.
+    serve(reviewsWork = false) { MockResponse(body = podTable("media-web")) }
+    val kube = client("media")
+    assertTrue(runCatching { kube.access.view() }.isFailure)
+    kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) }
+    assertEquals(AccessView(everyNamespace = true, namespaces = listOf("media"), nodes = true), kube.access.view())
+  }
+
+  @Test
   fun anotherFailureThanA403IsThrown() = runTest {
     serve(allowedEverywhere = true) { MockResponse(code = 500, body = """{"kind":"Status","code":500,"message":"etcd is down"}""") }
     val kube = client("media")
