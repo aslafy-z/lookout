@@ -42,7 +42,7 @@ object NowRefusals {
   fun problem(nodes: Loaded<*>, pods: Loaded<*>): ReadFailure? = nodes.error?.takeUnless { nodes.refused } ?: pods.error?.takeUnless { pods.refused }
 
   /** Whether the credentials may not read all of what Now reads: the nodes, or every namespace of a list Now reads. */
-  fun limited(access: AccessView): Boolean = access.limited || access.refused.any { it in READ }
+  fun limited(access: AccessView): Boolean = !access.everyNamespace || !access.nodes || access.refused.any { it in READ }
 
   /** The lists of the monitoring operators' scrapes Now reads, whichever operator is found: the scrapes, their scrapers and the Services they pick. */
   private val SCRAPES =

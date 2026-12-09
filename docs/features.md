@@ -1612,11 +1612,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   read and fails as refused only when no kind the cluster serves answered;
   with one of them refused, what it found is not all there is, and Now
   does not call that quiet either. The widget does the same for its
-  headline and its tiles. The cluster page says in one line, under
-  Access, that the access is limited and to which namespaces, with a field
-  to add a namespace and Remove on each added one; the list is kept per
-  cluster. The section does not show for credentials that can list
-  everything. What is learned lasts as long as the connection: Clear cache
+  headline and its tiles. The cluster page says under Access that the
+  access is limited and to which namespaces, with a field to add a
+  namespace and Remove on each added one (the list is kept per cluster);
+  it names every other list refused across the cluster the way kubectl
+  does (`jobs.batch`), and the integrations in use whose read was refused,
+  so the line Now links from always lands on what it means. The section
+  does not show for credentials that may read all of it. What is learned
+  lasts as long as the connection: Clear cache
   or importing the kubeconfig again asks anew. Writes, shells and
   port-forwards name their namespace and are sent as before, behind the
   same gate.

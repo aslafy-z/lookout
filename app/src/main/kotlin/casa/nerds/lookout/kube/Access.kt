@@ -90,8 +90,9 @@ data class AccessView(
   /** The lists refused across the cluster so far: read in the namespaces instead, or not at all. */
   val refused: Set<Listed> = emptySet(),
 ) {
+  /** Some list was refused across the cluster: what Lookout shows of it may not be all there is. */
   val limited: Boolean
-    get() = !everyNamespace || !nodes
+    get() = !everyNamespace || !nodes || refused.isNotEmpty()
 }
 
 /**

@@ -30,7 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Access
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AccessView
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Selectable
@@ -38,15 +40,19 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
 /**
- * What the credentials of [cluster] cannot list, in one line, shown only when their access is
- * limited. When they cannot list across the cluster, the namespaces the person added follow,
- * with the way to add one: Lookout reads those after the namespace of the kubeconfig context.
+ * What the credentials of [cluster] cannot list or read, shown only when there is something:
+ * every list refused across the cluster, and the integrations whose read Now could not make, so
+ * Now's "see the cluster's access" always lands on what it means. When they cannot list across
+ * the cluster, the namespaces the person added follow, with the way to add one: Lookout reads
+ * those after the namespace of the kubeconfig context.
  */
 @Composable
 internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
+  val inUse = remember(cluster.key) { app.integrations.knownFor(cluster.key).let { (found, disabled) -> found.orEmpty().filter { it.id !in disabled && !it.unread }.map { it.kind }.toSet() } }
+  val refusedReads by remember(data, inUse) { data.refusedIntegrations(inUse) }.collectAsStateWithLifecycle(emptyList())
   val access = data.access.collectOnPage().value.value ?: return
-  if (!access.limited) return
+  if (!access.limited && refusedReads.isEmpty()) return
   val added = app.clusters.namespaces.collectAsStateWithLifecycle().value[cluster.key].orEmpty()
   fun keep(namespaces: List<String>) {
     app.clusters.setNamespaces(cluster.key, namespaces)
@@ -55,7 +61,7 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   }
   Column {
     Section(stringResource(R.string.access_section))
-    Selectable(Modifier.padding(horizontal = 4.dp)) { Text(accessLine(access), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Selectable(Modifier.padding(horizontal = 4.dp)) { Text(accessLine(access, refusedReads), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (access.everyNamespace) return@Column
     FlatRows(added, Modifier.padding(top = 4.dp)) { namespace ->
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -67,10 +73,15 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   }
 }
 
-/** The access of a connection in one sentence: which namespaces are read, and whether nodes are missing. */
+/**
+ * The access of a connection in a few sentences: which namespaces are read, whether nodes are
+ * missing, the other lists refused across the cluster, and the integrations Now could not read.
+ */
 @Composable
-private fun accessLine(access: AccessView): String =
-  listOfNotNull(
+private fun accessLine(access: AccessView, refusedReads: List<IntegrationKind>): String {
+  // Where nothing is listed across the cluster the namespaces line says it for every list.
+  val lists = if (access.everyNamespace) refusedNames(access.refused - Listed.NODES) else emptyList()
+  return listOfNotNull(
       when {
         access.everyNamespace -> null
         access.namespaces.isEmpty() -> stringResource(R.string.access_limited_no_namespace)
@@ -81,8 +92,14 @@ private fun accessLine(access: AccessView): String =
         access.everyNamespace -> stringResource(R.string.access_limited_no_nodes)
         else -> stringResource(R.string.access_no_nodes)
       },
+      lists.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.access_refused_lists, it.joinToString()) },
+      refusedReads.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.access_refused_reads, it.joinToString { k -> k.title }) },
     )
     .joinToString(" ")
+}
+
+/** Lists as kubectl names them: the resource, then its API group when it has one (`jobs.batch`). */
+internal fun refusedNames(lists: Collection<Listed>): List<String> = lists.map { if (it.group.isEmpty()) it.resource else "${it.resource}.${it.group}" }.sorted()
 
 /** A field for the name of a namespace and its Add button, which takes only a name the API server would and that is not among [taken]. */
 @Composable

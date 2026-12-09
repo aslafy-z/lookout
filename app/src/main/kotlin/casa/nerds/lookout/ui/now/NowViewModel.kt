@@ -489,22 +489,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
-          val reads =
-            listOfNotNull(
-              data.alerts.takeIf { alerts },
-              data.argoApps.takeIf { argo },
-              data.cephClusters.takeIf { ceph },
-              data.certificates.takeIf { certificates },
-              data.databaseTrouble.takeIf { databases },
-              data.vpaTrouble.takeIf { vpas },
-              data.fluxTrouble.takeIf { flux },
-              data.velero.takeIf { velero },
-              data.kopiur.takeIf { kopiur },
-              data.karpenterTrouble.takeIf { karpenter },
-              data.autoscalerTrouble.takeIf { autoscaler },
-              data.scrapeTrouble.takeIf { scrapes },
-              data.helmReleases.takeIf { helm },
-            )
+          val reads = data.integrationReads.filterKeys { it in inUse }.values.distinct()
           followed(reads)
           update {
             val m = it.summary

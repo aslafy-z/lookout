@@ -58,6 +58,14 @@ class NowRefusalsTest {
   }
 
   @Test
+  fun whatNowCallsLimitedTheClusterPageExplains() {
+    // Pods and nodes listed across the cluster, Jobs refused: Now links to the cluster page, whose Access section must show.
+    val access = AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed.JOBS))
+    assertTrue(NowRefusals.limited(access))
+    assertTrue(access.limited)
+  }
+
+  @Test
   fun aServiceRefusingThroughTheProxyDoesNotLimitNow() {
     // An Alertmanager behind an auth proxy answers 403 itself: the credentials may read it, the service said no.
     val service = ReadFailure.of(KubeApiException(403, "HTTP 403: Forbidden", proxied = true))

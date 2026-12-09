@@ -131,6 +131,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -780,6 +782,34 @@ class ClusterData(
    * revisions the list no longer holds is forgotten.
    */
   val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()).also { helmHistory.keep(it.releases) } }
+
+  /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
+  val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
+    mapOf(
+      IntegrationKind.ALERTMANAGER to alerts,
+      IntegrationKind.ARGO_CD to argoApps,
+      IntegrationKind.ROOK_CEPH to cephClusters,
+      IntegrationKind.CERT_MANAGER to certificates,
+      IntegrationKind.CLOUDNATIVE_PG to databaseTrouble,
+      IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
+      IntegrationKind.FLUX to fluxTrouble,
+      IntegrationKind.VELERO to velero,
+      IntegrationKind.KOPIUR to kopiur,
+      IntegrationKind.KARPENTER to karpenterTrouble,
+      IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
+      // One read covers both operators.
+      IntegrationKind.PROMETHEUS_OPERATOR to scrapeTrouble,
+      IntegrationKind.VM_OPERATOR to scrapeTrouble,
+      IntegrationKind.HELM to helmReleases,
+    )
+  }
+
+  /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */
+  fun refusedIntegrations(inUse: Set<IntegrationKind>): Flow<List<IntegrationKind>> {
+    val followed = integrationReads.filterKeys { it in inUse }.toList()
+    if (followed.isEmpty()) return flowOf(emptyList())
+    return combine(followed.map { (kind, read) -> read.last.map { kind.takeIf { _ -> it.refused } } }) { it.filterNotNull() }
+  }
 
   /**
    * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
