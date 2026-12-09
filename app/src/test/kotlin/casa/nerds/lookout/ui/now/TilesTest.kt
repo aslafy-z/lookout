@@ -20,4 +20,11 @@ class TilesTest {
     assertEquals(5, tilesPerRow(600.dp))
     assertEquals(7, tilesPerRow(1000.dp))
   }
+
+  @Test
+  fun aShortWindowTakesFourTilesARowInAListAsWideAsAPhone() {
+    assertEquals(4, tilesPerRow(400.dp, short = true))
+    assertEquals(3, tilesPerRow(null, short = true))
+    assertEquals(7, tilesPerRow(800.dp, short = true))
+  }
 }

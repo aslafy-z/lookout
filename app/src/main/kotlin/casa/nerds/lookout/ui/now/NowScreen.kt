@@ -66,6 +66,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -334,6 +336,7 @@ private fun NowContent(
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.takeIf { it.key == s.key }
   val signedOut = rememberSignInStatus(cluster)?.needsSignIn() == true
   val pane = LocalPane.current
+  val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val entries = s.list?.entries.orEmpty()
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   val rows = remember(entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
@@ -396,7 +399,7 @@ private fun NowContent(
     // A compact list is its rows: the tiles, the ports and the pins belong to the full width.
     if (!pane.compact) {
       // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
-      val perRow = tilesPerRow(pane.span?.let { it.second - it.first })
+      val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW)
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
           Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
@@ -1048,7 +1051,14 @@ private val TILE_GAP = 8.dp
  * How many tiles a row of a pane [width] wide holds: three on a phone and in a list as wide as
  * one (null: no pane, a phone), more in a list the person dragged wider, seven at most.
  */
-internal fun tilesPerRow(width: Dp?): Int = if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / (TILE_MIN_WIDTH + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
+internal fun tilesPerRow(width: Dp?, short: Boolean = false): Int =
+  if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / ((if (short) TILE_SHORT_WIDTH else TILE_MIN_WIDTH) + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
+
+/** The width of a tile in a short window: its count and a label of one word or two. */
+private val TILE_SHORT_WIDTH = 84.dp
+
+/** Under this height a window gives its tiles the least room: a foldable unfolded, a tablet on its side in a split screen. */
+internal val SHORT_WINDOW = 800.dp
 
 /**
  * Karpenter's NodePools that can launch (Ready, under their limits) of all, amber while a pool
