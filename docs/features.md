@@ -812,7 +812,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   proxy's access log does not bury the application's. At most 30 streams
   are followed, a stream being one container of one pod: 24 pods of 2
   containers follow 15 pods, and the line under the title says so
-  ("Following 15 of 24 pods: 30 containers at most"). Previous run reads
+  ("Following 15 of 24 pods, failing and newest first, 30 containers at
+  most"). Previous run reads
   the run before of every container read that restarted (the previous run
   of an init container reads like any other), History asks the log store
   for every container, or the one shown alone. Logs on a pod's page opens
