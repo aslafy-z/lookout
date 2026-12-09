@@ -2,6 +2,10 @@ package casa.nerds.lookout.ui.logs
 
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.ContainerState
+import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.StateRunning
+import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.time.Instant
@@ -14,6 +18,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -326,6 +331,34 @@ class LiveTailTest {
     f.opens[1].send(plain("6"))
     advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aFailedPodWhoseContainerRunsNowStreamsAgain() = runTest {
+    // A pod joined while its image was pulling: its log was refused until its attempts ran out.
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    repeat(LiveTail.ATTEMPTS + 1) { i ->
+      f.opens[i].close(IOException("container is waiting to start"))
+      runCurrent()
+      if (i < LiveTail.ATTEMPTS) advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    val failed = f.tail.states.value["web"]
+    assertTrue(failed is TailState.Failed)
+    val waiting = ContainerStatus(name = "app", state = ContainerState(waiting = StateWaiting("ContainerCreating")))
+    val running = ContainerStatus(name = "app", state = ContainerState(running = StateRunning("2026-12-09T05:52:00Z")))
+    assertFalse(reopens(failed, waiting, null))
+    assertFalse(reopens(TailState.Live, running, null))
+    assertTrue(reopens(failed, running, null))
+    // Opened again once per start of the container: a stream that fails on a running container stays failed.
+    assertFalse(reopens(failed, running, "2026-12-09T05:52:00Z"))
+    f.tail.revive("web")
+    runCurrent()
+    f.opens.last().send(line(1, "started"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(listOf("started"), f.screen.map { it.text })
   }
 
   @Test

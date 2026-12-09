@@ -205,6 +205,14 @@ class LiveTail(
     if (stopped) unopened += source else follow(source, reconnect = false)
   }
 
+  /** Opens the stream of [source] again, though it failed or was over: its container runs now. It follows on from its last line. */
+  fun revive(source: String) {
+    if (source !in _states.value) return
+    synchronized(jobs) { jobs.remove(source)?.cancel() }
+    set(source, TailState.Live)
+    first(source)
+  }
+
   /** Closes the stream of [source] and forgets it: it left the log, and a marker says so. */
   fun remove(source: String) {
     synchronized(jobs) { jobs.remove(source)?.cancel() }

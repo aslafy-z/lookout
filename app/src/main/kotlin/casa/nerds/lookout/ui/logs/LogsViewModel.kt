@@ -29,6 +29,7 @@ import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ContainerRole
@@ -252,6 +253,16 @@ internal fun LogsUiState.followed(max: Int): LogsUiState = copy(follow = true, l
 internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
   if (follow) copy(lines = batch.fold(lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(max)) else copy(held = (held + batch).takeLast(max))
 
+/**
+ * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
+ * [status]: it failed, and the container runs (it was not started yet while the stream was tried).
+ * Once per start of the container: [revivedFor] is the start it was opened again for last.
+ */
+internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?): Boolean {
+  val running = status?.state?.running ?: return false
+  return state is TailState.Failed && (revivedFor == null || running.startedAt != revivedFor)
+}
+
 /** What is past the oldest line of a history on screen. */
 enum class Older {
   /** Older lines may be kept: scrolling up asks for them. */
@@ -329,6 +340,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The restarts of the container read, by pod, as last seen. */
   private val restarts = HashMap<String, Int>()
+
+  /** The container start each pod's stream was last opened again for, after it failed or ended. */
+  private val revived = HashMap<String, String?>()
 
   /** When each pod that joined the followed log started: its stream starts there. */
   private val joinedAt = HashMap<String, Instant>()
@@ -588,6 +602,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private fun watchPods() {
     watchJob?.cancel()
     restarts.clear()
+    revived.clear()
     watchJob =
       viewModelScope.launch {
         while (true) {
@@ -616,6 +631,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val status = (pod.status.containerStatuses + pod.status.initContainerStatuses + pod.status.ephemeralContainerStatuses).firstOrNull { it.name == container }
       val count = status?.restartCount
       val before = if (count == null) restarts[name] else restarts.put(name, count)
+      // A pod that joined before its container ran (an image still pulling) failed its attempts: it streams once it runs.
+      if (name in _state.value.pods && reopens(tail.states.value[name], status, revived[name])) {
+        revived[name] = status?.state?.running?.startedAt
+        tail.revive(name)
+      }
       if (status != null && before != null && count != null && count > before && name in _state.value.pods) {
         // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
         val at = status.state.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
