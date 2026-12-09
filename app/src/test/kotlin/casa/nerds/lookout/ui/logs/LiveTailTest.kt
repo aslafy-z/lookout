@@ -362,6 +362,17 @@ class LiveTailTest {
   }
 
   @Test
+  fun aStreamThatEndedWithItsContainerOpensAgainOnceItRunsAgain() {
+    // The container exited and restarted before the first read of the pods: the restart count never changed.
+    val exited = TailState.Ended(TailEnd.Exited(1, t0))
+    val running = ContainerStatus(name = "app", restartCount = 1, state = ContainerState(running = StateRunning("2026-12-09T05:51:04Z")))
+    val crashLooping = ContainerStatus(name = "app", restartCount = 1, state = ContainerState(waiting = StateWaiting("CrashLoopBackOff")))
+    assertTrue(reopens(exited, running, null))
+    assertFalse(reopens(exited, crashLooping, null))
+    assertFalse(reopens(TailState.Ended(TailEnd.Deleted), running, null))
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }

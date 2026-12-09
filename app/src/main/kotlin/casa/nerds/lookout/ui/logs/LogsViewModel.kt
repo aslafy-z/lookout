@@ -255,12 +255,14 @@ internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
 
 /**
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
- * [status]: it failed, and the container runs (it was not started yet while the stream was tried).
- * Once per start of the container: [revivedFor] is the start it was opened again for last.
+ * [status], running: the stream ended with a container that exited (this one is its restart), or
+ * failed (the container was not started yet while it was tried). Once per start of the container:
+ * [revivedFor] is the start it was opened again for last.
  */
 internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?): Boolean {
   val running = status?.state?.running ?: return false
-  return state is TailState.Failed && (revivedFor == null || running.startedAt != revivedFor)
+  val down = state is TailState.Failed || state is TailState.Ended && state.end is TailEnd.Exited
+  return down && (revivedFor == null || running.startedAt != revivedFor)
 }
 
 /** What is past the oldest line of a history on screen. */
@@ -631,20 +633,20 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val status = (pod.status.containerStatuses + pod.status.initContainerStatuses + pod.status.ephemeralContainerStatuses).firstOrNull { it.name == container }
       val count = status?.restartCount
       val before = if (count == null) restarts[name] else restarts.put(name, count)
-      // A pod that joined before its container ran (an image still pulling) failed its attempts: it streams once it runs.
-      if (name in _state.value.pods && reopens(tail.states.value[name], status, revived[name])) {
-        revived[name] = status?.state?.running?.startedAt
-        tail.revive(name)
-      }
-      if (status != null && before != null && count != null && count > before && name in _state.value.pods) {
+      val state = tail.states.value[name]
+      val read = name in _state.value.pods
+      // A restart the count missed (between the load and the first read of the pods): the stream ended with the old container, and a new one runs.
+      val revive = read && reopens(state, status, revived[name])
+      val ranAgain = revive && state is TailState.Ended
+      if (read && status != null && (ranAgain || before != null && count != null && count > before)) {
         // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
         val at = status.state.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
-        markers += LogMarker.line(name, LogMarker.Restarted(count), at)
-        // A stream that ended with the container it read opens again on the new one.
-        if (tail.states.value[name] is TailState.Ended) {
-          tail.remove(name)
-          tail.add(name)
-        }
+        markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at)
+      }
+      // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
+      if (revive) {
+        revived[name] = status?.state?.running?.startedAt
+        tail.revive(name)
       }
       val s = _state.value
       if (!tagged || pod.metadata.deletionTimestamp != null || name in s.allPods) continue
