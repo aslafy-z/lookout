@@ -295,7 +295,10 @@ phone either way up, the cover of a foldable) nothing here applies.
 **Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
 the cluster in use at its top (a tap opens the clusters to pick from in a
-menu beside it), the four tabs at mid-height, Settings at its foot. With a rail no page names the cluster or
+menu beside it), the four tabs at mid-height, Settings at its foot. Under a
+bar, Now's pill opens the same menu by the pill while a page shows beside
+the list (`ClusterMenu`): a sheet in the middle of the window would cross a
+fold. With a rail no page names the cluster or
 holds the gear: Now loses its pill.
 
 **Two panes** take two phone widths (720 dp) beside the rail. Under that,

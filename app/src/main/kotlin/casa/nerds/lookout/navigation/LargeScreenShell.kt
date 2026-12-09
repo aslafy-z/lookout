@@ -150,7 +150,6 @@ private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolea
 private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onManage: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
-  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val onClick = { onSwitching(true) }
   val name = clusterName(cluster)
   val says = stringResource(R.string.rail_cluster, name)
@@ -173,25 +172,38 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         DemoTag()
       }
     }
-    DropdownMenu(expanded = switching, onDismissRequest = { onSwitching(false) }, offset = DpOffset(LargeScreen.RAIL_WIDTH, -SWITCHER_RISE), shape = Corners.card) {
-      Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
-        Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
-        clusters.forEach { c ->
-          val switch = LocalClusterSwitch.current
-          ClusterPickRow(c, c == cluster) {
-            switch?.invoke(c) ?: app.clusters.select(c)
-            onSwitching(false)
-          }
+    ClusterMenu(switching, { onSwitching(false) }, onManage, DpOffset(LargeScreen.RAIL_WIDTH, -SWITCHER_RISE))
+  }
+}
+
+/**
+ * The clusters to pick from, in a menu that hangs from what was tapped ([offset] from it), with
+ * the way to Settings ([onManage]) at its foot: the rail's cluster, and the pill of a list beside
+ * a page, where a sheet across the window would cross a fold.
+ */
+@Composable
+fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, offset: DpOffset = DpOffset.Zero) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val switch = LocalClusterSwitch.current
+  DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, shape = Corners.card) {
+    Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
+      Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
+      clusters.forEach { c ->
+        ClusterPickRow(c, c == cluster) {
+          switch?.invoke(c) ?: app.clusters.select(c)
+          onDismiss()
         }
-        TextButton(
-          onClick = {
-            onSwitching(false)
-            onManage()
-          },
-          modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-          Text(stringResource(R.string.now_manage_clusters))
-        }
+      }
+      TextButton(
+        onClick = {
+          onDismiss()
+          onManage()
+        },
+        modifier = Modifier.heightIn(min = 48.dp),
+      ) {
+        Text(stringResource(R.string.now_manage_clusters))
       }
     }
   }

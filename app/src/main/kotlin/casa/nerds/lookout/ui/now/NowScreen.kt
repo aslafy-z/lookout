@@ -57,6 +57,7 @@ import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalClusterSwitch
+import casa.nerds.lookout.navigation.ClusterMenu
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -209,13 +210,14 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
-            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true })
+            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) })
           }
         }
       }
     }
   }
-  if (sheet && state is NowUiState.Ready) {
+  // Beside a page the clusters are a menu by the pill: a sheet in the middle of the window would cross a fold.
+  if (sheet && state is NowUiState.Ready && !LocalPane.current.beside) {
     ClusterSheet(onDismiss = { onSheet(false) }, navigate = navigate)
   }
   snoozing?.let { target ->
@@ -344,6 +346,8 @@ private fun NowContent(
   onSwitch: () -> Unit,
   onSnooze: (SnoozeTarget) -> Unit,
   onShowSnoozed: () -> Unit,
+  switching: Boolean = false,
+  onSwitched: () -> Unit = {},
 ) {
   val now = Instant.now()
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -362,11 +366,19 @@ private fun NowContent(
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {
       // A compact list names the cluster in one line, which switches it as the pill does.
-      item { Text(clusterName(s.key, s.cluster), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp)) }
+      item {
+        Box {
+          Text(clusterName(s.key, s.cluster), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp))
+          if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+        }
+      }
     } else if (!pane.clusterInRail) {
       item {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.weight(1f)) { ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch) }
+          Box(Modifier.weight(1f)) {
+            ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch)
+            if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+          }
           SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
         }
       }
