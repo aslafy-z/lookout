@@ -72,18 +72,23 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
       val vertical = fold?.takeIf { it.vertical }
       val foldAt = vertical?.let { if (rtl) width - rail - it.at - it.gap else it.at - rail }?.takeIf { it >= PHONE_WIDTH && room - it - vertical.gap >= PHONE_WIDTH }
       val full = foldAt ?: min(LIST_WIDTH, room / 2)
-      val anchors = buildMap {
-        put(ListAnchor.FOLDED, 0.dp)
-        put(ListAnchor.COMPACT, COMPACT_WIDTH)
-        put(ListAnchor.FULL, full)
-        if (foldAt == null && room / 2 - full >= ANCHOR_GAP) put(ListAnchor.HALF, room / 2)
-      }
+      // In a book the panes are its two halves: any other width would lay a page across the hinge.
+      val book = fold?.halfOpened == true && foldAt != null
+      val anchors =
+        if (book) mapOf(ListAnchor.FULL to full)
+        else
+          buildMap {
+            put(ListAnchor.FOLDED, 0.dp)
+            put(ListAnchor.COMPACT, COMPACT_WIDTH)
+            put(ListAnchor.FULL, full)
+            if (foldAt == null && room / 2 - full >= ANCHOR_GAP) put(ListAnchor.HALF, room / 2)
+          }
       // The room over a bar: the panes over a dock need it, the rail takes none of the height.
       val panes = height - (if (nav == NavPlace.BAR) BAR_HEIGHT else 0.dp)
       val tall = panes >= DOCK_MIN_HEIGHT
       // A horizontal fold carries the dock when the dock past it, and past what a hinge hides, keeps its least height above the bar.
       val horizontal = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && panes - it.at - it.gap >= DOCK_MIN }
-      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, horizontal?.at, if (foldAt != null) vertical.gap else 0.dp, horizontal?.gap ?: 0.dp)
+      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, book, horizontal?.at, if (foldAt != null) vertical.gap else 0.dp, horizontal?.gap ?: 0.dp)
     }
 
     /** Under this width a window is a phone. */
@@ -126,9 +131,10 @@ val LargeScreen.foldSpan: Pair<Dp, Dp>?
 
 /**
  * The anchor the list goes to by itself: compact beside what wants the width, full otherwise. A
- * log that docks is never beside the list, so in a tall window this is a shell.
+ * log that docks is never beside the list, so in a tall window this is a shell. In a book there
+ * is no compact width: what wants the width takes the half past the hinge.
  */
-fun LargeScreen.restingAnchor(wantsWidth: Boolean): ListAnchor = if (wantsWidth) ListAnchor.COMPACT else ListAnchor.FULL
+fun LargeScreen.restingAnchor(wantsWidth: Boolean): ListAnchor = if (wantsWidth && ListAnchor.COMPACT in anchors) ListAnchor.COMPACT else ListAnchor.FULL
 
 /** The anchor a drag let go at [width], moving at [velocity] (per second), settles on. */
 fun LargeScreen.anchorNear(width: Dp, velocity: Dp): ListAnchor {

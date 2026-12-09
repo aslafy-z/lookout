@@ -338,7 +338,11 @@ nothing else.
 - *half* the room, where that is 48 dp more than full.
 
 The list goes by itself to *compact* beside a page that wants the width (a
-log, a shell, a Talos log) and to *full* beside any other. The divider
+log, a shell, a Talos log) and to *full* beside any other. In a book
+posture (a vertical fold at an angle) the fold is the one anchor: a page
+that wants the width takes the half past the hinge, the list keeps the
+other, there is no handle, and nothing lies across the hinge; opened flat
+again, the list narrows to *compact* as before. The divider
 slides to a new anchor, it never jumps; a resize or a fold read after the
 first frame puts it in place at once. A handle centred on the divider, a
 48 by 96 dp target, overrides it, and the divider drags along its whole
@@ -359,7 +363,7 @@ without composing them again.
 - one pane: the whole window, as on a phone;
 - two panes under 1000 dp of height under the tabs (the window less a bar
   of 80 dp; a rail takes none of the height): the right pane, the list
-  compact beside it. That is a landscape tablet, a 4:3 foldable unfolded,
+  compact beside it (in a book, at the fold). That is a landscape tablet, a 4:3 foldable unfolded,
   and a near-square foldable over a bar;
 - two panes from 1000 dp of height under the tabs (a portrait tablet, a
   large tablet): the **dock**, under both panes, which stay. That height

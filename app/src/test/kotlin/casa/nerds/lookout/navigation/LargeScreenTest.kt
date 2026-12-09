@@ -120,6 +120,20 @@ class LargeScreenTest {
   }
 
   @Test
+  fun inABookWhatWantsTheWidthTakesTheHalfPastTheHinge() {
+    val book = LargeScreen.of(841.dp, 701.dp, Fold(vertical = true, at = 420.dp, halfOpened = true))
+    assertEquals("the fold is the one width", mapOf(ListAnchor.FULL to 420.dp), book.anchors)
+    assertEquals("a log beside the list", ListAnchor.FULL, book.restingAnchor(wantsWidth = true))
+    assertEquals(ListAnchor.FULL, book.restingAnchor(wantsWidth = false))
+    assertEquals("no handle, so no gutter for one", 0.dp, handleGutter(book, ListAnchor.FULL))
+    val flat = LargeScreen.of(841.dp, 701.dp, Fold(vertical = true, at = 420.dp, halfOpened = false))
+    assertEquals("opened flat, the list narrows again", ListAnchor.COMPACT, flat.restingAnchor(wantsWidth = true))
+    val panes = PaneState()
+    panes.hold(flat, "log", wantsWidth = true, ListAnchor.FOLDED)
+    assertEquals("a width held flat gives way in a book", ListAnchor.FULL, panes.anchorFor(book, "log", wantsWidth = true))
+  }
+
+  @Test
   fun aShellInATallWindowTakesTheRightPaneBesideACompactList() {
     val tall = LargeScreen.of(800.dp, 1280.dp)
     val shell = ShellKey("media", "jellyfin-0", "main", listOf("sh"))

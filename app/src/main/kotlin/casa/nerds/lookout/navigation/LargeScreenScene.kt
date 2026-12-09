@@ -229,7 +229,8 @@ private data class LargeScene(
           under()
         }
       }
-      ListHandle(page, wantsWidth, anchor)
+      // With one width to rest at (a book) the divider has nothing to move to.
+      if (screen.anchors.size > 1) ListHandle(page, wantsWidth, anchor)
     }
   }
 
@@ -425,7 +426,7 @@ internal val HANDLE_WIDTH = 48.dp
  */
 internal fun handleGutter(screen: LargeScreen, anchor: ListAnchor): Dp =
   when {
-    anchor == ListAnchor.FULL && screen.foldAt != null -> screen.foldGap + HANDLE_WIDTH
+    anchor == ListAnchor.FULL && screen.foldAt != null -> screen.foldGap + if (screen.anchors.size > 1) HANDLE_WIDTH else 0.dp
     anchor == ListAnchor.FOLDED -> HANDLE_WIDTH
     else -> 0.dp
   }
