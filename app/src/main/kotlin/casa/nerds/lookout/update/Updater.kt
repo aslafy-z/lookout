@@ -274,14 +274,16 @@ class Updater(
 
   /**
    * Android replaced Lookout ([UpdatedReceiver]), in a process of the new build. Android ends the
-   * old process with the install, so its screen goes and the person is left where they were
-   * before Lookout. When Lookout installed the build itself ([UpdateSettings.selfInstalled]), an
-   * install the person confirmed in it, a heads-up notification says so and opens Lookout on a
-   * tap. Lookout cannot open itself instead: the new process has no window, and Android refuses
-   * activity starts from the background, whatever PendingIntent or install session carries them.
+   * old process with the install. From Android 17 it opens the task that showed Lookout again, in
+   * this new process; before, the person is left where they were before Lookout, and Lookout
+   * cannot open itself: the new process has no window, and Android refuses activity starts from
+   * the background, whatever PendingIntent or install session carries them. So when Lookout
+   * installed the build itself ([UpdateSettings.selfInstalled]), an install the person confirmed
+   * in it, and no screen of Lookout is up [UPDATED_WAIT_MS] after the replacement, a heads-up
+   * notification says so and opens Lookout on a tap. A screen that comes up after it removes it.
    */
   internal fun onUpdated() {
-    if (!settings.selfInstalled) return
+    if (!settings.selfInstalled || visibleActivities > 0) return
     notifications.createNotificationChannel(NotificationChannel(UPDATED, context.getString(R.string.updates_channel_updated), NotificationManager.IMPORTANCE_HIGH))
     val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     notifications.notify(
@@ -335,6 +337,13 @@ class Updater(
     /** A heads-up channel of its own: the importance of a channel cannot change once created. */
     private const val UPDATED = "updated"
     private const val NOTIFY_UPDATED = 2
+
+    /**
+     * How long [UpdatedReceiver] waits before [onUpdated]: Android 17 opens Lookout again about a
+     * second after the replacement, in an order with the broadcast that varies, and a notification
+     * posted then cancelled at once may stay.
+     */
+    const val UPDATED_WAIT_MS = 3_000L
     private const val KEY_RELEASE = "release"
   }
 }

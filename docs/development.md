@@ -1125,9 +1125,23 @@ Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 
 Android ends Lookout's process to replace it, once the person confirmed the
-install and Play Protect, when present, had its say: Lookout's screen goes
-and the person is left on what was under it, the home screen most often.
-Lookout cannot open itself again. The new build's process starts for
+install and Play Protect, when present, had its say, and Lookout's screen
+goes. From Android 17 (API 37) Android opens it again by itself: when the
+process it stops for an update holds the root activity of a task, the
+window manager (`stopAndKillProcessForUpdate` in `WindowProcessController`,
+`PackageUpdateController` in the shell, flag
+`enable_app_restart_after_update`) shows a placeholder in that task and,
+once the update is in, starts the task's base intent again in the new
+build. Checked on API 37 emulators, with and without Play Protect, for
+install on open, Update on the toast, Install on the notification and with
+the app lock on: Lookout came back each time, about a second after the
+install. It did so before #75 too, when installs started from Lookout
+needed no confirmation.
+
+Up to Android 16 the person is left on what was under Lookout, the home
+screen most often, with or without a confirmation (checked on API 34, 35 and
+36 with builds from before #69, before #75 and after it). Lookout cannot open
+itself again there. The new build's process starts for
 `MY_PACKAGE_REPLACED` (`UpdatedReceiver`), without a window, and Android
 blocks activity starts from the background on every version Lookout runs
 on (checked on API 34, 35 and 36, each logging `Background activity launch
@@ -1150,7 +1164,12 @@ So the receiver posts a heads-up notification, "Lookout updated to
 <version>", on a channel of its own ("Installed updates", high importance),
 whose tap opens Lookout. It posts it only when Lookout itself installed the
 new build (`UpdateSettings.selfInstalled`, the installer of record): not
-after adb, a file manager or a store. Opening Lookout removes it.
+after adb, a file manager or a store. It waits 3 seconds first
+(`Updater.UPDATED_WAIT_MS`) and posts nothing when a screen of Lookout is
+up by then: Android 17 opens Lookout about a second after the replacement,
+sometimes before the receiver runs and sometimes after, and a notification
+posted and cancelled within a second could stay over the reopened app.
+Opening Lookout removes it.
 Without the notification permission nothing shows; the launcher icon is
 then the way back.
 

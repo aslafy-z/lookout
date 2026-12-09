@@ -470,8 +470,9 @@ Each line opens on its detail. The full description of every screen is in
   releases of its channel, downloads on Wi-Fi, checks the download against
   its SHA-256, and installs it when you open Lookout or tap Install on its
   notification. Nothing installs in the background, and Android asks to
-  confirm each install. Android closes Lookout to install it; a
-  notification then says it was updated and opens it on a tap.
+  confirm each install. Android closes Lookout to install it and, from
+  Android 17, opens it again; before, a notification says it was updated
+  and opens it on a tap.
 
 </details>
 
