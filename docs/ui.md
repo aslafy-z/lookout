@@ -130,7 +130,8 @@ Not colors of the interface:
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
 - `series` colors tell the pods of a merged log apart, or the containers
-  of a pod's log, and mean nothing else. The terminal has the sixteen colors a shell expects.
+  of a pod's log, and mean nothing else. The terminal has the sixteen
+  colors a shell expects.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.

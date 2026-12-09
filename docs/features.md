@@ -813,10 +813,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   are followed, a stream being one container of one pod: 24 pods of 2
   containers follow 15 pods, and the line under the title says so
   ("Following 15 of 24 pods, failing and newest first, 30 containers at
-  most"). Previous run reads
-  the run before of every container read that restarted (the previous run
-  of an init container reads like any other), History asks the log store
-  for every container, or the one shown alone. Logs on a pod's page opens
+  most"). Previous run reads the run before of every container read that
+  restarted (the previous run of an init container reads like any other),
+  History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
   as above. Logs on a failing pod or workload of Now, and on the page of a
   workload with a failing pod, opens that pod on the container that needs
   a look, else on the one that restarted most, on its previous run, else
