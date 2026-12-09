@@ -42,6 +42,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.Velero -> ObjectKey(kind, namespace, name, VeleroPages.GROUP)
     is AttentionItem.HelmRelease -> HelmReleaseKey(namespace, name)
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
+    is AttentionItem.ArgoUnderWay -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.Storage -> CephKey
     is AttentionItem.Certificate -> ObjectKey("Certificate", namespace, name, IntegrationPages.CERT_MANAGER)
     is AttentionItem.Database -> ObjectKey("Cluster", namespace, name, IntegrationPages.CNPG)

@@ -15,8 +15,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -58,7 +60,7 @@ class EventsFeed(
   private val clusterKey: String,
   private val snapshots: Snapshots<EventsSnapshot>,
   private val client: suspend () -> KubeClient,
-) {
+) : Awaited {
   private val diagnosis = scope.coroutineContext[ReadDiagnosis]
 
   // Kept across restarts of the watch, so a screen opened again shows them at once.
@@ -78,18 +80,35 @@ class EventsFeed(
     synchronized(restarts) { restarts.value = restarts.value + 1 }
   }
 
-  val state: SharedFlow<EventsFeedState> =
+  private val shared =
     restarts
       .flatMapLatest { generation -> follow(generation) }
       // One thread for the map and its writers, off the main thread.
       .flowOn(Dispatchers.Default.limitedParallelism(1))
       .shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER), replay = 1)
 
+  /** The events as they are known, counted among the reads of the page that collects them. */
+  val state: Flow<EventsFeedState> = shared.onPage(this)
+
+  private val _waiting = MutableStateFlow<Wait?>(null)
+
+  /** [Wait.PERSON] while a list a person asked for is on its way. */
+  override val waiting: StateFlow<Wait?> = _waiting.asStateFlow()
+
+  /** The lists a person asked for that are on their way. */
+  private var asked = 0
+
   /** Lists again ahead of background reads, and returns once that list answered or failed. */
   suspend fun refresh(priority: Priority = Priority.USER) {
-    nextPriority = priority
-    val target = synchronized(restarts) { (restarts.value + 1).also { restarts.value = it } }
-    state.first { it.generation >= target }
+    val person = priority == Priority.USER
+    if (person) synchronized(restarts) { _waiting.value = Wait.PERSON.also { asked++ } }
+    try {
+      nextPriority = priority
+      val target = synchronized(restarts) { (restarts.value + 1).also { restarts.value = it } }
+      shared.first { it.generation >= target }
+    } finally {
+      if (person) synchronized(restarts) { if (--asked == 0) _waiting.value = null }
+    }
   }
 
   private fun follow(generation: Int) = channelFlow {

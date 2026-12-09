@@ -13,8 +13,11 @@ import kotlinx.serialization.Serializable
 val AttentionItem.signature: String
   get() = "${severity.name}|$trouble"
 
-/** Now's list: the cards to show, the items set aside, and how many items the cards hold. */
-data class NowList(val entries: List<AttentionEntry>, val snoozed: List<Pair<AttentionItem, Snooze>>, val count: Int)
+/**
+ * Now's list: the cards to show, the items set aside, and how many items the cards hold; then
+ * what is under way ([underWay]), after every card, in no count and never snoozed.
+ */
+data class NowList(val entries: List<AttentionEntry>, val snoozed: List<Pair<AttentionItem, Snooze>>, val count: Int, val underWay: List<AttentionEntry> = emptyList())
 
 object Snoozes {
   /** The times an item can be snoozed for. */
@@ -34,10 +37,10 @@ object Snoozes {
     return snoozes.filter { (key, snooze) -> if (snooze.until != null) snooze.until > now else signatures[key]?.all { it == snooze.signature } ?: true }
   }
 
-  /** [items] without the snoozed ones, grouped into cards, and the snoozed ones aside. */
-  fun arrange(items: List<AttentionItem>, snoozes: Map<String, Snooze>, now: Long): NowList {
+  /** [items] without the snoozed ones, grouped into cards, and the snoozed ones aside; [underWay] grouped the same way. */
+  fun arrange(items: List<AttentionItem>, snoozes: Map<String, Snooze>, now: Long, underWay: List<AttentionItem> = emptyList()): NowList {
     val live = live(snoozes, items, now)
     val (aside, shown) = items.partition { it.id.key in live }
-    return NowList(AttentionGroups.entries(shown), aside.map { it to live.getValue(it.id.key) }, shown.size)
+    return NowList(AttentionGroups.entries(shown), aside.map { it to live.getValue(it.id.key) }, shown.size, AttentionGroups.entries(underWay))
   }
 }

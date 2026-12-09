@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -167,7 +168,7 @@ fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
   val catalog = data?.talosCatalog
-  val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
+  val type = catalog?.collectOnPage()?.value?.value?.find(key.type)
   val locked = type?.let(TalosGate::locked)
   val resources = remember(data, key.node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(key.node, type) }
   val listState = rememberLazyListState()

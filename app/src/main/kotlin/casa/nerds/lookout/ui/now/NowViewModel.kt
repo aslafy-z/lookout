@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
 import androidx.lifecycle.ViewModel
@@ -50,10 +52,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -161,6 +161,8 @@ sealed interface NowUiState {
     /** The Argo CD app of each workload an app manages: a failing workload's item opens it. */
     val owners: Map<WorkloadRef, Owner> = emptyMap(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
+    /** The Argo CD apps with something under way and no trouble: listed after every item, in no count. Never saved: it is told live. */
+    val argoUnderWay: List<AttentionItem.ArgoUnderWay> = emptyList(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
     val comingUp: Shown<ComingUp>
@@ -188,19 +190,14 @@ sealed interface NowUiState {
 
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class NowViewModel(private val app: LookoutApplication) : ViewModel() {
+class NowViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   /** What the screen last showed, for the moment it is shown again. */
   private var last: NowUiState.Ready? = null
-  private val _pulling = MutableStateFlow(false)
-
-  /** A refresh the user pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   fun refresh() {
-    _pulling.value = true
     refreshRequests.trySend(Unit)
   }
 
@@ -258,14 +255,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
-              try {
-                coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
-                  launch { data.events.refresh() }
-                }
-              } finally {
-                // Also when another cluster is selected in the middle of the pull.
-                _pulling.value = false
+              coroutineScope {
+                launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
+                launch { data.events.refresh() }
               }
             }
           }
@@ -283,7 +275,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           withContext(Dispatchers.Default) {
             val folded = Attention.foldAlerts(items)
             val live = Snoozes.live(mine, folded.items, now)
-            Triple(live, Snoozes.arrange(folded.items, live, now), folded.alerts)
+            Triple(live, Snoozes.arrange(folded.items, live, now, s.argoUnderWay), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
         if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
@@ -476,6 +468,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               certificates = if (certificates) it.certificates else emptyList(),
               certificatesAhead = if (certificates) it.certificatesAhead else emptyList(),
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
+              argoUnderWay = if (argo) it.argoUnderWay else emptyList(),
               owners = if (argo) it.owners else emptyMap(),
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
               databases = if (databases) it.databases else emptyList(),
@@ -549,13 +542,14 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
   }
 
+  /** The Argo CD apps as the list reads them, an app under way as its own watch tells it: its row follows the sync live. */
   private suspend fun followArgo(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
+    data.argoAppsLive.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.conflate().collect { apps ->
       val now = Instant.now()
       val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
-      val owners = withContext(Dispatchers.Default) { Owners.argoWorkloads(apps) }
-      // The tile warns for every app that has an item.
-      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())).read(NowPart.GIT_OPS) }
+      val (underWay, owners) = withContext(Dispatchers.Default) { Attention.argoUnderWay(apps, now) to Owners.argoWorkloads(apps) }
+      // The tile warns for every app that has an item, and for no other: a sync under way is not one.
+      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, argoUnderWay = underWay, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = items.isNotEmpty())).read(NowPart.GIT_OPS) }
     }
   }
 

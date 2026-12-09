@@ -4,6 +4,8 @@ import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.LocalPageReads
+import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,10 +96,10 @@ import kotlinx.coroutines.flow.drop
 @Composable
 fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: EventsViewModel = viewModel { EventsViewModel(app) }
+  val page = LocalPageReads.current
+  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
-  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
@@ -141,7 +142,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
       is EventsUiState.Failed -> Message(s.problem.line(R.string.events_failed), null, null)
       is EventsUiState.Live ->
-        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+        PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
             s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)

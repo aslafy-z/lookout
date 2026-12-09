@@ -1,5 +1,8 @@
 package casa.nerds.lookout
 
+import casa.nerds.lookout.ui.components.PageFrames
+import casa.nerds.lookout.ui.components.PageFrame
+import casa.nerds.lookout.ui.components.OWN_PAGE_FRAMES
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
@@ -304,9 +307,11 @@ fun LookoutApp() {
         }
         val screens =
           entryProvider {
-            entry<Tabs> { key ->
+            // Each tab is a page of its own, with its own line (PageFrame).
+            entry<Tabs>(metadata = OWN_PAGE_FRAMES) { key ->
               val navigate = navigateFrom(key)
               HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
+                PageFrame(TopLevel.entries[page].name) {
                 // Each tab names what the pane beside it shows at rest; the pane takes the word of the tab in view.
                 val offers = remember(page, twoPanes) { if (twoPanes) panes.offers(PaneState.restSlot(Tabs, TopLevel.entries[page])) else null }
                 CompositionLocalProvider(LocalRestOffers provides offers) {
@@ -316,6 +321,7 @@ fun LookoutApp() {
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
                     TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
                   }
+                }
                 }
               }
             }
@@ -369,7 +375,8 @@ fun LookoutApp() {
           remember(screen, panes, dockTookWindow, dock) {
             LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
               remember(key) { restStore.show(key) }
-              CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(key) { screens(key).Content() } }
+              // No entry of the back stack: it takes its own line, as the decorators give the others.
+              CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(key) { PageFrame { screens(key).Content() } } }
             }
           }
         NavDisplay(
@@ -377,7 +384,7 @@ fun LookoutApp() {
           onBack = back,
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen, PageFrames),
           sceneStrategies = listOf(strategy),
           transitionSpec = { push() },
           popTransitionSpec = { pop() },

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -72,7 +73,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
 @Composable
 private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, current: String?, onSave: (String?) -> Unit, onDone: () -> Unit) {
   var typed by rememberSaveable { mutableStateOf(current.orEmpty()) }
-  val nodes by app.data(cluster).nodes.state.collectAsStateWithLifecycle()
+  val nodes by app.data(cluster).nodes.collectOnPage()
   val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels) }) }
   val blank = typed.isBlank()
   val key = NodePools.labelKey(typed)

@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.Wait
+import casa.nerds.lookout.data.Waiting
+import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.ui.components.pageScope
+import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -240,10 +246,11 @@ sealed interface ObjectUiState {
 
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
 /**
- * The page of [key]. [atRest]: the layout opened it beside a list, not the person, so its reads
- * wait their turn with what is on screen instead of going ahead of the list's own.
+ * The page of [key], its reads told to [page]. [atRest]: the layout opened it beside a list, not
+ * the person, so its reads wait their turn with what is on screen instead of going ahead of the
+ * list's own.
  */
-class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey, atRest: Boolean = false) : ViewModel() {
+class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey, page: PageReads?, atRest: Boolean = false) : ViewModel(pageScope(page)) {
 
   private val priority = if (atRest) Priority.VISIBLE else Priority.USER
 
@@ -268,6 +275,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** Sends [action] to the cluster this object was read from with [proof] of the device unlock, or checks it with a dry run. */
   suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
     val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, proof)
+    if (!dryRun) writes++
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
   }
@@ -290,10 +298,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** A delete was sent from this page: once the object is gone, the page says it was deleted here. */
   private var deleted = false
 
-  private val _pulling = MutableStateFlow(false)
-
-  /** A read a person pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+  /** The changes sent from this page, and how many of them a read that ended had seen: the page waits for a read that shows the rest ([Wait.WRITE]). */
+  @Volatile private var writes = 0
+  @Volatile private var readWrites = 0
 
   private var reading: Job? = null
 
@@ -369,7 +376,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     )
 
   init {
-    refresh()
+    reading = read()
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */
@@ -378,17 +385,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return read().also { reading = it }
   }
 
-  /** A pull: reads again and says so until the answer is shown. */
+  /** A pull: reads again, its page waiting for it ([Wait.PERSON]). */
   fun pull() {
-    _pulling.value = true
-    viewModelScope.launch {
-      try {
-        services(data)?.refresh(Priority.USER)?.await()
-        refresh().join()
-      } finally {
-        _pulling.value = false
-      }
-    }
+    services(data)?.refresh(Priority.USER)
+    reading?.cancel()
+    reading = read(Wait.PERSON)
   }
 
   /** The periodic read: skipped while another read is still under way. */
@@ -396,8 +397,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (reading?.isActive != true) reading = read()
   }
 
-  private fun read(): Job =
-    viewModelScope.launch {
+  /**
+   * Reads the page. Its page waits for it ([Waiting]) when a person asked ([why]) or a change
+   * was sent since the last read; the first read and the polls are not waited for.
+   */
+  private fun read(why: Wait? = null): Job =
+    viewModelScope.launch(stronger(why, Wait.WRITE.takeIf { writes > readWrites })?.let(::Waiting) ?: EmptyCoroutineContext) {
+      val seen = writes
       readAt = System.currentTimeMillis()
       _state.value =
         try {
@@ -446,6 +452,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: Exception) {
           ObjectUiState.Failed(app.failure(e))
         }
+      readWrites = maxOf(readWrites, seen)
     }
 
   /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
@@ -796,7 +803,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when (val d = designedObject) {
           is DesignedObject.Application -> {
             headline = DesignedObjects.argoHeadline(d.app)
-            needsLook = Argo.rank(d.app) < 2
+            needsLook = Argo.rank(d.app) < Argo.UNDER_WAY
           }
           // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
           is DesignedObject.CephPool -> {

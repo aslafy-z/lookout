@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -75,26 +76,14 @@ sealed interface EventsUiState {
 
 /** The selected cluster's events from the shared feed, folded and filtered off the main thread. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
+class EventsViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   val filters = MutableStateFlow(EventFilters())
-
-  private val _pulling = MutableStateFlow(false)
-
-  /** A refresh the user pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   /** The events stay on screen while the list is read again. */
   fun refresh() {
     val cluster = app.clusters.selected.value ?: return
-    _pulling.value = true
-    viewModelScope.launch {
-      try {
-        app.data(cluster).events.refresh(Priority.USER)
-      } finally {
-        _pulling.value = false
-      }
-    }
+    viewModelScope.launch { app.data(cluster).events.refresh(Priority.USER) }
   }
 
   val state: StateFlow<EventsUiState> =

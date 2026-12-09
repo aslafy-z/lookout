@@ -58,7 +58,7 @@ fun metricsSource(): MetricsSource {
 fun hasMetricsServer(): Boolean {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return false
-  val catalog by app.data(cluster).catalog.state.collectAsStateWithLifecycle()
+  val catalog by app.data(cluster).catalog.collectOnPage()
   return catalog.value?.kinds?.any { it.type.group == METRICS_GROUP } == true
 }
 
@@ -70,7 +70,7 @@ fun hasMetricsServer(): Boolean {
 fun rememberNodeUsage(): Loaded<NodeUsages>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
-  return app.data(cluster).nodeUsage.state.collectAsStateWithLifecycle().value
+  return app.data(cluster).nodeUsage.collectOnPage().value
 }
 
 /** CPU and memory [node] uses now in [usage], against what it can give to pods, and where they were read. */
@@ -78,7 +78,7 @@ fun rememberNodeUsage(): Loaded<NodeUsages>? {
 fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL_PADDING) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val nodes = cluster?.let { app.data(it).nodes.state.collectAsStateWithLifecycle().value.value }
+  val nodes = cluster?.let { app.data(it).nodes.collectOnPage().value.value }
   val allocatable = nodes?.firstOrNull { it.metadata.name == node }?.status?.allocatable.orEmpty()
   val read = usage?.value
   val now = read?.byNode?.get(node)
@@ -130,7 +130,7 @@ internal fun PodsTop(namespace: String, pods: List<KubePod>) {
 /** The cards of [read] once it answered, then where they come from or why they cannot be read. */
 @Composable
 private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: Modifier = PANEL_PADDING, cards: @Composable (T) -> Unit) {
-  val loaded = read?.state?.collectAsStateWithLifecycle()?.value
+  val loaded = read?.collectOnPage()?.value
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
     val error = loaded?.error?.line(R.string.metrics_unreachable) ?: if (read == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
