@@ -428,7 +428,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed, viewModel::write) { message ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed?.takeIf { heldInGit(action) }, viewModel::write) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
@@ -711,6 +711,20 @@ private fun madeNotice(made: ObjectKey): Int =
     "Restore" -> R.string.write_velero_restore_created
     else -> R.string.write_job_created
   }
+
+/**
+ * Whether [action] changes what Git holds of the object, which its owner then puts back: a count,
+ * a range, an edit, a pause, a suspend, a rollback. A restart (an annotation the diff of Argo CD
+ * leaves out), a run, a backup, a refresh or a download change nothing of it.
+ */
+internal fun heldInGit(action: WriteAction): Boolean =
+  action is WriteAction.Scale ||
+    action is WriteAction.AutoscalerRange ||
+    action is WriteAction.Edit ||
+    action is WriteAction.EditYaml ||
+    action is WriteAction.CronSuspend ||
+    action is WriteAction.RolloutPause ||
+    action is WriteAction.Rollback
 
 /**
  * What the sheet of a change on an object Argo CD or Flux keeps as Git has it tells, named
