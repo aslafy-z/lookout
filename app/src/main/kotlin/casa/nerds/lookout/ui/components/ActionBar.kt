@@ -44,6 +44,7 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.text.txt
 
 /** What an action does, which sets its place in an [ActionBar]: reads first, removals last. */
 enum class ActionRole {
@@ -213,7 +214,6 @@ private val GAP = 8.dp
 
 private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
-
 /**
  * What the last action of a page answered, as a notice: a green note when it worked, a gray one
  * while what it started is still [working], red when it [failed], amber when it did only
@@ -221,8 +221,8 @@ private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
  */
 internal fun actionNotice(text: String, failed: Boolean, partial: Boolean, working: Boolean): Notice =
   when {
-    failed -> Notice(Cause.FAILED, raw(text), tone = Tone.CRITICAL, recovery = Recovery.NONE, scope = Scope.SECTION)
-    partial -> Notice(Cause.FAILED, raw(text), tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
+    failed -> Notice(Cause.FAILED, txt(R.string.notice_action_failed), raw(text), tone = Tone.CRITICAL, recovery = Recovery.NONE, scope = Scope.SECTION)
+    partial -> Notice(Cause.FAILED, txt(R.string.notice_action_partial), raw(text), tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
     working -> Notice(Cause.INFO, raw(text), scope = Scope.SECTION)
     else -> Notice(Cause.SUCCESS, raw(text), scope = Scope.SECTION)
   }

@@ -301,6 +301,8 @@
         <item quantity="one">Talos events of %1$d of %2$d machine not read</item>
         <item quantity="other">Talos events of %1$d of %2$d machines not read</item>
     </plurals>
+    <string name="notice_action_failed">Not done</string>
+    <string name="notice_action_partial">Partly done</string>
     <string name="clock_yesterday">yesterday %1$s</string>
     <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
