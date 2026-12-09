@@ -892,12 +892,15 @@ panel, the page) and the parts it covers show only a quiet placeholder.
 open them), and a fix the screen cannot do is not shown.
 
 A screen reader hears an expanded, compact or inline notice as a live
-region, at once when the tone is critical and when idle otherwise; the age
-of stale content is left out of it, so its count does not read the notice
-again every minute. On a page that reads the Talos API, the fix for refused
-credentials opens the Talos page, where the talosconfig is mended, and
-"See access" is not offered: the cluster's access is Kubernetes roles. Field validation keeps Material's own
-supporting text and is not a notice.
+region, at once when the tone is critical and when idle otherwise. The age
+of stale content is not read out (the headline says the clock time), so
+its count does not read the notice again every minute.
+
+On a page that reads the Talos API, the fix for refused credentials opens
+the Talos page, where the talosconfig is mended, and "See access" is not
+offered: the cluster's access is Kubernetes roles.
+
+Field validation keeps Material's own supporting text and is not a notice.
 
 ### Updating
 
