@@ -160,7 +160,7 @@ class ResourceTest {
         delay(10_000)
         error("connection reset")
       }
-    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { error("unreachable") }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { error("poll failed") }
     val watcher = launch { resource.state.collect {} }
     runCurrent()
     assertEquals(START, resource.state.value.fetchedAt)

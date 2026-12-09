@@ -316,6 +316,8 @@ class Resource<T>(
     } finally {
       val ran = streaming
       if (ran) liveAt = clock()
+      // The poll that takes over reads at once: a failure from before the stream ended is not what the page has now.
+      if (ran) triedAt = 0L
       streaming = false
       // A stream that ran kept the value current until it ended: that is when it was last read.
       _state.update { it.copy(live = false, fetchedAt = if (ran) maxOf(it.fetchedAt, liveAt) else it.fetchedAt) }
