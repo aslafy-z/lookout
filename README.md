@@ -234,11 +234,11 @@ Each line opens on its detail. The full description of every screen is in
 - From 880 dp of width the tabs are a rail, with the cluster at its top
   and Settings at its foot.
 - A log or a shell opens beside the list, which narrows by itself to a
-  glyph, a name and a count a row. With 1000 dp of height under the tabs
+  name and one line under it a row. With 1000 dp of height under the tabs
   a log docks under both panes instead, its header one row that drags,
   and stays while they change.
 - The divider drags between four widths; sheets stay 560 dp wide over the
-  pane that opened them; wide pages lay their Overview in two or three
+  pane that opened them, never across a fold; wide pages lay their Overview in two or three
   columns and keep a page of rows to 640 dp.
 - A phone, the cover of a foldable and a phone on its side keep one page.
 
