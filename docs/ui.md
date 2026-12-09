@@ -605,7 +605,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Failed**: after those attempts, `ReadFailed` with Retry in this row,
   where the missing lines would be, never over the lines. It leaves as soon
   as a stream is open again.
-- **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted".
+- **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
+  "Stream ended" for a Talos log whose stream closed by itself (an empty one
+  ends its skeleton there: "No log lines." over this row).
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
   failed or ended has a glyph on its chip in place of its color.
 

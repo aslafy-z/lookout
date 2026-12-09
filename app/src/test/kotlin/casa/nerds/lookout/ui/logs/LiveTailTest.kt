@@ -28,7 +28,7 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
@@ -39,7 +39,7 @@ class LiveTailTest {
           sinces += since
           Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow()
         },
-        ended = { end },
+        ended = { _, broke -> end ?: TailEnd.Closed.takeIf { closedEnds && broke == null } },
         describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
         shown = { screen.toList() },
         deliver = { screen += it },
@@ -140,6 +140,31 @@ class LiveTailTest {
     f.tail.reopen(all = false)
     runCurrent()
     assertEquals(opened + 1, f.opens.size)
+  }
+
+  @Test
+  fun anEmptyStreamThatClosesSettlesOnItsEnd() = runTest {
+    // The demo's kernel log: an empty answer that closes at once.
+    val f = Fixture(this, t0, closedEnds = true)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    assertEquals(false, f.tail.settled.value)
+    f.opens[0].close()
+    runCurrent()
+    assertEquals(TailState.Ended(TailEnd.Closed), f.tail.states.value["talos"])
+    assertTrue(f.tail.settled.value)
+    assertTrue(f.screen.isEmpty())
+  }
+
+  @Test
+  fun aQuietStreamSettlesOnceItHasStayedOpen() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    assertEquals(false, f.tail.settled.value)
+    advanceTimeBy(LiveTail.HEALTHY_MS + 1)
+    assertTrue(f.tail.settled.value)
+    assertEquals(TailState.Live, f.tail.states.value["web"])
   }
 
   @Test

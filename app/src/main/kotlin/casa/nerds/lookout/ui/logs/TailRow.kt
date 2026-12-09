@@ -122,6 +122,7 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
 private fun endText(end: TailEnd): String =
   when (end) {
     TailEnd.Deleted -> stringResource(R.string.tail_pod_deleted)
+    TailEnd.Closed -> stringResource(R.string.tail_stream_ended)
     is TailEnd.Exited ->
       when {
         end.code != null && end.at != null -> stringResource(R.string.tail_exited_code_at, end.code, LogLine.clock(end.at))

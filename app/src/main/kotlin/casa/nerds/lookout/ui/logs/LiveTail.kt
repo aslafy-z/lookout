@@ -28,6 +28,9 @@ sealed interface TailEnd {
 
   /** Its pod is gone. */
   data object Deleted : TailEnd
+
+  /** Its stream closed by itself, and the source has no other end to tell (an empty Talos log). */
+  data object Closed : TailEnd
 }
 
 /** How one source of a live log stands. */
@@ -103,7 +106,7 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 
 /**
  * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
- * open by itself: a stream that ends or breaks is asked whether its source is over ([ended]),
+ * open by itself: a stream that ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
  * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
@@ -113,7 +116,7 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 class LiveTail(
   private val scope: CoroutineScope,
   private val open: (source: String, since: Instant?) -> Flow<LogLine>,
-  private val ended: suspend (source: String) -> TailEnd?,
+  private val ended: suspend (source: String, broke: Throwable?) -> TailEnd?,
   private val describe: (Throwable) -> ReadFailure,
   private val shown: (source: String) -> List<LogLine>,
   private val deliver: suspend (List<LogLine>) -> Unit,
@@ -126,6 +129,11 @@ class LiveTail(
 
   /** The last reconnect that came through, for the line that says so a moment. */
   val reconnected: StateFlow<Reconnected?> = _reconnected.asStateFlow()
+
+  private val _settled = MutableStateFlow(false)
+
+  /** Whether the first opening is over for one source at least: healthy, over or failed. A log waits for lines until then. */
+  val settled: StateFlow<Boolean> = _settled.asStateFlow()
 
   private val _lastLineAt = MutableStateFlow<Instant?>(null)
 
@@ -155,6 +163,7 @@ class LiveTail(
     away = 0
     _states.value = emptyMap()
     _reconnected.value = null
+    _settled.value = false
   }
 
   /** Closes every stream and keeps how each stood, to [reopen] them later. */
@@ -211,6 +220,7 @@ class LiveTail(
                   delay(HEALTHY_MS)
                   resume.settle().forEach { incoming.send(it) }
                   healthy = true
+                  _settled.value = true
                   attempt = 0
                   if (reopening) cameBack(source, caughtUp) else set(source, TailState.Live)
                   reopening = false
@@ -231,13 +241,14 @@ class LiveTail(
           }
           val end =
             try {
-              ended(source)
+              ended(source, broke)
             } catch (e: CancellationException) {
               throw e
             } catch (_: Exception) {
               null
             }
           if (end != null) {
+            _settled.value = true
             set(source, TailState.Ended(end))
             settleReconnect()
             return@launch
@@ -245,6 +256,7 @@ class LiveTail(
           attempt = if (healthy) 1 else attempt + 1
           val down = (_states.value[source] as? TailState.Reconnecting)?.since ?: clock()
           if (attempt > ATTEMPTS) {
+            _settled.value = true
             set(source, TailState.Failed(down, describe(broke ?: IOException("The stream ended"))))
             settleReconnect()
             return@launch

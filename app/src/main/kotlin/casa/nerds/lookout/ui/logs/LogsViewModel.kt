@@ -308,7 +308,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     LiveTail(
       viewModelScope,
       open = ::openStream,
-      ended = ::podEnd,
+      ended = { pod, _ -> podEnd(pod) },
       describe = app::failure,
       shown = ::shownOf,
       deliver = ::deliver,

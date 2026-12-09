@@ -604,6 +604,7 @@
         <item quantity="other">Reconnected · %1$d lines while away</item>
     </plurals>
     <string name="tail_pod_deleted">Pod deleted</string>
+    <string name="tail_stream_ended">Stream ended</string>
     <string name="tail_exited">Container exited</string>
     <string name="tail_exited_code">Container exited (code %1$d)</string>
     <string name="tail_exited_code_at">Container exited (code %1$d) at %2$s</string>

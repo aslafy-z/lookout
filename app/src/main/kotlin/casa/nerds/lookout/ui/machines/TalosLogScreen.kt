@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.logs.TailEnd
 import casa.nerds.lookout.ui.logs.RECONNECTED_MS
 import casa.nerds.lookout.ui.logs.tailStatus
 import casa.nerds.lookout.ui.logs.TailRow
@@ -64,8 +65,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     LiveTail(
       viewModelScope,
       open = { _, _ -> lines() },
-      // A Talos service or the kernel has no end a log would tell: a stream that ends is opened again.
-      ended = { null },
+      // A stream that closes by itself (an empty demo log) is over; one that breaks is opened again.
+      ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
       describe = app::failure,
       shown = { _state.value.let { it.lines + it.held } },
       deliver = ::deliver,
@@ -73,6 +74,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
+  val settled: StateFlow<Boolean> = tail.settled
   private var foreground = true
 
   init {
@@ -145,15 +147,15 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
     }
   }
   val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now)
-  // A stream that could not be opened is told by the last row, not by a skeleton that waits forever.
-  val down = tailStates.values.all { it is TailState.Failed || it is TailState.Ended }
+  // A stream open with nothing to say, over, or failed ends the wait: the empty log and its last row say the rest.
+  val settled by vm.settled.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.service ?: stringResource(R.string.machine_dmesg_title), key.machine, onBack)
     LogPane(
       lines = state.lines,
       filter = state.filter,
       onFilter = vm::setFilter,
-      loading = state.loading && !down,
+      loading = state.loading && !settled,
       error = null,
       follow = state.follow,
       onFollow = vm::toggleFollow,
