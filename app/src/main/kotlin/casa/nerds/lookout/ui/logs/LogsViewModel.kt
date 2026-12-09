@@ -582,8 +582,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           lines = lines,
           historyPods = if (tagged) pods else emptyList(),
           // A pod that is gone tells its containers by the lines it left.
-          containers = if (it.gone && it.onlyContainer == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
-          allContainers = if (it.gone && it.onlyContainer == null) containers else it.allContainers,
+          containers = if (it.gone && it.shownContainer == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
+          allContainers = if (it.gone && it.shownContainer == null) containers else it.allContainers,
           loading = false,
           older = if (step.before == null) Older.START else if (step.lines.size >= HISTORY_LINES) Older.CAP else Older.MORE,
         )
