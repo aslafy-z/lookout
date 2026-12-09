@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -216,7 +217,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (state.namespaces.isNotEmpty() && !compact) {
           item { SectionHeader(stringResource(R.string.search_namespaces), foldLabel(allNamespaces, namespacesHidden, state.namespaces.size)) { allNamespaces = !allNamespaces } }
           item {
-            BrowseChips(state.namespaces, allNamespaces, { namespacesHidden = it }) { ns ->
+            BrowseChips(state.namespaces, allNamespaces, { namespacesHidden = it }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }) { ns ->
               focusManager.clearFocus()
               viewModel.query.value = "ns:$ns "
             }
@@ -400,11 +401,15 @@ private fun LinkChip(label: String, onClick: () -> Unit) {
  * the two lines leave out. A tap on a chip browses it.
  */
 @Composable
-private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden: (Int) -> Unit, onPick: (String) -> Unit) {
+private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden: (Int) -> Unit, marked: @Composable (String) -> Boolean = { false }, onPick: (String) -> Unit) {
   ChipLines(if (all) Int.MAX_VALUE else CHIP_LINES, onHidden) {
     entries.forEach { (name, count) ->
+      // The chip of what shows beside the list (the busiest namespace's page, at rest) is marked as its row would be.
+      val mark = marked(name)
       AssistChip(
         onClick = { onPick(name) },
+        colors = if (mark) AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer, labelColor = MaterialTheme.colorScheme.onPrimaryContainer) else AssistChipDefaults.assistChipColors(),
+        border = if (mark) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
         label = {
           Text(
             buildAnnotatedString {

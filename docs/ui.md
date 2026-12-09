@@ -400,7 +400,7 @@ marks its row:
 - Machines: the machine that most needs a look, whatever group it is in;
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
-  busiest namespace; with a query, the first found.
+  busiest namespace, its chip marked; with a query, the first found.
 
 A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer) shows the page of the cluster in use, which
