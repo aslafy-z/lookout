@@ -19,12 +19,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.clusterName
+import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
@@ -498,9 +498,11 @@ fun LookoutApp() {
     }
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.
+  // Over the middle of the window, or the right half of a fold, as a config from another app.
   linkAsk?.takeIf { !locked }?.let { ask ->
     val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.let { clusterName(it) }
-    AlertDialog(
+    CompositionLocalProvider(LocalPane provides sheetPane) {
+    PaneDialog(
       onDismissRequest = { linkAsk = null },
       title = { Text(stringResource(R.string.link_switch_title, clusterName(ask.cluster))) },
       text = { Text(if (inUse != null) stringResource(R.string.link_switch_text, inUse) else stringResource(R.string.link_switch_text_none)) },
@@ -514,6 +516,7 @@ fun LookoutApp() {
       },
       dismissButton = { TextButton(onClick = { linkAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
     )
+    }
   }
 }
 

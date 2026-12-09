@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
@@ -265,7 +265,7 @@ internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
   var deleting by remember { mutableStateOf(false) }
   BackHandler(enabled = !asking && !deleting) { asking = true }
   if (asking) {
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { asking = false },
       title = { Text(stringResource(R.string.node_shell_leave_title)) },
       text = { Text(stringResource(R.string.node_shell_leave_text, key.pod, node)) },
@@ -312,7 +312,7 @@ internal fun ClosingShell(shell: ShellKey, switchTo: String?, onLeave: () -> Uni
     return
   }
   val closes = stringResource(if (switchTo != null) R.string.shell_switch_text else if (node != null) R.string.shell_close_node_text else R.string.shell_close_text)
-  AlertDialog(
+  PaneDialog(
     onDismissRequest = onCancel,
     title = { Text(if (switchTo != null) stringResource(R.string.link_switch_title, switchTo) else stringResource(if (node != null) R.string.node_shell_leave_title else R.string.shell_close_title)) },
     text = {
