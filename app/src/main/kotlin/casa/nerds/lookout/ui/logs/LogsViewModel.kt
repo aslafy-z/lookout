@@ -81,7 +81,8 @@ data class LogLine(
   /**
    * The time a Go log or klog line carries, as written, to the microsecond where it has them: a
    * replay is matched on it, the same at every read, where [time] keeps the second on the phone's
-   * clock. Left out of [equals]: it tells again what [time] tells.
+   * clock. Left out of [equals] and [hashCode]: a line's equality is its text and the clock shown,
+   * which a pod log's resume and a line's identity in the list rely on; [Resume] compares it itself.
    */
   val stamp: String? = null,
 ) {
