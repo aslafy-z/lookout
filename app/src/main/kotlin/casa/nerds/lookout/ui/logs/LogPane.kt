@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
@@ -208,7 +209,8 @@ fun LogPane(
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
-              itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth, arrived) }
+              // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
+              itemsIndexed(newestFirst, key = { i, _ -> view.keys[view.keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -315,12 +317,15 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: St
   // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
   val fade = remember(line) { Animatable(0f) }
   LaunchedEffect(line) {
-    snapshotFlow { arrived.value?.takeIf { line in it }?.id }
+    snapshotFlow { arrived.value?.takeIf { line in it } }
       .filterNotNull()
-      .distinctUntilChanged()
-      .collectLatest {
-        fade.snapTo(1f)
-        fade.animateTo(0f, tween(Arrivals.FADE_MS))
+      .distinctUntilChanged { a, b -> a.id == b.id }
+      .collectLatest { arrival ->
+        // A row that comes into view after its batch came fades from where the batch is now.
+        val left = Arrivals.FADE_MS - (SystemClock.uptimeMillis() - arrival.at)
+        if (left <= 0) return@collectLatest
+        fade.snapTo(left.toFloat() / Arrivals.FADE_MS)
+        fade.animateTo(0f, tween(left.toInt()))
       }
   }
   val tint = MaterialTheme.colorScheme.surfaceContainerHighest

@@ -1,6 +1,9 @@
 package casa.nerds.lookout.ui.logs
 
 import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** What tells a line apart once a log view has read it apart (its text may change): its time and pod, else its words. */
 data class LineKey(val instant: Instant?, val source: String?, val text: String?) {
@@ -9,8 +12,8 @@ data class LineKey(val instant: Instant?, val source: String?, val text: String?
   }
 }
 
-/** A batch of lines that just came into a followed log, the [id]th, for its brief tint. */
-class Arrival(val id: Long, private val keys: Set<LineKey>) {
+/** A batch of lines that came into a followed log at [at] (uptime, ms), the [id]th, for its brief tint. */
+class Arrival(val id: Long, val at: Long, private val keys: Set<LineKey>) {
   operator fun contains(line: LogLine): Boolean = LineKey.of(line) in keys
 }
 
@@ -23,17 +26,28 @@ class Arrival(val id: Long, private val keys: Set<LineKey>) {
 class Arrivals {
   private var next = 0L
   private val recent = ArrayDeque<Pair<Long, Int>>()
+  private val _current = MutableStateFlow<Arrival?>(null)
 
-  /** The arrival of [batch] at [nowMs], or null when it gets no tint. */
+  /** The arrival of the last batch; null once a batch gets no tint, or another log is shown, so no older batch is tinted again. */
+  val current: StateFlow<Arrival?> = _current.asStateFlow()
+
+  /** The arrival of [batch] at [nowMs], or null when it gets no tint; it becomes [current] either way. */
   @Synchronized
-  fun take(batch: List<LogLine>, nowMs: Long, following: Boolean): Arrival? {
+  fun take(batch: List<LogLine>, nowMs: Long, following: Boolean): Arrival? = arrival(batch, nowMs, following).also { _current.value = it }
+
+  /** Another log is shown (a container, a run, a history): its lines did not arrive. */
+  fun clear() {
+    _current.value = null
+  }
+
+  private fun arrival(batch: List<LogLine>, nowMs: Long, following: Boolean): Arrival? {
     recent.addLast(nowMs to batch.size)
     while (recent.isNotEmpty() && nowMs - recent.first().first > WINDOW_MS) recent.removeFirst()
     if (!following) return null
     if (recent.sumOf { it.second } > MAX_RATE * WINDOW_MS / 1_000) return null
     val lines = batch.filter { it.marker == null }.takeLast(MAX_TINTED)
     if (lines.isEmpty()) return null
-    return Arrival(++next, lines.mapTo(HashSet(), LineKey::of))
+    return Arrival(++next, nowMs, lines.mapTo(HashSet(), LineKey::of))
   }
 
   companion object {

@@ -52,6 +52,27 @@ class ArrivalsTest {
   }
 
   @Test
+  fun aBatchWithoutTintLeavesNoArrivalToTintAgain() {
+    val arrivals = Arrivals()
+    assertNotNull(arrivals.take(lines(3), 0, following = true))
+    // A batch of markers only, or one while paused: the last arrival is not current any more.
+    arrivals.take(listOf(LogMarker.line("web-2", LogMarker.Joined, t0)), 150, following = true)
+    assertNull(arrivals.current.value)
+    assertNotNull(arrivals.take(lines(1, 10), 300, following = true))
+    arrivals.clear()
+    assertNull(arrivals.current.value)
+  }
+
+  @Test
+  fun eachLineHasItsOwnIdThatACopyKeeps() {
+    val a = LogLine(null, "same", t0)
+    val b = LogLine(null, "same", t0)
+    assertEquals(a, b)
+    assertTrue(a.seq != b.seq)
+    assertEquals(a.seq, StructuredLog.apply(a.copy(text = """{"msg":"x"}""")).seq)
+  }
+
+  @Test
   fun markersAreEventsNotArrivals() {
     val marker = LogMarker.line("web-2", LogMarker.Joined, t0)
     assertNull(Arrivals().take(listOf(marker), 0, following = true))

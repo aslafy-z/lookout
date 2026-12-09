@@ -83,8 +83,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
   val settled: StateFlow<Boolean> = tail.settled
   private val arrivals = Arrivals()
-  private val _arrival = MutableStateFlow<Arrival?>(null)
-  val arrival: StateFlow<Arrival?> = _arrival.asStateFlow()
+  val arrival: StateFlow<Arrival?> = arrivals.current
   private var foreground = true
 
   init {
@@ -129,7 +128,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private suspend fun deliver(batch: List<LogLine>) =
     withContext(Dispatchers.Default) {
       _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
-      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow)?.let { _arrival.value = it }
+      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow)
     }
 
   private companion object {
