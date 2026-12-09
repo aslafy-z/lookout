@@ -116,7 +116,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * [silenceAnswers] a while without failing, for a stream that cannot tell): a stream that
  * ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
- * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
+ * source ([Resume]: the lines it sent, which [shown] gives at first), so nothing is lost or
+ * shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
  * went to the background); [reopen] opens again the ones that are not over. While a stream is
  * down, the page that runs this waits for it ([PageReads], an overdue read). Sources come and go
@@ -158,6 +159,12 @@ class LiveTail(
   private var batches: Job? = null
   private var stoppedAt: Instant? = null
 
+  /**
+   * The last lines each source sent, as many as [Resume] looks at: a stream opened again follows
+   * on from them, not from the screen, which lacks the ones still in the batch.
+   */
+  private val sent = HashMap<String, ArrayDeque<LogLine>>()
+
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
@@ -180,6 +187,7 @@ class LiveTail(
   /** Closes the stream of [source] and forgets it: it left the log, and a marker says so. */
   fun remove(source: String) {
     synchronized(jobs) { jobs.remove(source)?.cancel() }
+    sent.remove(source)
     _states.update { it - source }
   }
 
@@ -189,6 +197,7 @@ class LiveTail(
     batches?.cancel()
     batches = null
     incoming.close()
+    sent.clear()
     stoppedAt = null
     away = 0
     _states.value = emptyMap()
@@ -239,7 +248,7 @@ class LiveTail(
         var reopening = reconnect
         var attempt = 0
         while (true) {
-          val resume = Resume(shown(source))
+          val resume = Resume(sentBy(source))
           val since = shown(source).lastOrNull { it.instant != null }?.instant
           var broke: Exception? = null
           var healthy = false
@@ -261,7 +270,7 @@ class LiveTail(
                   answered.await()
                   delay(SETTLE_MS)
                   quiet.cancel()
-                  resume.settle().forEach { incoming.send(it) }
+                  resume.settle().forEach { send(incoming, source, it) }
                   healthy = true
                   _settled.value = true
                   attempt = 0
@@ -272,12 +281,12 @@ class LiveTail(
                 answered.complete(Unit)
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
-                  incoming.send(shownLine)
+                  send(incoming, source, shownLine)
                 }
               }
               settling.cancel()
               quiet.cancel()
-              resume.settle().forEach { incoming.send(it) }
+              resume.settle().forEach { send(incoming, source, it) }
             }
           } catch (e: CancellationException) {
             throw e
@@ -318,6 +327,18 @@ class LiveTail(
     synchronized(jobs) { jobs[source] = job }
   }
 
+  /** The last lines [source] sent; at its first opening, the ones shown of it. */
+  private fun sentBy(source: String): List<LogLine> = sent.getOrPut(source) { ArrayDeque(shown(source).takeLast(KEPT)) }.toList()
+
+  /** Sends [line] of [source] on to the batch, and keeps it as the last one [source] sent. */
+  private suspend fun send(incoming: Channel<LogLine>, source: String, line: LogLine) {
+    val last = sent.getOrPut(source) { ArrayDeque() }
+    last.addLast(line)
+    // As many as [Resume] reads: its last [Resume.ANCHOR], or every last one of the same time.
+    while (last.size > KEPT || last.size > Resume.ANCHOR && (line.instant == null || last.first().instant != line.instant)) last.removeFirst()
+    incoming.send(line)
+  }
+
   /** [source] is open again after [caughtUp] lines written while it was down. */
   private fun cameBack(source: String, caughtUp: Int) {
     synchronized(this) { away += caughtUp }
@@ -344,5 +365,8 @@ class LiveTail(
     const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
+
+    /** The most last lines kept of a source for [Resume]: lines of one same time beyond that are rare. */
+    private const val KEPT = 1_000
   }
 }

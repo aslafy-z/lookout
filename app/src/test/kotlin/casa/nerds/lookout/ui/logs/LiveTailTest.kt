@@ -254,6 +254,24 @@ class LiveTailTest {
   }
 
   @Test
+  fun forcedReopenDoesNotDoubleALineStillInTheBatch() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].send(line(2, "b"))
+    runCurrent()
+    // "b" is sent but not delivered yet (the batch window) when the network changes.
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    f.opens[1].send(line(1, "a"))
+    f.opens[1].send(line(2, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("a", "b"), f.screen.map { it.text })
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
