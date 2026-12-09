@@ -101,14 +101,15 @@ The grammar, in the order a screen is checked against it:
    screen says the sentence of that kind, with its next step
    (`ReadFailure.line()`); a failure of no known kind keeps its own words.
    The page of what failed (the cluster page for the way to the API server,
-   a machine's page for its Talos API) tells it as a notice (see
-   "Notices"): a short title, the sentence, and the failure in its own
-   words folded under Technical details. A cause is told
+   a machine's page for its Talos API) shows the sentence with the failure
+   in its own words folded under Details (`ReadFailed`); a page on
+   `LoadContent` tells it as a notice (see "Notices"). A cause is told
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first; never for a chip in a row. A notice takes a wash of
+   what Now puts first and for a banner (a failing condition of an Argo CD
+   app); never for a chip in a row. A notice takes a wash of
    its tone instead (`NoticeColors`): a quarter of the strength of a status
    fill, under words in the neutral text colors, so it says the status
    without being the loudest thing on the page.
@@ -220,7 +221,8 @@ of the navigation bar stay as Material draws them.
   fill except a dot or the mark's square: one weight, so no icon weighs
   more than its neighbour.
 - Shown at 24 dp in a header and the navigation bar, at 20 dp inside a
-  row, a chip or a button.
+  row, a chip or a button. A notice's icon is 24 dp expanded, 20 dp compact
+  or inline, and 16 dp on a row, a note or a part of a partial result.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
   names the nature of the problem (stale, disconnected, denied, rejected,
@@ -821,9 +823,10 @@ none of them is read from another:
   It picks the icon and the default title.
 - **Tone**, the only input to its color: neutral (gray, a fact), positive
   (green, what a write answered), caution (amber), critical (red).
-- **Recovery**, the only input to its fixes: Lookout reads again by itself,
-  asking again may pass, a person has to change something, or nothing to do.
-  Amber does not mean Retry and red does not mean no Retry.
+- **Recovery**, which picks its fixes: Lookout reads again by itself (Retry
+  makes it sooner), asking again may pass, a person has to change something
+  (the fix opens where it is changed), or nothing to do. Amber does not mean
+  Retry and red does not mean no Retry.
 - **Freshness** of the content beside it: live, stale since a time, or
   missing.
 - **Scope**, where the cause lives: a page (or every page of a cluster), a
@@ -859,8 +862,8 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
   color over the container gray in light, 12 % in dark, `NoticeColors.wash`)
   and a 1 dp edge of the tone, a 24 dp icon, `titleMedium` and `bodyMedium`.
 - **Compact**, a page that keeps its last content: the same container on
-  the 16 dp gutter, one line high (the headline, the reason cut to a line,
-  the first fix at its end). A tap on the line unfolds the whole reason, the
+  the 16 dp gutter, one row folded (the headline and the reason, each cut to
+  a line, the first fix at its end). A tap on the line unfolds the whole reason, the
   details and every fix under it; the details are outside the tapped line,
   so they stay selectable. Stale content says when it was read ("Showing
   data from 14:02", `clockOf`) and how long ago ("12 min ago", `ageOf`), from
@@ -888,8 +891,12 @@ panel, the page) and the parts it covers show only a quiet placeholder.
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
 open them), and a fix the screen cannot do is not shown.
 
-A screen reader hears a notice as a live region, at once when the tone is
-critical and when idle otherwise. Field validation keeps Material's own
+A screen reader hears an expanded, compact or inline notice as a live
+region, at once when the tone is critical and when idle otherwise; the age
+of stale content is left out of it, so its count does not read the notice
+again every minute. On a page that reads the Talos API, the fix for refused
+credentials opens the Talos page, where the talosconfig is mended, and
+"See access" is not offered: the cluster's access is Kubernetes roles. Field validation keeps Material's own
 supporting text and is not a notice.
 
 ### Updating
