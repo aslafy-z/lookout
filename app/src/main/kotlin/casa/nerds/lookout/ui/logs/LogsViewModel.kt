@@ -82,7 +82,8 @@ data class LogLine(
   /**
    * The time a Go log or klog line carries, as written, to the microsecond where it has them: a
    * replay is matched on it, the same at every read, where [time] keeps the second on the phone's
-   * clock. Left out of [equals]: it tells again what [time] tells.
+   * clock. Left out of [equals] and [hashCode]: a line's equality is its text and the clock shown,
+   * which a pod log's resume and a line's identity in the list rely on; [Resume] compares it itself.
    */
   val stamp: String? = null,
   /**
@@ -190,7 +191,7 @@ data class LogLine(
       GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], stamp = it.groupValues[1]) }
       KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[3]), it.groupValues[4], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F", stamp = it.groupValues[2]) }
       JSON_TS.find(raw)?.let { m ->
-        val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrDefault(m.groupValues[1].substring(11, 19))
+        val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrElse { m.groupValues[1].drop(11).take(8) }
         return LogLine(time, raw, severe = JSON_LEVEL.containsMatchIn(raw))
       }
       return LogLine(null, raw)
