@@ -265,7 +265,9 @@ private data class LargeScene(
     val tapLabel = stringResource(if (tapTo == ListAnchor.COMPACT) R.string.pane_narrower else R.string.pane_wider)
     // Centred on the divider; on a fold it sits past it and past a hinge, in the gutter the page leaves it: nothing to grab lies on the crease.
     val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 + screen.foldGap else 0.dp
-    val along: Density.(Dp) -> IntOffset = { half -> IntOffset((state.listWidth.value.coerceAtLeast(0f) + (shift - half).toPx()).toInt().coerceAtLeast(0), 0) }
+    // Before the width is first set, the handle stands where the list is drawn: at its anchor.
+    val rest = with(density) { screen.anchors.getValue(anchor).toPx() }
+    val along: Density.(Dp) -> IntOffset = { half -> IntOffset(((state.listWidth.value.takeIf { it >= 0f } ?: rest) + (shift - half).toPx()).toInt().coerceAtLeast(0), 0) }
     Box(Modifier.align(Alignment.CenterStart).offset { along(DIVIDER_BAND / 2) }.width(DIVIDER_BAND).fillMaxHeight().then(dragged))
     val wider = screen.anchorBeside(anchor, wider = true).takeIf { it != anchor }
     val narrower = screen.anchorBeside(anchor, wider = false).takeIf { it != anchor }

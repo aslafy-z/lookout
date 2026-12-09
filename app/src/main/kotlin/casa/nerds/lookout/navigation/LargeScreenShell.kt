@@ -110,7 +110,7 @@ fun rememberLargeScreen(): LargeScreen {
         if (it.occlusionType == FoldingFeature.OcclusionType.FULL) Fold(vertical, start.toDp(), it.state == FoldingFeature.State.HALF_OPENED, (end - start).toDp())
         else Fold(vertical, ((start + end) / 2).toDp(), it.state == FoldingFeature.State.HALF_OPENED)
       }
-    LargeScreen.of(size.width.toDp(), size.height.toDp(), on, rtl)
+    LargeScreen.of(size.width.toDp(), size.height.toDp(), on, rtl).let { it.copy(pending = layout == null && it.twoPanes) }
   }
 }
 
@@ -122,8 +122,8 @@ private class HeldDraw {
   var known = false
 }
 
-/** The longest the first frame of two panes waits for the window's layout; it comes within about 300 ms. */
-private const val LAYOUT_WAIT_MS = 600L
+/** The longest the first frame of two panes waits for the window's layout: it comes within about 300 ms, later on a slow cold start. */
+private const val LAYOUT_WAIT_MS = 2000L
 
 /**
  * The tabs around [content], where [screen] puts them: Material's choice on a phone, a bar under

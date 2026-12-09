@@ -57,9 +57,10 @@ enum class ListAnchor {
  * and the widths the list rests at ([anchors], empty with one pane). [foldAt] is the vertical fold
  * the panes split on, from the start of the panes, and [foldGap] what a hinge hides past it;
  * [dockFold] the horizontal fold the dock's top sits on, from the top of the window, and
- * [dockFoldGap] what a hinge hides under it.
+ * [dockFoldGap] what a hinge hides under it. While [pending] a window of two panes does not know yet
+ * where its fold is: its panes are not composed, so none starts at a width it then leaves.
  */
-data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null, val foldGap: Dp = 0.dp, val dockFoldGap: Dp = 0.dp) {
+data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null, val foldGap: Dp = 0.dp, val dockFoldGap: Dp = 0.dp, val pending: Boolean = false) {
   companion object {
     /** The layout of a window of [width] by [height], with [fold] when it lies on one; [rtl]: the rail and the list are on the right. */
     fun of(width: Dp, height: Dp, fold: Fold? = null, rtl: Boolean = false): LargeScreen {

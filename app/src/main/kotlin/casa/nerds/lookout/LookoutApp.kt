@@ -297,6 +297,8 @@ fun LookoutApp() {
       },
       label = { TabLabel(it) },
     ) {
+      // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
+      if (screen.pending) return@Navigation
       CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan), LocalClusterSwitch provides switchCluster, LocalImportSpan provides importSpan) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
