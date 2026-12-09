@@ -546,7 +546,10 @@ DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
 itself when it has none or cannot be read, the workload of a merged log,
 the machine of a Talos log. The list that opens the log names its owner
 (`OwnedLog`), so both open together, and that is decided once: what the
-stack does later (a tab, the owner's arrow) never brings the owner back. A log opened from a
+stack does later (a tab, the owner's arrow) never brings the owner back.
+A link opens the log over its pod's page at once; the page of the pod's
+workload takes that place once the pod is read (`ownerUnder`), only while
+the pod's page is still right under the log. A log opened from a
 page (its pod, its workload, a ReplicaSet, a machine) goes back to that
 page, and is never put over a second copy of its owner. In two panes the
 owner is the page beside the list: under a docked log, closing the dock

@@ -38,3 +38,14 @@ fun MutableList<NavKey>.push(target: NavKey) {
     add(target.log)
   } else add(target)
 }
+
+/**
+ * [owner] takes the place of the page of [log]'s pod right under it, where a link opened the log
+ * ([Links.route]), once the pod is read. Anything else under the log stays: the person moved on.
+ */
+fun MutableList<NavKey>.ownerUnder(log: LogsKey, owner: NavKey) {
+  val at = lastIndexOf(log)
+  val pod = ObjectKey("Pod", log.namespace, log.name)
+  if (at < 2 || this[at - 1] != pod || owner == pod || !ownerGoesUnder(this[at - 2], owner)) return
+  this[at - 1] = owner
+}

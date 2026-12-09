@@ -102,6 +102,36 @@ class LogOwnerTest {
   }
 
   @Test
+  fun aLinkedLogGetsItsWorkloadInPlaceOfItsPod() {
+    val pod = ObjectKey("Pod", "media", podLog.name)
+    val linked = (listOf(Tabs) + Links.route(LinkTarget.Logs("media", podLog.name)).stack).toMutableList()
+    assertEquals(listOf(Tabs, pod, podLog), linked)
+    linked.ownerUnder(podLog, deployment)
+    assertEquals(listOf(Tabs, deployment, podLog), linked)
+    // A bare pod is its own owner: nothing changes.
+    val bare = stack(Tabs, pod, podLog).apply { ownerUnder(podLog, pod) }
+    assertEquals(listOf(Tabs, pod, podLog), bare)
+  }
+
+  @Test
+  fun aLateOwnerDoesNotLandBesideAListOpenedSince() {
+    val s = stack(Tabs, ObjectKey("Pod", "media", podLog.name), podLog)
+    s.openInPanes(Tabs, AlertsKey, docked = true, atRest = false)
+    s.ownerUnder(podLog, deployment) // the pod read answers
+    assertEquals(listOf(Tabs, AlertsKey, podLog), s)
+    assertEquals(TwoPanes(0, 1, dock = 2), largePanes(s, ::paneOf, ::docks, WidePlace.DOCK))
+  }
+
+  @Test
+  fun aLateOwnerLeavesAStackWithoutTheLogAlone() {
+    val back = stack(Tabs, ObjectKey("Pod", "media", podLog.name))
+    back.ownerUnder(podLog, deployment)
+    assertEquals(listOf(Tabs, ObjectKey("Pod", "media", podLog.name)), back)
+    val tab = stack(Tabs, podLog).apply { ownerUnder(podLog, deployment) }
+    assertEquals(listOf(Tabs, podLog), tab)
+  }
+
+  @Test
   fun aTalosLogOpenedFromItsMachineGetsNoMachineAfterATab() {
     val talos = TalosLogKey("10.0.0.2", "cp-1", null)
     val s = stack(Tabs, MachineKey(null, "cp-1"), talos)

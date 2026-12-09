@@ -88,7 +88,9 @@ import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
 import casa.nerds.lookout.navigation.openInPanes
+import casa.nerds.lookout.navigation.logOwner
 import casa.nerds.lookout.navigation.opened
+import casa.nerds.lookout.navigation.ownerUnder
 import casa.nerds.lookout.navigation.push
 import casa.nerds.lookout.navigation.rememberLargeScreen
 import casa.nerds.lookout.navigation.underDock
@@ -96,6 +98,7 @@ import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -160,6 +163,7 @@ import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.shell.ClosingShell
 import casa.nerds.lookout.ui.shell.ShellScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -204,6 +208,20 @@ fun LookoutApp() {
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
     tabs.requestScrollToPage(route.tab.ordinal)
+    // A log opens over its pod's page; the page of the pod's workload takes that place once the pod is read.
+    (route.stack.lastOrNull() as? LogsKey)?.let { log ->
+      scope.launch {
+        val pod =
+          try {
+            app.currentData()?.call(Priority.USER) { it.getPod(log.namespace, log.name) }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
+        pod?.let { backStack.ownerUnder(log, logOwner(it)) }
+      }
+    }
   }
   val pendingLink by app.links.pending.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }

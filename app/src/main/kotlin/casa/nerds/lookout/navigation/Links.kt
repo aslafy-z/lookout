@@ -111,7 +111,8 @@ object Links {
    * Where [target] opens. An object of an integration opens on the integration's screen, like
    * anywhere else in the app, and a Node on the page of its machine, which a machine link names
    * too, unless [catalog] says the cluster serves its kind at no version the screen knows.
-   * A log opens over its pod's page, so Back from it lands there before anything is read.
+   * A log opens over its pod's page, so Back from it lands there before anything is read; the
+   * page of the pod's workload takes that place once the pod is read ([ownerUnder]).
    */
   fun route(target: LinkTarget, catalog: ApiCatalog? = null): LinkRoute =
     when (target) {
