@@ -274,6 +274,8 @@ private fun subtitle(state: EventsUiState): String =
       // A stream that follows the cluster says nothing; one that does not says how far behind it is.
       val behind =
         when {
+          // The notice above the rows says it, with its time and why.
+          state.problem != null -> null
           // Saved events carry their time, so they cannot pass for the current ones.
           state.stale && state.asOf != null ->
             stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))

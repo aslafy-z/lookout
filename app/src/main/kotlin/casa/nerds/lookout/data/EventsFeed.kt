@@ -68,6 +68,9 @@ class EventsFeed(
   // Kept across restarts of the watch, so a screen opened again shows them at once.
   private val events = LinkedHashMap<String, KubeEvent>()
   private var listedAt: Long? = null
+
+  /** Since when the events are not followed, kept across restarts of the watch (a Retry, a screen opened again). */
+  private var lostAt: Long? = null
   private var skipped = 0
   private val restarts = MutableStateFlow(0)
 
@@ -118,6 +121,7 @@ class EventsFeed(
       cleared = false
       events.clear()
       listedAt = null
+      lostAt = null
       skipped = 0
     }
     if (events.isEmpty()) {
@@ -132,6 +136,7 @@ class EventsFeed(
     var saving: Job? = null
     var batching: Job? = null
     fun publish(done: Boolean = false) {
+      lostAt = null
       current = current.copy(events = events.values.toList(), connected = true, problem = null, since = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
       trySend(current)
       // One write per SAVE_DELAY, of what is known by then: a busy cluster publishes without a pause to wait for.
@@ -196,8 +201,7 @@ class EventsFeed(
             events = events.values.toList().takeIf { events.isNotEmpty() },
             connected = false,
             problem = diagnosis?.of(e) ?: ReadFailure.of(e),
-            // Followed until now if the watch ran; else as old as the last list.
-            since = current.since ?: if (current.connected) System.currentTimeMillis() else listedAt,
+            since = lostSince(lostAt, current.connected, listedAt, System.currentTimeMillis()).also { lostAt = it },
             stale = versions == null,
             asOf = listedAt,
             generation = generation,
@@ -230,3 +234,10 @@ class EventsFeed(
       if (events.size <= SNAPSHOT_EVENTS) events.toList() else events.sortedByDescending { it.lastSeen ?: java.time.Instant.MIN }.take(SNAPSHOT_EVENTS)
   }
 }
+
+/**
+ * Since when events stop being followed, after a failure: the time it was first lost ([lost]),
+ * kept through the tries that follow; else now if the watch was [connected] until now; else
+ * the time of the last list.
+ */
+internal fun lostSince(lost: Long?, connected: Boolean, listedAt: Long?, now: Long): Long? = lost ?: if (connected) now else listedAt
