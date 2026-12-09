@@ -335,6 +335,33 @@ the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
 health glyph in front where the object says something of its health.
 
+A list whose rows are of several kinds (Search's results, pinned and recent
+objects, the objects of a Helm release) starts every row with its kind, in
+the kind column (`KindColumn` in `ui/components/Rows.kt`), whatever the
+kind: built in, of an integration or of any CRD. The line under the name
+then says the namespace and nothing for a cluster-scoped object, so the
+kind is never said twice. The label (`kube/KindLabel.kt`) is at most two
+lines of 8 letters, in `labelMedium` and the second text color:
+
+1. The short name Lookout types the kind as: `deploy`, `svc`, `pvc`, `hpa`.
+2. Else the kind in lowercase when it fits a line: `pod`, `restore`,
+   `nodepool`.
+3. Else, for a kind of three words or more, their initials, as kubectl
+   short names go: VerticalPodAutoscaler is `vpa`,
+   CustomResourceDefinition `crd`.
+4. Else its words, one a line; a word longer than a line keeps its first
+   letters up to a consonant before a vowel, six at most, and a period:
+   Application is `applic.`, ClusterRepository `cluster` over `repos.`.
+
+The column is 5 times the size of its text wide, so it holds a line of 8
+letters at any font scale (on a phone 360 dp wide at 1.3, the name keeps
+about 20 letters), and the names of a list start in one column. Its width
+follows the size of its text, not a width in sp: Android scales a large
+size less than a small one. A screen reader reads the whole kind.
+A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
+column out: its title or its query names the kind. Talos resource types
+take the column too, with "Talos" in it.
+
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -20,13 +21,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KindLabel
 import casa.nerds.lookout.ui.theme.Corners
 
 /** The line between two rows of a flat list. */
@@ -51,10 +55,10 @@ fun <T> FlatRows(items: List<T>, modifier: Modifier = Modifier, row: @Composable
 
 /**
  * A row of a list that opens what it names, as Search lists objects: flat on the page, at least
- * 48 dp high, a pressed shape when tapped. [leading] is a kind or a health glyph, [content] the
- * name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A row
- * that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
- * unfold passes [Alignment.Top], so its glyph stays by its name.
+ * 48 dp high, a pressed shape when tapped. [leading] is a [KindColumn] or a health glyph,
+ * [content] the name and the line under it, [trailing] what acts on the row alone (a copy menu,
+ * Show). A row that names nothing to open passes [enabled] false and takes no tap. A row whose
+ * lines can unfold passes [Alignment.Top], so its glyph stays by its name.
  */
 @Composable
 fun ListRow(
@@ -74,6 +78,31 @@ fun ListRow(
     }
   }
 }
+
+/**
+ * The kind column of a [ListRow] naming an object: [kind] as [KindLabel] writes it, read in full by
+ * a screen reader.
+ */
+@Composable
+fun KindColumn(kind: String) {
+  KindColumn(KindLabel.of(kind), Modifier.semantics { contentDescription = kind })
+}
+
+/**
+ * The first column of a [ListRow] whose rows are of several kinds: [label] on at most two lines,
+ * in a width of [KIND_COLUMN] times the label's font size, so the [KindLabel.LETTERS] letters of a
+ * line fit at any font scale and the names of a list start in one column. The width follows the
+ * label's own size: Android scales a large size less than a small one, so a width in sp would not.
+ */
+@Composable
+fun KindColumn(label: String, modifier: Modifier = Modifier) {
+  val style = MaterialTheme.typography.labelMedium
+  val width = with(LocalDensity.current) { style.fontSize.toDp() } * KIND_COLUMN
+  Text(label, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = KindLabel.LINES, overflow = TextOverflow.Ellipsis, modifier = modifier.width(width))
+}
+
+/** Font sizes of `labelMedium` that hold a line of [KindLabel.LETTERS] lowercase letters, the widest ("download") with room to spare. */
+private const val KIND_COLUMN = 5f
 
 /** A [SwitchRow] whose second line is the plain sentence [supporting]. */
 @Composable

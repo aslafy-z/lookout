@@ -296,7 +296,7 @@ private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSumma
 /** An object the manifest names: with [target], it opens the object's page; without, the kind is not one the cluster serves and the row is data. */
 @Composable
 private fun ObjectRow(o: HelmObject, target: ObjectKey?, navigate: (NavKey) -> Unit) {
-  CephRow(name = o.name, detail = listOfNotNull(o.kind, target?.namespace ?: o.namespace).joinToString(" · "), onClick = target?.let { { navigate(it) } })
+  CephRow(name = o.name, detail = target?.namespace ?: o.namespace, kind = o.kind, onClick = target?.let { { navigate(it) } })
 }
 
 /**

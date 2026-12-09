@@ -350,7 +350,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
   keyboard. An empty search browses: every indexed kind and every
-  namespace with their counts, then pinned and recent objects. Chips take
+  namespace with their counts, then pinned and recent objects. A row of
+  objects, found, pinned or recent, starts with its kind (`deploy`,
+  `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
+  under the name. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
