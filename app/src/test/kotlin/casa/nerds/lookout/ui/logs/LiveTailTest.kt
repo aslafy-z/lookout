@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ContainerState
@@ -542,19 +543,42 @@ class LiveTailTest {
   @Test
   fun theRowSaysHowTheStreamsStand() {
     val now = t0.plusSeconds(60)
-    assertNull(tailStatus(emptyMap(), paused = false, held = 0, lastLineAt = null, reconnected = null, now = now))
+    assertNull(tailStatus(emptyMap(), paused = false, held = 0, lastLineAt = null, reconnected = null, now = now, lines = true))
     val live = mapOf("a" to TailState.Live, "b" to TailState.Live)
-    assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, null, now))
-    assertEquals(TailStatus.Paused(42), tailStatus(live, true, 42, t0, null, now))
+    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, 0, t0, null, now, lines = true))
+    assertEquals(TailStatus.Paused(42), tailStatus(live, true, 42, t0, null, now, lines = true))
     // Paused and down: the row says down, so a paused log is never taken for a broken one, or the reverse.
-    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), true, 3, t0, null, now))
-    assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(1), 2), now))
-    assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(10), 2), now))
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), true, 3, t0, null, now, lines = true))
+    assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(1), 2), now, lines = true))
+    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(10), 2), now, lines = true))
     val oneDown = mapOf("a" to TailState.Live, "b" to TailState.Ended(TailEnd.Deleted))
-    assertEquals(TailStatus.Pods(1, 2, listOf("b" to TailState.Ended(TailEnd.Deleted))), tailStatus(oneDown, false, 0, t0, null, now))
-    assertEquals(TailStatus.Reconnecting(t0), tailStatus(mapOf("a" to TailState.Reconnecting(t0, 1)), false, 0, t0, null, now))
-    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), false, 0, t0, null, now))
-    assertEquals(TailStatus.Ended(TailEnd.Exited(1, t0)), tailStatus(mapOf("a" to TailState.Ended(TailEnd.Exited(1, t0))), false, 0, t0, null, now))
+    assertEquals(TailStatus.Pods(1, 2, listOf("b" to TailState.Ended(TailEnd.Deleted))), tailStatus(oneDown, false, 0, t0, null, now, lines = true))
+    assertEquals(TailStatus.Reconnecting(t0), tailStatus(mapOf("a" to TailState.Reconnecting(t0, 1)), false, 0, t0, null, now, lines = true))
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), false, 0, t0, null, now, lines = true))
+    assertEquals(TailStatus.Ended(TailEnd.Exited(1, t0)), tailStatus(mapOf("a" to TailState.Ended(TailEnd.Exited(1, t0))), false, 0, t0, null, now, lines = true))
+  }
+
+  @Test
+  fun aLiveRowNeverSaysNoLinesOverLinesShown() {
+    val live = mapOf("a" to TailState.Live)
+    val now = t0.plusSeconds(60)
+    // The log was read before its stream opened, and the stream has sent nothing since.
+    val waiting = tailStatus(live, false, 0, lastLineAt = null, reconnected = null, now = now, lines = true) as TailStatus.Live
+    assertEquals(R.string.tail_live_waiting, liveText(waiting))
+    assertEquals(R.string.tail_live, liveText(tailStatus(live, false, 0, lastLineAt = null, reconnected = null, now = now, lines = false) as TailStatus.Live))
+    assertEquals(R.string.tail_live_ago, liveText(tailStatus(live, false, 0, lastLineAt = t0, reconnected = null, now = now, lines = true) as TailStatus.Live))
+  }
+
+  @Test
+  fun anotherLogForgetsTheLastLineOfTheOneBefore() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertTrue(f.tail.lastLineAt.value != null)
+    f.tail.start(listOf("web"))
+    assertNull(f.tail.lastLineAt.value)
   }
 
   @Test

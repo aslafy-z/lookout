@@ -168,7 +168,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       value = Instant.now()
     }
   }
-  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now)
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
   // A stream open with nothing to say, over, or failed ends the wait: the empty log and its last row say the rest.
   val settled by vm.settled.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {

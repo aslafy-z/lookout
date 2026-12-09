@@ -94,7 +94,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       value = Instant.now()
     }
   }
-  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now)
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
 
   val docked = LocalDock.current?.expanded == false
   val pods = if (state.history) state.shownPods else state.allPods

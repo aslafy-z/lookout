@@ -185,7 +185,7 @@ class LiveTail(
 
   private val _lastLineAt = MutableStateFlow<Instant?>(null)
 
-  /** When the last line of any source came in. */
+  /** When the last line of any source came in since [start]: null while the streams sent none. */
   val lastLineAt: StateFlow<Instant?> = _lastLineAt.asStateFlow()
 
   private val jobs = HashMap<String, Job>()
@@ -272,6 +272,7 @@ class LiveTail(
     _states.value = emptyMap()
     _reconnected.value = null
     _settled.value = false
+    _lastLineAt.value = null
   }
 
   /** Closes every stream and keeps how each stood, to [reopen] them later; none opens meanwhile. */

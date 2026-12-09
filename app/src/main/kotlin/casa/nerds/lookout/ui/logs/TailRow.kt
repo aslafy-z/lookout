@@ -28,8 +28,8 @@ import kotlinx.coroutines.delay
 
 /** What a live log's last row says of its streams. */
 sealed interface TailStatus {
-  /** Every stream is open; the last line came at [lastLineAt] (null: none yet). */
-  data class Live(val lastLineAt: Instant?) : TailStatus
+  /** Every stream is open; the last line came at [lastLineAt] (null: none since they opened), and the log holds [lines] or none. */
+  data class Live(val lastLineAt: Instant?, val lines: Boolean) : TailStatus
 
   /** A person paused it; [newLines] came since and wait. */
   data class Paused(val newLines: Int) : TailStatus
@@ -56,19 +56,20 @@ const val RECONNECTED_MS = 5_000L
 /**
  * The row of a live log: what its streams ([states], one per source) do now, [paused] by a
  * person with [held] lines waiting (while the streams flow), a reconnect that came through
- * within [RECONNECTED_MS] of [now]. Null when nothing streams (a history, a previous run).
+ * within [RECONNECTED_MS] of [now], whether the log holds [lines] (read before its streams
+ * opened, or sent by them). Null when nothing streams (a history, a previous run).
  */
-fun tailStatus(states: Map<String, TailState>, paused: Boolean, held: Int, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant): TailStatus? {
+fun tailStatus(states: Map<String, TailState>, paused: Boolean, held: Int, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant, lines: Boolean): TailStatus? {
   if (states.isEmpty()) return null
-  val streams = streamStatus(states, lastLineAt, reconnected, now)
+  val streams = streamStatus(states, lastLineAt, reconnected, now, lines)
   // Paused says so while the streams flow; a stream that is down says so even then, so the two are never mistaken.
   return if (paused && (streams is TailStatus.Live || streams is TailStatus.Reconnected)) TailStatus.Paused(held) else streams
 }
 
-private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant): TailStatus {
+private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant, lines: Boolean): TailStatus {
   val all = states.values
   if (all.all { it == TailState.Live }) {
-    return if (reconnected != null && Duration.between(reconnected.at, now).toMillis() < RECONNECTED_MS) TailStatus.Reconnected(reconnected.away) else TailStatus.Live(lastLineAt)
+    return if (reconnected != null && Duration.between(reconnected.at, now).toMillis() < RECONNECTED_MS) TailStatus.Reconnected(reconnected.away) else TailStatus.Live(lastLineAt, lines)
   }
   val live = all.count { it == TailState.Live }
   if (states.size > 1 && live > 0) return TailStatus.Pods(live, states.size, states.filterValues { it != TailState.Live }.toList().sortedBy { it.first })
@@ -105,7 +106,7 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
               }
             }
             HealthGlyph(Health.OK, Modifier.padding(end = 8.dp))
-            RowText(status.lastLineAt?.let { stringResource(R.string.tail_live_ago, ObjectFacts.age(Duration.between(it, now))) } ?: stringResource(R.string.tail_live))
+            RowText(status.lastLineAt?.let { stringResource(R.string.tail_live_ago, ObjectFacts.age(Duration.between(it, now))) } ?: stringResource(liveText(status)))
           }
           is TailStatus.Reconnected -> RowText(if (status.away == 0) stringResource(R.string.tail_reconnected) else pluralStringResource(R.plurals.tail_reconnected_away, status.away, status.away))
           is TailStatus.Reconnecting -> RowText(stringResource(R.string.tail_reconnecting, LogLine.clock(status.since)))
@@ -122,6 +123,17 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
       }
   }
 }
+
+/**
+ * What a live row says: the age of the last line its streams sent, else that it waits for new
+ * lines under the ones read before the streams opened, else that the log has no line at all.
+ */
+internal fun liveText(status: TailStatus.Live): Int =
+  when {
+    status.lastLineAt != null -> R.string.tail_live_ago
+    status.lines -> R.string.tail_live_waiting
+    else -> R.string.tail_live
+  }
 
 @Composable
 private fun endText(end: TailEnd): String =
