@@ -47,6 +47,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
@@ -1058,6 +1060,9 @@ private val TILE_GAP = 8.dp
 internal fun tilesPerRow(width: Dp?, short: Boolean = false): Int =
   if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / ((if (short) TILE_SHORT_WIDTH else TILE_MIN_WIDTH) + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
 
+/** The least size of a tile's count, as a share of its own: still read at a glance. */
+private const val TILE_COUNT_LEAST = 0.7f
+
 /** The width of a tile in a short window: its count and a label of one word or two. */
 private val TILE_SHORT_WIDTH = 84.dp
 
@@ -1090,7 +1095,14 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-      Text(value, style = MaterialTheme.typography.number, color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
+      // On a large screen a narrow tile sets its count smaller rather than cut it.
+      if (LocalPane.current.large) {
+        val style = MaterialTheme.typography.number
+        BasicText(value, style = style.copy(color = ink), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
+      } else {
+        Text(value, style = MaterialTheme.typography.number, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      }
       Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
