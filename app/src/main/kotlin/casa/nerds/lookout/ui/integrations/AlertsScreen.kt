@@ -101,7 +101,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
       }
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.alerts) { (am, alerts) ->
+          LoadContent(data.alerts, navigate) { (am, alerts) ->
             val counts = remember(alerts) { AlertGroups.counts(alerts) }
             val inState = remember(alerts, state) { AlertGroups.filter(alerts, state, emptySet()) }
             val present = remember(inState) { AlertGroups.severities(inState) }
