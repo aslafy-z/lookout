@@ -5,6 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import casa.nerds.lookout.ui.components.foldHalf
+import casa.nerds.lookout.navigation.LocalPane
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -22,7 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +41,7 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +61,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -234,10 +245,36 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
   var finding by remember { mutableStateOf(false) }
+  // In a book the editor keeps to the half of the pane that opened it, the other half dimmed: no line bends over the hinge.
+  val pane = LocalPane.current
+  val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+  val half = pane.span?.let { span -> pane.fold?.takeIf { pane.book }?.let { foldHalf(window, span.first, span.second, it) } }
 
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val background = MaterialTheme.colorScheme.surface
     val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // The keyboard goes before the leave question opens, so the question opens where it stays.
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val keyboardDown by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
+    // A keyboard that never leaves (a hardware keyboard's toolbar keeps an inset) must not hide the question.
+    var keyboardWaited by remember { mutableStateOf(false) }
+    LaunchedEffect(leaving) {
+      keyboardWaited = false
+      if (leaving) {
+        delay(KEYBOARD_WAIT_MS)
+        keyboardWaited = true
+      }
+    }
+    val ask = {
+      if (!draft.untouched) {
+        keyboard?.hide()
+        focusManager.clearFocus()
+      }
+      close()
+    }
     SideEffect {
       // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
       (view.parent as? DialogWindowProvider)?.window?.let { window ->
@@ -248,66 +285,69 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
       }
     }
-    Surface(color = background, modifier = Modifier.fillMaxSize()) {
-      Column(Modifier.systemBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
-          Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Box(Modifier.fillMaxSize()) {
+      if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
+      Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
+        Column(Modifier.systemBarsPadding().imePadding()) {
+          Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
+            Column(Modifier.weight(1f)) {
+              Text(title, style = MaterialTheme.typography.titleMedium)
+              Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
           }
-          IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
-        }
-        if (finding) {
-          val field = remember { FocusRequester() }
-          LaunchedEffect(Unit) { field.requestFocus() }
-          YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
-            finding = false
-            find.query = ""
+          if (finding) {
+            val field = remember { FocusRequester() }
+            LaunchedEffect(Unit) { field.requestFocus() }
+            YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
+              finding = false
+              find.query = ""
+            }
           }
-        }
-        banner()
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val focus = remember { FocusRequester() }
-        Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, Modifier.weight(1f))
-        if (problem == null && hint != null) {
-          Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
-        }
-        problem?.let { (line, message) ->
-          // A tap puts the cursor on the line, which scrolls it into view.
-          val goTo =
-            line?.let { at ->
-              Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                draft.goTo(at)
-                val _ = runCatching { focus.requestFocus() }
-              }
-            } ?: Modifier
-          Text(
-            message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier =
-              Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.errorContainer)
-                .then(goTo)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-          )
-        }
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
-            Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
-            listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-            Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
-            Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          banner()
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          val focus = remember { FocusRequester() }
+          Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, Modifier.weight(1f))
+          if (problem == null && hint != null) {
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
+          }
+          problem?.let { (line, message) ->
+            // A tap puts the cursor on the line, which scrolls it into view.
+            val goTo =
+              line?.let { at ->
+                Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                  draft.goTo(at)
+                  val _ = runCatching { focus.requestFocus() }
+                }
+              } ?: Modifier
+            Text(
+              message,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onErrorContainer,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .background(MaterialTheme.colorScheme.errorContainer)
+                  .then(goTo)
+                  .heightIn(min = 48.dp)
+                  .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+          }
+          Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+              Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+              Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+              listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+              Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+              Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+              Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            }
           }
         }
       }
     }
-    if (leaving) {
-      AlertDialog(
+    if (leaving && (keyboardDown || keyboardWaited)) {
+      PaneDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.yaml_leave_title)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.yaml_leave_discard)) } },
@@ -418,3 +458,6 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
   }
 
 private const val READ_AFTER_MS = 250L
+
+/** How long the YAML leave question waits for the keyboard to go before it opens anyway. */
+private const val KEYBOARD_WAIT_MS = 700L

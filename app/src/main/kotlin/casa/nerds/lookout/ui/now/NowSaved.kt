@@ -35,7 +35,7 @@ fun NowUiState.Ready.read(part: NowPart): NowUiState.Ready = if (part in saved) 
  * answer. Otherwise they stay until then, which is what a cold start opens on.
  */
 fun NowUiState.Ready.assessed(items: List<AttentionItem>, at: Long, failedMeanwhile: Boolean): NowUiState.Ready {
-  val live = copy(core = items, savedAt = null, readAt = at)
+  val live = copy(core = items.withMessagesOf(core), savedAt = null, readAt = at)
   return if (failedMeanwhile) live.without(saved) else live
 }
 
@@ -65,3 +65,20 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }
   }
+
+/**
+ * These items with the scheduler's message the same pod had in [shown] (the snapshot, or the read
+ * before) where they carry none yet: the pods' table lines have no message, which comes once the
+ * pods are read whole. Its row keeps its words and its height in between. A replacement pod starts
+ * with none; a pod that is not read whole again (past the pods read whole per poll, or its read
+ * failed) keeps its own last message.
+ */
+internal fun List<AttentionItem>.withMessagesOf(shown: List<AttentionItem>?): List<AttentionItem> {
+  val messages = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().mapNotNull { u -> u.message?.let { u.said to it } }.toMap()
+  if (messages.isEmpty()) return this
+  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null) messages[item.said]?.let { item.copy(message = it) } ?: item else item }
+}
+
+/** The workload and the pod the scheduler's message is read from. */
+private val AttentionItem.Unschedulable.said
+  get() = workload to pods.firstOrNull()?.metadata?.let { it.namespace to it.name }

@@ -58,6 +58,8 @@ sealed interface FleetUiState {
 
   data class Ready(
     val cluster: String,
+    /** The key of the cluster the machines are of: for a moment after a switch, the one before. */
+    val key: String,
     /** Null until the node list answered once. */
     val machines: List<FleetMachine>? = null,
     /** The pods by the machine they run on, for rows painted after the pod list arrived. */
@@ -189,7 +191,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
-            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context)
+            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context, cluster.key)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->

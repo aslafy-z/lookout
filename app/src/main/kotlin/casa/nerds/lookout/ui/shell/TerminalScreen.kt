@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,7 +60,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding(navigationBar = LocalPane.current.large)) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val smaller = stringResource(R.string.shell_font_smaller)
       val larger = stringResource(R.string.shell_font_larger)
@@ -75,7 +77,9 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
       }
       ShellMenu(key, state.container) { debugSheet = true }
     }
-    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+    // In a pane the first column keeps off the divider, or the hinge in a book; the margin takes the grid's color.
+    val inPane = if (LocalPane.current.span != null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(start = 8.dp) else Modifier
+    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).then(inPane))
     if (state.live) {
       TerminalKeysRow(
         ctrl = terminal.ctrl,

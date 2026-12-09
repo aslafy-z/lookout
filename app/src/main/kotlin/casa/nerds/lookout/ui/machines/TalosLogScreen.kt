@@ -40,9 +40,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.logs.LogLine
+import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,7 +171,10 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
   // A stream open with nothing to say, over, or failed ends the wait: the empty log and its last row say the rest.
   val settled by vm.settled.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.service ?: stringResource(R.string.machine_dmesg_title), key.machine, onBack)
+    val title = key.service ?: stringResource(R.string.machine_dmesg_title)
+    // In the dock the title shares the row of the dock's controls.
+    val docked = LocalDock.current?.expanded == false
+    if (!docked) ScreenHeader(title, key.machine, onBack)
     LogPane(
       lines = state.lines,
       filter = state.filter,
@@ -185,6 +190,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       // Kernel messages have no service: the file says what they are, as talosctl names them.
       exportName = listOf(key.machine, key.service ?: "dmesg"),
       reading = stringResource(R.string.logs_connecting, key.machine),
+      head = if (docked) { { DockTitle(title, key.machine) } } else null,
     )
   }
 }
