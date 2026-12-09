@@ -86,6 +86,8 @@ data class AccessView(
   val namespaces: List<String>,
   /** Nodes can be listed. */
   val nodes: Boolean,
+  /** The lists refused across the cluster so far: read in the namespaces instead, or not at all. */
+  val refused: Set<Listed> = emptySet(),
 ) {
   val limited: Boolean
     get() = !everyNamespace || !nodes
@@ -100,6 +102,9 @@ data class AccessView(
 class Access(private val server: String, private val http: OkHttpClient, private val namespaces: suspend () -> List<String>) {
   /** The lists refused across the cluster. */
   private val refused = ConcurrentHashMap.newKeySet<Listed>()
+
+  /** The API server's first 403 for each list refused across the cluster, the cause of a later refusal. */
+  private val refusals = ConcurrentHashMap<Listed, KubeApiException>()
   private val rules = ConcurrentHashMap<String, NamespaceRules>()
   private val learning = Mutex()
   @Volatile private var asked = false
@@ -112,16 +117,16 @@ class Access(private val server: String, private val http: OkHttpClient, private
    */
   suspend fun <T> perScope(what: Listed, read: suspend (namespace: String?) -> T): Map<String?, T> {
     askOnce()
-    var said: KubeApiException? = null
     if (what !in refused) {
       try {
         return mapOf(null to read(null))
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
+        refusals.putIfAbsent(what, e)
         refused += what
-        said = e
       }
     }
+    val said = refusals[what]
     if (!what.namespaced) throw ListRefusedException(what, said)
     val answers: Map<String?, T> = coroutineScope {
       namespaces()
@@ -150,7 +155,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** What is known of the access by now, asking the API server first when nothing was asked yet. */
   suspend fun view(): AccessView {
     askOnce()
-    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused)
+    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.toSet())
   }
 
   /**

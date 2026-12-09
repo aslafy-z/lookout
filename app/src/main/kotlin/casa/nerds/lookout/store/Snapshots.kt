@@ -18,8 +18,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** A tile of Now whose list may be refused. */
-enum class NowTile { NODES, PODS, WARNINGS, APPS, CEPH }
+/** A part of Now whose list may be refused: a tile, or [INTEGRATIONS], the lists of the integrations in use. */
+enum class NowTile { NODES, PODS, WARNINGS, APPS, CEPH, INTEGRATIONS }
 
 /** Counts of the Now tiles; each is null until its call answers, or while its list is [NowSummary.refused]. */
 @Serializable

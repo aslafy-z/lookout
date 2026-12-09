@@ -9,6 +9,7 @@ import android.content.Context
 import android.net.NetworkCapabilities
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
@@ -25,6 +26,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
+import java.util.Collections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -90,11 +92,11 @@ object NowRefresh {
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
     data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
-    // Nodes the credentials may not list leave the pods to look at; their tile says so.
+    // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so.
     val nodesRefused = NowRefusals.refused(data.nodes.state.value)
     val nodes = if (nodesRefused) emptyList<KubeNode>() else data.nodes.fresh(start)
-    val lines = data.pods.fresh(start).map { it.asPod() }
-    val limited = async { runCatching { data.call(Priority.BACKGROUND) { it.access.view() }.limited }.getOrDefault(false) }
+    val podsRefused = NowRefusals.refused(data.pods.state.value)
+    val lines = if (podsRefused) emptyList() else data.pods.fresh(start).map { it.asPod() }
     // Null when the credentials may not read events in any namespace.
     val warnings =
       async {
@@ -107,6 +109,7 @@ object NowRefresh {
     val whole =
       Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
     val failed = mutableSetOf<IntegrationKind>()
+    val refused = Collections.synchronizedSet(mutableSetOf<NowTile>())
     suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
       if (on(kind) == null) null
       else
@@ -114,8 +117,9 @@ object NowRefresh {
           read()
         } catch (e: CancellationException) {
           throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
           failed += kind
+          if (data.failure(e).kind == FailureKind.FORBIDDEN) refused += if (kind == IntegrationKind.ARGO_CD) NowTile.APPS else if (kind == IntegrationKind.ROOK_CEPH) NowTile.CEPH else NowTile.INTEGRATIONS
           null
         }
     suspend fun <T> listed(kind: IntegrationKind, resource: Resource<T>): T? =
@@ -163,8 +167,9 @@ object NowRefresh {
       velero = velero.await(),
       kopiur = kopiur.await(),
       failed = failed,
-      refused = setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.WARNINGS.takeIf { warned == null }),
-      limited = limited.await(),
+      refused = refused + setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }),
+      // Read last: the lists refused across the cluster are known once every read above was made.
+      limited = runCatching { NowRefusals.limited(data.call(Priority.BACKGROUND) { it.access.view() }) }.getOrDefault(false),
     )
   }
 

@@ -236,13 +236,13 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull(NowRefusals::nodes).distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
+      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
         val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
         update { it.withRows(fresh) }
       }
     }
     launch {
-      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
+      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         // Sorting a cluster's pods by machine is the long part: off the main thread.
         val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
         update { s -> s.copy(podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }

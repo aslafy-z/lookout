@@ -828,7 +828,13 @@ class ClusterData(
       val kube = kube()
       val bound = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }.filter { it.status.phase == "Bound" }
       if (bound.isEmpty()) return@Resource VolumeUse()
-      val nodes = kube.access.list(Listed.NODES) { kube.listNodes().items }
+      // Without the nodes no kubelet can be asked: told as refused, as the claim's page says.
+      val nodes =
+        try {
+          kube.access.list(Listed.NODES) { kube.listNodes().items }
+        } catch (_: ListRefusedException) {
+          emptyList()
+        }
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
       if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
       VolumeStats.read(kube, ready, bound)
@@ -1146,7 +1152,7 @@ class ClusterData(
   val talosEvents =
     TalosEventsFeed(
       scope,
-      machines = { nodes.state.mapNotNull { it.value }.first().filter { it.runsTalos && it.internalIp != null }.map { it.metadata.name to it.internalIp!! }.sortedBy { it.first } },
+      machines = { nodes.state.first { it.value != null || it.refused }.value.orEmpty().filter { it.runsTalos && it.internalIp != null }.map { it.metadata.name to it.internalIp!! }.sortedBy { it.first } },
       stream = { node, after -> talos().events(node, TalosEventsFeed.TAIL, after) },
     )
 

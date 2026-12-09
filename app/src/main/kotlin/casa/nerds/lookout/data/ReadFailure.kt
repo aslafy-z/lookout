@@ -125,7 +125,8 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     private fun kindOf(chain: List<Throwable>): FailureKind {
       for (c in chain) {
         when (c) {
-          is ListRefusedException -> return FailureKind.FORBIDDEN
+          // Refused without a 403 of its own (an access review said so); with one, the 403 tells its kind.
+          is ListRefusedException -> if (c.cause == null) return FailureKind.FORBIDDEN
           is KubeApiException ->
             return when {
               c.code == 401 -> FailureKind.CREDENTIALS

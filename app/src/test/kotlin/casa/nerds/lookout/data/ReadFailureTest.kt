@@ -3,6 +3,8 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.kube.ResolvedContext
@@ -193,6 +195,10 @@ class ReadFailureTest {
     assertEquals(FailureKind.CERTIFICATE_ENDED, kind(KubeApiException(401, "Unauthorized"), certificateEnded = true))
     assertEquals(FailureKind.FORBIDDEN, kind(KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
+    // A list refused is told by its 403 when it had one: no credentials reaching the server is not a refusal.
+    assertEquals(FailureKind.FORBIDDEN, kind(ListRefusedException(Listed.NODES)))
+    assertEquals(FailureKind.FORBIDDEN, kind(ListRefusedException(Listed.NODES, KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\""))))
+    assertEquals(FailureKind.CREDENTIALS, kind(ListRefusedException(Listed.NODES, KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\""))))
     assertEquals(FailureKind.SERVER, kind(KubeApiException(503, "HTTP 503: upstream connect error")))
     assertEquals(FailureKind.SERVER, kind(KubeApiException(500, "etcdserver: request timed out")))
     val gone = ReadFailure.of(KubeApiException(404, "pods \"web-1\" not found"))

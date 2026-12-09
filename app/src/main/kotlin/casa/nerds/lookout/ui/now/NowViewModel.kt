@@ -422,7 +422,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // Nodes the credentials may not list are none for the items, and their tile says so instead of a count.
-      data.nodes.state.mapNotNull { l -> NowRefusals.nodes(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
+      data.nodes.state.mapNotNull { l -> NowRefusals.listed(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
         nodes = n
         update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }.takeUnless { refused }, nodes = n.size.takeUnless { refused }).refusing(NowTile.NODES, refused)) }
         reassess()
@@ -430,9 +430,16 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
     launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
-    launch { data.access.state.mapNotNull { it.value?.limited }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } } }
+    launch { data.access.state.mapNotNull { it.value?.let(NowRefusals::limited) }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } } }
     launch {
-      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
+      // A list refused across the cluster is learned when it is first read: the access is looked at again after each read.
+      combine(data.cronJobsOfJobs.state, data.shortWorkloads.state, data.pendingClaims.state, data.cronJobs.state) { a, b, c, d -> listOf(a.fetchedAt, b.fetchedAt, c.fetchedAt, d.fetchedAt, a.error, b.error, c.error, d.error) }
+        .distinctUntilChanged()
+        .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }
+    }
+    launch {
+      // Pods the credentials may not list in any namespace are none: the other lists are still looked at, and the tile says so.
+      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
         update { it.copy(summary = it.summary.withPods(light)) }
@@ -481,7 +488,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
-          followed(
+          val reads =
             listOfNotNull(
               data.alerts.takeIf { alerts },
               data.argoApps.takeIf { argo },
@@ -497,7 +504,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               data.scrapeTrouble.takeIf { scrapes },
               data.helmReleases.takeIf { helm },
             )
-          )
+          followed(reads)
           update {
             val m = it.summary
             it.copy(
@@ -551,6 +558,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
             if (ceph) launch { followCeph(data, update) }
             if (ceph) launch { followRefusal(data.cephClusters.state, NowTile.CEPH, update) }
+            if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { NowRefusals.refused(it) } }) { it.any { r -> r } }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.INTEGRATIONS, r)) } } }
             if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead).read(NowPart.CERTIFICATES) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items).read(NowPart.DATABASES) } } }
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }

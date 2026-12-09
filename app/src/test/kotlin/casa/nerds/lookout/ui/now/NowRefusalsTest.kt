@@ -4,7 +4,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.NowTile
@@ -24,7 +26,7 @@ class NowRefusalsTest {
   @Test
   fun nodesTheCredentialsMayNotListAreNoneForTheItemsRefusedOnTheTileAndNoProblem() {
     val nodes = Loaded<List<KubeNode>>(error = forbidden)
-    assertEquals(emptyList<KubeNode>(), NowRefusals.nodes(nodes))
+    assertEquals(emptyList<KubeNode>(), NowRefusals.listed(nodes))
     assertTrue(NowRefusals.refused(nodes))
     assertNull(NowRefusals.problem(nodes, pods))
   }
@@ -32,14 +34,25 @@ class NowRefusalsTest {
   @Test
   fun aNodeReadThatFailedOtherwiseIsStillAProblem() {
     val nodes = Loaded<List<KubeNode>>(error = offline)
-    assertNull(NowRefusals.nodes(nodes))
+    assertNull(NowRefusals.listed(nodes))
     assertFalse(NowRefusals.refused(nodes))
     assertEquals(offline, NowRefusals.problem(nodes, pods))
   }
 
   @Test
-  fun podsRefusedEverywhereAreAProblem() {
-    assertEquals(forbidden, NowRefusals.problem(Loaded(value = emptyList<KubeNode>(), fetchedAt = 1), Loaded<List<PodSummary>>(error = forbidden)))
+  fun podsRefusedInEveryNamespaceAreNoneAndNoProblemButAFailedPodReadIs() {
+    val refused = Loaded<List<PodSummary>>(error = forbidden)
+    assertEquals(emptyList<PodSummary>(), NowRefusals.listed(refused))
+    assertNull(NowRefusals.problem(Loaded(value = emptyList<KubeNode>(), fetchedAt = 1), refused))
+    assertEquals(offline, NowRefusals.problem(Loaded(value = emptyList<KubeNode>(), fetchedAt = 1), Loaded<List<PodSummary>>(error = offline)))
+  }
+
+  @Test
+  fun aListNowReadsRefusedAcrossTheClusterLimitsWhatNowKnows() {
+    assertFalse(NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true)))
+    assertTrue(NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed.JOBS))))
+    assertTrue(NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed("apps", "daemonsets")))))
+    assertFalse("a list Now does not read", NowRefusals.limited(AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = setOf(Listed("", "secrets")))))
   }
 
   @Test

@@ -2,10 +2,12 @@ package casa.nerds.lookout.ui.now
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.data.refused
+import casa.nerds.lookout.kube.AccessView
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.store.NowSummary
 
 /**
@@ -13,19 +15,25 @@ import casa.nerds.lookout.store.NowSummary
  * never a count of zero, an empty list or a quiet cluster.
  */
 object NowRefusals {
-  /** Whether [value] was never read because the credentials may not read it. */
-  fun refused(value: Any?, error: ReadFailure?): Boolean = value == null && error?.kind == FailureKind.FORBIDDEN
+  /** The lists Now works its items out of, besides those of the integrations. */
+  private val READ = setOf(Listed.PODS, Listed.EVENTS, Listed.NODES, Listed.JOBS, Listed.CLAIMS, Listed("batch", "cronjobs")) + Replicas.PLURALS.values.map { Listed("apps", it) }
 
-  fun refused(loaded: Loaded<*>): Boolean = refused(loaded.value, loaded.error)
+  /** Whether [value] was never read because the credentials may not read it. */
+  fun refused(value: Any?, error: ReadFailure?): Boolean = Loaded(value = value, error = error).refused
+
+  fun refused(loaded: Loaded<*>): Boolean = loaded.refused
 
   /**
-   * The nodes what needs a person is worked out from: none when they may not be listed, so the
-   * pods are still looked at; null while unknown. Their tile says the refusal ([refused]).
+   * A list what needs a person is worked out from: none when the credentials may not read it,
+   * so the other lists are still looked at; null while unknown. Its tile says the refusal.
    */
-  fun nodes(nodes: Loaded<List<KubeNode>>): List<KubeNode>? = nodes.value ?: emptyList<KubeNode>().takeIf { refused(nodes) }
+  fun <T> listed(loaded: Loaded<List<T>>): List<T>? = loaded.value ?: emptyList<T>().takeIf { loaded.refused }
 
-  /** Why the nodes or pods could not be read: nodes the credentials may not list are not a failure of the read. */
-  fun problem(nodes: Loaded<*>, pods: Loaded<*>): ReadFailure? = nodes.error?.takeUnless { refused(nodes) } ?: pods.error
+  /** Why the nodes or pods could not be read: a list the credentials may not read is not a failure of the read. */
+  fun problem(nodes: Loaded<*>, pods: Loaded<*>): ReadFailure? = nodes.error?.takeUnless { nodes.refused } ?: pods.error?.takeUnless { pods.refused }
+
+  /** Whether the credentials may not read all of what Now reads: the nodes, or every namespace of a list Now reads. */
+  fun limited(access: AccessView): Boolean = access.limited || access.refused.any { it in READ }
 
   /** The headline when nothing needs a person: quiet only when every list was read whole. */
   @StringRes fun quiet(summary: NowSummary): Int = if (summary.quietKnown) R.string.now_quiet else R.string.now_quiet_limited

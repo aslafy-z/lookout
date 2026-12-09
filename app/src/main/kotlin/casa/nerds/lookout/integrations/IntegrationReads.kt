@@ -3,10 +3,12 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.KopiurPages
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
@@ -30,9 +32,10 @@ object IntegrationReads {
    * without its helm-controller, and a kind gone since discovery (404) leaves the other.
    */
   suspend fun flux(kube: KubeClient, versionOf: VersionOf): Pair<List<JsonObject>, List<JsonObject>> = coroutineScope {
-    val kustomizations = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") } }
-    val releases = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") } }
-    kustomizations.await() to releases.await()
+    val refusals = CopyOnWriteArrayList<ListRefusedException>()
+    val kustomizations = async { kept(refusals) { listed(kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") } }
+    val releases = async { kept(refusals) { listed(kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") } }
+    (kustomizations.await() to releases.await()).also { if (refusals.size == 2) throw refusals.first() }
   }
 
   /** The lists of Velero Now reads, as JSON. */
@@ -40,12 +43,13 @@ object IntegrationReads {
 
   /** Velero's Schedules, Backups, BackupStorageLocations and Restores, each read on its own. */
   suspend fun velero(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {
-    fun read(kind: String, plural: String) = async { gone404 { listed(kube, versionOf, VeleroPages.GROUP, kind, plural) } }
+    val refusals = CopyOnWriteArrayList<ListRefusedException>()
+    fun read(kind: String, plural: String) = async { kept(refusals) { listed(kube, versionOf, VeleroPages.GROUP, kind, plural) } }
     val schedules = read("Schedule", "schedules")
     val backups = read("Backup", "backups")
     val locations = read("BackupStorageLocation", "backupstoragelocations")
     val restores = read("Restore", "restores")
-    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await())
+    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await()).also { if (refusals.size == 4) throw refusals.first() }
   }
 
   /** The lists of Kopiur Now reads, as JSON: its Repositories and ClusterRepositories in one. */
@@ -53,7 +57,8 @@ object IntegrationReads {
 
   /** Kopiur's SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances, each read on its own. */
   suspend fun kopiur(kube: KubeClient, versionOf: VersionOf): KopiurLists = coroutineScope {
-    fun read(kind: String, plural: String) = async { gone404 { listed(kube, versionOf, KopiurPages.GROUP, kind, plural) } }
+    val refusals = CopyOnWriteArrayList<ListRefusedException>()
+    fun read(kind: String, plural: String) = async { kept(refusals) { listed(kube, versionOf, KopiurPages.GROUP, kind, plural) } }
     val schedules = read("SnapshotSchedule", "snapshotschedules")
     val snapshots = read("Snapshot", "snapshots")
     val repositories = read("Repository", "repositories")
@@ -61,8 +66,20 @@ object IntegrationReads {
     val maintenances = read("Maintenance", "maintenances")
     // A ClusterRepository is read whole or not at all: limited credentials skip it.
     val shared = async { runCatching { gone404 { versionOf(KopiurPages.GROUP, "ClusterRepository")?.let { v -> items(kube.raw("/apis/${KopiurPages.GROUP}/$v/clusterrepositories")) }.orEmpty() } }.getOrDefault(emptyList()) }
-    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await())
+    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { if (refusals.size == 5) throw refusals.first() }
   }
+
+  /**
+   * One kind of a read of several, none when the credentials may not list it, so the others
+   * still count; [refusals] keeps the refusal, for the read to fail as refused when every kind is.
+   */
+  private suspend fun kept(refusals: MutableList<ListRefusedException>, read: suspend () -> List<JsonObject>): List<JsonObject> =
+    try {
+      gone404(read)
+    } catch (e: ListRefusedException) {
+      refusals += e
+      emptyList()
+    }
 
   private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =
     try {
