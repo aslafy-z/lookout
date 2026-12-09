@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.shell
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +77,9 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
       }
       ShellMenu(key, state.container) { debugSheet = true }
     }
-    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+    // In a pane the first column keeps off the divider, or the hinge in a book; the margin takes the grid's color.
+    val inPane = if (LocalPane.current.span != null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(start = 8.dp) else Modifier
+    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).then(inPane))
     if (state.live) {
       TerminalKeysRow(
         ctrl = terminal.ctrl,
