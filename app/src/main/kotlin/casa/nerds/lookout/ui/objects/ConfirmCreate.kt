@@ -52,6 +52,9 @@ import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.LookoutApplication
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -73,10 +76,11 @@ fun ConfirmCreate(
   onDone: () -> Unit,
 ) {
   val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val batch = remember(objects) { CreateBatch(objects) }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  var error by remember { mutableStateOf<Notice?>(null) }
   LaunchedEffect(batch) { batch.check { action, dryRun -> write(action, dryRun, null) } }
   val count = objects.size
   val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
@@ -109,7 +113,7 @@ fun ConfirmCreate(
       Selectable(enabled = refused || batch.failed != null) {
         Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || batch.failed != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { NoticeView(it) }
       if (!batch.started) {
         Button(
           enabled = !busy && batch.accepted,
@@ -120,7 +124,7 @@ fun ConfirmCreate(
               try {
                 confirm(requireUnlock(context, title, cluster)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
               } catch (e: Exception) {
-                error = e.message
+                error = changeNotice(app, e, dryRun = false)
               } finally {
                 busy = false
               }

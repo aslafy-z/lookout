@@ -135,6 +135,10 @@ import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Cause
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -215,6 +219,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shellPods = d.pod?.let(::listOf) ?: d.pods
         // Who puts the object back as Git has it, named for the warning of a change.
         val owner = d.owner?.takeIf { it.gitOps }?.label?.text()
+        // The caution of a change on an object Git keeps, for the sheets of its changes.
+        val managed = owner?.let { managedCaution(d, it) }
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -403,7 +409,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
               editing = false
               if (message != null) {
                 notice = message
@@ -412,7 +418,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, viewModel.cluster.orEmpty(), owner, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+            ConfirmDelete(action, viewModel.cluster.orEmpty(), managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
               removing = null
               if (message != null) {
                 notice = message
@@ -422,7 +428,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed, viewModel::write) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
@@ -705,6 +711,31 @@ private fun madeNotice(made: ObjectKey): Int =
     "Restore" -> R.string.write_velero_restore_created
     else -> R.string.write_job_created
   }
+
+/**
+ * What the sheet of a change on an object Argo CD or Flux keeps as Git has it tells, named
+ * [owner]: the same fact as the banner, as a caution, because here the revert is a side effect
+ * of what the person is about to confirm, with what to do instead.
+ */
+internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
+  val (title, body) =
+    if (d.gitOpsOwner != null)
+      when (d.gitOpsDrift) {
+        ArgoDrift.REVERTED -> txt(R.string.managed_reverted, owner) to txt(R.string.managed_reverted_body)
+        ArgoDrift.NEXT_SYNC -> txt(R.string.managed_next_sync, owner) to txt(R.string.managed_in_git)
+        ArgoDrift.MANUAL -> txt(R.string.managed_drift, owner) to txt(R.string.managed_manual_body)
+        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
+      }
+    else
+      when (val drift = d.fluxDrift) {
+        is FluxDrift.Reverted -> txt(R.string.managed_reconcile, owner) to txt(R.string.managed_reconcile_body, drift.interval)
+        FluxDrift.Warned -> txt(R.string.managed_drift, owner) to txt(R.string.managed_upgrade_drift_body)
+        FluxDrift.NextUpgrade -> txt(R.string.managed_upgrade, owner) to txt(R.string.managed_upgrade_body)
+        FluxDrift.Suspended -> txt(R.string.managed_suspended, owner) to txt(R.string.managed_suspended_body)
+        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
+      }
+  return Notice(Cause.MANAGED, title, body, tone = Tone.CAUTION, scope = Scope.SECTION)
+}
 
 /**
  * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.

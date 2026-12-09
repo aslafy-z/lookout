@@ -715,6 +715,28 @@ person who taps its words.
   reach without scrolling.
 - Its action is one 56 dp full-width button at the bottom, Cancel under
   it. "Where actions go" says which sheets keep their buttons in view.
+- A change sheet (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, the
+  silence sheet) tells its dry run and its send as notices
+  (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
+  passed is a green note; a change the API server turned down (a 4xx) is
+  "Change rejected" in red, in the server's words, nothing to retry as is; a
+  role that may not make it (a 403) is "Not allowed" in gray; a send with no
+  answer is "Change not confirmed", red, because it may or may not have been
+  applied; a check with no answer is "Not checked", amber; a request that
+  never left (offline, no such name) says nothing was sent. When reading
+  the live state again is the way on, the sheet's own button says "Check
+  again" and runs a new dry run, so a blip never locks Confirm until the
+  sheet is reopened; the change is sent only from a check that passed. A
+  gate that stopped it before the cluster (the screen lock cancelled or not
+  set, a read-only cluster) is a gray note: nothing was sent, nothing is
+  wrong.
+- The sheet of a change on an object Argo CD or Flux keeps as Git has it
+  carries the owner banner's fact as an inline caution, worded for what the
+  owner does with it: self-heal undoes it within moments, a manual sync
+  shows it as drift until someone syncs, Flux at its next reconcile or
+  upgrade, a suspended owner not until it resumes; each says to make the
+  change in Git to keep it (`managedCaution`). The page itself never shows
+  it as a warning.
 
 ### Details folds
 

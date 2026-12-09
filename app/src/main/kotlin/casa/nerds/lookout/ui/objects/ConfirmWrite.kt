@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,36 +61,52 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.operationNotice
+import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Notice
+import androidx.compose.runtime.mutableIntStateOf
+import casa.nerds.lookout.LookoutApplication
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
  * run that also gives the exact request to show, then asks for the screen lock before sending
- * it. [gitOpsOwner] names what manages the object from Git, if anything ("Argo CD app shop"):
- * the sheet warns that the change may be undone. [onDone] gets a message to show, or null when
- * cancelled.
+ * it. [managed] is the caution of an object Argo CD or Flux keeps as Git has it, if it is one:
+ * what becomes of the change. A check or a send that does not go through is a notice of its kind
+ * ([operationNotice]); when the next step is to read the live state again, the sheet's button
+ * does it ("Check again"). [onDone] gets a message to show, or null when cancelled.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
   val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   var action by remember { mutableStateOf(initial) }
-  var check by remember(action) { mutableStateOf<String?>(null) }
-  var checkFailed by remember(action) { mutableStateOf(false) }
+  // Counts the checks asked again ("Check again"), each a new dry run of the same change.
+  var checks by remember { mutableIntStateOf(0) }
+  var passed by remember(action, checks) { mutableStateOf<Boolean?>(null) }
+  var checkNotice by remember(action, checks) { mutableStateOf<Notice?>(null) }
   var request by remember(action) { mutableStateOf<Sent?>(null) }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  var error by remember { mutableStateOf<Notice?>(null) }
   val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
 
-  LaunchedEffect(action) {
-    check = null
+  LaunchedEffect(action, checks) {
+    passed = null
     runCatching { steps.check(action) }
-      .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
+      .onSuccess { request = it; passed = true }
       .onFailure { e ->
         // A scale read live from another count than the page's starts again from it, and is checked again.
-        rebased(action, e)?.let { action = it } ?: run { check = said(context, e); checkFailed = true }
+        rebased(action, e)?.let { action = it } ?: run { checkNotice = changeNotice(app, e, dryRun = true); passed = false }
       }
   }
+  // What the sheet's button does next: read the live state again when that is the way on, else send.
+  val recheck = (error ?: checkNotice)?.takeIf { Fix.RECHECK in it.fixes } != null
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
@@ -169,9 +184,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           else -> Unit
         }
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
-        if (gitOpsOwner != null) {
-          Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        managed?.let { NoticeView(it) }
         request?.diff?.let { DiffBlock(it) }
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
@@ -187,12 +200,16 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           }
         }
       }
-      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      CheckLine(passed, error ?: checkNotice)
       Button(
-        enabled = canSend(action, passed = check != null && !checkFailed, busy = busy),
+        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
+          if (recheck) {
+            // Reads the live state again with a new dry run; the request is sent only from a check that passed.
+            error = null
+            checks++
+            return@Button
+          }
           busy = true
           error = null
           val confirmed = action
@@ -201,9 +218,8 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
               steps.send(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
-              error = said(context, e)
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
-              rebased(confirmed, e)?.let { action = it }
+              rebased(confirmed, e)?.let { action = it } ?: run { error = changeNotice(app, e, dryRun = false) }
             } finally {
               busy = false
             }
@@ -211,7 +227,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(R.string.write_confirm))
+        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
@@ -243,8 +259,23 @@ private fun AutoscalerOwns(hold: AutoscalerHold, edit: () -> Unit) {
   TextButton(onClick = edit) { Text(stringResource(R.string.write_scale_edit_range)) }
 }
 
-/** What a refusal says to the person: the API server's or the app's own words, and for an object that changed under a YAML edit, where the text is. */
-internal fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
+/**
+ * Where a sheet's dry run stands, or why the change did not go through: checking, accepted (a
+ * note), or [failed] as its notice. Its fixes other than "Check again", which the sheet's button
+ * does, are not offered: a sheet opens no page.
+ */
+@Composable
+internal fun CheckLine(passed: Boolean?, failed: Notice?) {
+  when {
+    failed != null -> NoticeView(failed)
+    passed == true -> NoticeView(Notice(Cause.SUCCESS, txt(R.string.write_dry_run_ok), scope = Scope.OPERATION))
+    else -> Reading(stringResource(R.string.write_checking))
+  }
+}
+
+/** [e], a change that did not go through, as its notice; an object that changed under a YAML edit says where the text is. */
+internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean): Notice =
+  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_rejected), txt(R.string.yaml_conflict), scope = Scope.OPERATION) else operationNotice(e, app.failure(e), dryRun)
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable

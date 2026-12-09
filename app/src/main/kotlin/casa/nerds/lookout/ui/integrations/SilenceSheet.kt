@@ -70,6 +70,10 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.objects.changeNotice
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.LookoutApplication
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
@@ -223,14 +227,15 @@ private fun AlertWriteSheet(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   var request by remember { mutableStateOf<Pair<AlertWrite, Sent>?>(null) }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  var error by remember { mutableStateOf<Notice?>(null) }
 
   LaunchedEffect(action) {
     error = null
-    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = it.message }
+    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = changeNotice(app, it, dryRun = true) }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
@@ -262,7 +267,7 @@ private fun AlertWriteSheet(
       }
       Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { NoticeView(it) }
       Button(
         enabled = !busy && action != null && shown != null,
         onClick = {
@@ -274,7 +279,7 @@ private fun AlertWriteSheet(
               val _ = write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
               onDone(done)
             } catch (e: Exception) {
-              error = e.message
+              error = changeNotice(app, e, dryRun = false)
             } finally {
               busy = false
             }
