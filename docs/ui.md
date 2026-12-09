@@ -467,8 +467,8 @@ start. A page of flat rows (Settings, a cluster's page) and an Overview
 of one column (a Helm release) keep 640 dp of content from the start of
 the pane. While a page reads, a pane shows the shape of a page, not a
 spinner. In a window under 800 dp of height Now's tiles take their
-narrowest, four to a list as wide as a phone, and a label of one line,
-set smaller rather than wrapped. Now's tiles stand from the
+narrowest, four to a list as wide as a phone, with less padding and a
+smaller label, which most labels hold on one line. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come. An Overview, a machine's too, has two columns from 600 dp of pane and
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)

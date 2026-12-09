@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -1195,7 +1196,7 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
-    // In a short window of a large screen a tile is one line of label, set smaller rather than wrapped, so its row keeps low.
+    // In a short window of a large screen a tile keeps low: less padding, a smaller label.
     val large = LocalPane.current.large
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
@@ -1207,12 +1208,9 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
       } else {
         Text(value, style = MaterialTheme.typography.number, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
-      if (short) {
-        val style = MaterialTheme.typography.labelMedium
-        BasicText(label, style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = style.fontSize))
-      } else {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      }
+      // A short window sets the label smaller and closer, so most hold on one line; a longer one still wraps whole.
+      val labelStyle = if (short) MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp) else MaterialTheme.typography.labelMedium
+      Text(label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
