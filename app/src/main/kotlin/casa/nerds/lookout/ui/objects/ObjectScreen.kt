@@ -2,7 +2,6 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.line
@@ -132,6 +131,10 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,7 +195,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed ->
         PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
-          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadFailed(s.failure, Modifier.padding(16.dp), onRetry = viewModel::pull) }
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -314,11 +317,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
+        // The object as last read stays, dated, while a read fails. Its actions stay too: each is held to the live object when
+        // sent (a scale to the live count, a delete to the uid, an edit to the version), so an old page never sends an old change.
+        s.problem?.let { p -> NoticeView(p.toNotice().stale(s.since ?: Instant.now()), fixes = clusterFixes(navigate, viewModel::pull), now = rememberNow()) }
         PageBody(
           model,
           tab,
           { tab = it },
-          Modifier.fillMaxSize(),
+          Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
           // A pull on a claim's page asks the kubelets again too.
           onPull = {

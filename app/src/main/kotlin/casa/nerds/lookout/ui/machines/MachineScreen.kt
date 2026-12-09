@@ -105,6 +105,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.toNotice
 
 /**
  * One machine of the cluster: its Kubernetes Node and, where a talosconfig is paired and it runs
@@ -207,7 +213,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadFailed(s.failure, Modifier.padding(16.dp), onRetry = pull) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, pull)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -217,6 +223,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       }
       return@Column
     }
+    // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
+    // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
+    (s as? ObjectUiState.Ready)?.problem?.let { p -> NoticeView(p.toNotice().stale(s.since ?: Instant.now()), fixes = clusterFixes(navigate, pull), now = rememberNow()) }
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
     PullToRead(pull, Modifier.fillMaxSize()) {
@@ -232,8 +241,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   else -> txt(R.string.machine_no_node)
                 }
               headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.failure?.line()
-              if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+              // The page stands on what Talos tells: its Node's failed read is a part of it.
+              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
               // The Talos version is told here and nowhere else on the page: by the machine itself
               // when it answers, else as its Node names its image.
               if (talos || kubeNode?.runsTalos == true) {
