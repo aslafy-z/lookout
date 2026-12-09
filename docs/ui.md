@@ -265,8 +265,8 @@ From top to bottom, each part only when the page has it:
    and Copy, never an action. A tab screen (Machines, Events) has a page
    title and no Back; Now has the cluster pill and Settings, which a rail
    takes over ("Large screens").
-2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), when
-   something else owns the object: who (an Argo CD app, a Flux
+2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), a note
+   with the managed icon, when something else owns the object: who (an Argo CD app, a Flux
    Kustomization or HelmRelease, a Helm release, the Deployment of a
    ReplicaSet) and what becomes of a live edit. The whole banner opens the
    owner, a chevron at its end, one target of at least 48 dp that a screen

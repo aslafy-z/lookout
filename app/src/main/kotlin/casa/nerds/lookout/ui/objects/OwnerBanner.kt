@@ -27,25 +27,25 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.Corners
 
 /**
- * The banner at the top of a page that says who owns the object ([text]). With [onClick] the
+ * The banner at the top of a page that says who owns the object ([text]), a note (a fact, gray,
+ * the managed icon), never a warning: the sheets of the changes it undoes caution. With [onClick] the
  * whole banner opens the owner, a chevron at its end. It is then one node for a screen reader and
  * for UI tests, a button named [open] ("Open Argo CD app media") that holds [text].
  */
 @Composable
 internal fun OwnerBanner(text: String, open: String?, onClick: (() -> Unit)?) {
+  // A note of the Notice system: the managed icon in gray, the words in the second text color.
+  val icon = @Composable { Icon(painterResource(R.drawable.ic_notice_managed), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) }
   val words = @Composable { modifier: Modifier -> Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier) }
-  if (onClick == null) {
-    Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { words(Modifier.padding(12.dp)) }
-    return
-  }
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(
-      Modifier.ownerLink(text, open, onClick).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp),
+      (if (onClick != null) Modifier.ownerLink(text, open, onClick).heightIn(min = 48.dp) else Modifier).padding(start = 12.dp, end = if (onClick != null) 8.dp else 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      icon()
       words(Modifier.weight(1f).padding(vertical = 12.dp))
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+      if (onClick != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
   }
 }
