@@ -73,7 +73,8 @@ fun PaneDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Un
             }
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
               ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                // Wrapped buttons keep 12 dp between their rows, as in Material's dialog.
+                FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                   dismissButton?.invoke()
                   confirmButton()
                 }
