@@ -54,14 +54,15 @@ sealed interface TailState {
 data class Reconnected(val at: Instant, val away: Int)
 
 /**
- * Drops what a stream opened again sends a second time, by one of two rules. With [timed] (a
- * pod's log, read again from the second of its last line: the kubelet stamps each line once), a
- * line older than the last one shown goes, one of the same time goes when it was shown, and a
- * line without a time goes with the line before it. Without (a Talos log: a service replaying
- * its last lines, the kernel its whole buffer, whose times move by up to a second from one read
- * to the next), the replay is held until it is over ([settle]), and only what follows the last
- * place where the last [ANCHOR] lines shown appear, by their text and in order, is kept; a replay
- * where they do not appear is kept whole, and [matched] says so, for a marker before it.
+ * Drops what a stream opened again sends a second time, by one of two rules. With [timed] (a pod's
+ * log, read again from the second of its last line: the kubelet stamps each line once), a line
+ * older than the last one shown goes, one of the same time goes when it was shown, and a line
+ * without a time goes with the line before it, except after the last line shown, where it is kept,
+ * as it may not have been shown (a pod's log has none). Without (a Talos log: a service replaying
+ * its last lines, the kernel its whole buffer, whose times move by up to a second from one read to
+ * the next), the replay is held until it is over ([settle]), and only what follows the last place
+ * where the last [ANCHOR] lines shown appear, by their text and in order, is kept; a replay where
+ * they do not appear is kept whole, and [matched] says so, for a marker before it.
  */
 class Resume(shown: List<LogLine>, timed: Boolean) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
