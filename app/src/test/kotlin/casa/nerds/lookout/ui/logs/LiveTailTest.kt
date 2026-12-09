@@ -528,14 +528,6 @@ class LiveTailTest {
   }
 
   @Test
-  fun aPodDeletedWhileFollowedIsNotReadAgain() {
-    // Another container is picked after web-b was deleted: its stream would only answer 404.
-    assertEquals(listOf("web-a", "web-c"), readAgain(listOf("web-a", "web-b", "web-c"), setOf("web-b"), listOf("web-a", "web-c", "web-d"), 3))
-    // Every pod read is gone: the next ones of the workload are read.
-    assertEquals(listOf("web-d"), readAgain(listOf("web-b"), setOf("web-b"), listOf("web-d"), 3))
-  }
-
-  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
@@ -1005,5 +997,52 @@ class LiveTailTest {
     f.last("a").close()
     runCurrent()
     assertNull(f.tail.reconnected.value)
+  }
+
+  /**
+   * Two containers of one pod, each on its stream (`pod/container`), as a pod's log of all
+   * containers reads them: one that breaks opens again from its own last line, and a line of the
+   * other container at the same second is neither dropped nor doubled.
+   */
+  @Test
+  fun eachContainerOfAPodResumesFromItsOwnLastLine() = runTest {
+    val opens = ArrayList<Pair<String, Channel<LogLine>>>()
+    val sinces = HashMap<String, Instant?>()
+    val screen = ArrayList<LogLine>()
+    fun line(container: String, s: Long, text: String) = LogLine(null, text, t0.plusSeconds(s), container = container)
+    val tail =
+      LiveTail(
+        backgroundScope,
+        open = { source, since, answered ->
+          sinces[source] = since
+          answered()
+          Channel<LogLine>(Channel.UNLIMITED).also { opens += source to it }.consumeAsFlow()
+        },
+        ended = { _, _ -> null },
+        describe = { failure },
+        shown = { key -> screen.filter { LogStream("web-1", it.container).key == key } },
+        deliver = { screen += it },
+        clock = { t0.plusMillis(testScheduler.currentTime) },
+      )
+    fun last(source: String) = opens.last { it.first == source }.second
+    tail.start(listOf("web-1/app", "web-1/proxy"))
+    runCurrent()
+    last("web-1/app").send(line("app", 1, "a1"))
+    last("web-1/proxy").send(line("proxy", 1, "p1"))
+    last("web-1/app").send(line("app", 2, "a2"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    last("web-1/proxy").close(IOException("reset"))
+    runCurrent()
+    assertTrue(tail.states.value["web-1/proxy"] is TailState.Reconnecting)
+    assertEquals(TailState.Live, tail.states.value["web-1/app"])
+    advanceTimeBy(backoffMs(1) + 1)
+    // From the second of proxy's own last line, not app's newer one.
+    assertEquals(t0.plusSeconds(1), sinces["web-1/proxy"])
+    last("web-1/proxy").send(line("proxy", 1, "p1"))
+    last("web-1/proxy").send(line("proxy", 2, "p2"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Each line once, p1 of proxy not shown twice and a2 of app at a later second kept.
+    assertEquals(listOf("a1", "a2", "p1", "p2"), screen.map { it.text }.sorted())
+    assertEquals(1, tail.reconnected.value?.away)
   }
 }

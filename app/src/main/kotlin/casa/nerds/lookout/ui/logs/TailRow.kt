@@ -46,7 +46,7 @@ sealed interface TailStatus {
   /** The one source sends no more, for [end]. */
   data class Ended(val end: TailEnd) : TailStatus
 
-  /** Some of the [of] pods of a merged log are not live: [live] are, and [down] says how the others stand, by pod. */
+  /** Some of the [of] sources (pods, or containers of pods) of a merged log are not live: [live] are, and [down] says how the others stand, by source. */
   data class Pods(val live: Int, val of: Int, val down: List<Pair<String, TailState>>) : TailStatus
 }
 
@@ -84,10 +84,11 @@ private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, r
  * still come (and when the last did), that the log is paused (a tap resumes), that a stream is
  * being opened again or brought what it missed, that a source is over, or, for a stream that
  * could not be opened again, the failure with Retry where the missing lines would be. [podName]
- * shortens a pod's name for a merged log.
+ * names a source of a merged log shortly; with [containers] its sources are containers, a pod's
+ * or those of several pods, and the row counts them so.
  */
 @Composable
-fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podName: (String) -> String = { it }) {
+fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podName: (String) -> String = { it }, containers: Boolean = false) {
   val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp)
   when (status) {
     is TailStatus.Failed -> ReadFailed(status.failure, modifier, onRetry = onRetry)
@@ -117,7 +118,7 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
           is TailStatus.Pods -> {
             HealthGlyph(if (status.down.any { it.second is TailState.Failed }) Health.WARN else Health.OK, Modifier.padding(end = 8.dp))
             val down = status.down.map { (pod, state) -> stringResource(downWord(state), podName(pod)) }.joinToString(" · ")
-            RowText(stringResource(R.string.tail_pods_live, status.live, status.of, down))
+            RowText(stringResource(if (containers) R.string.tail_containers_live else R.string.tail_pods_live, status.live, status.of, down))
           }
         }
       }
