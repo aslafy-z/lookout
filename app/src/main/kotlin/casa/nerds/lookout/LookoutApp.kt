@@ -480,7 +480,9 @@ fun LookoutApp() {
   // A scan closed without a config leaves nothing to import; one that read a config made it pending first.
   val scanning = app.intake.scan.collectAsStateWithLifecycle().value != null
   LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value.isEmpty()) importSpan.value = null }
+  // Its confirmation sheet opens over the shell's pane: the right half of a fold, else the window.
   shellExit?.takeIf { !locked }?.let { exit ->
+    CompositionLocalProvider(LocalPane provides PaneInfo(span = if (screen.twoPanes) (fold?.second ?: 0.dp) to windowWidth else null, fold = fold)) {
     ClosingShell(
       exit.shell,
       exit.switchTo?.let { clusterName(it) },
@@ -490,6 +492,7 @@ fun LookoutApp() {
       },
       onCancel = { shellExit = null },
     )
+    }
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
