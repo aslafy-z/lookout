@@ -638,7 +638,10 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
   val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
   val compact = LocalPane.current.compact
-  CompositionLocalProvider(LocalRowSelected provides isSelected(item.target(cluster)), LocalRowNamespace provides item.id.namespace) {
+  // A log opened from a card marks the card: its pod is the workload's.
+  val pods = (item as? AttentionItem.FailingWorkload)?.pods.orEmpty()
+  val selected = isSelected(item.target(cluster)) || pods.any { isSelected(ObjectKey("Pod", it.metadata.namespace, it.metadata.name)) }
+  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace) {
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else if (item is AttentionItem.FailingWorkload && !nested) {

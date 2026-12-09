@@ -100,7 +100,7 @@ class LargeScreenSceneStrategy(
     if (panes.dock != null && dockExpanded) return null
     // The row the list marks is the page it opened, whatever that page opened over itself since.
     val opened = entries.getOrNull(panes.list + 1)?.takeIf { panes.detail != null }
-    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf)?.toString(), entries.dropLast(1), screen, state, dock, rest)
+    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf), entries.dropLast(1), screen, state, dock, rest)
   }
 
   /** What [largePanes] compares: two entries of the same content are the same screen. */
@@ -127,7 +127,7 @@ private data class LargeScene(
   val list: NavEntry<NavKey>,
   val detail: NavEntry<NavKey>?,
   val dock: NavEntry<NavKey>?,
-  val opened: String?,
+  val opened: NavKey?,
   override val previousEntries: List<NavEntry<NavKey>>,
   val screen: LargeScreen,
   val state: PaneState,
@@ -173,7 +173,7 @@ private data class LargeScene(
       // Where each pane lies across the window, once the list has settled: a sheet opens over the pane that asked.
       val rail = if (screen.nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp
       val parts = rail + screen.anchors.getValue(anchor)
-      val listPane = LocalPane.current.copy(beside = true, compact = width < LargeScreen.COMPACT_BELOW, selected = opened ?: resting?.toString(), span = rail to parts)
+      val listPane = LocalPane.current.copy(beside = true, compact = width < LargeScreen.COMPACT_BELOW, selected = (opened ?: resting)?.let { listOfNotNull(it.toString(), subjectOf(it)?.toString()) }.orEmpty(), span = rail to parts)
       val detailPane = LocalPane.current.copy(span = parts to rail + maxWidth)
       Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {

@@ -288,4 +288,13 @@ class PanesTest {
     offers.offer("b", null)
     assertNull(panes.resting("tab:NOW"))
   }
+
+  @Test
+  fun aLogOrAShellMarksTheRowOfWhatItIsAbout() {
+    assertEquals(pod, subjectOf(logs))
+    assertEquals(deployment, subjectOf(LogsKey("media", "jellyfin", kind = "Deployment")))
+    assertEquals(pod, subjectOf(ShellKey("media", "jellyfin-0", "main", listOf("sh"))))
+    assertEquals(MachineKey("10.0.0.5", "worker-1"), subjectOf(TalosLogKey("10.0.0.5", "worker-1", "kubelet")))
+    assertNull(subjectOf(deployment))
+  }
 }

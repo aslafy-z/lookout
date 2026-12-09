@@ -21,12 +21,12 @@ import kotlinx.coroutines.delay
  * [beside]: the page is a list with a pane beside it, which shows what a row opens: the row need
  * not repeat it.
  * [compact]: the pane is a narrow list, which draws a glyph, a name and one count a row.
- * [selected]: the page open beside the list, as its key prints; the list marks its row.
+ * [selected]: the page open beside the list and what it is about ([subjectOf]), as their keys print; the list marks the row of either.
  * [atRest]: the page was opened by the layout, not by the person: there is nothing to go back to.
  * [span]: where the pane starts and ends across the window; null on a phone, where a page is the window.
  * [clusterInRail]: the rail names the cluster and holds Settings, so no page does.
  */
-data class PaneInfo(val panes: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: String? = null, val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false)
+data class PaneInfo(val panes: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false)
 
 val LocalPane = compositionLocalOf { PaneInfo() }
 
@@ -87,4 +87,4 @@ fun restPick(shown: NavKey?, rows: List<NavKey>): NavKey? {
 private const val REST_SETTLE_MS = 1_500L
 
 /** Whether the row that opens [target] is the one whose page shows beside the list. */
-@Composable fun isSelected(target: NavKey?): Boolean = target != null && LocalPane.current.selected == target.toString()
+@Composable fun isSelected(target: NavKey?): Boolean = target != null && target.toString() in LocalPane.current.selected

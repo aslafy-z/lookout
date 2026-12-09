@@ -129,6 +129,15 @@ fun MutableList<NavKey>.closeFrom(owner: NavKey) {
   while (size > maxOf(at, 1)) removeAt(lastIndex)
 }
 
+/** What the page of [key] is about, when it is a log or a shell: the row of a list that opens that object or machine is the one marked. */
+fun subjectOf(key: NavKey): NavKey? =
+  when (key) {
+    is LogsKey -> ObjectKey(key.kind, key.namespace, key.name)
+    is ShellKey -> ObjectKey("Pod", key.namespace, key.pod)
+    is TalosLogKey -> MachineKey(key.node, key.machine)
+    else -> null
+  }
+
 /** The narrowest width a phone screen is laid out for. */
 internal val PHONE_WIDTH = 360.dp
 
