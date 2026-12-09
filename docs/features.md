@@ -796,12 +796,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
   the init container the pod waits on, else the one that restarted most,
   else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. Under its header,
-  the log of a pod names its workload as a link ("Deployment web"; a pod of
-  none names itself), and the log of a workload names the workload: the way
-  to its page when the log was opened from Now. When an Argo CD app, a Flux
-  object or a Helm release owns that workload, a second link names it
-  ("Deployment web · Argo CD app shop"), so the app is one tap from the log. When the kubelet answers that
+  of Now and on a container row open on that container. Back from a log
+  opened from Now or a link lands on what it belongs to: the pod's workload
+  (a pod of none, itself), the workload of a merged log. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
@@ -1796,7 +1793,8 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
   not built in carries its API group as kubectl writes it,
   `<kind>.<group>` (`Certificate.cert-manager.io`). An object of an
   integration opens on the integration's screen;
-- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
+- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the page of its
+  workload (the pod's own when it has none);
 - `lookout://machine/<node>`: the machine's page, the same one
   `lookout://object/Node/<node>` opens.
 

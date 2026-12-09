@@ -189,7 +189,7 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. A button is 48 dp high in the action bar and
 56 dp at the bottom of a sheet.
-A link in a line of text (the owner links of a log's header) is a tap
+A link in a line of text is a tap
 target of its own: it takes taps over 48 dp around it without taking that
 room, over the lines next to it, and the nearer link takes a tap that falls
 between two.
@@ -385,8 +385,7 @@ of the panes, the dock is its strip; a filter typed in the dock itself
 keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
-of its own: one row holds what it reads (a tap there opens what the log
-belongs to, from a menu a chevron after the name tells of), Follow, and three controls: the whole window,
+of its own: one row holds what it reads, Follow, and three controls: the whole window,
 one line, Close; under 1100 dp of width the chips, the filter, Copy and
 Share are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
@@ -535,10 +534,22 @@ opened.
 
 Back, the arrow of a header and the system gesture alike, returns to the
 page the person came from: the back stack, never a page Lookout picks for
-them. A docked log is the top of that stack ("Large screens"). Logs opened from Now go back to Now, not to the pod's workload. A page
+them. A docked log is the top of that stack ("Large screens"). A page
 that belongs to another gives the way there as a link forward instead: the
-owner banner of an object, the workload and its owner under the header of a
-log. Predictable Back matters more than a shorter path.
+owner banner of an object. Predictable Back matters more than a shorter path.
+
+Logs are the one exception: Back from a log lands on what it belongs to.
+A log opened from a list rather than a page (Logs on an item of Now, a
+link from a notification or a chat) gets that page put under it on the back stack
+(`ownerUnder`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
+DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
+itself when it has none or cannot be read, the workload of a merged log,
+the machine of a Talos log. A pod's owner is known once its pod is read,
+so it goes under the log a moment after the log opens. A log opened from a
+page (its pod, its workload, a ReplicaSet, a machine) goes back to that
+page, and is never put over a second copy of its owner. In two panes the
+owner is the page beside the list: under a docked log, closing the dock
+or Back shows it; beside a compact list, Back gives it the right pane.
 
 ### Section titles
 

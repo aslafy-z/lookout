@@ -13,7 +13,7 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so |
 | `lookout://object/<kind>[.<group>]/<namespace>/<name>` | The object's page |
 | `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
-| `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page |
+| `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the page of its workload (the pod's own when it has none) |
 | `lookout://machine/<node>` | The machine's page: its Node, and what Talos tells of it where a talosconfig is paired and the node runs Talos. `lookout://object/Node/<node>` opens the same page |
 
 One optional parameter, `?cluster=<context or server>`, on any link names
@@ -70,7 +70,7 @@ Rules of writing:
   the unlock.
 - Back from a linked page goes to the tab the page belongs to (Now for
   alerts and integration screens, Machines for a machine or a Node, Search
-  for any other object and for logs), whatever was in front when the link
+  for any other object and for logs, from the page a log belongs to), whatever was in front when the link
   came: Settings or any other page opened over the tabs closes first. From
   that tab Back does what it does from any tab: to Now, then out of the app.
 - Only the `lookout://` scheme: Lookout takes no `https://` links. An
