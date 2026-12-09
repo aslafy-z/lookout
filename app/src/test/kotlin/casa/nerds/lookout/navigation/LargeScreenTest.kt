@@ -180,4 +180,14 @@ class LargeScreenTest {
     assertEquals("tab:ORBIT", PaneState.restSlot(Tabs, TopLevel.ORBIT))
     assertEquals(AlertsKey.toString(), PaneState.restSlot(AlertsKey, TopLevel.NOW))
   }
+
+  @Test
+  fun theDockHandleKeepsClearOfAFlatFoldAndStartsWithTheDockInABook() {
+    val flat = LargeScreen.of(859.dp, 1100.dp, Fold(vertical = true, at = 430.dp, halfOpened = false))
+    assertEquals(502.dp, flat.dockHandleStart(pastFold = false))
+    val book = LargeScreen.of(859.dp, 1100.dp, Fold(vertical = true, at = 430.dp, halfOpened = true))
+    assertTrue(book.foldHalfOpened)
+    assertEquals("under the right pane, past the fold already", 0.dp, book.dockHandleStart(pastFold = true))
+    assertEquals("no fold", 0.dp, LargeScreen.of(800.dp, 1280.dp).dockHandleStart(pastFold = false))
+  }
 }

@@ -141,8 +141,8 @@ private data class LargeScene(
       // In a book posture the dock keeps to the right half: a line of log does not bend around the fold.
       val underDetail = screen.foldHalfOpened
       Column(Modifier.fillMaxSize()) {
-        Panes(Modifier.weight(1f)) { if (dock != null && underDetail) Docked(dock, area) }
-        if (dock != null && !underDetail) Docked(dock, area)
+        Panes(Modifier.weight(1f)) { if (dock != null && underDetail) Docked(dock, area, pastFold = true) }
+        if (dock != null && !underDetail) Docked(dock, area, pastFold = false)
       }
     }
   }
@@ -256,10 +256,13 @@ private data class LargeScene(
     }
   }
 
-  /** [dock] under the panes of an [area] high window: its handle, then the log; or its strip. */
+  /**
+   * [dock] under the panes of an [area] high window: its handle, then the log; or its strip.
+   * [pastFold]: it is drawn under the right pane only, already clear of the fold.
+   */
   @OptIn(ExperimentalLayoutApi::class)
   @Composable
-  private fun Docked(dock: NavEntry<NavKey>, area: Dp) {
+  private fun Docked(dock: NavEntry<NavKey>, area: Dp, pastFold: Boolean) {
     val key = LargeScreenSceneStrategy.keyOf(dock)
     Hairline()
     // With the keyboard up the dock is its strip: the keyboard has its place, and the page being typed in keeps the rest.
@@ -272,7 +275,7 @@ private data class LargeScene(
     val fraction = state.dockFraction ?: dockFraction(area)
     val height = dockHeight(area, fraction, toFold)
     Column(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background)) {
-      if (toFold == null) DockHandle(area, height)
+      if (toFold == null) DockHandle(area, height, pastFold)
       // A filter typed in the dock itself keeps it open over the keyboard.
       Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { typedIn = it.hasFocus }.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         CompositionLocalProvider(LocalDock provides controls) { dock.Content() }
@@ -282,7 +285,7 @@ private data class LargeScene(
 
   /** The handle at the top of the dock: a drag sets its height, and let go under its least height it becomes the strip. */
   @Composable
-  private fun DockHandle(area: Dp, height: Dp) {
+  private fun DockHandle(area: Dp, height: Dp, pastFold: Boolean) {
     val density = LocalDensity.current
     var dragged by remember { mutableStateOf<Dp?>(null) }
     val drag = rememberDraggableState { delta -> dragged = (dragged ?: height) - with(density) { delta.toDp() } }
@@ -293,8 +296,7 @@ private data class LargeScene(
     val shorter = stringResource(R.string.dock_shorter)
     val label = stringResource(R.string.dock_handle)
     LaunchedEffect(dragged) { dragged?.let { state.dockFraction = dockHeight(area, it / area) / area } }
-    // Across a flat fold the handle keeps to the right half, clear of the crease.
-    val start = screen.foldAt?.let { it + HANDLE_HEIGHT } ?: 0.dp
+    val start = screen.dockHandleStart(pastFold)
     Box(
       Modifier.fillMaxWidth().padding(start = start).height(DOCK_HANDLE_HEIGHT)
         .draggable(

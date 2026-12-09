@@ -149,6 +149,16 @@ private val PANES_OVER_DOCK = 560.dp
 /** The share of the height a dock opens at. */
 const val DOCK_FRACTION = 0.4f
 
+/**
+ * Where the dock's handle starts, from the start of the dock. Across a flat fold it keeps to the
+ * right half, clear of the crease; a dock drawn under the right pane only ([pastFold], a book
+ * posture) is clear of it already.
+ */
+fun LargeScreen.dockHandleStart(pastFold: Boolean): Dp = foldAt?.takeIf { !pastFold }?.let { it + FOLD_CLEARANCE } ?: 0.dp
+
+/** How far past a fold a control that is grabbed stands. */
+private val FOLD_CLEARANCE = 72.dp
+
 /** Whether the screen of [key] wants the width: the list beside it narrows by itself. */
 fun wantsWidth(key: NavKey): Boolean = paneOf(key) == Pane.FULL
 
