@@ -792,16 +792,19 @@ editor names them for the person to set.
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
 - **Failed**: a page that has nothing to show (one that reads through
-  `LoadContent`, an object's or a machine's page, Events, Machines) tells its
-  failed read as an expanded notice where its content would be; a part of a page (a chart, a section, a log, a sheet) tells it with
-  `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence of
-  the kind (`ReadFailure.line()`, which names the source once), the failure
-  in its own words folded under Details, and Retry when asking again may
-  help: amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when who asks is refused or not trusted. A row of a list keeps
-  its one plain sentence (rule 6). The answer of a write, a field that does
-  not validate and a refusal of a gate are not failed reads and keep their
-  own lines. See "Notices" for the tones, the words and the fixes.
+  `LoadContent`, an object's or a machine's page, Events, Machines) tells
+  its failed read as an expanded notice where its content would be, and
+  the Node of a machine page that stands on Talos as an inline one;
+  another part of a page (a chart, a section, a log, a sheet) tells it
+  with `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence
+  of the kind (`ReadFailure.line()`, which names the source once), the
+  failure in its own words folded under Details, and Retry when asking
+  again may help: amber (`FailureTone.DEGRADED`) when the way or the
+  server fails, red (`FAILING`) when who asks is refused or not trusted. A
+  row of a list keeps its one plain sentence (rule 6). The answer of a
+  write, a field that does not validate and a refusal of a gate are not
+  failed reads and keep their own lines. See "Notices" for the tones, the
+  words and the fixes.
 - **Stale**: when a refresh fails over content already shown, the content
   stays and a compact notice above it says since when it is old, why, and
   what helps (see "Notices"). An object's or a machine's page keeps the
@@ -1034,15 +1037,19 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
-- **On a stale page** (a read failed after the page was shown) every action
-  stays enabled: each is held to the live object when it is sent, never to
-  the page's old copy. A scale reads the live count and is held to its
-  version, a delete to the object's uid, an edit to the version the page
-  read, a restart sets a time and changes nothing else, a drain reads the
-  node's pods again once it is cordoned and holds each eviction to the
-  pod's uid, and the reboot of a control-plane machine or a restart of its
-  etcd reads etcd again right before the call. A change the cluster moved away from is refused, not sent over
-  it.
+- **On a stale page** (a read failed after the page was shown) the actions
+  stay enabled, and those that could undo a change made since are held to
+  the live object when sent, never to the page's old copy. A scale reads
+  the live count and is held to its version, a delete to the object's uid,
+  an edit to the version the page read, a restart sets a time and changes
+  nothing else, a drain reads the node's pods again once it is cordoned
+  and holds each eviction to the pod's uid, and the reboot of a control-
+  plane machine or a restart of its etcd reads etcd again right before the
+  call. A change the cluster moved away from is refused, not sent over it.
+  A drain evicts a pod that landed since its plan only when the sheet
+  would have shown it without a warning (a controller starts it again, no
+  `emptyDir`), after a dry run. An autoscaler's new range is sent as it
+  is, over whatever range the autoscaler has now.
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
