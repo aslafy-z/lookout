@@ -261,4 +261,45 @@ class SearchUiStateTest {
     assertEquals(listOf("web-1-a"), read.hits.map { it.obj.name })
     assertEquals(raw("forbidden"), family("uses:cm/web-config ", UsesRead(null, raw("forbidden"))).problem)
   }
+
+  @Test
+  fun kindsTheCredentialsMayNotListAreToldAsNotSearched() {
+    // A role that may list pods only: a Deployment's name finds nothing, and Search says it did not look there.
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val refused = listOf("Service", "Deployment")
+    val byName = searchUiState("c", pods, null, "cart", 50, null, null, talos = false, refused = refused)
+    assertTrue(byName.hits.isEmpty())
+    assertEquals(listOf("Deployment", "Service"), byName.notSearched)
+    assertFalse(byName.kindNotSearched)
+    val byKind = searchUiState("c", pods, null, "kind:deploy web", 50, null, null, talos = false, refused = refused)
+    assertEquals(listOf("Deployment"), byKind.notSearched)
+    assertTrue("said in place of No objects match", byKind.kindNotSearched)
+    val podsAsked = searchUiState("c", pods, null, "kind:pod web", 50, null, null, talos = false, refused = refused)
+    assertEquals(emptyList<String>(), podsAsked.notSearched)
+    assertEquals(emptyList<String>(), searchUiState("c", pods, null, "", 50, null, null, talos = false, refused = refused).notSearched)
+  }
+
+  @Test
+  fun ofAndUsesClaimNoAbsenceInAKindTheCredentialsMayNotList() {
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val secret = searchUiState("c", pods, null, "uses:secret/db-pass ", 50, null, null, talos = false, refused = listOf("Secret"))
+    assertNull(secret.notFound)
+    assertEquals(listOf("Secret"), secret.notSearched)
+    assertTrue(secret.kindNotSearched)
+    val owner = searchUiState("c", pods, null, "of:deployment/web ", 50, null, null, talos = false, refused = listOf("Deployment"))
+    assertNull(owner.notFound)
+    assertEquals(listOf("Deployment"), owner.notSearched)
+    // A kind that was searched still says the object is not there.
+    assertEquals("secret/db-pass", searchUiState("c", pods, null, "uses:secret/db-pass ", 50, null, null, talos = false, refused = listOf("Deployment")).notFound)
+  }
+
+  @Test
+  fun aKindWhoseReadFailedIsToldAsAFailedReadNotARefusal() {
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val s = searchUiState("c", pods, null, "kind:secret db", 50, null, null, talos = false, unread = listOf("Secret"))
+    assertEquals(emptyList<String>(), s.notSearched)
+    assertEquals(listOf("Secret"), s.notRead)
+    assertTrue(s.kindNotSearched)
+  }
 }
+

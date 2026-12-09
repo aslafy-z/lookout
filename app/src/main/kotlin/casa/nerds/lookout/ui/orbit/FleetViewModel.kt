@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.store.MachinesView
+import casa.nerds.lookout.ui.now.NowRefusals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
@@ -231,17 +232,17 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
+      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
         val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
         update { it.withRows(fresh) }
       }
     }
     launch {
-      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
+      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         // Sorting a cluster's pods by machine is the long part: off the main thread.
         val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
         update { s -> s.copy(podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }

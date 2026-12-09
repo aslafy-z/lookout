@@ -48,6 +48,10 @@ data class Loaded<T>(
   val live: Boolean = false,
 )
 
+/** Whether nothing was ever read because the credentials may not read it ([FailureKind.FORBIDDEN]). */
+val Loaded<*>.refused: Boolean
+  get() = value == null && error?.kind == FailureKind.FORBIDDEN
+
 /**
  * One list of a cluster, read once for every screen that shows it. It is read again every
  * [poll] ms while a screen collects [state], and not at all while none does; a screen that opens

@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
@@ -289,7 +291,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
               var failing = false
-              combine(data.nodes.state, data.pods.state) { n, p -> n.error != null || p.error != null }.distinctUntilChanged().collect { now ->
+              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.distinctUntilChanged().collect { now ->
                 val back = failing && !now
                 failing = now
                 if (back) data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
@@ -365,7 +367,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       failedMeanwhile = false
     }
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e ->
+      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) }.distinctUntilChanged().collect { e ->
         if (e != null && current().saved.isNotEmpty()) failedMeanwhile = true
         update { it.copy(problem = e) }
       }
@@ -419,14 +421,38 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     launch {
-      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { n ->
+      // Nodes the credentials may not list are none for the items, and their tile says so instead of a count.
+      data.nodes.state.mapNotNull { l -> NowRefusals.listed(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
         nodes = n
-        update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }, nodes = n.size)) }
+        update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }.takeUnless { refused }, nodes = n.size.takeUnless { refused }).refusing(NowTile.NODES, refused)) }
         reassess()
       }
     }
+    launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
+    launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
+    val coreReads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs)
     launch {
-      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
+      // A list refused across the cluster is learned when it is first read: what the access said before every list Now
+      // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
+      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.asOf != null || it.problem != null }) { it.all { a -> a } }.first { it }
+      val after = System.currentTimeMillis()
+      data.access.stale(Priority.BACKGROUND)
+      // While the nodes or the pods fail (offline, say), what the access tells is not taken: the saved headline stays.
+      combine(data.access.state.filter { it.fetchedAt >= after }, data.nodes.state, data.pods.state) { a, n, p -> a.value?.takeIf { NowRefusals.problem(n, p) == null }?.let(NowRefusals::limited) }
+        .filterNotNull()
+        .distinctUntilChanged()
+        .collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } }
+    }
+    launch {
+      // The access is looked at again after each read.
+      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
+      combine(reads) { it.toList() }
+        .distinctUntilChanged()
+        .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }
+    }
+    launch {
+      // Pods the credentials may not list in any namespace are none: the other lists are still looked at, and the tile says so.
+      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
         update { it.copy(summary = it.summary.withPods(light)) }
@@ -475,23 +501,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
-          followed(
-            listOfNotNull(
-              data.alerts.takeIf { alerts },
-              data.argoApps.takeIf { argo },
-              data.cephClusters.takeIf { ceph },
-              data.certificates.takeIf { certificates },
-              data.databaseTrouble.takeIf { databases },
-              data.vpaTrouble.takeIf { vpas },
-              data.fluxTrouble.takeIf { flux },
-              data.velero.takeIf { velero },
-              data.kopiur.takeIf { kopiur },
-              data.karpenterTrouble.takeIf { karpenter },
-              data.autoscalerTrouble.takeIf { autoscaler },
-              data.scrapeTrouble.takeIf { scrapes },
-              data.helmReleases.takeIf { helm },
-            )
-          )
+          val reads = data.integrationReads.filterKeys { it in inUse }.values.distinct()
+          followed(reads)
           update {
             val m = it.summary
             it.copy(
@@ -511,6 +522,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   autoscalerState = m.autoscalerState.takeIf { autoscaler },
                   autoscalerGroups = m.autoscalerGroups.takeIf { autoscaler },
                   autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
+                  refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
@@ -542,7 +554,18 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           coroutineScope {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
+            if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
             if (ceph) launch { followCeph(data, update) }
+            if (ceph) launch { followRefusal(data.cephClusters.state, NowTile.CEPH, update) }
+            if (reads.isNotEmpty())
+              launch {
+                // Refused whole, or read in part: a list of it refused across the cluster (Backups, where Schedules answered).
+                val whole = combine(reads.map { r -> r.state.map { NowRefusals.refused(it) } }) { it.any { r -> r } }
+                val partly = data.access.state.map { l -> l.value?.let { NowRefusals.partly(it, inUse) } == true }
+                combine(whole, partly) { w, p -> w || p }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.INTEGRATIONS, r)) } }
+              }
+            // The access learns a list refused when it is read: it is looked at again after each read of an integration.
+            if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.refresh(data.access, priority = Priority.BACKGROUND) } }
             if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead).read(NowPart.CERTIFICATES) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items).read(NowPart.DATABASES) } } }
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }
@@ -630,6 +653,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
   }
 
+  /** Marks [tile] refused while [state] is a list the credentials may not read. */
+  private suspend fun followRefusal(state: Flow<Loaded<*>>, tile: NowTile, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) =
+    state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(tile, r)) } }
+
   private suspend fun followCeph(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
       val items = Ceph.attention(clusters)
@@ -659,9 +686,13 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         }
       }
       launch {
-        val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
+        // Nodes not read (refused, or failing) leave the control planes unknown (null): the members etcd lists stand for them.
+        val controlPlanes = data.nodes.state.filter { it.value != null || it.error != null }.map { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
         // What an earlier run showed stays until the members answer, or fail.
-        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value?.takeIf { it.listed }?.views?.map { it.member }, a.value.orEmpty(), cps, key.node) }
+        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
+            val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
+            Attention.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+          }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.ETCD) } }

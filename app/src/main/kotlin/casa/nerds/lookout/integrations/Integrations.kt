@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.autoscalerStatuses
 import casa.nerds.lookout.text.checkTxt
@@ -153,6 +154,14 @@ class Integrations(context: Context) {
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
+  /** What [read] lists, none when the credentials may not list it: discovery only looks for what is there. */
+  private suspend fun <T> refusedAsNone(read: suspend () -> List<T>): List<T> =
+    try {
+      read()
+    } catch (_: ListRefusedException) {
+      emptyList()
+    }
+
   /**
    * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
    * that fails keeps what the last good one found, so a flaky link never turns into "nothing
@@ -164,8 +173,8 @@ class Integrations(context: Context) {
     val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups } }
     val services =
-      async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
-    val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
+      async { runCatching { refusedAsNone { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items } }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
+    val nodes = async { runCatching { refusedAsNone { client.access.list(Listed.NODES) { client.listNodes().items } }.map { it.status.nodeInfo.osImage } } }
     val helm = async { runCatching { HelmReads.seen(client) } }
     val autoscaler = async { runCatching { client.autoscalerStatuses() } }
     val g = groups.await()

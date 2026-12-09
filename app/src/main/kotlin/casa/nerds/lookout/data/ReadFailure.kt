@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -124,11 +125,15 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     private fun kindOf(chain: List<Throwable>): FailureKind {
       for (c in chain) {
         when (c) {
+          // Refused without a 403 of its own (an access review said so); with one, the 403 tells its kind.
+          is ListRefusedException -> if (c.cause == null) return FailureKind.FORBIDDEN
           is KubeApiException ->
             return when {
               c.code == 401 -> FailureKind.CREDENTIALS
               // No credentials reached the API server: it read the request as anonymous.
               c.code == 403 && ANONYMOUS in c.message.orEmpty() -> FailureKind.CREDENTIALS
+              // A service behind the API server's proxy refusing (its own auth proxy) says nothing of what the credentials may read.
+              c.code == 403 && c.byService -> FailureKind.OTHER
               c.code == 403 -> FailureKind.FORBIDDEN
               // A service behind the API server's proxy answers its own 5xx: that is the service, not the API server.
               c.code in 500..599 && !c.proxied -> FailureKind.SERVER

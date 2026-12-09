@@ -18,7 +18,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Counts of the Now tiles; each is null until its call answers. */
+/** A part of Now whose list may be refused: a tile, or [INTEGRATIONS], the lists of the integrations in use. */
+enum class NowTile { NODES, PODS, WARNINGS, APPS, CEPH, INTEGRATIONS }
+
+/** Counts of the Now tiles; each is null until its call answers, or while its list is [NowSummary.refused]. */
 @Serializable
 data class NowSummary(
   val nodesReady: Int? = null,
@@ -49,7 +52,18 @@ data class NowSummary(
   val autoscalerState: String? = null,
   val autoscalerGroups: Int? = null,
   val autoscalerGroupsOk: Int? = null,
+  /** The tiles whose list the credentials may not read: each says so in place of a count. */
+  val refused: Set<NowTile> = emptySet(),
+  /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
+  val limited: Boolean? = null,
 ) {
+  /** Whether nothing to show stands for a quiet cluster: every list Now reads was read whole. */
+  val quietKnown: Boolean
+    get() = limited == false && refused.isEmpty()
+
+  /** This summary with [tile] marked refused, or not. */
+  fun refusing(tile: NowTile, refused: Boolean): NowSummary = copy(refused = if (refused) this.refused + tile else this.refused - tile)
+
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
    * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.

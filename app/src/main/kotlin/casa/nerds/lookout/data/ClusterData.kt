@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NodeMetricsList
 import casa.nerds.lookout.kube.NodeShellPod
@@ -130,6 +131,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -164,8 +167,21 @@ interface Clients {
 /** The resource a read asked for by id, or null when the machine has none under that id. */
 data class TalosFound(val resource: CosiResource?)
 
-/** Search's index of every kind but pods, and the kinds the cluster refused. */
-data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>)
+/** Search's index of every kind but pods, the kinds the credentials may not list, and those whose read failed otherwise. */
+data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>, val unread: List<String> = emptyList())
+
+/**
+ * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
+ * whose list was refused ([refusal]) is told as refused, one whose read failed otherwise (a
+ * timeout, a 5xx, a 404) as unread. Every kind failing is a failure, unless every one was refused
+ * (a role for pods only): then the index holds none and the pods still search.
+ */
+internal fun metadataIndex(kinds: List<String>, results: List<Result<List<IndexedObject>>>, refusal: (Throwable) -> Boolean): MetadataIndex {
+  val failed = kinds.zip(results).mapNotNull { (kind, read) -> read.exceptionOrNull()?.let { kind to it } }
+  if (failed.size == kinds.size) failed.firstOrNull { !refusal(it.second) }?.let { throw it.second }
+  val (refused, unread) = failed.partition { refusal(it.second) }
+  return MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused.map { it.first }, unread.map { it.first })
+}
 
 /**
  * Every read of one cluster goes through here: the lists several screens show, each read once
@@ -535,8 +551,8 @@ class ClusterData(
   /**
    * What the credentials in use may list: everything, or some namespaces only, with or without
    * the nodes. The lists below are narrowed the same way (`KubeClient.access`): one a cluster
-   * refuses as a whole is read in each namespace the credentials may read, and is empty when
-   * there is none, without a failure.
+   * refuses as a whole is read in each namespace the credentials may read, and fails as refused
+   * ([casa.nerds.lookout.kube.ListRefusedException], [FailureKind.FORBIDDEN]) when there is none.
    */
   val access: Resource<AccessView> = Resource(scope, queue, poll = SLOW_POLL) { kube().access.view() }
 
@@ -549,7 +565,7 @@ class ClusterData(
     val _ = runCatching { events.refresh() }
   }
 
-  /** The nodes, or none when the credentials may not list them. */
+  /** The nodes; refused ([FailureKind.FORBIDDEN]) when the credentials may not list them. */
   val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
 
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
@@ -564,7 +580,21 @@ class ClusterData(
   val shortWorkloads: Resource<List<ReplicaCount>> =
     Resource(scope, queue, poll = WORKLOAD_POLL) {
       val kube = kube()
-      val counts = coroutineScope { Replicas.PLURALS.map { (kind, plural) -> async { kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) } } }.awaitAll() }.flatten().filter { it.short }
+      // A kind the credentials may not list has nothing to add; the others still count.
+      val counts =
+        coroutineScope {
+            Replicas.PLURALS.map { (kind, plural) ->
+              async {
+                try {
+                  kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) }
+                } catch (_: ListRefusedException) {
+                  emptyList()
+                }
+              }
+            }.awaitAll()
+          }
+          .flatten()
+          .filter { it.short }
       val (deployments, others) = counts.partition { it.workload.kind == "Deployment" }
       val read =
         coroutineScope {
@@ -695,6 +725,7 @@ class ClusterData(
       val vpas = IntegrationReads.listed(kube, ::versionOf, Vpas.GROUP, Vpas.KIND, Vpas.PLURAL)
       val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
       val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
+      // A namespace refuses its pods only where the pods are refused across the cluster, which already keeps Now from calling the cluster quiet.
       val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
@@ -722,6 +753,7 @@ class ClusterData(
       val found = integrations.ready(kube)
       coroutineScope {
         val monitors =
+          // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
           Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { Triple(group, k, runCatching { MonitoringReads.list(kube, ::versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
         if (monitors.all { it.third.isEmpty() }) return@coroutineScope emptyList()
         val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, ::versionOf, found)) }
@@ -763,6 +795,34 @@ class ClusterData(
    * revisions the list no longer holds is forgotten.
    */
   val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()).also { helmHistory.keep(it.releases) } }
+
+  /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
+  val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
+    mapOf(
+      IntegrationKind.ALERTMANAGER to alerts,
+      IntegrationKind.ARGO_CD to argoApps,
+      IntegrationKind.ROOK_CEPH to cephClusters,
+      IntegrationKind.CERT_MANAGER to certificates,
+      IntegrationKind.CLOUDNATIVE_PG to databaseTrouble,
+      IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
+      IntegrationKind.FLUX to fluxTrouble,
+      IntegrationKind.VELERO to velero,
+      IntegrationKind.KOPIUR to kopiur,
+      IntegrationKind.KARPENTER to karpenterTrouble,
+      IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
+      // One read covers both operators.
+      IntegrationKind.PROMETHEUS_OPERATOR to scrapeTrouble,
+      IntegrationKind.VM_OPERATOR to scrapeTrouble,
+      IntegrationKind.HELM to helmReleases,
+    )
+  }
+
+  /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */
+  fun refusedIntegrations(inUse: Set<IntegrationKind>): Flow<List<IntegrationKind>> {
+    val followed = integrationReads.filterKeys { it in inUse }.toList()
+    if (followed.isEmpty()) return flowOf(emptyList())
+    return combine(followed.map { (kind, read) -> read.last.map { kind.takeIf { _ -> it.refused } } }) { it.filterNotNull() }
+  }
 
   /**
    * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
@@ -811,9 +871,22 @@ class ClusterData(
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val bound = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }.filter { it.status.phase == "Bound" }
+      // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
+      val claims =
+        try {
+          kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }
+        } catch (_: ListRefusedException) {
+          return@Resource VolumeUse(refused = true)
+        }
+      val bound = claims.filter { it.status.phase == "Bound" }
       if (bound.isEmpty()) return@Resource VolumeUse()
-      val nodes = kube.access.list(Listed.NODES) { kube.listNodes().items }
+      // Without the nodes no kubelet can be asked: told as refused, as the claim's page says.
+      val nodes =
+        try {
+          kube.access.list(Listed.NODES) { kube.listNodes().items }
+        } catch (_: ListRefusedException) {
+          emptyList()
+        }
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
       if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
       VolumeStats.read(kube, ready, bound)
@@ -945,10 +1018,8 @@ class ClusterData(
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
-      val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
-      // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
-      if (refused.size == kinds.size) throw results.first().exceptionOrNull()!!
-      MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused)
+      // Kinds the cluster does not serve (no Gateway API, say) are skipped.
+      metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
     }
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
@@ -1131,7 +1202,7 @@ class ClusterData(
   val talosEvents =
     TalosEventsFeed(
       scope,
-      machines = { nodes.state.mapNotNull { it.value }.first().filter { it.runsTalos && it.internalIp != null }.map { it.metadata.name to it.internalIp!! }.sortedBy { it.first } },
+      machines = { nodes.state.first { it.value != null || it.refused }.value.orEmpty().filter { it.runsTalos && it.internalIp != null }.map { it.metadata.name to it.internalIp!! }.sortedBy { it.first } },
       stream = { node, after -> talos().events(node, TalosEventsFeed.TAIL, after) },
     )
 

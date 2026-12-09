@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.ListSkeleton
@@ -396,7 +397,8 @@ private fun NowContent(
         when (count) {
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
           null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
-          0 -> stringResource(R.string.now_quiet)
+          // Nothing found where the credentials may not read everything is not a quiet cluster.
+          0 -> stringResource(NowRefusals.quiet(s.summary))
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
@@ -409,6 +411,14 @@ private fun NowContent(
         notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = side))
         pane.large -> SavedAtLine(s.savedAt, side)
         s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
+      }
+      // What these credentials may read is told on the cluster page, a tap away.
+      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) {
+        Text(
+          stringResource(R.string.now_limited_open),
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
+        )
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
@@ -438,15 +448,15 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
-          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
+          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused) { openTab(TopLevel.ORBIT) }
+          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused) {
             navigate(SearchKey(if ((m.podsRunning ?: 0) < (m.pods ?: 0)) "is:failing " else "pod/"))
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {
             Tile("$alerts", pluralStringResource(R.plurals.now_tile_alerts, alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
           } else {
-            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0) {
+            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused) {
               openTab(TopLevel.EVENTS)
             }
           }
@@ -458,11 +468,11 @@ private fun NowContent(
       val t = if (pane.large) s.withSavedTiles() else s
       val integrationTiles =
         buildList<@Composable RowScope.() -> Unit> {
-          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) } }
+          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn, refused = NowTile.APPS in m.refused) { navigate(ArgoAppsKey) } }
           if (t.ceph)
             add {
               val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
-              Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") { navigate(CephKey) }
+              Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK", refused = NowTile.CEPH in m.refused) { navigate(CephKey) }
             }
           t.etcd?.let { key ->
             add {
@@ -1241,10 +1251,11 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
 
 /**
  * One number and what it counts. The label takes a second line where one does not hold it (a
- * narrow phone, a larger font); the tiles of a row take the height of the tallest.
+ * narrow phone, a larger font); the tiles of a row take the height of the tallest. A [refused]
+ * tile says its list may not be read in place of the number.
  */
 @Composable
-private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
+private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, refused: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
@@ -1257,7 +1268,9 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
       val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
       // On a large screen a narrow tile sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
-      if (large) {
+      if (refused) {
+        Text(stringResource(R.string.now_tile_not_allowed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      } else if (large) {
         val style = MaterialTheme.typography.number
         BasicText(value, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
       } else {

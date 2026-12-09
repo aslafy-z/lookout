@@ -1,6 +1,8 @@
 package casa.nerds.lookout.widget
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -63,6 +65,14 @@ sealed interface NowWidgetModel {
 
     val count: Int
       get() = clusters.sumOf { it.count }
+
+    /**
+     * The headline when nothing needs a person, as Now words it for each cluster, the most
+     * cautious first: a limited access, then an access not known yet ("Checking…"), then quiet.
+     */
+    @get:StringRes
+    val quiet: Int
+      get() = clusters.mapNotNull { c -> c.summary?.let(NowRefusals::quiet) }.let { q -> QUIET_ORDER.firstOrNull { it in q } ?: R.string.now_quiet }
 
     val failing: Int
       get() = clusters.sumOf { it.failing }
@@ -207,3 +217,6 @@ object NowWidgetModels {
 
   private const val ARGO = "argoproj.io"
 }
+
+/** The headlines of an empty Now, the most cautious first. */
+private val QUIET_ORDER = listOf(R.string.now_quiet_limited, R.string.now_checking)

@@ -422,18 +422,23 @@ sealed interface WatchEvent<out T> {
 /** A followed log said nothing for [idleMs] on a connection with no ping: it is opened again, quietly. */
 class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms")
 
-/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
-class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
+/**
+ * [proxied]: the request went through the API server's proxy, to a service or a pod behind it.
+ * [byService]: the answer is that service's own, not a Status of the API server (which refuses
+ * the proxy itself to credentials without `services/proxy`, say).
+ */
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
       // The API server answers a Status; a service behind its proxy answers what it likes.
-      val status = runCatching { KubeClient.json.decodeFromString(Status.serializer(), body).message }.getOrNull()
+      val status = runCatching { KubeClient.json.decodeFromString(Status.serializer(), body) }.getOrNull()
       val said =
         runCatching { KubeClient.json.decodeFromString(ServiceError.serializer(), body).error }.getOrNull()
           ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
-      val message = status ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
-      return KubeApiException(response.code, message, proxied = "/proxy" in response.request.url.encodedPath)
+      val message = status?.message ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
+      val proxied = "/proxy" in response.request.url.encodedPath
+      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status")
     }
   }
 }
@@ -446,7 +451,7 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 
 @Serializable private data class Bookmark(val metadata: ListMeta = ListMeta())
 
-@Serializable private data class Status(val code: Int? = null, val message: String? = null)
+@Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null)
 
 /** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
 @Serializable private data class ServiceError(val error: String? = null)

@@ -1596,16 +1596,39 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and a watch per namespace) and the object pages show what those
   namespaces hold, with no failure line for the rest. A
   `SelfSubjectRulesReview` per namespace tells which kinds it lets list, so
-  the others are not asked. Kinds without a namespace the credentials cannot
-  list (nodes, namespaces, storage classes) are left out: Machines says once
-  that nodes cannot be listed. The cluster page says in one line, under
-  Access, that the access is limited and to which namespaces, with a field
-  to add a namespace and Remove on each added one; the list is kept per
-  cluster. The section does not show for credentials that can list
-  everything. What is learned lasts as long as the connection: Clear cache
-  or importing the kubeconfig again asks anew. Writes, shells and
-  port-forwards name their namespace and are sent as before, behind the
-  same gate.
+  the others are not asked. A list refused as a whole, a kind without a
+  namespace (nodes, namespaces, storage classes) or one no namespace lets
+  read, is refused, never empty: its read fails as not allowed, as any
+  page that reads it says. Machines says once that nodes cannot be listed.
+  On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
+  says "Not allowed" in place of a count, and the other lists are still
+  looked at. When any list Now reads was refused across the cluster (nodes,
+  pods, events, Jobs, CronJobs, claims, workloads, a list of an
+  integration in use), or the read Now makes of an integration in use was
+  refused, an empty Now says "Nothing found in what you may read", never
+  "Nothing needs you", and a line under it opens the cluster page. Reads
+  made through a service or a kubelet (alert rules, volume fill) are not
+  counted. Until the access was read after the core lists answered, an
+  empty Now says "Checking…"; while the nodes or the pods fail (offline,
+  say), the headline last saved stays. A read made of several lists
+  (Flux, Velero, Kopiur, the scrapes of the monitoring operators, Helm's
+  two storages, the workloads short of pods) keeps the lists it may read
+  and fails as refused only when no kind the cluster serves answered;
+  with one of them refused, what it found is not all there is, and Now
+  does not call that quiet either. The widget does the same for its
+  headline and its tiles, and does not call a cluster quiet while its
+  access is not known. Search says in a gray line which kinds it did not
+  search because these credentials may not list them, and says only that
+  when the query's `kind:` is one of them. The cluster page says under
+  Access that the access is limited and to which namespaces, with a field
+  to add a namespace and Remove on each added one (the list is kept per
+  cluster); it names every other list refused across the cluster the way
+  kubectl does (`jobs.batch`), and the integrations in use whose read was
+  refused, so the line Now links from always lands on what it means. The
+  section does not show for credentials that may read all of it. What is
+  learned lasts as long as the connection: Clear cache or importing the
+  kubeconfig again asks anew. Writes, shells and port-forwards name their
+  namespace and are sent as before, behind the same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
   `kubectl-oidc_login get-token`) signs in from the phone, which cannot run

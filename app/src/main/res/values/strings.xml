@@ -33,6 +33,9 @@
     <string name="now_not_read">Cluster not read</string>
     <string name="now_talos_answers">Talos answers: Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
+    <string name="now_quiet_limited">Nothing found in what you may read</string>
+    <string name="now_limited_open">These credentials may not read everything: see the cluster\'s access</string>
+    <string name="now_tile_not_allowed">Not allowed</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
         <item quantity="other">%1$d things need you</item>
@@ -253,6 +256,8 @@
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
     <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_list_refused">%1$s may not be listed with these credentials</string>
+    <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_problem_open">Open the cluster page</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
@@ -365,6 +370,8 @@
     <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
     <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
     <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
+    <string name="access_refused_lists">These credentials cannot list %1$s across the cluster, so Lookout shows only what it may read of them.</string>
+    <string name="access_refused_reads">These credentials may not read what Now asks of %1$s.</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
     <string name="access_namespace_remove">Remove</string>
@@ -704,6 +711,8 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
+    <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
+    <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
     <string name="search_talos">Talos</string>
@@ -1188,6 +1197,8 @@
         <item quantity="other">%1$s, %2$d more kinds</item>
     </plurals>
     <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
+    <string name="delete_unlisted">Not counted: these credentials may not list %1$s.</string>
+    <string name="delete_unread">Not counted: reading %1$s failed.</string>
     <plurals name="delete_crd_objects">
         <item quantity="one">Its one %2$s goes with it.</item>
         <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
@@ -1978,7 +1989,7 @@
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
-    <string name="claim_use_refused">Not known: these credentials may not read the kubelets (nodes/proxy).</string>
+    <string name="claim_use_refused">Not known: these credentials may not read what tells it (the claims, the nodes, or the kubelets through nodes/proxy).</string>
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
     <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
     <string name="claim_use_failed">Not read: %1$s</string>

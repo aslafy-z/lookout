@@ -39,6 +39,10 @@ data class DeleteScope(
   val reclaimPolicy: String? = null,
   val argoResources: List<KindCount>? = null,
   val argoCascade: Boolean = false,
+  /** The kinds the index lacks because the credentials may not list them: not counted in [owned] or [held]. */
+  val unlisted: List<String> = emptyList(),
+  /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
+  val unread: List<String> = emptyList(),
 )
 
 /** The requests and the words of a delete of any kind. */

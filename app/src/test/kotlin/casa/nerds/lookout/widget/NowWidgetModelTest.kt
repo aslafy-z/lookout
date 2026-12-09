@@ -1,5 +1,6 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeNode
@@ -12,6 +13,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -99,6 +101,22 @@ class NowWidgetModelTest {
     assertEquals(0, model.count)
     assertEquals(0, model.failing)
     assertTrue(model.items.isEmpty())
+  }
+
+  @Test
+  fun aSummaryWhoseAccessIsNotKnownIsNotToldQuiet() {
+    // Now saves its snapshot before the access was read after the lists: the app says Checking, the widget may not say quiet.
+    val unknown = one(snapshot(emptyList(), summary = NowSummary(limited = null)), emptyMap(), namesHidden = false)
+    assertEquals(0, unknown.count)
+    assertEquals("as Now says it", R.string.now_checking, unknown.quiet)
+  }
+
+  @Test
+  fun nothingFoundWhereTheCredentialsMayNotReadEverythingIsNotQuiet() {
+    assertEquals(R.string.now_quiet, one(snapshot(emptyList(), summary = NowSummary(limited = false)), emptyMap(), namesHidden = false).quiet)
+    val limited = one(snapshot(emptyList(), summary = NowSummary(refused = setOf(NowTile.NODES), limited = true)), emptyMap(), namesHidden = false)
+    assertEquals(0, limited.count)
+    assertEquals(R.string.now_quiet_limited, limited.quiet)
   }
 
   @Test
