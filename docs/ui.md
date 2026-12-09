@@ -956,7 +956,8 @@ What stays out of the bar:
   shows under it once the list has left its top, so rows cut there read as
   scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
-  input (line mode) or the keys row glued to the keyboard (terminal mode), so
+  input (line mode) or the keys row glued to the keyboard (terminal mode),
+  above the gesture handle beside a rail where no bar of tabs takes it, so
   text size (A-, A+) and Copy all sit in the header, next to the pod or
   machine name. The line that says where the shell runs (namespace,
   container, cluster, command, or the profile and image of a Talos debug

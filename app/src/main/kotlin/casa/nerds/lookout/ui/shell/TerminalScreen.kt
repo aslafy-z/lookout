@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -58,7 +59,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding(navigationBar = LocalPane.current.large)) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val smaller = stringResource(R.string.shell_font_smaller)
       val larger = stringResource(R.string.shell_font_larger)

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.navigation.LocalPane
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -148,7 +149,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     }
   }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding(navigationBar = LocalPane.current.large)) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val session = stringResource(R.string.shell_session)
       TextButton(onClick = { copyToClipboard(context, session, state.blocks.joinToString("\n\n") { textOf(context, it) }) }, enabled = state.blocks.isNotEmpty()) {
