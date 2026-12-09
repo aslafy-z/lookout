@@ -1256,10 +1256,10 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
       val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
-      // On a large screen a narrow tile sets its count smaller rather than cut it.
+      // On a large screen a narrow tile sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
       if (large) {
         val style = MaterialTheme.typography.number
-        BasicText(value, style = style.copy(color = ink), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
+        BasicText(value, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
       } else {
         Text(value, style = MaterialTheme.typography.number, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
