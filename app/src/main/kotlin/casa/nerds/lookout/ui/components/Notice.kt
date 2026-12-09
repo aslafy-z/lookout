@@ -1,7 +1,12 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +121,20 @@ fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, 
         }
       }
     }
+  }
+}
+
+/**
+ * The compact notice of a page whose last content stays while a read fails ([notice], null
+ * while it reads). It slides in and out as the reads fail and pass, so the rows under it do
+ * not jump, and shows what it said last while it leaves.
+ */
+@Composable
+fun StaleStrip(notice: Notice?, fixes: Map<Fix, () -> Unit>) {
+  var last by remember { mutableStateOf<Notice?>(null) }
+  LaunchedEffect(notice) { notice?.let { last = it } }
+  AnimatedVisibility(notice != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+    (notice ?: last)?.let { NoticeView(it, fixes = fixes, now = rememberNow()) }
   }
 }
 

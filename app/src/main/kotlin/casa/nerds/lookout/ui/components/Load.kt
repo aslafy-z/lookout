@@ -42,14 +42,6 @@ import casa.nerds.lookout.data.onTalos
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.text.txt
 import java.time.Instant
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 
 sealed interface Load<out T> {
   data object Loading : Load<Nothing>
@@ -131,13 +123,7 @@ private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, fixes: Map<Fix, 
       is Load.Failed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.notice, fixes = fixes) }
       is Load.Ready ->
         Column(Modifier.fillMaxSize()) {
-          // The strip comes and goes as the reads fail and pass: it slides, so the rows under it do not jump.
-          // While it leaves, it shows what it said last.
-          var last by remember { mutableStateOf<Notice?>(null) }
-          LaunchedEffect(s.problem) { s.problem?.let { last = it } }
-          AnimatedVisibility(s.problem != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            (s.problem ?: last)?.let { NoticeView(it, fixes = fixes, now = rememberNow()) }
-          }
+          StaleStrip(s.problem, fixes)
           Box(Modifier.weight(1f)) { content(s.value) }
         }
     }
