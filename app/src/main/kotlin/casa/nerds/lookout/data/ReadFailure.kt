@@ -85,6 +85,13 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
    */
   fun told(@StringRes other: Int? = null): Txt = if (kind == FailureKind.OTHER && other != null) txt(other, said) else sentence
 
+  /**
+   * This failure of a read of the Talos API: a client certificate it refused is the
+   * talosconfig's, whatever the kubeconfig's has come to (the diagnosis of a cluster's reads
+   * judges by the kubeconfig).
+   */
+  fun onTalos(): ReadFailure = if (kind == FailureKind.CERTIFICATE_ENDED) ReadFailure(FailureKind.CLIENT_REFUSED, txt(R.string.read_client_refused), said) else this
+
   companion object {
     private const val GRPC_DEADLINE_EXCEEDED = 4
     private const val GRPC_PERMISSION_DENIED = 7

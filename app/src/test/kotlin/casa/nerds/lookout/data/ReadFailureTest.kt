@@ -166,6 +166,17 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aTalosHandshakeIsNotTheKubeconfigsCertificate() {
+    val expired = SSLException("error:10000415:SSL routines:OPENSSL_internal:SSLV3_ALERT_CERTIFICATE_EXPIRED")
+    val talos = ReadFailure.of(expired, certificateEnded = true).onTalos()
+    // The kubeconfig's certificate ended, but apid judged the talosconfig's.
+    assertEquals(FailureKind.CLIENT_REFUSED, talos.kind)
+    assertEquals(txt(R.string.read_client_refused).en(), talos.sentence.en())
+    assertEquals(expired.message, talos.said.en())
+    assertEquals(FailureKind.NO_ANSWER, ReadFailure.of(SocketTimeoutException("timeout")).onTalos().kind)
+  }
+
+  @Test
   fun anUnknownClientCertificateIsRefusedByTheServer() {
     val stranger = HeldCertificate.Builder().certificateAuthority(0).commonName("stranger-ca").build()
     val client = HeldCertificate.Builder().signedBy(stranger).commonName("admin").build()

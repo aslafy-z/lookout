@@ -93,7 +93,7 @@ private fun <T> loadOf(resource: Resource<T>?, talos: Boolean): Load<T> {
  * that reads the Talos API ([onTalos]).
  */
 internal fun <T> Loaded<T>.toLoad(talos: Boolean = false): Load<T> {
-  val failure = error?.toNotice()?.let { if (talos) it.onTalos() else it }
+  val failure = if (talos) error?.onTalos()?.toNotice()?.onTalos() else error?.toNotice()
   return when {
     value != null -> Load.Ready(value, failure?.takeIf { !live }?.stale(Instant.ofEpochMilli(fetchedAt)))
     failure != null -> Load.Failed(failure)
