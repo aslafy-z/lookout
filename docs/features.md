@@ -13,9 +13,10 @@ the left pane while what it opens shows on the right, split on the fold
 where there is one, and no pane is ever empty: each list shows its first
 row's page until another is opened. From 880 dp of width the bar is a rail
 with the cluster at its top and Settings at its foot. A log opens beside
-the list, which narrows by itself to a glyph, a name and a count a row; in
-a tall window it docks under both panes instead and stays while they
-change. The divider drags between four widths. The rules are in
+the list, which narrows by itself to a glyph, a name and a count a row;
+with 1000 dp of height under the tabs it docks under both panes instead,
+its header one row that drags it, and stays while they change. The divider
+drags between four widths. Another cluster closes the pages still open. The rules are in
 [ui.md](ui.md), "Large screens". A phone, also on its side, keeps one page
 at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the

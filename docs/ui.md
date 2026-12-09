@@ -324,42 +324,66 @@ pane it is in from `LocalPane` (`navigation/PaneInfo.kt`) and nothing else.
 
 The list goes by itself to *compact* beside a page that wants the width (a
 log, a shell, a Talos log) and to *full* beside any other. The divider
-slides, it never jumps. A handle on the divider overrides it: a drag
-settles on the nearest anchor, a tap swaps compact and full or brings a
-folded list back, and a screen reader gets "Wider list" and "Narrower
-list". What the person chose holds beside that page; another page, Back
-or a tab brings the list back to where it goes by itself. A row tapped in
-a narrowed list opens its page and keeps the list as narrow.
+slides to a new anchor, it never jumps; a resize or a fold read after the
+first frame puts it in place at once. A handle centred on the divider, a
+48 by 96 dp target, overrides it, and the divider drags along its whole
+length through a 16 dp band: a drag settles on the nearest anchor, a tap
+swaps compact and full or brings a folded list back, and a screen reader
+reads the list, the handle ("Wider list", "Narrower list", only those the
+list can still make), then the page. What the person chose holds beside
+that page, and beside whatever page the list shows at rest; another page,
+Back or a tab brings the list back to where it goes by itself. A tap on the
+tab of a folded list brings it back and leaves the page beside it, so a
+bar window never hides the cluster and Settings behind a folded list. A
+row tapped in a narrowed list opens its page and keeps the list as narrow.
+The width is applied where the panes are laid out: a drag moves them
+without composing them again.
 
 **Where a log goes** depends on the height:
 
 - one pane: the whole window, as on a phone;
-- two panes under 900 dp of height (a landscape tablet, a 4:3 foldable
-  unfolded): the right pane, the list compact beside it;
-- two panes from 900 dp of height (a portrait tablet, a near-square
-  foldable, a large tablet): the **dock**, under both panes, which stay.
+- two panes under 1000 dp of height under the tabs (the window less a bar
+  of 80 dp; a rail takes none of the height): the right pane, the list
+  compact beside it. That is a landscape tablet, a 4:3 foldable unfolded,
+  and a near-square foldable over a bar;
+- two panes from 1000 dp of height under the tabs (a portrait tablet, a
+  large tablet): the **dock**, under both panes, which stay. That height
+  is what the panes need for an object page (560 dp) with a dock of its
+  header and about a dozen lines, and the system bars.
 
 A shell never docks: the keyboard takes the dock's place. It takes the
 right pane, the list compact, in both. While the keyboard is up for a page
 of the panes, the dock is its strip; a filter typed in the dock itself
 keeps it open.
 
-**The dock** holds one log. Another log replaces it. Its header has a drag
-handle ("Taller dock", "Shorter dock" for a screen reader), the name of
-what it reads, and three controls: the whole window, one line, Close. It
-opens at 40 % of the height, less where that would leave the panes under
-560 dp, never under 200 dp and never past what leaves the panes 480 dp; dragged under its least height it folds to a strip of
-48 dp that names the log, still read behind it. A row, a link or a tab
+**The dock** holds one log. Another log replaces it. Its page has no header
+of its own: one row holds what it reads (a tap there opens what the log
+belongs to, from a menu), Follow, and three controls: the whole window,
+one line, Close; under 1100 dp of width the chips, the filter, Copy and
+Share are a second row, from 1100 dp the same row. That header row is the
+handle: a drag on it sets the dock's height; a grip marks it, and a screen
+reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
+under the last line: Follow is in the header, not over the lines. The
+panes above a dock leave the navigation bar to it, which keeps its last
+line above the bar. It opens at 40 % of the height, less where that would
+leave the panes under 560 dp, never under 200 dp (its header and three
+lines) and never past what leaves the panes 480 dp; dragged under its
+least height it folds to a strip of 48 dp that names the log, still read
+behind it. A row, a link or a tab
 changes the panes and leaves the dock. The log is the top of the back
 stack in every layout: Back gives the window back to the panes if the dock
 took it, then closes the dock, then acts on the panes; the arrow of a page
-closes that page and leaves the dock. A resize across 900 dp, a turn or a
-fold only moves where the log is drawn: its lines, its place and Follow
-are kept.
+closes that page and leaves the dock. A resize across the docking height, a turn or a
+fold only moves where the log is drawn: its lines, its place, its filters
+and Follow are kept, and so are the strip and the whole window.
 
 **On a fold.** A vertical fold with a phone's width on each side is where
 the panes part: *full* and *half* are that one anchor, and the handle
-sits just past the fold, in the right pane. A flat fold lets the dock
+sits just past the fold, in the right pane. A hinge that hides a band of
+the screen (a `FoldingFeature` that occludes) parts them at its two edges:
+the list ends where it starts, the page starts where it ends. The fold is
+measured from the start of the panes, on the right in a right-to-left
+language. A flat fold lets the dock
 cross it, its handle in the right half; in a book posture the dock keeps
 to the right half, under the page. A horizontal fold of a tall window
 with two panes carries the top of the dock.
@@ -370,14 +394,23 @@ anything, the list names the page that shows beside it (`OfferRest`) and
 marks its row:
 
 - Now: the first item that needs a look;
-- Machines: the first machine of the list, the one that most needs a look;
+- Machines: the machine that most needs a look, whatever group it is in;
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
   busiest namespace; with a query, the first found.
 
 A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer) shows the page of the cluster in use, which
-says why and where its access is fixed.
+says why and where its access is fixed. A Secret is never shown at rest:
+its page would be read without a tap.
+
+The page shown keeps its place while it is still a row of the list, and
+gives way to another only 1.5 s after the list stopped naming it, so a
+list that changes as a query is typed or as events come does not turn
+the pane over. It reads with the lists on screen, not ahead of them as a
+page the person opened does. What a list offers is the cluster's: a switch
+to another cluster closes the pages still open, a docked log above all,
+and leaves Settings and the clusters' pages.
 
 Only a tab can stand alone on the left: any other list opens on the right
 of the list it came from, and moves left once it opens something.
@@ -389,20 +422,31 @@ snapshot fills both panes as it does a phone.
 
 **The row whose page shows** is marked: the selection color
 (`primaryContainer`) at the inset corner for a flat row, a 2 dp `primary`
-outline for a card. Beside the page of a machine its card would say the
+outline for a card. Beside a log or a shell the row of what it reads is
+marked (a pod's card on Now for the log of its pod), and in Events the
+newest event of that object only. Beside the page of a machine its card would say the
 same twice: Machines is flat rows there, as for a large cluster.
 
-**A wide page** does not stretch a phone's. Tabs keep their own width from
+**A wide page** does not stretch a phone's, in any window larger than a
+phone, one pane from 600 dp included. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
-the menu. An Overview, a machine's too, has two columns from 600 dp of pane and
+the menu, and says why some are dimmed in the room they leave at its
+start. A page of flat rows (Settings, a cluster's page) and an Overview
+of one column (a Helm release) keep 640 dp of content from the start of
+the pane. While a page reads, a pane shows the shape of a page, not a
+spinner. In a window under 800 dp of height Now's tiles take their
+narrowest, four to a list as wide as a phone. An Overview, a machine's too, has two columns from 600 dp of pane and
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
 keeps the first, the sections share the others in order, and each column
-scrolls by itself. A log puts its chips and its filter on one line from
-720 dp.
+scrolls by itself; the columns start level. A log puts its chips and its
+filter on one line from 720 dp, and a log shorter than its pane starts at
+its top.
 
 **Sheets** are 560 dp wide at most and open over the pane that asked
-(`Sheet`, `ui/components/Sheet.kt`); no screen calls `ModalBottomSheet`
-itself. A dialog opens over the window.
+(`Sheet`, `ui/components/Sheet.kt`); in a window without room for two
+sheets side by side, a pane narrower than the sheet has it in the middle
+of the window. No screen calls `ModalBottomSheet` itself. The introduction
+keeps a sheet's width, in the middle of the window. A dialog opens over the window.
 
 Back pops the right pane first, then shows the page at rest; then it
 behaves as on a phone (another tab returns to Now, Now leaves the app). A
