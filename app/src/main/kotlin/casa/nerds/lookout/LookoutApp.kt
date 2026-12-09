@@ -455,6 +455,9 @@ fun LookoutApp() {
   val pendingImport by app.intake.pending.collectAsStateWithLifecycle()
   val cloudWaiting by app.cloudToAsk.collectAsStateWithLifecycle()
   LaunchedEffect(pendingImport == null && cloudWaiting.isEmpty()) { if (pendingImport == null && cloudWaiting.isEmpty()) importSpan.value = null }
+  // A scan closed without a config leaves nothing to import; one that read a config made it pending first.
+  val scanning = app.intake.scan.collectAsStateWithLifecycle().value != null
+  LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value.isEmpty()) importSpan.value = null }
   shellAsk?.takeIf { !locked }?.let { c ->
     AlertDialog(
       onDismissRequest = { shellAsk = null },
