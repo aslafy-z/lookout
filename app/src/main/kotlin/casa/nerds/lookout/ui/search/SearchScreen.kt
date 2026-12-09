@@ -49,6 +49,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -161,6 +162,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (onBack != null) PageBack(onBack)
         // A compact field gives the query its width: no mark in front, and its lines wrap.
         else if (!compact) Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
+        // A field that turns compact wraps its lines: a new one, as a text field keeps the way it first scrolled.
+        key(compact) {
         TextField(
           value = field,
           onValueChange = {
@@ -193,6 +196,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             ),
           modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.isFocused },
         )
+        }
       }
     }
     // The empty page says it in its first line; a search says what it waits for under the field.
