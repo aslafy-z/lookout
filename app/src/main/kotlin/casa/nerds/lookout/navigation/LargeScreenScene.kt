@@ -325,7 +325,7 @@ private data class LargeScene(
       DockStrip(key)
       return
     }
-    val toFold = screen.dockFold?.let { area - it }?.takeIf { it > 0.dp }
+    val toFold = dockToFold(area, screen.dockFold, screen.dockFoldGap)
     val fraction = state.dockFraction ?: dockFraction(area)
     val height = dockHeight(area, fraction, toFold)
     var dragged by remember { mutableStateOf<Dp?>(null) }

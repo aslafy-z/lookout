@@ -142,6 +142,15 @@ fun LargeScreen.anchorBeside(from: ListAnchor, wider: Boolean): ListAnchor {
 private const val FLING_SECONDS = 0.15f
 
 /**
+ * From a horizontal fold [fold] down from the top of a pane area [area] high to its foot, the
+ * height a dock on the fold takes; null when that leaves the dock under its least height past a
+ * hinge hiding [gap] (the navigation bar under a bar of tabs takes from the area what the window
+ * did not count): the dock then opens at its share of the height instead, never with its header
+ * under the hinge.
+ */
+fun dockToFold(area: Dp, fold: Dp?, gap: Dp): Dp? = fold?.let { area - it }?.takeIf { it - gap >= LargeScreen.DOCK_MIN }
+
+/**
  * The height of the open dock in a pane area [height] high: [fraction] of it, on the fold when
  * the window has a horizontal one ([toFold], from the fold to the bottom of the area), never
  * under [LargeScreen.DOCK_MIN] and never past what leaves the panes a phone on its side.

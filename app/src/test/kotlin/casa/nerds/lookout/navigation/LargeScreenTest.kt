@@ -293,4 +293,12 @@ class LargeScreenTest {
     assertEquals("past the hinge, then the handle", 88.dp, handleGutter(hinge, ListAnchor.FULL))
     assertEquals("a tablet", 0.dp, handleGutter(LargeScreen.of(1280.dp, 800.dp), ListAnchor.FULL))
   }
+
+  @Test
+  fun aFoldTooLowForTheDockLeavesItToItsShare() {
+    assertEquals("a dock from the fold to the foot", 400.dp, dockToFold(area = 1200.dp, fold = 800.dp, gap = 0.dp))
+    assertEquals("past a hinge, still its least height", 230.dp, dockToFold(area = 1030.dp, fold = 800.dp, gap = 30.dp))
+    assertNull("the navigation bar took what the hinge leaves", dockToFold(area = 1020.dp, fold = 800.dp, gap = 30.dp))
+    assertNull("no fold", dockToFold(area = 1200.dp, fold = null, gap = 0.dp))
+  }
 }
