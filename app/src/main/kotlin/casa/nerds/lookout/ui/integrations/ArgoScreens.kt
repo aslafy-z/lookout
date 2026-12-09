@@ -65,14 +65,13 @@ import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.components.rowLine
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.objects.roleOf
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -136,16 +135,16 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  * [project] is false, on the project's own page) and namespace with the first thing Argo CD says
  * is wrong, and under them a pill for each of its two states that is not the good one. An
  * Unknown pill says whose it is, sync or health. [inset] is the room between the row's edge and
- * its text.
+ * its text, [edge] how far the list's edges are past the row ([rowLine]).
  */
 @Composable
-internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, onClick: () -> Unit) {
+internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, edge: Dp = 16.dp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
   val sync = argoSyncLabel(a.sync)
   // While a sync runs, the line under the name tells it; Progressing there needs no pill too.
   val underWay = Argo.rank(a) == Argo.UNDER_WAY
   val health = argoHealthLabel(a.health)?.takeUnless { underWay && a.health == "Progressing" && !a.busy }
-  Column(modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = inset, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+  Column(modifier.fillMaxWidth().rowLine(edge, Modifier.clickable(onClick = onClick)).heightIn(min = 56.dp).padding(horizontal = inset, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
     Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     Text(
       listOfNotNull(why?.type, a.spec.project.takeIf { project && it.isNotEmpty() }, a.metadata.namespace).joinToString(" · "),

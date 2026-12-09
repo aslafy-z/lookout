@@ -177,8 +177,7 @@ larger font), and the tiles of a row keep the height of the tallest.
 One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 
 - 16: the gutter of every page and every sheet, and the padding inside a
-  card. Text starts on it; a row that takes a pressed shape keeps 4 of the
-  16 for it (a page of such rows pads 12 and its rows 4).
+  card. Text starts on it.
 - 24: under the last row of a list.
 - 16: above a section title (`SectionTitle` brings it).
 - 12: above and below the text of a row, between two cards, between an
@@ -204,7 +203,8 @@ role and never a radius.
 | Role | `Corners` | Radius |
 |---|---|---|
 | A container that stands apart: a card, a banner, a sheet | `card`, `tile` for a stat tile | 12 dp |
-| A control (a button, a chip, a field, a segmented choice), a block inside a container (a log excerpt, a value), the pressed shape of a row | `inset` | 8 dp |
+| A control (a button, a chip, a field, a segmented choice), a block inside a container (a log excerpt, a value) | `inset` | 8 dp |
+| The pressed or selected state of a row of a flat list | none, full width | 0 |
 | A state: a status pill, a count, the cluster pill, the Demo tag; a placeholder line of a log on its first read | `pill` | half its height |
 
 Buttons come from `ui/components/Buttons.kt` (`Button`,
@@ -522,13 +522,15 @@ no card around a row. That holds for the sections of Settings, a cluster's
 page (sign-in, Talos, versions, integrations, safety), the Argo CD apps and
 the items of Now.
 
-A row's tap target and its pressed shape are one box: from the hairline
-above to the one below, inside the edges of the list, with a container's
-corners as a `ListRow`. Its content and the hairlines start 8 dp into it.
-On Now the box stands 12 dp from the screen's edges (an item of an open
-group starts under its group's title, with its hairline), and a flat row
-that follows another takes the gap of the list, so the two boxes meet at
-their hairline and the text sits midway between two.
+A row's tap target and its state layer (pressed, or selected beside its
+page) are one box, as a Material list item's: the row's whole line, from
+one edge of the list to the other and from the hairline above to the one
+below, with square corners (`rowLine` in `ui/components/Rows.kt`). Its
+content and its hairlines keep their insets: text on the gutter, hairlines
+from the text to as far from the other edge. On Now a flat row that
+follows another takes the gap of the list, so two lines meet at their
+hairline and the text sits midway between two. A card (the failing card,
+a tile) keeps its own corners.
 
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
@@ -573,7 +575,7 @@ a hairline between two rows. A list that tells health gives every row a
 glyph, the gray ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
-pressed shape has room and its text lines up with the section titles. A row
+glyph and text line up with the section titles. A row
 that names an object opens it on a tap (a pod, a Job, the Service of a
 route), and its name line ends with a chevron pointing right. A row that
 names nothing to open but has more to tell (a container) unfolds it in place,

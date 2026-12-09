@@ -44,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
@@ -548,7 +549,7 @@ private fun NowContent(
     if (snoozed > 0) {
       item(key = "snoozed") {
         Row(
-          Modifier.fillMaxWidth().padding(horizontal = ROW_INSET).clip(Corners.card).clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(start = ROW_CONTENT, end = 12.dp),
+          Modifier.fillMaxWidth().clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(start = rowStart(nested = false), end = ROW_INSET + 12.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -643,7 +644,7 @@ private fun QuietSection(title: String, more: Int, rows: @Composable () -> Unit)
 /** A line of a quiet Now: what it is about, what to know of it, and a tap that opens it. It tells no health: nothing of it is wrong. */
 @Composable
 private fun QuietRow(title: String, detail: String, onClick: () -> Unit) {
-  ListRow(onClick = onClick, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) }) {
+  ListRow(onClick = onClick, edge = 8.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) }) {
     Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
@@ -675,16 +676,15 @@ private fun RowHairline(nested: Boolean) {
 }
 
 /**
- * The tap target of a flat row and its pressed shape, one box: from the hairline above to the one
- * below, as far in as they are less [ROW_CONTENT] on each side, with a container's corners as a
- * [casa.nerds.lookout.ui.components.ListRow]. Its content starts at [rowStart] and ends [end]
- * inside it. The row whose page shows beside the list is marked: the selection color across the
- * whole row, from the list's edge to the other, its text where it was.
+ * The tap target of a flat row and its state layer, one box: the row's whole line, from one edge
+ * of the list to the other and from the hairline above to the one below, square, as a
+ * [casa.nerds.lookout.ui.components.rowLine]. Its content starts at [rowStart] and ends [end]
+ * inside [ROW_INSET]. The row whose page shows beside the list is marked on that same box.
  */
 @Composable
 private fun Modifier.flatRow(nested: Boolean, end: Dp, onClick: () -> Unit): Modifier {
   val mark = if (LocalRowSelected.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
-  return fillMaxWidth().then(mark).padding(start = rowStart(nested) - ROW_CONTENT, end = ROW_INSET).clip(Corners.card).clickable(onClick = onClick).padding(start = ROW_CONTENT, top = ROW_PAD, bottom = ROW_PAD, end = end)
+  return fillMaxWidth().then(mark).clickable(onClick = onClick).padding(start = rowStart(nested), top = ROW_PAD, bottom = ROW_PAD, end = ROW_INSET + end)
 }
 
 /**
@@ -720,9 +720,11 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
     } else if (item is AttentionItem.FailingWorkload && !nested) {
       Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, navigate, onSnooze) }
     } else {
+      // A marked row's text takes the mark's own content color, as a pressed row's keeps its own.
+      val text = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current
       Column(Modifier.joinAbove(divider && !compact, listGap(compact))) {
         if (divider && !compact) RowHairline(nested)
-        ItemContent(item, health, log, note, owner, now, nested, navigate, onSnooze)
+        CompositionLocalProvider(LocalContentColor provides text) { ItemContent(item, health, log, note, owner, now, nested, navigate, onSnooze) }
       }
     }
   }
@@ -1121,7 +1123,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
       row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp))
     }
   } else {
-    Column(Modifier.joinAbove(divider)) {
+    Column(Modifier.joinAbove(divider, listGap(LocalPane.current.compact))) {
       if (divider) RowHairline(nested = false)
       // Without Snooze the chevron takes the column of the other rows' Snooze.
       row(Modifier.semantics { stateDescription = state }.flatRow(nested = false, end = if (onSnooze == null) 12.dp else 0.dp, onClick = onToggle))
@@ -1364,11 +1366,11 @@ private val ITEM_GAP = 12.dp
 /** The room between two items of a list, none in a compact one, whose rows follow each other. */
 private fun listGap(compact: Boolean): Dp = if (compact) 0.dp else ITEM_GAP
 
-/** How far the box of a flat row stands from the edges of the list. */
+/** How far from the end of the list a flat row's content ends: Snooze, or the chevron, sits there. */
 private val ROW_INSET = 12.dp
 
-/** How far into the box of a flat row its content and its hairlines start. */
+/** Where a flat row's content and hairlines start past [ROW_INSET], on the glyph column of the list. */
 private val ROW_CONTENT = 8.dp
 
-/** The room over and under the text of a flat row, inside its box. */
+/** The room over and under the text of a flat row, between its hairlines. */
 private val ROW_PAD = 12.dp
