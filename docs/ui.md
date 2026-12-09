@@ -903,11 +903,12 @@ before it), so an old snapshot is never read as this week's.
 problem: `place()` puts it once at the longest path they share (a tab, a
 panel, the page) and the parts it covers show only a quiet placeholder. A
 metrics panel gathers what its charts say: charts that fail alike (one
-store, one failure: a proxy that refuses, a store that times out) get one
-notice from the panel, dated by the oldest chart when they were drawn
-before, and each keeps only a gray "Metrics not read" line where it has
-nothing to draw; a store that does not answer at all is told once by the
-panel and its charts with nothing to draw leave.
+store, one failure: a proxy that refuses with a 403, a handshake that
+fails, a 5xx the store answers) get one notice from the panel, dated by
+the oldest chart when they were drawn before, and each keeps only a gray
+"Metrics not read" line where it has nothing to draw; a store that does
+not answer at all (a timeout, no pod behind its service) is told once by
+the panel and its charts with nothing to draw leave.
 
 **Fixes are contextual**: a screen hands `NoticeView` the fixes it can do
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
