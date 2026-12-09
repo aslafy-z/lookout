@@ -512,6 +512,19 @@ arguments to keep some objects of a kind only). A Maintenance that keeps
 failing and a restore that does not end are written by hand in the
 tests.
 
+The fixtures of a repository's snapshots
+(`app/src/test/resources/kopiur/shared-repository/`, written with
+`capture.py --out shared-repository`) come from a second such cluster
+(chart with `features.credentialProjection.enabled=true`): a
+ClusterRepository allowed in `team-a`, `team-b` and `team-c` (with
+`credentialProjection.allowed`), a policy into it in each namespace
+(`credentialProjection.enabled`), a schedule every 10 min in `team-a`, a
+snapshot by hand in the others and one of a claim that does not exist,
+and a Repository of `team-c` with its own policy and snapshot. Kopiur
+scans a repository's catalog at bootstrap only (then on a spec change, on
+request or with `catalog.periodicRefresh`), so its
+`status.storageStats.snapshotCount` stays 0 there.
+
 `dev:fixtures` loads schemaless stand-ins of Kopiur's CRDs and objects in
 good and bad states (`dev/fixtures/kopiur.yaml`), with no server: their
 status is the one Kopiur would write.

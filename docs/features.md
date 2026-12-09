@@ -523,10 +523,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Restore (from which snapshot or policy, into which claim, bytes and files
   restored, why it failed, retries, log tail), a Repository or
   ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
-  snapshots and bytes it holds, index blobs, last healthy probe, backend
-  and bucket, mode, namespaces allowed, maintenance crons, snapshots found
-  by its catalog; a condition that asks for a look, such as a Maintenance
-  it could not create, under the headline), a Maintenance (its quick and
+  the snapshots it holds and their size, counted from the Snapshot objects
+  that go to it in every namespace, and those snapshots listed by
+  namespace, failed first; what Kopiur's catalog last saw in the
+  repository, with the time of that scan; index blobs, last healthy probe,
+  backend and bucket, mode, namespaces allowed, maintenance crons; a
+  condition that asks for a look, such as a Maintenance it could not
+  create, under the headline), a Maintenance (its quick and
   full passes: last run, next run, space reclaimed, failures; the run asked
   by hand; the lease holder), a RepositoryReplication or
   SnapshotReplication (last copy, next run, bytes or snapshots copied, and

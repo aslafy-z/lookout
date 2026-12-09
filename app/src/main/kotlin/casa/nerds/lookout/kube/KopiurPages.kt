@@ -19,8 +19,8 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * Designed pages for the kinds of Kopiur (`kopiur.home-operations.com`), the Kopia backup
  * operator, and what of them needs a person. Each reads one object's JSON, with the objects
- * around it a page lists: the Snapshots of a SnapshotSchedule or a SnapshotPolicy, and whether
- * the mover Job of a Snapshot or a Restore is still there.
+ * around it a page lists: the Snapshots of a SnapshotSchedule, a SnapshotPolicy or a repository,
+ * and whether the mover Job of a Snapshot or a Restore is still there.
  */
 object KopiurPages {
   const val GROUP = "kopiur.home-operations.com"
@@ -46,8 +46,15 @@ object KopiurPages {
   /** The phases of a Snapshot that ended well: Unchanged is a run that found nothing new to save. */
   private val SNAPSHOT_OK = setOf("Succeeded", "Unchanged", "Discovered")
 
-  /** What a page lists beside the object: see [related]. [job] is whether the mover Job of a Snapshot or a Restore is still there. */
-  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false)
+  /** The phases of a Snapshot that has a kopia snapshot in its repository: an Unchanged run owns none, its predecessor holds the data. */
+  private val SNAPSHOT_HELD = setOf("Succeeded", "Discovered")
+
+  /**
+   * What a page lists beside the object. [job] is whether the mover Job of a Snapshot or a Restore
+   * is still there. [held] are the Snapshots that name a Repository or a ClusterRepository
+   * ([heldBy]), from every namespace read; null when they could not be read.
+   */
+  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null)
 
   /** The page of [kind], or null when Lookout has none for it. */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
@@ -56,7 +63,7 @@ object KopiurPages {
       "SnapshotPolicy" -> policy(obj, related.snapshots, now)
       "Snapshot" -> snapshot(obj, now, related.job)
       "Restore" -> restore(obj, now, related.job)
-      "Repository", "ClusterRepository" -> repository(kind, obj, now)
+      "Repository", "ClusterRepository" -> repository(kind, obj, now, related.held)
       "Maintenance" -> maintenance(obj, now)
       "RepositoryReplication", "SnapshotReplication" -> replication(kind, obj, now, related.snapshots)
       else -> null
@@ -70,6 +77,36 @@ object KopiurPages {
       "SnapshotReplication" -> "$REPLICATION_LABEL=$name"
       else -> null
     }
+
+  /**
+   * The repository a Snapshot goes to, as Kopiur resolves it: the one its run froze, the one it
+   * pins (a copy of a SnapshotReplication, a child of a policy of several repositories), the
+   * repository whose catalog made it (a discovered snapshot, owned by it), else the one of its
+   * policy in [policies], for a snapshot that has not run yet.
+   */
+  fun repositoryOf(snapshot: JsonObject, policies: List<JsonObject>): Ref? {
+    val ns = snapshot.namespace()
+    repositoryRef(snapshot.at("status", "resolved", "repository") ?: snapshot.at("spec", "repository"), ns)?.let { return it }
+    snapshot.list("metadata", "ownerReferences").firstOrNull { o -> o.text("apiVersion")?.startsWith("$GROUP/") == true && o.text("kind").let { it == "Repository" || it == "ClusterRepository" } }?.let { o ->
+      return Ref(o.text("kind")!!, if (o.text("kind") == "ClusterRepository") null else ns, o.text("name").orEmpty(), GROUP)
+    }
+    val policy = snapshot.text("spec", "policyRef", "name") ?: snapshot.text("metadata", "labels", POLICY_LABEL) ?: return null
+    val recipe = policies.firstOrNull { it.namespace() == ns && it.text("metadata", "name") == policy } ?: return null
+    return repositoryRef(recipe.at("spec", "repository"), ns)
+  }
+
+  /** The Snapshots of [snapshots] that go to the Repository or ClusterRepository [repository]: see [repositoryOf]. */
+  fun heldBy(kind: String, repository: JsonObject, snapshots: List<JsonObject>, policies: List<JsonObject>): List<JsonObject> {
+    val me = Ref(kind, if (kind == "ClusterRepository") null else repository.namespace(), repository.text("metadata", "name").orEmpty(), GROUP)
+    return snapshots.filter { repositoryOf(it, policies) == me }
+  }
+
+  /**
+   * The namespaces whose Snapshots a repository's page reads where the whole cluster cannot be
+   * listed: a Repository's own, the ones a ClusterRepository allows by name.
+   */
+  fun namespacesOf(kind: String, repository: JsonObject): List<String> =
+    if (kind == "ClusterRepository") repository.list("spec", "allowedNamespaces", "list").mapNotNull { it.text() } else listOfNotNull(repository.namespace())
 
   /** The mover Job of a Snapshot or a Restore: Kopiur names it after the object, in [Ref.namespace] where it ran. */
   fun job(kind: String, obj: JsonObject): Ref? {
@@ -331,6 +368,19 @@ object KopiurPages {
       else -> raw(value)
     }
 
+  /**
+   * The bytes a repository's snapshots keep under management, as Kopiur counts them in
+   * `storageStats.totalSizeBytes`: the size of the newest snapshot of each source (kopia identity),
+   * summed. Null when none tells its size.
+   */
+  private fun underManagement(saved: List<JsonObject>): Long? =
+    saved
+      .filter { it.at("status", "stats").long("sizeBytes") != null }
+      .groupBy { s -> s.at("status", "snapshot", "identity")?.let { i -> listOf("username", "hostname", "sourcePath").map { i.text(it) } } ?: listOf(s.namespace(), s.text("metadata", "name")) }
+      .values
+      .takeIf { it.isNotEmpty() }
+      ?.sumOf { group -> group.maxBy { ended(it) ?: Instant.MIN }.at("status", "stats").long("sizeBytes")!! }
+
   /** The failed snapshots first, then the ones under way, then the newest. */
   private fun snapshotEntries(snapshots: List<JsonObject>, now: Instant): List<Entry> =
     snapshots
@@ -455,8 +505,17 @@ object KopiurPages {
   /** The conditions of a repository that answer but ask for a look, when they say so: the backend probe, the index, maintenance, the mass-deletion breaker. */
   private val REPOSITORY_ADVISORIES = listOf("BackendReachable" to "False", "MassDeletionHeld" to "True", "IndexBlobHealth" to "False", "MaintenanceConfigured" to "False")
 
-  /** A Repository or a ClusterRepository: whether Kopiur can use it and why not, where it is, how many snapshots and bytes it holds, and its maintenance. */
-  fun repository(kind: String, obj: JsonObject, now: Instant = Instant.now()): KindPage {
+  /**
+   * A Repository or a ClusterRepository: whether Kopiur can use it and why not, where it is, the
+   * Snapshots that go to it ([held], see [heldBy]) by namespace, and its maintenance.
+   *
+   * The snapshots it holds and their size are counted from [held]: Kopiur writes
+   * `status.storageStats.snapshotCount` and `totalSizeBytes` only when its catalog scans the
+   * repository (once at bootstrap, then on a spec change, on request, or with
+   * `catalog.periodicRefresh`), so they stay at what that scan saw. They are told as such, with
+   * the time of the scan.
+   */
+  fun repository(kind: String, obj: JsonObject, now: Instant = Instant.now(), held: List<JsonObject>? = null): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -477,10 +536,15 @@ object KopiurPages {
     val maintained = condition(obj, "MaintenanceConfigured")?.text("status") == "True"
     val maintenanceNs = if (kind == "Repository") ns else spec?.at("maintenance").text("namespace")
     val allowed = spec?.at("allowedNamespaces")
+    val saved = held?.filter { it.text("status", "phase") in SNAPSHOT_HELD }
+    val catalog = status?.at("catalog")
+    val byNamespace = held.orEmpty().groupBy { it.namespace().orEmpty() }.toSortedMap()
+    // A Repository whose snapshots are all in its own namespace lists them under one title; otherwise each namespace has its own.
+    val ownOnly = kind == "Repository" && byNamespace.keys.all { it == ns }
     return KindPage(
       listOfNotNull(
-        storage.long("snapshotCount")?.let { stat("$it", R.string.stat_kopiur_snapshots) },
-        storage.long("totalSizeBytes")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_size) },
+        saved?.let { stat("${it.size}", R.string.stat_kopiur_snapshots) },
+        saved?.let(::underManagement)?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_size) },
         storage.long("indexBlobCount")?.let { stat("$it", R.string.stat_kopiur_index_blobs, condition(obj, "IndexBlobHealth")?.text("status") == "False") },
         time(health?.at("lastHealthyAt"))?.let { stat(ObjectFacts.ago(it, now), R.string.stat_kopiur_healthy, failures > 0) },
       ),
@@ -498,10 +562,24 @@ object KopiurPages {
         },
         failures.takeIf { it > 0 }?.let { n -> row(R.string.label_kopiur_probe_failures, listOfNotNull(raw("$n"), time(health?.at("firstFailureAt"))?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
         time(health?.at("lastProbeAt"))?.let { row(R.string.label_kopiur_last_probe, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
-        status?.at("catalog")?.let { c -> c.int("discoveredBackupCount")?.let { n -> row(R.string.label_kopiur_discovered, listOfNotNull("$n", c.text("coverage")?.takeIf { it != "Complete" }).joinToString(" · ")) } },
+        storage.long("snapshotCount")?.let { n ->
+          row(
+            R.string.label_kopiur_last_scan,
+            listOfNotNull(
+              plural(R.plurals.kopiur_snapshot_count, n.toInt(), n.toInt()),
+              storage.long("totalSizeBytes")?.let { raw(KindPages.bytes(it.toString())) },
+              catalog.int("discoveredBackupCount")?.takeIf { it > 0 }?.let { plural(R.plurals.kopiur_imported, it, it) },
+              catalog.text("coverage")?.takeIf { it != "Complete" }?.let(::raw),
+              time(catalog?.at("lastRefreshAt"))?.let { ObjectFacts.ago(it, now) },
+            ).joined(" · "),
+          )
+        },
         status?.at("server").text("endpoint")?.let { row(R.string.label_kopiur_server, it) },
         secret?.text("name")?.let { row(R.string.label_velero_credential, listOfNotNull(secret.text("namespace"), it).joinToString("/")) },
       ),
+      listTitle = txt(R.string.list_kopiur_snapshots).takeIf { ownOnly && held.orEmpty().isNotEmpty() },
+      entries = if (ownOnly) snapshotEntries(held.orEmpty(), now) else emptyList(),
+      lists = if (ownOnly) emptyList() else byNamespace.map { (n, snapshots) -> EntryList("ns-$n", txt(R.string.list_kopiur_snapshots_in, n), snapshotEntries(snapshots, now)) },
       headline = repositoryPhase(phase),
       problem = trouble?.message ?: advisory?.text("message")?.let(::raw),
       links =
