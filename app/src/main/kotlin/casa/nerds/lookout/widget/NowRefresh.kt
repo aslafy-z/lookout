@@ -180,10 +180,10 @@ object NowRefresh {
     )
   }
 
-  /** The value read at [start] or after, or the failure of that read. */
   /** Whether the latest read of a list was refused, whatever an earlier one read. */
   private fun refusedNow(loaded: Loaded<*>): Boolean = loaded.error?.kind == FailureKind.FORBIDDEN
 
+  /** The value read at [start] or after, or the failure of that read. */
   private fun <T> Resource<T>.fresh(start: Long): T {
     val loaded = state.value
     return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw loaded.error?.let(::ReadFailedException) ?: IllegalStateException("not read")
