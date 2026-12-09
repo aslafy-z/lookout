@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -302,7 +304,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it.line()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+        series.state.error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
       }
     }
   }

@@ -33,6 +33,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -40,7 +41,8 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 sealed interface Load<out T> {
   data object Loading : Load<Nothing>
 
-  data class Failed(val message: String) : Load<Nothing>
+  /** [failure] is the failed read, null when there is nothing to read ([message] says why). */
+  data class Failed(val message: String, val failure: ReadFailure? = null) : Load<Nothing>
 
   /** [problem] is why the last refresh failed while [value] stays on screen. */
   data class Ready<T>(val value: T, val problem: String? = null) : Load<T>
@@ -77,10 +79,11 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
   if (resource == null) return Load.Failed(stringResource(R.string.load_no_cluster))
   val loaded by resource.collectOnPage()
   val value = loaded.value
-  val error = loaded.error?.line()
+  val failure = loaded.error
+  val error = failure?.line()
   return when {
     value != null -> Load.Ready(value, error)
-    error != null -> Load.Failed(error)
+    error != null -> Load.Failed(error, failure)
     else -> Load.Loading
   }
 }
@@ -103,8 +106,9 @@ private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, content: @Compos
       // Scrollable so the pull gesture can retry.
       is Load.Failed ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-          Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) }
-          Text(stringResource(R.string.load_pull_retry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+          val failure = s.failure
+          if (failure != null) ReadFailed(failure, Modifier.padding(16.dp), onRetry = onRefresh)
+          else ReadFailed(s.message, Modifier.padding(16.dp), FailureTone.FAILING)
         }
       is Load.Ready ->
         Box(Modifier.fillMaxSize()) {

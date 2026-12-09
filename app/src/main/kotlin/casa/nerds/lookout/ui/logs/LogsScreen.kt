@@ -125,6 +125,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       modifier = Modifier.weight(1f).padding(top = 8.dp),
       exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
+      onRetry = viewModel::retry,
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)

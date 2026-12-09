@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.CertificateLine
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -330,7 +331,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
   // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
   val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
-    problem?.let { Text(stringResource(R.string.integrations_problem, it.said.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
+    problem?.let { ReadFailed(stringResource(R.string.integrations_problem, it.said.text()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     when {
       integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       integrations !is ClusterIntegrations.Found -> if (problem == null) Reading(stringResource(R.string.settings_integrations_looking), Modifier.padding(horizontal = 4.dp), MaterialTheme.typography.bodyMedium)
@@ -399,7 +400,7 @@ private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: 
   if (failure == null && facts.isEmpty() && cluster.certificate == null) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
-    failure?.let { ReadProblem(it, Modifier.padding(horizontal = 4.dp)) }
+    failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
     FlatRows(facts) { Fact(it) }
     cluster.certificate?.let { end ->
       Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
@@ -484,7 +485,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   if (list.isEmpty() && failed == null) return
   Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
-    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it.line()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+    failed?.let { ReadFailed(stringResource(R.string.cluster_node_shells_failed, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     FlatRows(list) { pod ->
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

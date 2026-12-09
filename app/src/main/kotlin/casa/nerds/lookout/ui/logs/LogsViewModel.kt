@@ -408,6 +408,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     }
   }
 
+  /** Reads what is shown again after a failure: the history, or the live log and its stream. */
+  fun retry() = if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
+
   fun setWindow(window: MetricWindow) {
     _state.update { it.copy(window = window) }
     loadHistory(asked = true)

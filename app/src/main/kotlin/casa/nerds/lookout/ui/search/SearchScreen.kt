@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -158,7 +159,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     }
     // The empty page says it in its first line; a search says what it waits for under the field.
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-    state.problem?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+    state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
       // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.

@@ -46,12 +46,12 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +76,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read.
+ * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
+ * [ReadFailed], and [onRetry] reads it again.
  */
 @Composable
 fun LogPane(
@@ -92,6 +93,7 @@ fun LogPane(
   followEnabled: Boolean = true,
   empty: String? = null,
   reading: String? = null,
+  onRetry: (() -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
@@ -159,7 +161,7 @@ fun LogPane(
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
-        LogBody.FAILED -> Selectable(Modifier.padding(16.dp)) { Text(error?.line().orEmpty(), color = MaterialTheme.colorScheme.error) }
+        LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         LogBody.LINES ->
@@ -182,7 +184,7 @@ fun LogPane(
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) {
-        Selectable(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        ReadFailed(error, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp), onRetry = onRetry)
       }
       if (onFollow != null && followEnabled) {
         ExtendedFloatingActionButton(

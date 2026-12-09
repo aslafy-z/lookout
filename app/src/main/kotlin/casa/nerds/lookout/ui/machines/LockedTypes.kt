@@ -26,7 +26,7 @@ import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
@@ -125,7 +125,7 @@ fun LockedType(why: Txt, demo: Boolean, read: LockedRead<*>, modifier: Modifier 
     when {
       demo -> Text(stringResource(R.string.talos_locked_demo), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
       !read.openable -> Text(stringResource(R.string.talos_locked_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-      failure != null -> ReadProblem(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
+      failure != null -> ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
     }
     if (showable && read.openable) Button(onClick = { read.open() }, enabled = !read.opening, modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.object_show)) }
   }
