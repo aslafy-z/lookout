@@ -324,7 +324,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
         HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
           when (tabs.getOrNull(page)) {
-            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu)
+            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
             MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
             MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
             MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name) }
