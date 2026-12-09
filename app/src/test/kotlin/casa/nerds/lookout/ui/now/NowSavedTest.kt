@@ -93,4 +93,17 @@ class NowSavedTest {
     assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())
     assertTrue("read again without an owner: none kept", coreRead.read(NowPart.GIT_OPS).ownersToSave().isEmpty())
   }
+
+  @Test
+  fun aPodsTableLineKeepsTheSchedulersMessageShownUntilThePodIsReadWhole() {
+    val frigate = WorkloadRef("Deployment", "home", "frigate")
+    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 3 Insufficient memory.", emptyList())
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val lines = cold.assessed(listOf(said.copy(message = null)), 2_000_000L, failedMeanwhile = false)
+    assertEquals("the table lines", listOf(said), lines.core)
+    val whole = lines.assessed(listOf(said.copy(message = "0/6 nodes are available: 6 Insufficient memory.")), 2_001_000L, failedMeanwhile = false)
+    assertEquals("the pod read whole", "0/6 nodes are available: 6 Insufficient memory.", (whole.core?.single() as AttentionItem.Unschedulable).message)
+    val other = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "other"), null, emptyList())
+    assertEquals("another workload has nothing to keep", listOf(other), whole.assessed(listOf(other), 2_002_000L, failedMeanwhile = false).core)
+  }
 }

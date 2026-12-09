@@ -490,7 +490,9 @@ tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload's card its owner line ("In Argo CD app media"), which the
-snapshot keeps until Argo CD's apps are read again. The line under the
+snapshot keeps until Argo CD's apps are read again, and a row of pods no
+node takes its scheduler's message until the pods are read whole (their
+table lines carry none). The line under the
 headline that says a snapshot's time ("As of 14:02 · refreshing…") keeps
 its room once the cluster answers and fades out, so the list does not move
 up either. An Overview, a machine's too, has two columns from 600 dp of pane and
