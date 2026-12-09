@@ -60,6 +60,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     }
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
+  val unlisted = deleteUnlisted(pods.state.value, metadata.state.value)
   val (volume, policy, users) = claim.await() ?: Triple(null, null, null)
   val (customKind, count) = custom.await() ?: (null to null)
   DeleteScope(
@@ -73,8 +74,13 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     reclaimPolicy = policy,
     argoResources = argo.await()?.second,
     argoCascade = argo.await()?.first ?: false,
+    unlisted = unlisted.takeIf { index != null }.orEmpty(),
   )
 }
+
+/** The kinds a delete's sheet could not count because the credentials may not list them. */
+internal fun deleteUnlisted(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): List<String> =
+  (listOfNotNull("Pod".takeIf { pods.refused }) + metadata.value?.refused.orEmpty()).distinct().sorted()
 
 /**
  * The index a delete's sheet finds what goes with an object in; null while a list is unknown. A

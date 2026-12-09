@@ -31,6 +31,12 @@ class DeleteScopesTest {
   }
 
   @Test
+  fun theSheetNamesTheKindsItCouldNotCount() {
+    assertEquals(listOf("Pod", "Secret"), deleteUnlisted(Loaded(error = forbidden), Loaded(value = deployment.copy(refused = listOf("Secret")), fetchedAt = 1)))
+    assertEquals(emptyList<String>(), deleteUnlisted(Loaded(error = offline), Loaded(value = deployment, fetchedAt = 1)))
+  }
+
+  @Test
   fun aListThatFailedOtherwiseLeavesTheIndexUnknown() {
     assertNull(deleteIndex(Loaded(error = offline), Loaded(value = deployment, fetchedAt = 1)))
   }
