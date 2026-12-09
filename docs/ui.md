@@ -361,7 +361,7 @@ keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads (a tap there opens what the log
-belongs to, from a menu), Follow, and three controls: the whole window,
+belongs to, from a menu a chevron after the name tells of), Follow, and three controls: the whole window,
 one line, Close; under 1100 dp of width the chips, the filter, Copy and
 Share are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
