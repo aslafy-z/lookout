@@ -314,6 +314,7 @@ class LiveTail(
           val since = sentAt[source]
           var broke: Exception? = null
           var healthy = false
+          var lastLine = clock()
           try {
             coroutineScope {
               var caughtUp = 0
@@ -350,6 +351,7 @@ class LiveTail(
               open(source, since) { answered.complete(Unit) }.collect { line ->
                 answered.complete(Unit)
                 received++
+                lastLine = clock()
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
                   send(incoming, source, shownLine)
@@ -383,6 +385,8 @@ class LiveTail(
             settleReconnect()
             return@launch
           }
+          // Closed without an error after a quiet while, its source not over: a proxy's idle timeout. Opened again at once, as it stood.
+          if (broke == null && healthy && !clock().isBefore(lastLine.plusMillis(QUIET_CLOSE_MS))) continue
           attempt = if (healthy) 1 else attempt + 1
           val down = (_states.value[source] as? TailState.Reconnecting)?.since ?: clock()
           if (attempt > ATTEMPTS) {
@@ -447,6 +451,9 @@ class LiveTail(
     const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
+
+    /** How long a healthy stream says nothing before a close without an error is taken as an idle timeout, not a break. */
+    const val QUIET_CLOSE_MS = 10_000L
 
     /** How long a replay without times is held at most once the last lines shown came in it, for a later copy of them. */
     const val MATCHED_HOLD_MS = 3_000L

@@ -623,7 +623,8 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   fails and opens again; Talos's every 6 min, as apid closes a connection
   pinged more often than every 5 min; over HTTP/1.1 (an API server
   behind a proxy without HTTP/2), which has no ping, a log quiet for 2 min
-  is opened again, quietly.
+  is opened again, quietly, as is one a proxy closes after 10 s or more of
+  quiet (its idle timeout).
 - **Failed**: after those attempts, `ReadFailed` with Retry in this row,
   where the missing lines would be, never over the lines. It leaves as soon
   as a stream is open again.

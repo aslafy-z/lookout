@@ -422,6 +422,36 @@ class LiveTailTest {
   }
 
   @Test
+  fun aCleanCloseOfAQuietStreamOpensAgainQuietly() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // A proxy in front of the API server closes a connection quiet for a minute, without an error.
+    advanceTimeBy(60_000)
+    f.opens[0].close()
+    runCurrent()
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(2, f.opens.size)
+    assertEquals(t0.plusSeconds(1), f.sinces[1])
+    assertNull(f.tail.reconnected.value)
+  }
+
+  @Test
+  fun aStreamClosedRightAfterOpeningStillCountsItsAttempts() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Lines came a moment ago: a close now is no idle timeout.
+    f.opens[0].close()
+    runCurrent()
+    assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
+  }
+
+  @Test
   fun resumeWithoutTimesFollowsOnFromTheLastCopyOfItsAnchor() {
     fun plain(t: String) = LogLine(null, t)
     val shown = listOf(plain("ok"), plain("ok"), plain("ok"))
