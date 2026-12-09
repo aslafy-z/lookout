@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,13 +69,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -363,7 +361,7 @@ private fun NowContent(
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
-  LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(if (pane.compact) 0.dp else 12.dp)) {
+  LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(listGap(pane.compact))) {
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {
       // A compact list names the cluster in one line, which switches it as the pill does.
@@ -550,7 +548,7 @@ private fun NowContent(
     if (snoozed > 0) {
       item(key = "snoozed") {
         Row(
-          Modifier.fillMaxWidth().clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+          Modifier.fillMaxWidth().padding(horizontal = ROW_INSET).clip(Corners.card).clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(start = ROW_CONTENT, end = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -667,14 +665,40 @@ private val AttentionEntry.flat: Boolean
       is AttentionEntry.Group -> reasonClass != ReasonClass.FAILING
     }
 
-/** Where a flat row starts: under the headline of Now, or [nested] under the title of its group. */
-private fun rowStart(nested: Boolean) = if (nested) 46.dp else 20.dp
+/** Where the content of a flat row starts: under the headline of Now, or [nested] under the title of its group. */
+private fun rowStart(nested: Boolean) = if (nested) 46.dp else ROW_INSET + ROW_CONTENT
 
-/** The hairline over a flat row that follows another one, as far in as the row itself. */
+/** The hairline over a flat row that follows another one: from the row's content to as far from the list's other edge. */
 @Composable
 private fun RowHairline(nested: Boolean) {
-  Hairline(Modifier.padding(start = rowStart(nested), end = 16.dp))
+  Hairline(Modifier.padding(start = rowStart(nested), end = rowStart(nested = false)))
 }
+
+/**
+ * The tap target of a flat row and its pressed shape, one box: from the hairline above to the one
+ * below, as far in as they are less [ROW_CONTENT] on each side, with a container's corners as a
+ * [casa.nerds.lookout.ui.components.ListRow]. Its content starts at [rowStart] and ends [end]
+ * inside it. The row whose page shows beside the list is marked: the selection color across the
+ * whole row, from the list's edge to the other, its text where it was.
+ */
+@Composable
+private fun Modifier.flatRow(nested: Boolean, end: Dp, onClick: () -> Unit): Modifier {
+  val mark = if (LocalRowSelected.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
+  return fillMaxWidth().then(mark).padding(start = rowStart(nested) - ROW_CONTENT, end = ROW_INSET).clip(Corners.card).clickable(onClick = onClick).padding(start = ROW_CONTENT, top = ROW_PAD, bottom = ROW_PAD, end = end)
+}
+
+/**
+ * Lays a flat row that follows another over the list's [gap] above it, when [join]: its hairline
+ * falls where the row above ends, so the boxes of the two rows meet at it.
+ */
+private fun Modifier.joinAbove(join: Boolean, gap: Dp = ITEM_GAP): Modifier =
+  if (!join || gap == 0.dp) this
+  else
+    layout { measurable, constraints ->
+      val gap = gap.roundToPx()
+      val placeable = measurable.measure(constraints)
+      layout(placeable.width, placeable.height - gap) { placeable.place(0, -gap) }
+    }
 
 /**
  * One item of the list. [alerts] are the critical alerts firing about the item's object: one
@@ -696,7 +720,7 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
     } else if (item is AttentionItem.FailingWorkload && !nested) {
       Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, navigate, onSnooze) }
     } else {
-      Column {
+      Column(Modifier.joinAbove(divider && !compact, listGap(compact))) {
         if (divider && !compact) RowHairline(nested)
         ItemContent(item, health, log, note, owner, now, nested, navigate, onSnooze)
       }
@@ -727,7 +751,7 @@ private fun RankHeader(severity: Severity, count: Int) {
 private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, onClick: () -> Unit) {
   val selected = LocalRowSelected.current
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = 4.dp).clip(Corners.inset).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 16.dp else 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+    Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 20.dp else 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -965,11 +989,10 @@ private fun UnderWayRow(item: AttentionItem.ArgoUnderWay, nested: Boolean, open:
     return
   }
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 16.dp),
+    Modifier.heightIn(min = 56.dp).flatRow(nested, end = 8.dp, onClick = open),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    HealthGlyph(Health.PENDING, Modifier.padding(top = 4.dp), size = 14.dp)
-    Column(Modifier.weight(1f)) {
+    RowLines(Health.PENDING) {
       Text(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       Text(listOf(stringResource(R.string.now_argo_app), line).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
@@ -1083,8 +1106,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
   val row =
     @Composable { modifier: Modifier ->
       Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(healthOf(group.severity), Modifier.padding(top = 4.dp), size = 14.dp)
-        Column(Modifier.weight(1f)) {
+        RowLines(healthOf(group.severity)) {
           Text(title, style = MaterialTheme.typography.titleMedium, color = content)
           Text(where, style = MaterialTheme.typography.bodySmall, color = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -1099,10 +1121,10 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
       row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp))
     }
   } else {
-    Column {
+    Column(Modifier.joinAbove(divider)) {
       if (divider) RowHairline(nested = false)
-      // Without Snooze the chevron keeps the column of the other rows' chevrons.
-      row(Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { stateDescription = state }.padding(start = rowStart(nested = false), top = ROW_TOP, bottom = ROW_BOTTOM, end = if (onSnooze == null) 16.dp else 4.dp))
+      // Without Snooze the chevron takes the column of the other rows' Snooze.
+      row(Modifier.semantics { stateDescription = state }.flatRow(nested = false, end = if (onSnooze == null) 12.dp else 0.dp, onClick = onToggle))
     }
   }
 }
@@ -1263,11 +1285,10 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
 private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Row(
-    Modifier.fillMaxWidth().flatRow(nested) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) },
+    Modifier.flatRow(nested, end = 0.dp) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) },
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    HealthGlyph(Health.FAIL, Modifier.padding(top = 4.dp), size = 14.dp)
-    Column(Modifier.weight(1f)) {
+    RowLines(Health.FAIL) {
       Text(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       Text(
         pluralStringResource(R.plurals.now_failing_detail, item.restarts, item.reason, item.restarts, item.workload.kind, item.workload.namespace),
@@ -1314,9 +1335,8 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
     CompactRow(health, nested, title, compactLine(detail, LocalRowNamespace.current), onClick)
     return
   }
-  Row(Modifier.fillMaxWidth().flatRow(nested, onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
-    Column(Modifier.weight(1f)) {
+  Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    RowLines(health) {
       Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1326,30 +1346,29 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
 }
 
 /**
- * The tap target and the room of a flat row. The row whose page shows beside the list is marked:
- * the same text at the same place, on the selection color drawn behind it, inside the list's
- * edges with a container's corners, as a [casa.nerds.lookout.ui.components.ListRow] is.
+ * The health glyph by the first line of a flat row, then its [lines]: the two centred together
+ * in the row's height, which a button at its end may set, so the text sits midway between the
+ * row's hairlines.
  */
 @Composable
-private fun Modifier.flatRow(nested: Boolean, onClick: () -> Unit): Modifier {
-  val row = clickable(onClick = onClick).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp)
-  if (!LocalRowSelected.current) return row
-  val fill = MaterialTheme.colorScheme.primaryContainer
-  return drawBehind {
-    val inset = SELECTED_INSET.toPx()
-    drawRoundRect(fill, topLeft = Offset(inset, 0f), size = Size(size.width - inset * 2, size.height), cornerRadius = CornerRadius(SELECTED_CORNER.toPx()))
-  }.then(row)
+private fun RowScope.RowLines(health: Health, lines: @Composable ColumnScope.() -> Unit) {
+  Row(Modifier.weight(1f).align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
+    Column(Modifier.weight(1f), content = lines)
+  }
 }
 
-/** How far the mark of the selected row stands from the edges of the list: its glyph sits 8 dp into it. */
-private val SELECTED_INSET = 12.dp
+/** The room between two items of the list; a flat row that follows another takes it ([joinAbove]). */
+private val ITEM_GAP = 12.dp
 
-/** The corner of the mark, a container's. */
-private val SELECTED_CORNER = 12.dp
+/** The room between two items of a list, none in a compact one, whose rows follow each other. */
+private fun listGap(compact: Boolean): Dp = if (compact) 0.dp else ITEM_GAP
 
-/**
- * The room over and under the text of a flat row. The list sets its items 10 dp apart, which
- * falls under each row: with these the text sits midway between two hairlines.
- */
-private val ROW_TOP = 12.dp
-private val ROW_BOTTOM = 2.dp
+/** How far the box of a flat row stands from the edges of the list. */
+private val ROW_INSET = 12.dp
+
+/** How far into the box of a flat row its content and its hairlines start. */
+private val ROW_CONTENT = 8.dp
+
+/** The room over and under the text of a flat row, inside its box. */
+private val ROW_PAD = 12.dp

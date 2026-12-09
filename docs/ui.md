@@ -521,6 +521,14 @@ no card around a row. That holds for the sections of Settings, a cluster's
 page (sign-in, Talos, versions, integrations, safety), the Argo CD apps and
 the items of Now.
 
+A row's tap target and its pressed shape are one box: from the hairline
+above to the one below, inside the edges of the list, with a container's
+corners as a `ListRow`. Its content and the hairlines start 8 dp into it.
+On Now the box stands 12 dp from the screen's edges (an item of an open
+group starts under its group's title, with its hairline), and a flat row
+that follows another takes the gap of the list, so the two boxes meet at
+their hairline and the text sits midway between two.
+
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
