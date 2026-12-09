@@ -42,4 +42,13 @@ class ClockOfTest {
     assertEquals("3 h ago", ageOf(now.minusSeconds(3 * 3600), now).en())
     assertEquals("400 d ago", ageOf(now.minusSeconds(400 * 86_400L), now).en())
   }
+
+  @Test
+  fun theDayIsNamedAcrossTheNewYear() {
+    val january = Instant.parse("2027-01-02T08:00:00Z")
+    fun clock(at: String) = clockOf(Instant.parse(at), january, ZoneOffset.UTC, Locale.ENGLISH).en()
+    assertEquals("yesterday 22:00", clock("2027-01-01T22:00:00Z"))
+    assertEquals("Wed 22:00", clock("2026-12-30T22:00:00Z"))
+    assertEquals("26 Dec 2026", clock("2026-12-26T22:00:00Z"))
+  }
 }

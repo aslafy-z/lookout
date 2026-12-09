@@ -36,7 +36,9 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.onTalos
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -78,14 +80,23 @@ fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing:
 }
 
 @Composable
-private fun <T> loadOf(resource: Resource<T>?): Load<T> {
+private fun <T> loadOf(resource: Resource<T>?, talos: Boolean): Load<T> {
   if (resource == null) return Load.Failed(Notice(Cause.INFO, txt(R.string.load_no_cluster), freshness = Freshness.Missing))
   val loaded by resource.collectOnPage()
-  val value = loaded.value
-  val failure = loaded.error
+  return loaded.toLoad(talos)
+}
+
+/**
+ * What a page shows of [this]: its value with, when the last refresh failed, a stale notice dated
+ * when the value was last read; the failure alone when nothing was read; else the spinner. A
+ * value a stream keeps current is not stale, whatever a read beside it said. [talos] is a page
+ * that reads the Talos API ([onTalos]).
+ */
+internal fun <T> Loaded<T>.toLoad(talos: Boolean = false): Load<T> {
+  val failure = error?.toNotice()?.let { if (talos) it.onTalos() else it }
   return when {
-    value != null -> Load.Ready(value, failure?.toNotice()?.stale(Instant.ofEpochMilli(loaded.fetchedAt)))
-    failure != null -> Load.Failed(failure.toNotice())
+    value != null -> Load.Ready(value, failure?.takeIf { !live }?.stale(Instant.ofEpochMilli(fetchedAt)))
+    failure != null -> Load.Failed(failure)
     else -> Load.Loading
   }
 }
@@ -95,12 +106,12 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
  * again ahead of background reads. Collecting it keeps it polled. A read that fails with nothing
  * to show is an expanded notice in the room of the content; a refresh that fails keeps the
  * content and puts a compact notice above it, with the time it was read. [navigate] opens the
- * cluster or Talos page when that is what fixes the failure.
+ * page where a person mends the failure (the cluster's, or the Talos page on a [talos] page).
  */
 @Composable
-fun <T> LoadContent(resource: Resource<T>?, navigate: ((NavKey) -> Unit)?, content: @Composable (T) -> Unit) {
+fun <T> LoadContent(resource: Resource<T>?, navigate: ((NavKey) -> Unit)?, talos: Boolean = false, content: @Composable (T) -> Unit) {
   val pull = rememberPull(resource)
-  LoadBody(loadOf(resource), pull, clusterFixes(navigate, pull), content)
+  LoadBody(loadOf(resource, talos), pull, clusterFixes(navigate, pull), content)
 }
 
 @Composable

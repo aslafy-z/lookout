@@ -95,9 +95,9 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit, navigate: (Na
     Box(Modifier.weight(1f)) {
       if (type == null) {
         // The catalog is still being read, could not be, or does not hold this type.
-        LoadContent(catalog, navigate) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
+        LoadContent(catalog, navigate, talos = true) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
       } else {
-        LoadContent(read, navigate) { now ->
+        LoadContent(read, navigate, talos = true) { now ->
           when {
             page != null ->
               PageBody(

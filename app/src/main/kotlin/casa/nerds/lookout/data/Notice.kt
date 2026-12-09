@@ -42,7 +42,7 @@ enum class Tone {
   CRITICAL,
 }
 
-/** Who or what can change the outcome: the only input to the [Fix]es, independent of [Tone]. */
+/** Who or what can change the outcome, which picks the [Fix]es; independent of [Tone]. */
 enum class Recovery {
   /** Lookout reads again by itself; Retry only makes it sooner. */
   AUTOMATIC,
@@ -201,24 +201,38 @@ fun defaultRecovery(cause: Cause): Recovery =
  * credentials rather than a fault.
  */
 fun FailureKind.toNotice(): Notice {
-  val (cause, tone, fixes) =
+  val (cause, tone, recovery) =
     when (this) {
-      FailureKind.OFFLINE, FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER -> Triple(Cause.DISCONNECTED, Tone.CAUTION, listOf(Fix.RETRY))
-      FailureKind.SERVER, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, listOf(Fix.RETRY))
-      FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, listOf(Fix.CLUSTER_SETTINGS))
+      FailureKind.OFFLINE, FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER -> Triple(Cause.DISCONNECTED, Tone.CAUTION, Recovery.AUTOMATIC)
+      FailureKind.SERVER, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, Recovery.AUTOMATIC)
+      FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, Recovery.PERSON)
+      FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, Recovery.PERSON)
       FailureKind.UNTRUSTED,
       FailureKind.WRONG_NAME,
       FailureKind.SERVER_EXPIRED,
       FailureKind.CLIENT_REFUSED,
       FailureKind.CERTIFICATE_ENDED,
-      FailureKind.CREDENTIALS -> Triple(Cause.DENIED, Tone.CRITICAL, listOf(Fix.CLUSTER_SETTINGS))
-      FailureKind.SIGN_IN -> Triple(Cause.DENIED, Tone.CRITICAL, listOf(Fix.SIGN_IN))
-      FailureKind.TALOS_CREDENTIALS -> Triple(Cause.DENIED, Tone.CRITICAL, listOf(Fix.TALOS_SETTINGS))
-      FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, listOf(Fix.SEE_ACCESS))
+      FailureKind.CREDENTIALS,
+      FailureKind.SIGN_IN,
+      FailureKind.TALOS_CREDENTIALS -> Triple(Cause.DENIED, Tone.CRITICAL, Recovery.PERSON)
     }
-  val recovery = if (Fix.RETRY in fixes) Recovery.AUTOMATIC else Recovery.PERSON
+  // What Lookout reads again by itself, Retry makes sooner; what a person mends opens where it is mended.
+  val fixes =
+    when {
+      recovery == Recovery.AUTOMATIC -> listOf(Fix.RETRY)
+      this == FailureKind.SIGN_IN -> listOf(Fix.SIGN_IN)
+      this == FailureKind.TALOS_CREDENTIALS -> listOf(Fix.TALOS_SETTINGS)
+      this == FailureKind.FORBIDDEN -> listOf(Fix.SEE_ACCESS)
+      else -> listOf(Fix.CLUSTER_SETTINGS)
+    }
   return Notice(cause, txt(title), tone = tone, recovery = recovery, fixes = fixes)
 }
+
+/**
+ * This notice on a page that reads the Talos API: its credentials are the talosconfig's, mended
+ * on the Talos page, and the cluster's access (Kubernetes roles) says nothing of a Talos role.
+ */
+fun Notice.onTalos(): Notice = copy(fixes = fixes.map { if (it == Fix.CLUSTER_SETTINGS || it == Fix.SIGN_IN) Fix.TALOS_SETTINGS else it }.filter { it != Fix.SEE_ACCESS }.distinct())
 
 @get:StringRes
 private val FailureKind.title: Int
@@ -268,15 +282,16 @@ data class Report(val path: List<String>, val notice: Notice)
 data class Placement(val at: List<String>, val notice: Notice, val covered: List<List<String>>)
 
 /**
- * Deduplication at the narrowest common scope: reports that share a source and a cause are one
- * problem, told once at the longest path they have in common. A report without a source, or
- * alone with its cause, stays where it was reported. A group placed at the page or above it
- * takes the page's scope; deeper, a section's.
+ * Deduplication at the narrowest common scope: reports of one problem (one source, and the same
+ * notice wherever it shows) are told once at the longest path they share. A report without a
+ * source, or alone with its problem, stays where it was reported; so do two failures of one
+ * source that differ (a 403 on one list and a timeout on another). A group placed at the page
+ * or above it takes the page's scope; deeper, a section's.
  */
 fun place(reports: List<Report>): List<Placement> =
   reports
     .withIndex()
-    .groupBy { (i, r) -> r.notice.source?.let { it to r.notice.cause } ?: i }
+    .groupBy { (i, r) -> if (r.notice.source == null) i else r.notice.copy(scope = Scope.SECTION) }
     .values
     .map { group ->
       val rs = group.map { it.value }

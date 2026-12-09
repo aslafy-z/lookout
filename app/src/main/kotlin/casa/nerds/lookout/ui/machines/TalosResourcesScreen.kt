@@ -123,7 +123,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Uni
     ScreenHeader(stringResource(R.string.talos_types_title), scope, onBack)
     FilterField(filter, { filter = it }, stringResource(R.string.talos_types_filter))
     Column(Modifier.weight(1f)) {
-      LoadContent(data?.talosCatalog, navigate) { catalog ->
+      LoadContent(data?.talosCatalog, navigate, talos = true) { catalog ->
         val types = remember(catalog, filter) { catalog.matching(filter) }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
           items(types, key = { it.type }) { type ->
@@ -187,12 +187,12 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
     ScrollEdge(listState)
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
-      LoadContent(catalog, navigate) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
+      LoadContent(catalog, navigate, talos = true) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
     } else if (locked != null) {
       LockedResources(data, key, type, locked, listState, Modifier.weight(1f), everywhere, navigate)
     } else {
       Box(Modifier.weight(1f)) {
-        LoadContent(resources, navigate) { list ->
+        LoadContent(resources, navigate, talos = true) { list ->
           // Each row reads its spec: built off the main thread, again at each update of the watch.
           val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
           LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

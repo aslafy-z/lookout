@@ -2,6 +2,8 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.RancherTlsException
+import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -150,5 +152,40 @@ class NoticeTest {
     val placed = place(reports)
     assertEquals(reports.map { it.path }, placed.map { it.at })
     assertTrue(placed.all { it.covered.isEmpty() && it.notice.scope == Scope.SECTION })
+  }
+
+  @Test
+  fun aTalosRefusalKeepsItsRoleSentence() {
+    val role = ReadFailure.of(GrpcException(7, "not authorized")).toNotice()
+    assertEquals("Access denied", role.title.en())
+    assertEquals(txt(R.string.talos_api_role).en(), role.body?.en())
+    assertEquals("not authorized", role.detail?.en())
+  }
+
+  @Test
+  fun onATalosPageTheCredentialsAreMendedOnTheTalosPage() {
+    assertEquals(listOf(Fix.TALOS_SETTINGS), FailureKind.UNTRUSTED.toNotice().onTalos().fixes)
+    assertEquals(listOf(Fix.TALOS_SETTINGS), FailureKind.TALOS_CREDENTIALS.toNotice().onTalos().fixes)
+    // The cluster's access is Kubernetes roles: it says nothing of a Talos role.
+    assertEquals(emptyList<Fix>(), FailureKind.FORBIDDEN.toNotice().onTalos().fixes)
+    assertEquals(listOf(Fix.RETRY), FailureKind.NO_ANSWER.toNotice().onTalos().fixes)
+  }
+
+  @Test
+  fun twoProblemsOfOneSourceAreNotMerged() {
+    val api = Source("api")
+    val forbidden = ReadFailure.of(KubeApiException(403, "events is forbidden")).toNotice(Scope.SECTION, source = api)
+    val credentials = ReadFailure.of(KubeApiException(401, "Unauthorized")).toNotice(Scope.SECTION, source = api)
+    val otherList = ReadFailure.of(KubeApiException(403, "nodes is forbidden")).toNotice(Scope.SECTION, source = api)
+    // A 403 and a 401 are both "denied", and two 403s name two lists: three problems, each where it was reported.
+    val placed = place(listOf(Report(listOf("p", "a"), forbidden), Report(listOf("p", "b"), credentials), Report(listOf("p", "c"), otherList)))
+    assertEquals(listOf(listOf("p", "a"), listOf("p", "b"), listOf("p", "c")), placed.map { it.at })
+  }
+
+  @Test
+  fun wordsThatSayTheNextStepAreTheBodyAndNotRepeatedAsDetail() {
+    val n = ReadFailure.of(RancherTlsException(raw("Import the config again from Rancher."), javax.net.ssl.SSLHandshakeException("handshake"))).toNotice()
+    assertEquals("Import the config again from Rancher.", n.body?.en())
+    assertNull(n.detail)
   }
 }

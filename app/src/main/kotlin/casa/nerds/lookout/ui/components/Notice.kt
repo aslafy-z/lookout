@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -86,8 +87,9 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
 }
 
 /**
- * The fixes a page can do for a failed read: [retry], and the pages where a person mends the
- * credentials or sees the access of the selected cluster, when the page can [navigate].
+ * The fixes a page can do for a failed read: [retry], and, when the page can [navigate], the
+ * pages where a person mends the credentials or sees the access of the selected cluster, and
+ * the Talos page.
  */
 @Composable
 fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, () -> Unit> {
@@ -96,12 +98,14 @@ fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, 
   return remember(navigate, retry, cluster) {
     buildMap {
       if (retry != null) put(Fix.RETRY, retry)
-      if (navigate != null && cluster != null) {
-        val open = { navigate(ClusterKey(cluster)) }
-        put(Fix.CLUSTER_SETTINGS, open)
-        put(Fix.SIGN_IN, open)
-        put(Fix.SEE_ACCESS, open)
+      if (navigate != null) {
         put(Fix.TALOS_SETTINGS) { navigate(TalosKey) }
+        if (cluster != null) {
+          val open = { navigate(ClusterKey(cluster)) }
+          put(Fix.CLUSTER_SETTINGS, open)
+          put(Fix.SIGN_IN, open)
+          put(Fix.SEE_ACCESS, open)
+        }
       }
     }
   }
@@ -165,7 +169,8 @@ private fun Headline(n: Notice, now: Instant, large: Boolean, maxLines: Int = In
   val age = (n.freshness as? Freshness.Stale)?.let { ageOf(it.since, now).text() }
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
     Text(n.headline(now), style = style, color = MaterialTheme.colorScheme.onSurface, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-    if (age != null) Text(age, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary)
+    // The age counts up every minute: kept out of what a screen reader hears, so the live region is not read again for it.
+    if (age != null) Text(age, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.clearAndSetSemantics {})
   }
 }
 
