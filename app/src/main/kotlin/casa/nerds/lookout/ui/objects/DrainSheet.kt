@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.DrainStep
+import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
@@ -66,12 +68,12 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
  * evict with what goes with it, the pods left alone and why, and the PodDisruptionBudgets in
  * the way. The cordon and every eviction pass a server-side dry run, then the screen lock is
  * asked once and the evictions go one after the other, each pod with its own line, until a
- * re-read of the node no longer finds them. [onDone] gets a message to show once something was
- * sent, or null.
+ * re-read of the node no longer finds them. [onDone] gets how the drain ended once something
+ * was sent, or null.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrainSheet(node: String, onDone: (String?) -> Unit) {
+fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -96,15 +98,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
     }
   }
 
-  val close = {
-    onDone(
-      when {
-        !started -> null
-        state.complete(withBare) -> context.getString(R.string.drain_done_notice, node)
-        else -> context.getString(R.string.drain_partial_notice, node)
-      }
-    )
-  }
+  val close = { onDone(if (started) state.outcome(withBare, error) else null) }
   val go = {
     error = null
     stopped = false

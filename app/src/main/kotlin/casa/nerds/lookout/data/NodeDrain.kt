@@ -5,6 +5,12 @@ import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -67,6 +73,47 @@ data class DrainState(
     val targets = plan?.targets(withBare) ?: return false
     return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked } == true })
   }
+}
+
+/** How a drain ended, and the [notice] that says it on the page it ran from. */
+data class DrainOutcome(val kind: Kind, val notice: Txt) {
+  enum class Kind {
+    /** Every pod the drain was to evict is off the node. */
+    DONE,
+
+    /** Some pods left the node, others are still there. */
+    PARTIAL,
+
+    /** No pod left the node, or the run stopped before the cordon. */
+    FAILED,
+  }
+}
+
+/**
+ * How the drain ended, [said] the failure that stopped its run when one did. Only a drain with
+ * every pod off the node is done; the others say how many pods are left and why, held by a
+ * PodDisruptionBudget, refused, still stopping or not evicted.
+ */
+fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
+  val node = plan?.node.orEmpty()
+  if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, txt(R.string.drain_done_notice, node))
+  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned)))
+  val steps = plan?.targets(withBare).orEmpty().map(::step)
+  fun count(vararg of: DrainStep) = steps.count { it in of }
+  val why =
+    listOf(
+        R.string.drain_left_blocked to count(DrainStep.BLOCKED),
+        R.string.drain_left_refused to count(DrainStep.FAILED),
+        R.string.drain_left_stopping to count(DrainStep.LEAVING),
+        R.string.drain_left_waiting to count(DrainStep.WAITING, DrainStep.EVICTING),
+      )
+      .filter { it.second > 0 }
+      .map { (id, n) -> txt(id, n) }
+      .joined(", ")
+  val left = plural(R.plurals.drain_pods_left, steps.count { it != DrainStep.GONE }, steps.count { it != DrainStep.GONE })
+  val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
+  return if (moved) DrainOutcome(DrainOutcome.Kind.PARTIAL, txt(R.string.drain_partial_notice, node, left, why))
+  else DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_notice, node, left, why))
 }
 
 /**

@@ -1645,7 +1645,18 @@
     <string name="drain_stopped">Stopped. The node stays cordoned; what was evicted is not brought back.</string>
     <string name="drain_incomplete">Not everything is gone: retry the pods that were held or failed. The node stays cordoned.</string>
     <string name="drain_done_notice">Drained %1$s; it stays cordoned</string>
-    <string name="drain_partial_notice">Drain of %1$s not finished; it stays cordoned</string>
+    <string name="drain_partial_notice">Drain of %1$s not finished, %2$s: %3$s. It stays cordoned</string>
+    <string name="drain_failed_notice">Drain of %1$s failed, %2$s: %3$s. It stays cordoned</string>
+    <string name="drain_failed_said">Drain of %1$s failed: %2$s</string>
+    <string name="drain_not_cordoned">the node was not cordoned</string>
+    <plurals name="drain_pods_left">
+        <item quantity="one">%1$d pod left</item>
+        <item quantity="other">%1$d pods left</item>
+    </plurals>
+    <string name="drain_left_blocked">%1$d held by a PodDisruptionBudget</string>
+    <string name="drain_left_refused">%1$d refused</string>
+    <string name="drain_left_stopping">%1$d still stopping</string>
+    <string name="drain_left_waiting">%1$d not evicted</string>
     <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
     <string name="write_run_now">Run now</string>
     <string name="write_run_now_title">Run this CronJob now?</string>

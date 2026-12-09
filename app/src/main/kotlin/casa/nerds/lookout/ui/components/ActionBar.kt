@@ -65,11 +65,12 @@ class PageAction(val label: String, val role: ActionRole, val primary: Boolean =
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button as long as the row has room, in
  * that order; the others are in the menu at the end. [reason] says why some are dimmed,
- * [notice] what the last one did, in the failing color when it [failed], in the secondary
- * color while what it started is still [working]. A page without actions has no bar.
+ * [notice] what the last one did, in the failing color when it [failed], in the warning color
+ * when it did only [partial]ly what was asked, in the secondary color while what it started is
+ * still [working]. A page without actions has no bar.
  */
 @Composable
-fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, working: Boolean = false) {
+fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, partial: Boolean = false, working: Boolean = false) {
   if (actions.isEmpty()) return
   val ordered = actions.filterNot { it.menu }.sortedBy { it.role }
   val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
@@ -80,6 +81,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
         val color =
           when {
             failed -> MaterialTheme.colorScheme.error
+            partial -> LookoutTheme.colors.healthWarn
             working -> MaterialTheme.colorScheme.onSurfaceVariant
             else -> LookoutTheme.colors.healthOk
           }
