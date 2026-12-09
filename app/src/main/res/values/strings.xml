@@ -1984,7 +1984,7 @@
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
-    <string name="claim_use_refused">Not known: these credentials may not read the kubelets (nodes/proxy).</string>
+    <string name="claim_use_refused">Not known: these credentials may not read what tells it (the claims, the nodes, or the kubelets through nodes/proxy).</string>
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
     <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
     <string name="claim_use_failed">Not read: %1$s</string>

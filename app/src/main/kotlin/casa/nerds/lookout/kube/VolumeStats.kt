@@ -60,8 +60,8 @@ data class ClaimFill(
 
 /**
  * What the kubelets said of the claims' volumes: [fills] by `namespace/name`. [refused] is true
- * when the credentials may not read the kubelets through the API server (`nodes/proxy`, get) or
- * may not list the nodes. [unread] are the nodes that did not answer.
+ * when the credentials may not read the kubelets through the API server (`nodes/proxy`, get), or
+ * may not list the nodes or the claims. [unread] are the nodes that did not answer.
  */
 data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList()) {
   fun of(namespace: String, claim: String): ClaimFill? = fills["$namespace/$claim"]

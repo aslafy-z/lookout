@@ -858,7 +858,14 @@ class ClusterData(
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val bound = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }.filter { it.status.phase == "Bound" }
+      // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
+      val claims =
+        try {
+          kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }
+        } catch (_: ListRefusedException) {
+          return@Resource VolumeUse(refused = true)
+        }
+      val bound = claims.filter { it.status.phase == "Bound" }
       if (bound.isEmpty()) return@Resource VolumeUse()
       // Without the nodes no kubelet can be asked: told as refused, as the claim's page says.
       val nodes =
