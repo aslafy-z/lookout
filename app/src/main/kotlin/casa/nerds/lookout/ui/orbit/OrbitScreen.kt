@@ -101,8 +101,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
-    val rows = remember(machines, alone, s.talos) { machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone.orEmpty().map { MachineKey(it.machine.address, it.name) } }
-    OfferRest(rows, settled = machines != null || s.problem != null || s.noNodeAccess)
+    OfferRest(s.key, settled = machines != null || s.problem != null || s.noNodeAccess, machines, alone, s.talos) { machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone.orEmpty().map { MachineKey(it.machine.address, it.name) } }
     val side = if (pane.compact) 4.dp else 16.dp
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {

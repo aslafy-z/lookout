@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.stateIn
 
 data class SearchUiState(
   val cluster: String? = null,
+  /** The key of the cluster the index is of: for a moment after a switch, the one before. */
+  val key: String? = null,
   val indexing: Boolean = true,
   val indexed: Int = 0,
   val query: String = "",
@@ -123,11 +125,11 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       .map { it?.let(app::data) }
       .distinctUntilChanged()
 
-  /** The index, null until both lists answered once, and why a list could not be read. */
-  private val index: Flow<Pair<List<IndexedObject>?, Txt?>> =
+  /** The index of a cluster, null until both lists answered once, and why a list could not be read. */
+  private val index: Flow<Indexed> =
     clusterData
       .flatMapLatest { data ->
-        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to txt(R.string.error_no_cluster))
+        if (data == null) return@flatMapLatest flowOf(Indexed(null, emptyList(), txt(R.string.error_no_cluster)))
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
@@ -158,7 +160,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
           combine(pods, others, combine(nodeAddresses, nodePools) { a, p -> a to p }, releases, short) { p, o, (addr, pools), helm, s ->
             if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools)
           }
-        combine(objects, problem) { o, e -> o to e }
+        combine(objects, problem) { o, e -> Indexed(data.key, o, e) }
       }
       .flowOn(Dispatchers.Default)
 
@@ -235,12 +237,15 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, shown, extras, app.clusters.names) { (idx, p), q, (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses)
+    combine(index, query, shown, extras, app.clusters.names) { (key, idx, p), q, (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+
+  /** The index of the cluster of [key]. */
+  private data class Indexed(val key: String?, val objects: List<IndexedObject>?, val problem: Txt?)
 
   private companion object {
     const val PAGE = 50

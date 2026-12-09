@@ -345,8 +345,7 @@ private fun NowContent(
   val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val entries = s.list?.entries.orEmpty()
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
-  val rows = remember(entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
-  OfferRest(rows, settled = s.list != null || s.problem != null)
+  OfferRest(s.key, settled = s.list != null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(if (pane.compact) 0.dp else 12.dp)) {
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {

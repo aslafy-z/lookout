@@ -122,12 +122,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val side = if (compact) 4.dp else 16.dp
   LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
-  val rows =
-    remember(state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
-      if (state.query.isBlank()) pins + recents + listOfNotNull(state.namespaces.maxByOrNull { it.second }?.let { ObjectKey("Namespace", null, it.first) })
-      else state.hits.map { ObjectKey(it.obj.kind, it.obj.namespace, it.obj.name, it.obj.group) }
-    }
-  OfferRest(rows, settled = !state.indexing || state.problem != null)
+  OfferRest(state.key, settled = !state.indexing || state.problem != null, state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
+    if (state.query.isBlank()) pins + recents + listOfNotNull(state.namespaces.maxByOrNull { it.second }?.let { ObjectKey("Namespace", null, it.first) })
+    else state.hits.map { ObjectKey(it.obj.kind, it.obj.namespace, it.obj.name, it.obj.group) }
+  }
   var creating by rememberSaveable(stateSaver = CreateStart.Saver) { mutableStateOf<CreateStart?>(null) }
   // The search field lets go of the keyboard, so what is typed reaches the editor over it.
   val create = { start: CreateStart ->

@@ -59,14 +59,20 @@ val LocalRestOffers = staticCompositionLocalOf<RestOffers?> { null }
  * A page shown keeps its place while it is still a row, and gives way to another only after a
  * pause, so a list that changes as it is typed in or as events come does not turn the pane over
  * at each change.
+ *
+ * [of] is the key of the cluster the rows are of: right after a switch a list still holds the
+ * rows of the cluster before, and offers nothing until it holds the new one's. The rows are built
+ * ([rows], again when [keys] change) only where a pane beside the list shows them: never on a phone.
  */
 @Composable
-fun OfferRest(rows: List<NavKey>, settled: Boolean) {
+fun OfferRest(of: String?, settled: Boolean, vararg keys: Any?, rows: () -> List<NavKey>) {
   val offers = LocalRestOffers.current ?: return
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  if (of != cluster) return
+  val built = remember(*keys) { rows() }
   val shown = offers.shown(cluster)
-  val picked = remember(shown, rows) { restPick(shown, rows) }
+  val picked = remember(shown, built) { restPick(shown, built) }
   val next = picked ?: if (settled) cluster?.let(::ClusterKey) else shown
   LaunchedEffect(offers, cluster, next) {
     if (next == shown) return@LaunchedEffect

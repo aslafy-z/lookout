@@ -111,8 +111,8 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val compact = LocalPane.current.compact
   val live = state as? EventsUiState.Live
   // Beside the list, before the person opens anything: what the newest warning is about, else the newest event.
-  val rows = remember(live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
-  OfferRest(rows, settled = live != null || state is EventsUiState.Failed)
+  val of = live?.key ?: (state as? EventsUiState.Failed)?.key
+  OfferRest(of, settled = live != null || state is EventsUiState.Failed, live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
       Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
