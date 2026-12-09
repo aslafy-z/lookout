@@ -20,6 +20,12 @@ the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
+While a page is brought up to date (a pull, Refresh, the read that follows
+a change such as a Restart, a Scale or a cordon, or a page opened again on
+data older than its poll), a thin gray line runs along its top until the
+reads it shows have answered; routine polls show nothing, and a read that
+answers within half a second after it was not asked for shows nothing
+either. Each pane of two has its own.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 While the nodes or pods fail to be read, Now never tells what it shows as

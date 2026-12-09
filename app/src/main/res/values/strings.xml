@@ -690,6 +690,7 @@
     <string name="metrics_restarts_described">Restarts over the last %2$s: %1$d</string>
     <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_pull_retry">Pull down to try again.</string>
+    <string name="load_updating">Updating</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
     <plurals name="integrations_rescan_found">

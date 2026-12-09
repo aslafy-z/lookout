@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,7 +28,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 
 sealed interface Load<out T> {
@@ -53,29 +50,25 @@ fun <T> rememberRead(key: String, poll: Long = Resource.POLL, fetch: suspend Cli
   return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
 }
 
-/** A refresh of [resource] that a person asked for, ahead of background reads. */
+/** A refresh of [resource] that a person asked for, ahead of background reads; its page shows it ([LoadLine]). */
 @Composable
-fun rememberPull(resource: Resource<*>?): Pair<Boolean, () -> Unit> {
-  var pulling by remember { mutableStateOf(false) }
-  val scope = rememberCoroutineScope()
-  return pulling to {
-    if (resource != null) {
-      pulling = true
-      scope.launch {
-        try {
-          resource.refresh(Priority.USER).await()
-        } finally {
-          pulling = false
-        }
-      }
-    }
-  }
+fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
+
+/**
+ * Pull to refresh over [content]: the pull calls [onRefresh] and lets go at once, the line of
+ * the page ([LoadLine]) saying the rest. [refreshing] keeps its spinner for what is not a read
+ * of the page (a reveal waiting for the unlock).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier, content = content)
 }
 
 @Composable
 private fun <T> loadOf(resource: Resource<T>?): Load<T> {
   if (resource == null) return Load.Failed(stringResource(R.string.load_no_cluster))
-  val loaded by resource.state.collectAsStateWithLifecycle()
+  val loaded by resource.collectOnPage()
   val value = loaded.value
   val error = loaded.error?.line()
   return when {
@@ -92,14 +85,12 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
  */
 @Composable
 fun <T> LoadContent(resource: Resource<T>?, content: @Composable (T) -> Unit) {
-  val (pulling, pull) = rememberPull(resource)
-  LoadBody(loadOf(resource), pulling, pull, content)
+  LoadBody(loadOf(resource), rememberPull(resource), content)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit, content: @Composable (T) -> Unit) {
-  PullToRefreshBox(isRefreshing = pulling, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, content: @Composable (T) -> Unit) {
+  PullToRead(onRefresh, Modifier.fillMaxSize()) {
     when (val s = state) {
       Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       // Scrollable so the pull gesture can retry.

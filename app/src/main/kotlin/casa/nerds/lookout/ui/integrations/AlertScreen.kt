@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
-  val loaded by data.alerts.state.collectAsStateWithLifecycle()
+  val loaded by data.alerts.collectOnPage()
   val alerts = loaded.value?.second.orEmpty()
   val alertmanager = loaded.value?.first?.service?.toString().orEmpty()
   val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
@@ -206,7 +207,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
 private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire: (AmSilence) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
-  val loaded by app.data(cluster).silences.state.collectAsStateWithLifecycle()
+  val loaded by app.data(cluster).silences.collectOnPage()
   val silences = loaded.value.orEmpty().filter { it.id in alert.status.silencedBy }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

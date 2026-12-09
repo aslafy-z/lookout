@@ -77,7 +77,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   val path = remember(key.path) { TalosFileGate.normalize(key.path) }
   val refusal = remember(path) { TalosFileGate.refusal(path) }
   val read = remember(data, key.node, path, refusal) { if (refusal == null) data?.talosPath(key.node, path) else null }
-  val (_, pull) = rememberPull(read)
+  val pull = rememberPull(read)
   val open: (String) -> Unit = { navigate(TalosFilesKey(key.node, key.machine, TalosFileGate.normalize(it))) }
   val transfer = rememberFileTransfer(data, key.node, key.machine)
   var goTo by rememberSaveable { mutableStateOf(false) }

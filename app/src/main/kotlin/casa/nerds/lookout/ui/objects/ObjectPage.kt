@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +109,6 @@ fun PageBody(
   tab: String,
   onTab: (String) -> Unit,
   modifier: Modifier = Modifier,
-  pulling: Boolean = false,
   onPull: (() -> Unit)? = null,
   overview: LazyListState = rememberLazyListState(),
   banners: @Composable ColumnScope.() -> Unit = {},
@@ -141,7 +140,7 @@ fun PageBody(
         bottom()
       }
     }
-  if (onPull == null) Column(modifier) { body() } else PullToRefreshBox(isRefreshing = pulling, onRefresh = onPull, modifier = modifier) { body() }
+  if (onPull == null) Column(modifier) { body() } else PullToRead(onPull, modifier) { body() }
 }
 
 /** A headline that needs a look: the amber glyph in the height of its first line, the words in the first text color. */

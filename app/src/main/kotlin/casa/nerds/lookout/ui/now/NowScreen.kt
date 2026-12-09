@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.ui.components.LocalPageReads
+import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.store.NowSummary
 import androidx.compose.foundation.layout.RowScope
@@ -46,7 +48,6 @@ import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +151,8 @@ import java.time.format.FormatStyle
 @Composable
 fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Boolean, onSheet: (Boolean) -> Unit, note: String? = null, onDismissNote: () -> Unit = {}) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: NowViewModel = viewModel { NowViewModel(app) }
+  val page = LocalPageReads.current
+  val viewModel: NowViewModel = viewModel { NowViewModel(app, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
@@ -181,8 +183,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
           }
         NowUiState.Starting -> Unit
         is NowUiState.Ready -> {
-          val pulling by viewModel.pulling.collectAsStateWithLifecycle()
-          PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+          PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
             NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true })
           }
         }

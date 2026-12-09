@@ -1,5 +1,8 @@
 package casa.nerds.lookout
 
+import casa.nerds.lookout.ui.components.PageFrames
+import casa.nerds.lookout.ui.components.PageFrame
+import casa.nerds.lookout.ui.components.OWN_PAGE_FRAMES
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
@@ -237,14 +240,17 @@ fun LookoutApp() {
         @Composable fun backFrom(owner: NavKey): () -> Unit = remember(owner, twoPanes) { if (twoPanes) { { backStack.closeFrom(owner) } } else back }
         val screens =
           entryProvider {
-            entry<Tabs> { key ->
+            // Each tab is a page of its own, with its own line (PageFrame).
+            entry<Tabs>(metadata = OWN_PAGE_FRAMES) { key ->
               val navigate = navigateFrom(key)
               HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
-                when (TopLevel.entries[page]) {
-                  TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
-                  TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
-                  TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
-                  TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                PageFrame(TopLevel.entries[page].name) {
+                  when (TopLevel.entries[page]) {
+                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
+                    TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
+                    TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
+                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                  }
                 }
               }
             }
@@ -296,7 +302,7 @@ fun LookoutApp() {
           onBack = back,
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen, PageFrames),
           sceneStrategies = listOf(panes),
           transitionSpec = { push() },
           popTransitionSpec = { pop() },

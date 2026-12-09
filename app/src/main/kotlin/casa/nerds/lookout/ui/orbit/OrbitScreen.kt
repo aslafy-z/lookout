@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.ui.components.LocalPageReads
+import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,7 +25,6 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.USAGE_WARN
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,9 +73,9 @@ import java.time.Instant
 @Composable
 fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm: FleetViewModel = viewModel { FleetViewModel(app) }
+  val page = LocalPageReads.current
+  val vm: FleetViewModel = viewModel { FleetViewModel(app, page) }
   val state by vm.state.collectAsStateWithLifecycle()
-  val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
 
@@ -91,7 +92,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
-    PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+    PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
