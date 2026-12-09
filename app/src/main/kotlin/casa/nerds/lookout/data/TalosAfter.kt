@@ -82,7 +82,7 @@ object TalosAfter {
 /**
  * The machines followed after a change sent to them. Right after the change, every read [reads]
  * names for it is stale: read again at once where a screen shows it, else by the next screen
- * that does. Then the machine is read every [step] ms through [machine], with the shown reads
+ * that does, its page waiting for that read ([Wait.WRITE]). Then the machine is read every [step] ms through [machine], with the shown reads
  * along, until [TalosAfter.settled] or [TalosAfter.limit]; all are stale once more at the end. A
  * new change to a machine ends the follow of the one before.
  */
@@ -104,7 +104,7 @@ class TalosFollows(
   }
 
   private suspend fun follow(op: TalosOp) {
-    reads(op).forEach { it.stale(Priority.USER) }
+    reads(op).forEach { it.stale(Priority.USER, Wait.WRITE) }
     val read = machine(op.node)
     val start = clock()
     var moved = false
