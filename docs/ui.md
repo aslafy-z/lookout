@@ -189,10 +189,6 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. A button is 48 dp high in the action bar and
 56 dp at the bottom of a sheet.
-A link in a line of text is a tap
-target of its own: it takes taps over 48 dp around it without taking that
-room, over the lines next to it, and the nearer link takes a tap that falls
-between two.
 
 ### Corners
 
