@@ -1758,10 +1758,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   With the switch on, a release downloaded in the background waits for
   Lookout to be on screen: the next start of Lookout begins its install
   (once per release and start), or Install on its notification does.
-  Android asks to confirm every install. Android then closes Lookout and
-  leaves the person where they were before it, so a heads-up notification,
-  "Lookout updated to <version>", opens it again on a tap; it goes once
-  Lookout is opened. A newer release also shows a toast over every screen but Settings, with
+  Android asks to confirm every install. Android then closes Lookout; from
+  Android 17 it opens it again by itself. Before, it leaves the person where
+  they were before Lookout, so a heads-up notification, "Lookout updated to
+  <version>", opens it again on a tap; it goes once Lookout is opened. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
