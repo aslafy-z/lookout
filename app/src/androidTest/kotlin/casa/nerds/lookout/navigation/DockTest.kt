@@ -1,7 +1,14 @@
 package casa.nerds.lookout.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollToIndex
+import casa.nerds.lookout.ui.logs.LOG_LINES
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -37,6 +44,12 @@ class DockTest {
 
   private fun gone(description: String) = rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isEmpty() }
 
+  /** [text] is not on screen: not drawn, or drawn out of sight. */
+  private fun notShown(text: String) {
+    val nodes = rule.onAllNodesWithText(text, substring = true)
+    repeat(nodes.fetchSemanticsNodes().size) { nodes[it].assertIsNotDisplayed() }
+  }
+
   @Before
   fun setup() {
     val metrics = rule.activity.resources.displayMetrics
@@ -58,15 +71,35 @@ class DockTest {
     val errors = rule.onAllNodesWithText("Errors only", substring = true).onFirst()
     errors.performClick()
     errors.assertIsSelected()
+    // Docked, Now's card of the failing pod shows above the log; the whole window is the log's alone.
+    rule.onAllNodesWithText("CrashLoopBackOff", substring = true).onFirst().assertIsDisplayed()
     rule.onNodeWithContentDescription(text(R.string.dock_expand)).performClick()
     waitFor(text(R.string.dock_restore), byDescription = true)
+    notShown("CrashLoopBackOff")
     rule.onAllNodesWithText("Errors only", substring = true).onFirst().assertIsSelected()
     // Back gives the window back to the panes, then closes the dock.
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     waitFor(text(R.string.dock_expand), byDescription = true)
+    rule.onAllNodesWithText("CrashLoopBackOff", substring = true).onFirst().assertIsDisplayed()
     rule.onAllNodesWithText("Errors only", substring = true).onFirst().assertIsSelected()
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     gone(text(R.string.dock_close))
+  }
+
+  @Test
+  fun theStripKeepsThePlaceInTheLines() {
+    // At its least height the dock shows a few lines: read back to the oldest, the newer ones are out of sight.
+    repeat(4) { rule.onNodeWithContentDescription(text(R.string.dock_handle)).performCustomAccessibilityActionWithLabel(text(R.string.dock_shorter)) }
+    waitFor("RUNTIME_EXCEPTION")
+    rule.onNodeWithTag(LOG_LINES).performScrollToIndex(7)
+    rule.onNodeWithText("Starting gunicorn", substring = true).assertIsDisplayed()
+    notShown("RUNTIME_EXCEPTION")
+    rule.onNodeWithContentDescription(text(R.string.dock_collapse)).performClick()
+    gone(text(R.string.dock_expand))
+    rule.onAllNodesWithContentDescription(text(R.string.dock_restore)).onFirst().performClick()
+    waitFor(text(R.string.dock_expand), byDescription = true)
+    rule.onNodeWithText("Starting gunicorn", substring = true).assertIsDisplayed()
+    notShown("RUNTIME_EXCEPTION")
   }
 
   @Test

@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -216,7 +217,7 @@ fun LogPane(
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(
               state = list,
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier.fillMaxSize().testTag(LOG_LINES),
               reverseLayout = true,
               // On a large screen a log shorter than its pane starts at its top, under the filter.
               verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
@@ -302,6 +303,9 @@ private fun LogSkeleton(reading: String) {
 
 /** The lengths of the placeholder messages, as a share of the row: uneven, as a log is. */
 private val SKELETON_WIDTHS = listOf(0.9f, 0.55f, 0.75f, 0.4f, 0.85f, 0.65f, 0.3f, 0.8f, 0.5f, 0.7f, 0.95f, 0.45f, 0.6f, 0.35f, 0.85f, 0.5f, 0.75f, 0.6f, 0.4f, 0.9f, 0.55f, 0.7f, 0.3f, 0.8f, 0.65f, 0.45f, 0.9f, 0.5f, 0.75f, 0.35f)
+
+/** The test tag of a log's lines, which a test scrolls. */
+const val LOG_LINES = "log_lines"
 
 /** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L
