@@ -343,8 +343,10 @@ posture (a vertical fold at an angle) the fold is the one anchor: a page
 that wants the width takes the half past the hinge, the list keeps the
 other, there is no handle, and nothing lies across the hinge; opened flat
 again, the list narrows to *compact* as before. The divider
-slides to a new anchor, it never jumps; a resize or a fold read after the
-first frame puts it in place at once. A handle centred on the divider, a
+slides to a new anchor, it never jumps; a resize or a fold that changes
+puts it in place at once. Two panes are not drawn before the system says
+where the window's fold is (at most 600 ms, under the launch screen), so a
+foldable opens split on its fold, never at 400 dp first. A handle centred on the divider, a
 48 by 96 dp target, overrides it, and the divider drags along its whole
 length through a 16 dp band: a drag settles on the nearest anchor, a tap
 swaps compact and full or brings a folded list back, and a screen reader

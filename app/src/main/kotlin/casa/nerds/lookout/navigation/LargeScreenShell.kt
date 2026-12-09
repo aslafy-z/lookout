@@ -1,5 +1,7 @@
 package casa.nerds.lookout.navigation
 
+import android.os.SystemClock
+import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -29,14 +31,18 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,16 +69,34 @@ import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
-/** The layout of the window as it is now: its size, and the fold it lies on. It follows a resize, a turn and a fold. */
+/**
+ * The layout of the window as it is now: its size, and the fold it lies on. It follows a resize, a
+ * turn and a fold. A window wide enough for two panes is not drawn before the system says where
+ * its fold is, at most [LAYOUT_WAIT_MS]: panes drawn first would part at 400 dp, then at the fold.
+ */
 @Composable
 fun rememberLargeScreen(): LargeScreen {
   val density = LocalDensity.current
   val size = LocalWindowInfo.current.containerSize
   val activity = LocalActivity.current
-  val fold by
-    produceState<FoldingFeature?>(null, activity) {
-      if (activity != null) WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { value = it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull() }
+  // Null until the first layout of the window is read; then the fold it reports, if any.
+  val layout by
+    produceState<WindowFold?>(if (activity == null) WindowFold(null) else null, activity) {
+      if (activity != null) WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { value = WindowFold(it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()) }
     }
+  val fold = layout?.feature
+  val view = LocalView.current
+  val held = remember { HeldDraw() }
+  // Set once a layout with the fold read is composed: the frame drawn then has the panes in place.
+  SideEffect { if (layout != null) held.known = true }
+  val twoPanes = with(density) { LargeScreen.of(size.width.toDp(), size.height.toDp()).twoPanes }
+  DisposableEffect(view, twoPanes) {
+    if (held.known || !twoPanes) return@DisposableEffect onDispose {}
+    val since = SystemClock.uptimeMillis()
+    val hold = ViewTreeObserver.OnPreDrawListener { held.known || SystemClock.uptimeMillis() - since > LAYOUT_WAIT_MS }
+    view.viewTreeObserver.addOnPreDrawListener(hold)
+    onDispose { view.viewTreeObserver.removeOnPreDrawListener(hold) }
+  }
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   return with(density) {
     val on =
@@ -86,6 +110,17 @@ fun rememberLargeScreen(): LargeScreen {
     LargeScreen.of(size.width.toDp(), size.height.toDp(), on, rtl)
   }
 }
+
+/** The window's first layout as read: [feature] is its fold, null without one. */
+private class WindowFold(val feature: FoldingFeature?)
+
+/** Whether a layout of the window was composed: until then two panes are not drawn. */
+private class HeldDraw {
+  var known = false
+}
+
+/** The longest the first frame of two panes waits for the window's layout; it comes within about 300 ms. */
+private const val LAYOUT_WAIT_MS = 600L
 
 /**
  * The tabs around [content], where [screen] puts them: Material's choice on a phone, a bar under
