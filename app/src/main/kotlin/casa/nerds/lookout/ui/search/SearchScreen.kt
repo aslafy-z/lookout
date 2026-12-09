@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.BorderStroke
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -186,7 +188,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           maxLines = if (compact) COMPACT_QUERY_LINES else 1,
           // Names and kinds are typed as they are: a keyboard correcting `pvc` into `PVC` finds nothing.
           // Keyboards correct nothing in an address, and offer `/` and `.` on their first page.
-          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+          // A compact field wraps, so its key is no new line: Done puts the keyboard away, as a single line's does.
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = if (compact) ImeAction.Done else ImeAction.Default),
+          keyboardActions = if (compact) KeyboardActions(onDone = { focusManager.clearFocus() }) else KeyboardActions.Default,
           colors =
             TextFieldDefaults.colors(
               focusedContainerColor = Color.Transparent,
