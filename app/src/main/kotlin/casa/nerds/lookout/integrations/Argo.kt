@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.Attention
+import java.time.Duration
 import java.time.Instant
 
 /** A state of an application the list of apps can be narrowed to. */
@@ -8,7 +10,9 @@ enum class ArgoAppState {
   DEGRADED,
   ERROR,
   UNKNOWN,
-  PROGRESSING,
+
+  /** An operation asked, running or terminating, or the health Progressing: something under way. */
+  IN_PROGRESS,
 }
 
 /**
@@ -62,22 +66,31 @@ object Argo {
   /**
    * Degraded and missing apps first, then the ones out of sync, that Argo CD reports an error
    * on (an app it cannot compare is neither out of sync nor unhealthy) or whose health it
-   * cannot tell, then progressing.
+   * cannot tell, then the ones with something under way. While a sync runs, an app out of sync
+   * or missing what the sync has not created yet is under way, not in trouble; a sync or a
+   * Progressing that lasts past `Attention.PROGRESSING_GRACE` at [now] is trouble, as on Now.
    */
-  fun rank(app: ArgoApp): Int {
+  fun rank(app: ArgoApp, now: Instant = Instant.now()): Int {
     val states = states(app)
+    val running = ArgoProgress.runningSince(app)
+    val syncing = running != null && Duration.between(running, now) <= Attention.PROGRESSING_GRACE
+    val long = (running != null && !syncing) || progressingSince(app)?.let { Duration.between(it, now) > Attention.PROGRESSING_GRACE } == true
     return when {
-      ArgoAppState.DEGRADED in states -> 0
-      ArgoAppState.OUT_OF_SYNC in states || ArgoAppState.ERROR in states || ArgoAppState.UNKNOWN in states -> 1
-      ArgoAppState.PROGRESSING in states -> 2
+      app.health == "Degraded" || (app.health == "Missing" && !syncing) -> 0
+      (ArgoAppState.OUT_OF_SYNC in states && !syncing) || ArgoAppState.ERROR in states || ArgoAppState.UNKNOWN in states || long -> 1
+      ArgoAppState.IN_PROGRESS in states -> 2
       else -> 3
     }
   }
 
+  /** The rank of an app with something under way: [rank] below it is trouble. */
+  const val UNDER_WAY = 2
+
   /**
    * A missing app counts as degraded: both mean it does not run as its source says. An app with
    * an error condition is in error whatever its sync and health say. Unknown is about health: a
-   * sync Argo CD cannot tell comes with a ComparisonError, which is an error.
+   * sync Argo CD cannot tell comes with a ComparisonError, which is an error. An app is in
+   * progress while an operation is asked or runs, or while it is Progressing.
    */
   fun states(app: ArgoApp): Set<ArgoAppState> =
     setOfNotNull(
@@ -85,7 +98,7 @@ object Argo {
       ArgoAppState.DEGRADED.takeIf { app.health == "Degraded" || app.health == "Missing" },
       ArgoAppState.ERROR.takeIf { app.status.conditions.any(::isError) },
       ArgoAppState.UNKNOWN.takeIf { app.health == "Unknown" },
-      ArgoAppState.PROGRESSING.takeIf { app.health == "Progressing" },
+      ArgoAppState.IN_PROGRESS.takeIf { app.health == "Progressing" || app.busy },
     )
 
   /**

@@ -790,7 +790,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when (val d = designedObject) {
           is DesignedObject.Application -> {
             headline = DesignedObjects.argoHeadline(d.app)
-            needsLook = Argo.rank(d.app) < 2
+            needsLook = Argo.rank(d.app) < Argo.UNDER_WAY
           }
           // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
           is DesignedObject.CephPool -> {

@@ -54,6 +54,9 @@
     <string name="now_argo_app">Argo CD app</string>
     <string name="now_argo_progressing">Progressing for %1$s</string>
     <string name="now_argo_syncing">Sync running for %1$s</string>
+    <string name="now_argo_count">%1$d of %2$d</string>
+    <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
+    <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
@@ -835,7 +838,7 @@
     <string name="argo_filter_unknown">Health unknown %1$d</string>
     <string name="argo_sync_unknown">Sync Unknown</string>
     <string name="argo_health_unknown">Health Unknown</string>
-    <string name="argo_filter_progressing">Progressing %1$d</string>
+    <string name="argo_filter_in_progress">In progress %1$d</string>
     <string name="argo_filter_project">project %1$s %2$d</string>
     <string name="argo_unknown">unknown</string>
     <string name="argo_sources">Sources %1$d</string>

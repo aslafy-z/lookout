@@ -96,7 +96,7 @@ data class NowReads(
         firingAlerts = alerts?.count { it.counted },
         appsSynced = argo?.synced,
         apps = argo?.total,
-        appsWarn = argo != null && (argo.warn || gitOps.isNotEmpty()),
+        appsWarn = argo != null && gitOps.isNotEmpty(),
         cephHealth = cephLine?.health,
         cephFill = cephLine?.fill,
         etcdMembers = previous?.summary?.etcdMembers,

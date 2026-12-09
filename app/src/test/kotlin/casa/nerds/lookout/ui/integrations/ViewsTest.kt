@@ -85,7 +85,7 @@ class ViewsTest {
 
   @Test
   fun appsAndCephReadAsOneLineEach() {
-    assertEquals(AppsLine(synced = 2, total = 3, warn = true), Views.apps(listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy"))))
+    assertEquals(AppsLine(synced = 2, total = 3), Views.apps(listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy"))))
     val ceph = listOf(CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 43, bytesTotal = 100)))))
     assertEquals(CephLine("OK", 43, warn = false), Views.ceph(ceph))
   }
@@ -97,7 +97,6 @@ class ViewsTest {
     assertNull(line.fill)
     assertTrue(line.warn)
     assertNull(Views.ceph(emptyList()))
-    assertFalse(Views.apps(listOf(app("Synced", "Healthy"))).warn)
   }
 
   @Test

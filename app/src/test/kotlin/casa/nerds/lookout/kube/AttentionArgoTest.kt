@@ -94,4 +94,73 @@ class AttentionArgoTest {
     val items = Attention.argo(listOf(app("a", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T11:50:00Z"), app("b", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T09:00:00Z")), now)
     assertEquals(listOf(null, "2026-12-06T09:00:00Z"), items.map { it.progressingSince })
   }
+
+  @Test
+  fun anAppOutOfSyncOrMissingWhileItsSyncRunsIsUnderWayNotTrouble() {
+    val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z","syncResult":{"resources":[]}}"""
+    val apps = listOf(app("shop", sync = "OutOfSync", health = "Missing", operation = running), app("web", sync = "OutOfSync", health = "Progressing", operation = running))
+    assertEquals(emptyList<AttentionItem>(), Attention.argo(apps, now))
+    val underWay = Attention.argoUnderWay(apps, now)
+    assertEquals(listOf("shop", "web"), underWay.map { it.name })
+    assertEquals(casa.nerds.lookout.integrations.ArgoOpStage.RUNNING, underWay.first().stage)
+    assertEquals("2026-12-06T11:58:00Z", underWay.first().since)
+    assertEquals(Severity.UNDER_WAY, underWay.first().severity)
+    assertEquals("Application|argocd|shop|argo-under-way", underWay.first().id.key)
+    assertEquals("sync-running", underWay.first().trouble)
+  }
+
+  @Test
+  fun aDegradedAppOrAnErrorStaysTroubleWhileItsSyncRuns() {
+    val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z"}"""
+    val apps = listOf(app("api", sync = "OutOfSync", health = "Degraded", operation = running), app("dns", conditions = condition("ComparisonError", "x"), operation = running))
+    assertEquals(listOf("api", "dns"), Attention.argo(apps, now).map { it.name })
+    assertEquals(emptyList<AttentionItem>(), Attention.argoUnderWay(apps, now))
+  }
+
+  @Test
+  fun aSyncPastHalfAnHourLeavesUnderWayForTheTroubleItem() {
+    val long = """{"phase":"Running","startedAt":"2026-12-06T11:00:00Z"}"""
+    val apps = listOf(app("slow", sync = "OutOfSync", operation = long))
+    assertEquals(listOf(AttentionItem.GitOpsApp("slow", "argocd", "OutOfSync", "Healthy", syncingSince = "2026-12-06T11:00:00Z")), Attention.argo(apps, now))
+    assertEquals(emptyList<AttentionItem>(), Attention.argoUnderWay(apps, now))
+  }
+
+  @Test
+  fun anAppProgressingWithinHalfAnHourIsUnderWaySyncsFirst() {
+    val running = """{"phase":"Running","startedAt":"2026-12-06T11:59:00Z"}"""
+    val apps =
+      listOf(
+        app("rolling", health = "Progressing", since = "2026-12-06T11:50:00Z"),
+        app("undated", health = "Progressing"),
+        app("stuck", health = "Progressing", since = "2026-12-06T08:00:00Z"),
+        app("syncing", operation = running),
+        app("done", operation = """{"phase":"Succeeded","startedAt":"2026-12-06T11:00:00Z"}"""),
+        app("fine"),
+      )
+    val underWay = Attention.argoUnderWay(apps, now)
+    assertEquals(listOf("syncing", "rolling", "undated"), underWay.map { it.name })
+    assertEquals(listOf(null, null), underWay.drop(1).map { it.stage })
+    assertEquals(listOf("2026-12-06T11:59:00Z", "2026-12-06T11:50:00Z", null), underWay.map { it.since })
+    assertEquals("progressing", underWay[1].trouble)
+    assertEquals(listOf("stuck"), Attention.argo(apps, now).map { it.name })
+  }
+
+  @Test
+  fun appsUnderWayFollowTheItemsInNoCountThreeMakingOneGroup() {
+    val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z"}"""
+    val apps = listOf(app("broken", health = "Degraded")) + listOf("a", "b", "c").map { app(it, sync = "OutOfSync", operation = running) } + app("rolling", health = "Progressing")
+    val list = Snoozes.arrange(Attention.argo(apps, now), emptyMap(), 0, Attention.argoUnderWay(apps, now))
+    assertEquals(1, list.count)
+    assertEquals(2, list.underWay.size)
+    val group = list.underWay.first() as AttentionEntry.Group
+    assertEquals(listOf("a", "b", "c"), group.items.map { it.id.name })
+    assertEquals(Severity.UNDER_WAY, group.severity)
+    assertEquals("rolling", (list.underWay[1] as AttentionEntry.One).item.id.name)
+  }
+
+  @Test
+  fun theListRanksASyncUnderWayBelowTroubleAndALongOneWithIt() {
+    val apps = listOf(app("syncing", sync = "OutOfSync", health = "Missing", operation = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z"}"""), app("long", operation = """{"phase":"Running","startedAt":"2026-12-06T10:00:00Z"}"""), app("stuck", health = "Progressing", since = "2026-12-06T08:00:00Z"), app("rolling", health = "Progressing", since = "2026-12-06T11:50:00Z"))
+    assertEquals(listOf(2, 1, 1, 2), apps.map { casa.nerds.lookout.integrations.Argo.rank(it, now) })
+  }
 }

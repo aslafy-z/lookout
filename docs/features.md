@@ -151,7 +151,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     an app that turned Progressing later, so such an app is not listed;
   - Argo CD apps whose sync has run for over 30 min, whatever their
     health ("Sync running for 2 h"): it waits on something that does not
-    come, a hook that hangs or a resource that never turns healthy;
+    come, a hook that hangs or a resource that never turns healthy. Within
+    those 30 min, an app out of sync or missing what its sync has not
+    created yet is no item: it is under way;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -237,8 +239,19 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   warnings when no Alertmanager is found; the pods tile counts the pods
   running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
-  members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
-  them. While nothing needs a person ("Nothing needs you"), the room under
+  members, Helm releases deployed (the Argo CD tile is amber only while an
+  app has an item). Now lists no event: the warnings tile and the Events tab open
+  them. After the items, whatever the headline says, Now lists the Argo CD
+  apps with a sync asked, running or terminating, and the apps Progressing
+  within 30 min, as gray rows in no count and without a snooze: how far the
+  sync is (its hooks, how many resources are synced, its wave) and for how
+  long, the time moving each second; three or more under way the same way
+  make one row ("3 Argo CD apps syncing"). Each app under way is watched on
+  its own while Now or the list of apps shows (eight at most), the rest of
+  the list read every 30 s. A sync that ends leaves the list; one that fails
+  or lasts past 30 min becomes an item. The list of Argo CD apps tells the
+  same on each row, under the name, and its "In progress" chip keeps the
+  apps with an operation under way or Progressing. While nothing needs a person ("Nothing needs you"), the room under
   the tiles tells what comes next, from the lists Now reads, in two
   sections of at most five lines, six for both, each line opening the page of what it
   names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
