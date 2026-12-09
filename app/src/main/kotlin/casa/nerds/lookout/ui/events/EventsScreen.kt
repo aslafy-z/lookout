@@ -30,6 +30,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.rowLine
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -286,8 +294,9 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: (
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     state = list,
-    contentPadding = (if (LocalPane.current.compact) 4.dp else 16.dp).let { side -> PaddingValues(start = side, end = side, top = 4.dp, bottom = 16.dp) },
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    contentPadding = (if (LocalPane.current.compact) 4.dp else LIST_EDGE).let { side -> PaddingValues(start = side, end = side, top = 4.dp, bottom = 16.dp) },
+    // Flat rows meet at their hairline; a phone's cards keep a gap.
+    verticalArrangement = Arrangement.spacedBy(if (LocalPane.current.large && !LocalPane.current.compact) 0.dp else 4.dp),
   ) {
     if (state.problem != null) {
       item(key = "problem") { ReadFailed(state.problem, Modifier.padding(4.dp), other = R.string.events_failed, onRetry = onRetry) }
@@ -301,8 +310,8 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: (
         }
       }
     }
-    items(state.rows, key = { "row|" + it.key }) { row ->
-      EventCard(row, now, selected = row.key == marked, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+    itemsIndexed(state.rows, key = { _, it -> "row|" + it.key }) { i, row ->
+      EventCard(row, now, selected = row.key == marked, first = i == 0, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
     }
   }
 }
@@ -315,12 +324,23 @@ private fun target(row: EventRow): NavKey? {
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant, selected: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventCard(row: EventRow, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
   val target = target(row)
   if (LocalPane.current.compact) {
     ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
       Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+    }
+    return
+  }
+  // Larger than a phone a list's rows lie flat, its whole line pressed and marked, as in Search and on Now.
+  if (LocalPane.current.large) {
+    val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
+    Column {
+      if (!first) Hairline()
+      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, mark.clickable(enabled = target != null) { target?.let(navigate) }).padding(horizontal = 8.dp, vertical = 12.dp)) {
+        EventLines(row, now, whole, onWhole, marked = selected)
+      }
     }
     return
   }
@@ -333,30 +353,40 @@ private fun EventCard(row: EventRow, now: Instant, selected: Boolean, whole: Boo
     border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.padding(12.dp)) { EventLines(row, now, whole, onWhole, marked = false) }
+  }
+}
+
+/** What an event says: its reason and age, its object, its message, its count and namespace; all in [onPrimaryContainer] when [marked]. */
+@Composable
+private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, marked: Boolean) {
+  val on = MaterialTheme.colorScheme.onPrimaryContainer
+  val tint = { c: Color -> if (marked) on else c }
+  CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 14.dp) else Spacer(Modifier.width(14.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(row.reason, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
         }
         if (row.objectName != null) {
           Text(
             "${row.objectKind?.lowercase() ?: stringResource(R.string.events_object)}/${row.objectName}",
             fontFamily = Mono,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = tint(MaterialTheme.colorScheme.primary),
             maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
           )
         }
-        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole)
+        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole, tint)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (row.occurrences > 1) {
             Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
               Text("×${row.occurrences}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
           }
-          row.namespace?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary) }
+          row.namespace?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tint(LookoutTheme.colors.textTertiary)) }
         }
       }
     }
@@ -368,19 +398,19 @@ private fun EventCard(row: EventRow, now: Instant, selected: Boolean, whole: Boo
  * message that fits takes no tap, which then opens the object like the rest of the card.
  */
 @Composable
-private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
+private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit, tint: (Color) -> Color) {
   var cut by remember(message) { mutableStateOf(false) }
   val label = stringResource(if (whole) R.string.events_message_less else R.string.events_message_more)
   Column(if (whole || cut) Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = onWhole) else Modifier.fillMaxWidth()) {
     Text(
       message,
       style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color = tint(MaterialTheme.colorScheme.onSurfaceVariant),
       maxLines = if (whole) Int.MAX_VALUE else MESSAGE_LINES,
       overflow = TextOverflow.Ellipsis,
       onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
     )
-    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = tint(MaterialTheme.colorScheme.primary), modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
   }
 }
 
@@ -397,6 +427,9 @@ private fun TalosNotes(talos: TalosEventsState) {
     }
   }
 }
+
+/** The padding of a full list of events, which its rows' whole lines reach over. */
+private val LIST_EDGE = 16.dp
 
 /** How many lines of a message show before it is opened whole. */
 private const val MESSAGE_LINES = 3

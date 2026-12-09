@@ -540,8 +540,9 @@ A title that is data (a namespace, a zone) passes `mono = Mono`.
 A list of rows is one surface: each row lies on the page, a hairline
 (`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
 no card around a row. That holds for the sections of Settings, a cluster's
-page (sign-in, Talos, versions, integrations, safety), the Argo CD apps and
-the items of Now.
+page (sign-in, Talos, versions, integrations, safety), the Argo CD apps,
+the items of Now and, in a window larger than a phone, the events of
+Events (a phone keeps their cards).
 
 A row's tap target and its state layer (pressed, or selected beside its
 page) are one box, as a Material list item's: the row's whole line, from
