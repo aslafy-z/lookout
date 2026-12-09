@@ -180,7 +180,7 @@ private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolea
 }
 
 /** The least size of the cluster's name in the rail: a longer name is cut in its middle past it. */
-private val RAIL_NAME_LEAST = 9.sp
+private val RAIL_NAME_LEAST = 8.sp
 
 /**
  * The cluster in use at the top of the rail: its name on one line, the Demo tag, and a
