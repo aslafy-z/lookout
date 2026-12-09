@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.Reading
@@ -167,7 +168,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
           ClusterPart.VERSIONS ->
             item {
-              val versions = clusterVersions()
+              // Larger than a phone a version still read keeps its row: the page under it does not move when it comes.
+              val versions = if (LocalPane.current.large) clusterVersionRows() else clusterVersions()
               if (versions.isNotEmpty()) {
                 Column {
                   Section(stringResource(R.string.about_versions))

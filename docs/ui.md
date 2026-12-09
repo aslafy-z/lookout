@@ -481,7 +481,8 @@ the start of the pane. The action bar gathers its buttons at the end, by
 the menu, and says why some are dimmed in the room they leave at its
 start. A page of flat rows (Settings, a cluster's page) and an Overview
 of one column (a Helm release) keep 640 dp of content from the start of
-the pane. While a page reads, a pane shows the shape of a page, not a
+the pane; a cluster's page keeps the row of a version still read ("…"),
+so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
 spinner. In a window under 800 dp of height Now's tiles take their
 narrowest, four to a list as wide as a phone, with less padding and a
 smaller label, which most labels hold on one line. A row of tiles never
