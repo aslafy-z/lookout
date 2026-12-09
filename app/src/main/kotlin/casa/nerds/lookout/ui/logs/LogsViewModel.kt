@@ -570,8 +570,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private fun left(pod: String, end: TailEnd) {
     if (!tagged) return
     viewModelScope.launch { deliver(listOf(LogMarker.line(pod, LogMarker.Left(end), (end as? TailEnd.Exited)?.at?.plusMillis(SECOND_END) ?: Instant.now()))) }
-    // Its lines stay with their color; the row says what streams now.
-    if (end == TailEnd.Deleted) tail.remove(pod)
+    // Its lines and chip stay with their color; the row and the count of pods say what streams now.
+    if (end == TailEnd.Deleted) {
+      tail.remove(pod)
+      order = order - pod
+      _state.update { it.copy(allPods = it.allPods - pod) }
+    }
   }
 
   /**
