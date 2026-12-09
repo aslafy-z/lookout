@@ -242,8 +242,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 }
               headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
               detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-              // The page stands on what Talos tells: its Node's failed read is a part of it.
-              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
               // The Talos version is told here and nowhere else on the page: by the machine itself
               // when it answers, else as its Node names its image.
               if (talos || kubeNode?.runsTalos == true) {
@@ -258,6 +256,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               }
             }
           }
+          // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
+          (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
           val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
           // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
           // A control plane's etcd member, read through this machine: it opens with no Node too.

@@ -317,8 +317,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
-        // The object as last read stays, dated, while a read fails. Its actions stay too: each is held to the live object when
-        // sent (a scale to the live count, a delete to the uid, an edit to the version), so an old page never sends an old change.
+        // The object as last read stays, dated, while a read fails. Its actions stay too: those that could undo a change made
+        // since are held to the live object when sent (a scale to the live count, a delete to the uid, an edit to the version).
         s.problem?.let { p -> NoticeView(p.toNotice().stale(s.since ?: Instant.now()), fixes = clusterFixes(navigate, viewModel::pull), now = rememberNow()) }
         PageBody(
           model,
