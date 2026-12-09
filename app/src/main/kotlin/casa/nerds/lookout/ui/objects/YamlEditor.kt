@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -248,6 +250,16 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val background = MaterialTheme.colorScheme.surface
     val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // The keyboard goes before the leave question opens, so the question opens where it stays.
+    val ask = {
+      if (!draft.untouched) {
+        keyboard?.hide()
+        focusManager.clearFocus()
+      }
+      close()
+    }
     SideEffect {
       // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
       (view.parent as? DialogWindowProvider)?.window?.let { window ->
@@ -259,11 +271,11 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
     }
     Box(Modifier.fillMaxSize()) {
-      if (half != null) Box(Modifier.fillMaxSize().pointerInput(close) { detectTapGestures { close() } })
+      if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
       Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().imePadding()) {
           Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
+            IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
             Column(Modifier.weight(1f)) {
               Text(title, style = MaterialTheme.typography.titleMedium)
               Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
