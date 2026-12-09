@@ -314,9 +314,11 @@ class Resource<T>(
       if (e is CancellationException && !currentCoroutineContext().isActive) throw e
       retryLive(e)
     } finally {
-      if (streaming) liveAt = clock()
+      val ran = streaming
+      if (ran) liveAt = clock()
       streaming = false
-      _state.update { it.copy(live = false) }
+      // A stream that ran kept the value current until it ended: that is when it was last read.
+      _state.update { it.copy(live = false, fetchedAt = if (ran) maxOf(it.fetchedAt, liveAt) else it.fetchedAt) }
     }
 
   private fun leave() =

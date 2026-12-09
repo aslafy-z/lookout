@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -149,6 +150,27 @@ class ResourceTest {
     runCurrent()
     assertEquals(0, stream.subscriptionCount.value)
     assertFalse(resource.state.value.live)
+  }
+
+  @Test
+  fun aStreamThatEndsDatesItsValueAtItsEnd() = runTest {
+    val stream =
+      flow<String> {
+        emit("watched")
+        delay(10_000)
+        error("connection reset")
+      }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { error("unreachable") }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(START, resource.state.value.fetchedAt)
+    advanceTimeBy(10_001)
+    runCurrent()
+    // The quiet stream kept the value current until it ended; the poll that took over failed.
+    assertEquals("watched", resource.state.value.value)
+    assertEquals(START + 10_000, resource.state.value.fetchedAt)
+    assertTrue(resource.state.value.error != null)
+    watcher.cancel()
   }
 
   @Test
