@@ -674,7 +674,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         }
       }
       launch {
-        val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
+        // Nodes not read (refused, or failing) count no control plane: the alarms and the members still tell.
+        val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } ?: 0.takeIf { l.error != null } }.distinctUntilChanged()
         // What an earlier run showed stays until the members answer, or fail.
         combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value?.takeIf { it.listed }?.views?.map { it.member }, a.value.orEmpty(), cps, key.node) }
           .distinctUntilChanged()
