@@ -794,17 +794,18 @@ editor names them for the person to set.
 - **Failed**: a page that has nothing to show (one that reads through
   `LoadContent`, an object's or a machine's page, Events, Machines) tells
   its failed read as an expanded notice where its content would be, and
-  the Node of a machine page that stands on Talos as an inline one;
-  another part of a page (a chart, a section, a log, a sheet) tells it
-  with `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence
-  of the kind (`ReadFailure.line()`, which names the source once), the
-  failure in its own words folded under Details, and Retry when asking
-  again may help: amber (`FailureTone.DEGRADED`) when the way or the
-  server fails, red (`FAILING`) when who asks is refused or not trusted. A
-  row of a list keeps its one plain sentence (rule 6). The answer of a
-  write, a field that does not validate and a refusal of a gate are not
-  failed reads and keep their own lines. See "Notices" for the tones, the
-  words and the fixes.
+  the Node of a machine page that stands on Talos and a chart or the
+  numbers of a metrics panel as inline ones; another part of a page (a
+  section, a log, a sheet) tells it with `ReadFailed`
+  (`ui/components/ReadFailed.kt`), a glyph, the sentence of the kind
+  (`ReadFailure.line()`, which names the source once), the failure in its
+  own words folded under Details, and Retry when asking again may help:
+  amber (`FailureTone.DEGRADED`) when the way or the server fails, red
+  (`FAILING`) when who asks is refused or not trusted. A row of a list
+  keeps its one plain sentence (rule 6). The answer of a write, a field
+  that does not validate and a refusal of a gate are not failed reads and
+  keep their own lines. See "Notices" for the tones, the words and the
+  fixes.
 - **Stale**: when a refresh fails over content already shown, the content
   stays and a compact notice above it says since when it is old, why, and
   what helps (see "Notices"). An object's or a machine's page keeps the
@@ -900,7 +901,13 @@ before it), so an old snapshot is never read as this week's.
 
 **One cause, one notice.** Notices with the same source and cause are one
 problem: `place()` puts it once at the longest path they share (a tab, a
-panel, the page) and the parts it covers show only a quiet placeholder.
+panel, the page) and the parts it covers show only a quiet placeholder. A
+metrics panel gathers what its charts say: charts that fail alike (one
+store, one failure: a proxy that refuses, a store that times out) get one
+notice from the panel, dated by the oldest chart when they were drawn
+before, and each keeps only a gray "Metrics not read" line where it has
+nothing to draw; a store that does not answer at all is told once by the
+panel and its charts with nothing to draw leave.
 
 **Fixes are contextual**: a screen hands `NoticeView` the fixes it can do
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
