@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
@@ -71,14 +73,17 @@ fun rememberLargeScreen(): LargeScreen {
     produceState<FoldingFeature?>(null, activity) {
       if (activity != null) WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { value = it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull() }
     }
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   return with(density) {
     val on =
       fold?.let {
         val vertical = it.orientation == FoldingFeature.Orientation.VERTICAL
-        val middle = if (vertical) (it.bounds.left + it.bounds.right) / 2 else (it.bounds.top + it.bounds.bottom) / 2
-        Fold(vertical, middle.toDp(), it.state == FoldingFeature.State.HALF_OPENED)
+        val (start, end) = if (vertical) it.bounds.left to it.bounds.right else it.bounds.top to it.bounds.bottom
+        // A hinge that hides what is under it is a gap the panes keep clear of; a fold of one screen is a line.
+        if (it.occlusionType == FoldingFeature.OcclusionType.FULL) Fold(vertical, start.toDp(), it.state == FoldingFeature.State.HALF_OPENED, (end - start).toDp())
+        else Fold(vertical, ((start + end) / 2).toDp(), it.state == FoldingFeature.State.HALF_OPENED)
       }
-    LargeScreen.of(size.width.toDp(), size.height.toDp(), on)
+    LargeScreen.of(size.width.toDp(), size.height.toDp(), on, rtl)
   }
 }
 

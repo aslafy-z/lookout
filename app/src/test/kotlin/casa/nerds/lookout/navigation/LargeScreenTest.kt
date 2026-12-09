@@ -207,4 +207,51 @@ class LargeScreenTest {
     assertEquals("under the right pane, past the fold already", 0.dp, book.dockHandleStart(pastFold = true))
     assertEquals("no fold", 0.dp, LargeScreen.of(800.dp, 1280.dp).dockHandleStart(pastFold = false))
   }
+
+  @Test
+  fun aHingeThatHidesABandKeepsThePanesClearOfIt() {
+    val s = LargeScreen.of(1000.dp, 700.dp, Fold(vertical = true, at = 480.dp, halfOpened = false, gap = 40.dp))
+    assertEquals("the list ends where the hinge starts", 400.dp, s.foldAt)
+    assertEquals(40.dp, s.foldGap)
+    assertEquals(0.dp, LargeScreen.of(1000.dp, 700.dp).foldGap)
+    assertNull("too little past the hinge", LargeScreen.of(1000.dp, 700.dp, Fold(vertical = true, at = 600.dp, halfOpened = false, gap = 60.dp)).foldAt)
+  }
+
+  @Test
+  fun aFoldInARightToLeftWindowIsMeasuredFromTheRight() {
+    val s = LargeScreen.of(1100.dp, 700.dp, Fold(vertical = true, at = 600.dp, halfOpened = false), rtl = true)
+    assertEquals("from the rail on the right", 420.dp, s.foldAt)
+    assertEquals(520.dp, LargeScreen.of(1100.dp, 700.dp, Fold(vertical = true, at = 600.dp, halfOpened = false)).foldAt)
+  }
+
+  @Test
+  fun theBoundariesHoldExactly() {
+    assertTrue("480 dp of height holds two panes", LargeScreen.of(1000.dp, 480.dp).twoPanes)
+    assertFalse(LargeScreen.of(1000.dp, 479.dp).twoPanes)
+    assertEquals("a phone's width left of the fold", 360.dp, LargeScreen.of(760.dp, 700.dp, Fold(vertical = true, at = 360.dp, halfOpened = false)).foldAt)
+    assertEquals("a phone's width right of it", 400.dp, LargeScreen.of(760.dp, 700.dp, Fold(vertical = true, at = 400.dp, halfOpened = false)).foldAt)
+    assertNull(LargeScreen.of(760.dp, 700.dp, Fold(vertical = true, at = 359.dp, halfOpened = false)).foldAt)
+    assertNull(LargeScreen.of(760.dp, 700.dp, Fold(vertical = true, at = 401.dp, halfOpened = false)).foldAt)
+  }
+
+  @Test
+  fun aShortPaneAreaGivesTheDockItsLeastHeight() {
+    assertEquals("under 680 dp nothing leaves the panes 480", 200.dp, dockHeight(600.dp, 0.4f))
+    assertEquals(200.dp, dockHeight(680.dp, 0.9f))
+    assertEquals(220.dp, dockHeight(700.dp, 0.9f))
+  }
+
+  @Test
+  fun whatThePersonDidToThePanesOutlivesTheProcess() {
+    val panes = PaneState(held = "logs" to ListAnchor.FOLDED, dockFraction = 0.3f, dockStrip = true, dockExpanded = false)
+    val saved = with(PaneState.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(panes) }!!
+    val back = PaneState.Saver.restore(saved)!!
+    assertEquals("logs" to ListAnchor.FOLDED, back.held)
+    assertEquals(0.3f, back.dockFraction!!, 0.0001f)
+    assertTrue(back.dockStrip)
+    assertFalse(back.dockExpanded)
+    val fresh = PaneState.Saver.restore(with(PaneState.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(PaneState()) }!!)!!
+    assertNull(fresh.held)
+    assertNull("opens at its own height until dragged", fresh.dockFraction)
+  }
 }

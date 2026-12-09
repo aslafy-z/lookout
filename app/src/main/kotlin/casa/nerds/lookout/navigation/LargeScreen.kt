@@ -6,8 +6,12 @@ import androidx.compose.ui.unit.min
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.VeleroFiles
 
-/** The fold of a foldable, in the window: its line, [at] from the left (or the top), and whether its two sides stand at an angle. */
-data class Fold(val vertical: Boolean, val at: Dp, val halfOpened: Boolean)
+/**
+ * The fold of a foldable, in the window: where it starts, [at] from the left (or the top), the
+ * [gap] a hinge hides past it (none on a fold of one screen), and whether its two sides stand at
+ * an angle.
+ */
+data class Fold(val vertical: Boolean, val at: Dp, val halfOpened: Boolean, val gap: Dp = 0.dp)
 
 /** Where the tabs are. */
 enum class NavPlace {
@@ -51,20 +55,21 @@ enum class ListAnchor {
 /**
  * How a window lays out: where the tabs are, whether two panes fit beside them, where a log goes,
  * and the widths the list rests at ([anchors], empty with one pane). [foldAt] is the vertical fold
- * the panes split on, from the start of the panes; [dockFold] the horizontal fold the dock's top
- * sits on, from the top of the window.
+ * the panes split on, from the start of the panes, and [foldGap] what a hinge hides past it;
+ * [dockFold] the horizontal fold the dock's top sits on, from the top of the window.
  */
-data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null) {
+data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null, val foldGap: Dp = 0.dp) {
   companion object {
-    /** The layout of a window of [width] by [height], with [fold] when it lies on one. */
-    fun of(width: Dp, height: Dp, fold: Fold? = null): LargeScreen {
+    /** The layout of a window of [width] by [height], with [fold] when it lies on one; [rtl]: the rail and the list are on the right. */
+    fun of(width: Dp, height: Dp, fold: Fold? = null, rtl: Boolean = false): LargeScreen {
       if (width < MEDIUM_WIDTH || height < TWO_PANES_MIN_HEIGHT) return LargeScreen(NavPlace.PHONE, twoPanes = false, WidePlace.ALONE)
       val nav = if (width >= RAIL_MIN_WIDTH) NavPlace.RAIL else NavPlace.BAR
       val rail = if (nav == NavPlace.RAIL) RAIL_WIDTH else 0.dp
       val room = width - rail
       if (room < PHONE_WIDTH * 2) return LargeScreen(nav, twoPanes = false, WidePlace.ALONE)
-      // A vertical fold with a phone's width on each side is where the panes part.
-      val foldAt = fold?.takeIf { it.vertical }?.let { it.at - rail }?.takeIf { it >= PHONE_WIDTH && room - it >= PHONE_WIDTH }
+      // A vertical fold with a phone's width on each side is where the panes part, measured from the start of the panes.
+      val vertical = fold?.takeIf { it.vertical }
+      val foldAt = vertical?.let { if (rtl) width - rail - it.at - it.gap else it.at - rail }?.takeIf { it >= PHONE_WIDTH && room - it - vertical.gap >= PHONE_WIDTH }
       val full = foldAt ?: min(LIST_WIDTH, room / 2)
       val anchors = buildMap {
         put(ListAnchor.FOLDED, 0.dp)
@@ -75,7 +80,7 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
       // The room under a bar: the panes over a dock need it, the rail takes none of the height.
       val tall = height - (if (nav == NavPlace.BAR) BAR_HEIGHT else 0.dp) >= DOCK_MIN_HEIGHT
       val dockFold = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && height - it.at >= DOCK_MIN }?.at
-      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, dockFold)
+      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, dockFold, if (foldAt != null) vertical.gap else 0.dp)
     }
 
     /** Under this width a window is a phone. */

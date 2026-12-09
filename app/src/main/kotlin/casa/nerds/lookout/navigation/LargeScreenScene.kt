@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -59,13 +60,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.Scene
@@ -73,10 +76,11 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
-import casa.nerds.lookout.ui.components.PageSkeleton
+import kotlin.math.roundToInt
 
 /**
  * The panes of a window with room for two ([LargeScreen.twoPanes]): a list on the left, what it
@@ -165,25 +169,39 @@ private data class LargeScene(
     val wantsWidth = detail?.let { wantsWidth(LargeScreenSceneStrategy.keyOf(it)) } == true
     val anchor = state.anchorFor(screen, page, wantsWidth)
     val target = with(density) { screen.anchors.getValue(anchor).toPx() }
-    LaunchedEffect(target, anchor) {
-      state.anchor = anchor
-      if (slide) state.listWidth.animateTo(target, spring(stiffness = SLIDE_STIFFNESS)) else state.listWidth.snapTo(target)
-    }
     val shownAnchor = remember { mutableStateOf<ListAnchor?>(null) }
-    val width = with(density) { (if (state.listWidth.value < 0f) target else state.listWidth.value).toDp() }
+    LaunchedEffect(target, anchor) {
       // A new anchor slides there; the same anchor in a window that changed (a fold read after the first frame, a resize) is there at once.
       val slide = state.listWidth.value >= 0f && shownAnchor.value.let { it != null && it != anchor }
       shownAnchor.value = anchor
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+      state.anchor = anchor
+      if (slide) state.listWidth.animateTo(target, spring(stiffness = SLIDE_STIFFNESS)) else state.listWidth.snapTo(target)
+    }
+    // The width as drawn is read where the panes are laid out, not composed: a drag or a slide moves them without composing them again.
+    val drawn = { if (state.listWidth.value < 0f) target else state.listWidth.value }
+    val compactBelow = with(density) { LargeScreen.COMPACT_BELOW.toPx() }
+    val compact by remember(drawn, compactBelow) { derivedStateOf { drawn() < compactBelow } }
+    val leastPx = with(density) { LargeScreen.COMPACT_WIDTH.roundToPx() }
+    // A screen reader reads the list, then the handle, then the page beside it.
+    BoxWithConstraints(modifier.fillMaxWidth().semantics { isTraversalGroup = true }) {
       // Where each pane lies across the window, once the list has settled: a sheet opens over the pane that asked.
       val rail = if (screen.nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp
       val parts = rail + screen.anchors.getValue(anchor)
-      val listPane = LocalPane.current.copy(beside = true, compact = width < LargeScreen.COMPACT_BELOW, selected = (opened ?: resting)?.let { listOfNotNull(it.toString(), subjectOf(it)?.toString()) }.orEmpty(), span = rail to parts)
+      val listPane = LocalPane.current.copy(beside = true, compact = compact, selected = (opened ?: resting)?.let { listOfNotNull(it.toString(), subjectOf(it)?.toString()) }.orEmpty(), span = rail to parts)
       val detailPane = LocalPane.current.copy(span = parts to rail + maxWidth)
       Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
-          // Under its compact width the list slides out from under the divider instead of being squeezed.
-          Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(max(width, LargeScreen.COMPACT_WIDTH)).fillMaxHeight()) {
+        Box(
+          Modifier.fillMaxHeight().clipToBounds().semantics {
+            isTraversalGroup = true
+            traversalIndex = 0f
+          }.layout { measurable, constraints ->
+            val width = drawn().roundToInt().coerceAtLeast(0)
+            // Under its compact width the list slides out from under the divider instead of being squeezed.
+            val list = measurable.measure(Constraints.fixed(maxOf(width, leastPx), constraints.maxHeight))
+            layout(width, constraints.maxHeight) { list.place(0, 0) }
+          },
+        ) {
+          Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(
               LocalPane provides listPane,
               LocalRestOffers provides remember(listKey) { state.offers(PaneState.restSlot(listKey, state.tab)) },
@@ -193,7 +211,14 @@ private data class LargeScene(
           }
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
+        // Past a hinge that hides a band of the screen, the page starts where the screen shows again.
+        val hinge = if (anchor == ListAnchor.FULL && screen.foldAt != null) screen.foldGap else 0.dp
+        Column(
+          Modifier.weight(1f).fillMaxHeight().padding(start = hinge).semantics {
+            isTraversalGroup = true
+            traversalIndex = 2f
+          }
+        ) {
           Box(Modifier.weight(1f).fillMaxWidth().then(if (docked) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier)) {
             when {
               detail != null -> CompositionLocalProvider(LocalPane provides detailPane) { detail.Content() }
@@ -208,7 +233,10 @@ private data class LargeScene(
     }
   }
 
-  /** The handle on the divider: a drag moves the list to another anchor, a tap narrows or widens it. */
+  /**
+   * The handle on the divider: a drag moves the list to another anchor, a tap narrows or widens
+   * it. The divider itself drags too, through a band along it; the handle is the target to tap.
+   */
   @Composable
   private fun BoxScope.ListHandle(page: String, wantsWidth: Boolean, anchor: ListAnchor) {
     val density = LocalDensity.current
@@ -220,8 +248,10 @@ private data class LargeScene(
       scope.launch { state.listWidth.animateTo(with(density) { screen.anchors.getValue(to).toPx() }, spring(stiffness = SLIDE_STIFFNESS)) }
     }
     val drag = rememberDraggableState { delta -> scope.launch { state.listWidth.snapTo((state.listWidth.value + delta).coerceIn(0f, most)) } }
-    val wider = stringResource(R.string.pane_wider)
-    val narrower = stringResource(R.string.pane_narrower)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dragged = Modifier.draggable(drag, Orientation.Horizontal, reverseDirection = rtl, onDragStopped = { velocity -> settle(screen.anchorNear(with(density) { state.listWidth.value.toDp() }, with(density) { velocity.toDp() })) })
+    val widerLabel = stringResource(R.string.pane_wider)
+    val narrowerLabel = stringResource(R.string.pane_narrower)
     val label = stringResource(R.string.pane_handle)
     val at = stringResource(anchorName(anchor))
     // A tap brings a hidden list back to where it goes by itself, and otherwise swaps compact and full.
@@ -232,32 +262,42 @@ private data class LargeScene(
         else -> ListAnchor.COMPACT
       }
     val tapLabel = stringResource(if (tapTo == ListAnchor.COMPACT) R.string.pane_narrower else R.string.pane_wider)
-    // On a fold the handle sits past it, in the right pane: nothing to grab lies on the crease.
-    val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 else 0.dp
+    // Centred on the divider; on a fold it sits past it, in the right pane: nothing to grab lies on the crease.
+    val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 + screen.foldGap / 2 else 0.dp
+    val along: Density.(Dp) -> IntOffset = { half -> IntOffset((state.listWidth.value.coerceAtLeast(0f) + (shift - half).toPx()).toInt().coerceAtLeast(0), 0) }
+    Box(Modifier.align(Alignment.CenterStart).offset { along(DIVIDER_BAND / 2) }.width(DIVIDER_BAND).fillMaxHeight().then(dragged))
+    val wider = screen.anchorBeside(anchor, wider = true).takeIf { it != anchor }
+    val narrower = screen.anchorBeside(anchor, wider = false).takeIf { it != anchor }
     Box(
       Modifier.align(Alignment.CenterStart)
-        .offset { IntOffset((state.listWidth.value.coerceAtLeast(0f) + (shift - HANDLE_WIDTH / 2).toPx()).toInt().coerceAtLeast(0), 0) }
+        .offset { along(HANDLE_WIDTH / 2) }
         .size(HANDLE_WIDTH, HANDLE_HEIGHT)
-        .draggable(drag, Orientation.Horizontal, reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl, onDragStopped = { velocity -> settle(screen.anchorNear(with(density) { state.listWidth.value.toDp() }, with(density) { velocity.toDp() })) })
+        .then(dragged)
         .clickable(onClickLabel = tapLabel) { settle(tapTo) }
         .semantics {
           contentDescription = label
           stateDescription = at
           role = Role.Button
+          traversalIndex = 1f
           // Said with the handle's own name, so a screen reader offers the tap on the node it reads.
           onClick(tapLabel) {
             settle(tapTo)
             true
           }
+          // Only the moves the list can make from where it is.
           customActions =
-            listOf(
-              CustomAccessibilityAction(wider) {
-                settle(screen.anchorBeside(anchor, wider = true))
-                true
+            listOfNotNull(
+              wider?.let {
+                CustomAccessibilityAction(widerLabel) {
+                  settle(it)
+                  true
+                }
               },
-              CustomAccessibilityAction(narrower) {
-                settle(screen.anchorBeside(anchor, wider = false))
-                true
+              narrower?.let {
+                CustomAccessibilityAction(narrowerLabel) {
+                  settle(it)
+                  true
+                }
               },
             )
         },
@@ -360,8 +400,12 @@ private data class LargeScene(
   }
 
   private companion object {
-    val HANDLE_WIDTH = 24.dp
-    val HANDLE_HEIGHT = 72.dp
+    /** The handle: a target of 48 dp across the divider. */
+    val HANDLE_WIDTH = 48.dp
+    val HANDLE_HEIGHT = 96.dp
+
+    /** The band along the divider that drags it. */
+    val DIVIDER_BAND = 16.dp
     /** The grip of the dock, at the top of its header row. */
     val DOCK_GRIP_HEIGHT = 8.dp
 
