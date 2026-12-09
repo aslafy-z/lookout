@@ -106,7 +106,7 @@ object NowWidgetViews {
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
-    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(if (model.limited) R.string.now_quiet_limited else R.string.now_quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
+    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(model.quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
     if (size == WidgetSize.LARGE) {
       if (single != null) tiles(res, views, single.summary ?: NowSummary()) else clusterTiles(res, views, model.clusters)
     }
