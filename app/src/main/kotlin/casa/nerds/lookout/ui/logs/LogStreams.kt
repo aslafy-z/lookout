@@ -76,6 +76,12 @@ object LogStreams {
     return StreamPlan(pods, read, followed)
   }
 
-  /** The pods a log is read again from: the ones read now that are not [deleted], then the others of [order]. */
-  fun readOrder(pods: List<String>, deleted: Set<String>, order: List<String>): List<String> = (pods - deleted) + order.filter { it !in deleted && it !in pods }
+  /**
+   * The pods a log is read again from: the ones read now that are not [deleted], then the others,
+   * each part in the order of [order] (failing and newest first, a pod a person picked before them).
+   */
+  fun readOrder(pods: List<String>, deleted: Set<String>, order: List<String>): List<String> {
+    val read = pods.toSet()
+    return order.filter { it in read && it !in deleted } + order.filter { it !in read && it !in deleted }
+  }
 }

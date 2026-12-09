@@ -101,5 +101,7 @@ class LogStreamsTest {
     assertEquals(listOf("web-a", "web-c", "web-d"), LogStreams.readOrder(listOf("web-a", "web-b", "web-c"), setOf("web-b"), listOf("web-a", "web-c", "web-d")))
     // Every pod read is gone: the next ones of the workload are read.
     assertEquals(listOf("web-d"), LogStreams.readOrder(listOf("web-b"), setOf("web-b"), listOf("web-d")))
+    // The pods read keep the workload's order (failing first), not the sorted one they are shown in.
+    assertEquals(listOf("web-z", "web-a", "web-m"), LogStreams.readOrder(listOf("web-a", "web-z"), emptySet(), listOf("web-z", "web-m", "web-a")))
   }
 }
