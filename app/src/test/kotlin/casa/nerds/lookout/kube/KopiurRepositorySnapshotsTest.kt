@@ -84,6 +84,17 @@ class KopiurRepositorySnapshotsTest {
   }
 
   @Test
+  fun theNamespacesAllowedAreSaidOnce() {
+    val listed = KopiurPages.repository("ClusterRepository", shared, now).en()
+    assertEquals(listOf("team-a, team-b, team-c"), listed.rows.filter { it.first == "Namespaces allowed" }.map { it.second })
+    assertTrue(listed.rows.none { it.first == "Namespaces using it" })
+    // A selector does not name them: Kopiur's count of the namespaces it resolves to goes beside it.
+    val spec = shared["spec"] as JsonObject
+    val bySelector = JsonObject(shared + ("spec" to JsonObject(spec + ("allowedNamespaces" to Json.parseToJsonElement("""{"selector":{"matchLabels":{"backups":"on"}}}""")))))
+    assertEquals("backups=on · 3 namespaces", KopiurPages.repository("ClusterRepository", bySelector, now).en().rows.first { it.first == "Namespaces allowed" }.second)
+  }
+
+  @Test
   fun aClusterRepositoryIsReadInTheNamespacesItAllowsByName() {
     assertEquals(listOf("team-a", "team-b", "team-c"), KopiurPages.namespacesOf("ClusterRepository", shared))
     assertEquals(listOf("team-c"), KopiurPages.namespacesOf("Repository", local))

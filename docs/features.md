@@ -527,7 +527,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   that go to it in every namespace, and those snapshots listed by
   namespace, failed first; what Kopiur's catalog last saw in the
   repository, with the time of that scan; index blobs, last healthy probe,
-  backend and bucket, mode, namespaces allowed, maintenance crons; a
+  backend and bucket, mode, namespaces allowed (named, or the selector
+  with how many namespaces it matches), maintenance crons; a
   condition that asks for a look, such as a Maintenance it could not
   create, under the headline), a Maintenance (its quick and
   full passes: last run, next run, space reclaimed, failures; the run asked

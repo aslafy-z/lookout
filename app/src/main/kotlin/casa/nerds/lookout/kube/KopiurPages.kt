@@ -554,8 +554,13 @@ object KopiurPages {
         row(R.string.label_kopiur_backend, listOfNotNull(status.text("backend") ?: backend?.key, where).joinToString(" · ")),
         spec.text("mode")?.let { row(R.string.label_kopiur_mode, it) },
         spec.text("suspend")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_suspended, txt(R.string.word_yes)) },
-        allowed?.let { a -> (a.list("list").mapNotNull { it.text() }.joinToString().ifEmpty { null } ?: selector(a.at("selector")) ?: a.text("all")?.let { "*" })?.let { row(R.string.label_kopiur_allowed, it) } },
-        status.int("allowedNamespaceCount")?.let { row(R.string.label_kopiur_allowed_count, "$it") },
+        // A list names the namespaces; a selector or `all` says how many it resolves to, as Kopiur counts them.
+        allowed?.let { a ->
+          a.list("list").mapNotNull { it.text() }.joinToString().ifEmpty { null }?.let { row(R.string.label_kopiur_allowed, it) }
+            ?: (selector(a.at("selector")) ?: a.text("all")?.let { "*" })?.let { rule ->
+              row(R.string.label_kopiur_allowed, listOfNotNull(raw(rule), status.int("allowedNamespaceCount")?.let { plural(R.plurals.kopiur_namespace_count, it, it) }).joined(" · "))
+            }
+        },
         spec?.at("maintenance")?.let { m ->
           if (m.text("enabled") == "false") row(R.string.label_kopiur_maintenance, txt(R.string.word_off))
           else listOfNotNull(m.at("schedule", "quick").text("cron")?.let { txt(R.string.kopiur_quick_at, it) }, m.at("schedule", "full").text("cron")?.let { txt(R.string.kopiur_full_at, it) }).takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_maintenance, it.joined(" · ")) }

@@ -3602,6 +3602,10 @@
         <item quantity="one">%1$d snapshot</item>
         <item quantity="other">%1$d snapshots</item>
     </plurals>
+    <plurals name="kopiur_namespace_count">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
     <plurals name="kopiur_imported">
         <item quantity="one">%1$d imported</item>
         <item quantity="other">%1$d imported</item>
@@ -3719,7 +3723,6 @@
     <string name="label_kopiur_mode">Mode</string>
     <string name="label_kopiur_suspended">Suspended</string>
     <string name="label_kopiur_allowed">Namespaces allowed</string>
-    <string name="label_kopiur_allowed_count">Namespaces using it</string>
     <string name="label_kopiur_maintenance">Maintenance</string>
     <string name="label_kopiur_probe_failures">Probes failed</string>
     <string name="label_kopiur_last_probe">Last probe</string>
