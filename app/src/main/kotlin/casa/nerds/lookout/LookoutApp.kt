@@ -289,8 +289,9 @@ fun LookoutApp() {
           }
         val expandedDock = remember(dock) { DockControls(expanded = true, onExpand = dock.onExpand, onRestore = dock.onRestore, onStrip = dock.onStrip, onClose = dock.onClose) }
         // The next log opens docked, whatever the last one was left as; a resize, a turn or a restart keeps how this one is.
+        // Set while composing, before the scene reads it: the next log's first frame is already docked.
         val logOnTop = backStack.lastOrNull()?.takeIf { backStack.size > 1 && docks(it) }?.toString()
-        LaunchedEffect(logOnTop) { panes.dockShows(logOnTop) }
+        panes.dockShows(logOnTop)
         // Back from a dock that took the window puts it back under the panes.
         val dockTookWindow = docked && panes.dockExpanded
         // A screen opens and closes from its own pane: what the list on the left opens takes the
