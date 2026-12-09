@@ -97,7 +97,8 @@ private fun podState(states: Map<String, TailState>, pod: String): TailState? {
 private fun SourceMark(state: TailState?, color: Color) {
   when (state) {
     is TailState.Failed -> HealthGlyph(Health.WARN)
-    is TailState.Ended -> HealthGlyph(Health.FAIL)
+    // A container that ended well (a Job's run) is no failure: it keeps its color.
+    is TailState.Ended -> if (endedWell(state.end)) Box(Modifier.size(8.dp).background(color, CircleShape)) else HealthGlyph(Health.FAIL)
     else -> Box(Modifier.size(8.dp).background(color, CircleShape))
   }
 }
@@ -174,14 +175,11 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       FilterChip(
         selected = if (state.all) c.name == state.onlyContainer else c.name == state.container,
         onClick = { viewModel.pickContainer(c.name) },
-        // Read with the others: its color in a pod's log, a quiet dot in a workload's; a glyph when its stream is down.
+        // In a pod's log, read with the others: its color, or a glyph when its stream is down. A workload's log colors its pods, not its containers.
         leadingIcon =
-          if (!read) null
+          if (!read || tagged(key)) null
           else {
-            {
-              val pod = state.pods.singleOrNull()
-              SourceMark(if (!tagged(key) && pod != null) tailStates[LogStream(pod, c.name).key] else null, if (tagged(key)) LookoutTheme.colors.textTertiary else podColor(state.containers.indexOf(c)))
-            }
+            { SourceMark(state.pods.singleOrNull()?.let { pod -> tailStates[LogStream(pod, c.name).key] }, podColor(state.containers.indexOf(c))) }
           },
         label = {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -112,12 +112,19 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
           is TailStatus.Reconnected -> RowText(if (status.away == 0) stringResource(R.string.tail_reconnected) else pluralStringResource(R.plurals.tail_reconnected_away, status.away, status.away))
           is TailStatus.Reconnecting -> RowText(stringResource(R.string.tail_reconnecting, LogLine.clock(status.since)))
           is TailStatus.Ended -> {
-            HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp))
+            // A container that ended well is what was expected: no glyph.
+            if (!endedWell(status.end)) HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp))
             RowText(endText(status.end))
           }
           is TailStatus.Pods -> {
-            HealthGlyph(if (status.down.any { it.second is TailState.Failed }) Health.WARN else Health.OK, Modifier.padding(end = 8.dp))
-            val down = status.down.map { (pod, state) -> stringResource(downWord(state), podName(pod)) }.joinToString(" · ")
+            when {
+              status.down.any { it.second is TailState.Failed } -> HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp))
+              status.live > 0 -> HealthGlyph(Health.OK, Modifier.padding(end = 8.dp))
+            }
+            // A few sources down are named; more are counted by how they stand, so the row stays one quiet line.
+            val down =
+              if (status.down.size <= NAMED_DOWN) status.down.map { (pod, state) -> stringResource(downWord(state), podName(pod)) }.joinToString(" · ")
+              else status.down.groupBy { downCount(it.second) }.map { (plural, of) -> pluralStringResource(plural, of.size, of.size) }.joinToString(" · ")
             RowText(stringResource(if (containers) R.string.tail_containers_live else R.string.tail_pods_live, status.live, status.of, down))
           }
         }
@@ -147,6 +154,20 @@ private fun endText(end: TailEnd): String =
         end.code != null -> stringResource(R.string.tail_exited_code, end.code)
         else -> stringResource(R.string.tail_exited)
       }
+  }
+
+/** How many sources down the last row names; past them it counts them. */
+private const val NAMED_DOWN = 2
+
+/** A container that exited with code 0: the end of a run that went as expected. */
+internal fun endedWell(end: TailEnd): Boolean = end is TailEnd.Exited && end.code == 0
+
+private fun downCount(state: TailState): Int =
+  when (state) {
+    is TailState.Reconnecting -> R.plurals.tail_count_reconnecting
+    is TailState.Failed -> R.plurals.tail_count_failed
+    is TailState.Ended -> if (state.end == TailEnd.Deleted) R.plurals.tail_count_deleted else R.plurals.tail_count_ended
+    TailState.Live -> R.plurals.tail_count_ended
   }
 
 private fun downWord(state: TailState): Int =

@@ -129,8 +129,8 @@ Not colors of the interface:
 
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
-- `series` colors tell the pods of a merged log apart and mean nothing
-  else. The terminal has the sixteen colors a shell expects.
+- `series` colors tell the pods of a merged log apart, or the containers
+  of a pod's log, and mean nothing else. The terminal has the sixteen colors a shell expects.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
@@ -997,9 +997,12 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   as a stream is open again.
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
-  ends its skeleton there and shows this row alone).
-- **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
-  failed or ended has a glyph on its chip in place of its color.
+  ends its skeleton there and shows this row alone). A container that
+  exited with code 0 (a Job's run) has no glyph: it ended as expected.
+- **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
+  down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
+  stream failed or ended in error has a glyph on its chip in place of its
+  color.
 - **Several containers**: with All containers, each container of each pod
   is a stream of its own, reconnected and resumed apart, and the row counts
   them: "5 of 6 containers live · jclkh/app reconnecting". A pod's chip
@@ -1013,7 +1016,8 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   read as quiet.
 
 The row tells the state now; the events that led there sit among the lines
-of a workload's log as markers, in the pod's color, at their time, as stern
+of a workload's log as markers, in the pod's color (a container's in a
+pod's log of all containers), at their time, as stern
 writes them: "+ 7x9k2 joined" when a pod starts streaming (a new pod, a
 rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
 (deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
