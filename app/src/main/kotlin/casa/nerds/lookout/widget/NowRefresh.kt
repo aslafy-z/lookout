@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
@@ -92,10 +93,11 @@ object NowRefresh {
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
     data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
-    // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so.
-    val nodesRefused = NowRefusals.refused(data.nodes.state.value)
+    // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so. The read just made
+    // tells: a list read before and refused now (a role taken away) is refused, not the failure of the whole widget read.
+    val nodesRefused = refusedNow(data.nodes.state.value)
     val nodes = if (nodesRefused) emptyList<KubeNode>() else data.nodes.fresh(start)
-    val podsRefused = NowRefusals.refused(data.pods.state.value)
+    val podsRefused = refusedNow(data.pods.state.value)
     val lines = if (podsRefused) emptyList() else data.pods.fresh(start).map { it.asPod() }
     // Null when the credentials may not read events in any namespace.
     val warnings =
@@ -179,6 +181,9 @@ object NowRefresh {
   }
 
   /** The value read at [start] or after, or the failure of that read. */
+  /** Whether the latest read of a list was refused, whatever an earlier one read. */
+  private fun refusedNow(loaded: Loaded<*>): Boolean = loaded.error?.kind == FailureKind.FORBIDDEN
+
   private fun <T> Resource<T>.fresh(start: Long): T {
     val loaded = state.value
     return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw loaded.error?.let(::ReadFailedException) ?: IllegalStateException("not read")
