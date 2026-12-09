@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.kube.Access
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.store.StoredCluster
@@ -46,7 +45,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
-  val access = produceState(Loaded<AccessView>(), cluster.key) { data.access.state.collect { value = it } }.value.value ?: return
+  val access = data.access.collectOnPage().value.value ?: return
   if (!access.limited) return
   val added = app.clusters.namespaces.collectAsStateWithLifecycle().value[cluster.key].orEmpty()
   fun keep(namespaces: List<String>) {
