@@ -88,6 +88,9 @@ class NoticeTest {
       assertEquals(Tone.CRITICAL, it.tone)
       assertEquals(listOf(Fix.CLUSTER_SETTINGS), it.fixes)
     }
+    // Nothing at the address or no such name: the address in the cluster's settings may be what is wrong.
+    assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), FailureKind.REFUSED.toNotice().fixes)
+    assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), FailureKind.NO_NAME.toNotice().fixes)
     assertEquals(listOf(Fix.SIGN_IN), FailureKind.SIGN_IN.toNotice().fixes)
     assertEquals(listOf(Fix.TALOS_SETTINGS), FailureKind.TALOS_CREDENTIALS.toNotice().fixes)
     FailureKind.FORBIDDEN.toNotice().let {
