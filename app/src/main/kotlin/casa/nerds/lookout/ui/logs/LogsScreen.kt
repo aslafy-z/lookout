@@ -1,5 +1,18 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import casa.nerds.lookout.store.LogSelector
+import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import kotlinx.coroutines.delay
@@ -144,9 +157,17 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     }
     val shownPods = state.shownPods
     val window = state.window.label
-    // A pod's lines are told apart by container, a workload's by pod: the color follows what varies most.
-    val byPod = shownPods.size > 1 && state.onlyPod == null
-    val byContainer = state.byContainer && state.onlyContainer == null
+    val selector by app.logSelector.selector.collectAsStateWithLifecycle()
+    val tabs = selector != LogSelector.CHIPS
+    // Tabs read every container and filter on screen; the container the log opened on is the tab picked first.
+    var tabPod by rememberSaveable(selector) { mutableStateOf<String?>(null) }
+    var tabContainer by rememberSaveable(selector) { mutableStateOf<String?>(null) }
+    LaunchedEffect(tabs, state.allContainers.size, state.all) {
+      if (tabs && !state.all && state.allContainers.size > 1) {
+        tabContainer = state.container
+        viewModel.setAll(true)
+      }
+    }
     val allChip: @Composable () -> Unit = { FilterChip(selected = state.all, onClick = { viewModel.setAll(!state.all) }, label = { Text(stringResource(R.string.logs_all_containers)) }) }
     val containerChip: @Composable (LogContainer) -> Unit = { c ->
       val read = state.all && c.name in state.allContainers
@@ -172,14 +193,18 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     }
     // Containers get their own line: which ones are read matters more than the other filters. In the dock they lead the chips.
     val severalContainers = state.allContainers.size > 1
-    if (state.containers.size > 1 && !docked) {
+    if (!tabs && state.containers.size > 1 && !docked) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         if (severalContainers) item(key = "c-all") { allChip() }
         items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
       }
     }
+    val pane: @Composable (Modifier, String?, String?, Boolean) -> Unit = { modifier, podFilter, containerFilter, podChips ->
+    // A pod's lines are told apart by container, a workload's by pod: the color follows what varies most.
+    val byPod = shownPods.size > 1 && podFilter == null
+    val byContainer = state.byContainer && containerFilter == null
     LogPane(
-      lines = state.fromPod,
+      lines = remember(state.lines, podFilter, containerFilter) { state.lines.filter { (podFilter == null || it.source == podFilter) && (containerFilter == null || it.container == containerFilter || it.marker != null && it.container == null) } },
       filter = state.filter,
       onFilter = viewModel::setFilter,
       loading = state.loading,
@@ -200,8 +225,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
               containers = byContainer,
             )
         },
-      modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
-      exportName = listOf(state.onlyPod ?: key.name, state.shownContainer),
+      modifier = modifier,
+      exportName = listOf(podFilter ?: key.name, containerFilter ?: state.container.takeIf { !state.all }),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       onRetry = viewModel::retry,
       onPause = viewModel::toggleFollow,
@@ -234,7 +259,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
           { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
         },
       chips = {
-        if (docked && state.containers.size > 1) {
+        if (!tabs && docked && state.containers.size > 1) {
           if (severalContainers) item(key = "c-all") { allChip() }
           items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
         }
@@ -251,7 +276,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
             FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
           }
         }
-        if (shownPods.size > 1) {
+        if (podChips && shownPods.size > 1) {
           items(shownPods, key = { "pod-$it" }) { pod ->
             FilterChip(
               selected = state.onlyPod == pod,
@@ -263,15 +288,65 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
           }
         }
         // The pods not followed, after those that are, without a color: a tap follows one.
-        if (!state.history) {
+        if (podChips && !state.history) {
           items(state.allPods.filter { it !in state.pods }, key = { "other-$it" }) { pod ->
             FilterChip(selected = false, onClick = { viewModel.readPod(pod) }, label = { Text(shortPod(pod), fontFamily = Mono) })
           }
         }
       },
     )
+    }
+    val paneModifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp)
+    val scope = rememberCoroutineScope()
+    val tabText: @Composable (String?, Boolean) -> Unit = { name, mono -> Text(name ?: stringResource(R.string.logs_tab_all), fontFamily = if (name != null && mono) Mono else null, maxLines = 1) }
+    when (selector) {
+      LogSelector.CHIPS -> pane(paneModifier, state.onlyPod, state.onlyContainer, true)
+      LogSelector.TABS -> {
+        // One tab a stream, and the log swiped between them.
+        val streams = listOf<Pair<String?, String?>>(null to null) + if (tagged(key)) shownPods.flatMap { p -> state.read.map { c -> p to c } } else state.read.map { null to it }
+        val pager = rememberPagerState { streams.size }
+        LaunchedEffect(tabContainer, streams.size) { streams.indexOfFirst { it.first == null && it.second == tabContainer }.takeIf { it > 0 }?.let { pager.scrollToPage(it) } }
+        PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(streams.lastIndex), edgePadding = 8.dp) {
+          streams.forEachIndexed { i, (p, c) ->
+            Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { tabText(if (p == null && c == null) null else listOfNotNull(p?.let(::shortPod), c).joinToString("/"), true) })
+          }
+        }
+        HorizontalPager(pager, paneModifier, key = { streams.getOrNull(it)?.toString() ?: "$it" }) { page ->
+          val (p, c) = streams.getOrElse(page) { null to null }
+          pane(Modifier.fillMaxSize(), p, c, false)
+        }
+      }
+      LogSelector.TWO_LEVEL -> {
+        // Pods swiped, containers tapped.
+        val podTabs = listOf<String?>(null) + if (tagged(key)) shownPods else emptyList()
+        val pager = rememberPagerState { podTabs.size }
+        if (podTabs.size > 1) {
+          PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(podTabs.lastIndex), edgePadding = 8.dp) {
+            podTabs.forEachIndexed { i, p -> Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { tabText(p?.let(::shortPod), true) }) }
+          }
+        }
+        if (state.read.size > 1) {
+          val containerTabs = listOf<String?>(null) + state.read
+          SecondaryScrollableTabRow(selectedTabIndex = containerTabs.indexOf(tabContainer).coerceAtLeast(0), edgePadding = 8.dp) {
+            containerTabs.forEach { c -> Tab(selected = tabContainer == c, onClick = { tabContainer = c }, text = { tabText(c, true) }) }
+          }
+        }
+        HorizontalPager(pager, paneModifier, key = { podTabs.getOrNull(it) ?: "all" }) { page -> pane(Modifier.fillMaxSize(), podTabs.getOrNull(page), tabContainer, false) }
+      }
+      LogSelector.HYBRID -> {
+        // Containers as fixed tabs, pods as chips.
+        if (state.read.size > 1) {
+          val containerTabs = listOf<String?>(null) + state.read
+          SecondaryTabRow(selectedTabIndex = containerTabs.indexOf(tabContainer).coerceAtLeast(0)) {
+            containerTabs.forEach { c -> Tab(selected = tabContainer == c, onClick = { tabContainer = c }, text = { tabText(c, true) }) }
+          }
+        }
+        pane(paneModifier, state.onlyPod, tabContainer, true)
+      }
+    }
   }
 }
+
 
 /** A workload's log tags its lines with their pod; a pod's log is its own. */
 private fun tagged(key: LogsKey) = key.kind != "Pod"
