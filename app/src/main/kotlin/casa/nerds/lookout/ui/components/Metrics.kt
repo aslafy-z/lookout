@@ -45,6 +45,18 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.place
+import casa.nerds.lookout.data.Source
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Report
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Cause
+import androidx.compose.runtime.mutableStateMapOf
 
 /** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
 @Composable
@@ -99,10 +111,29 @@ fun ClaimMetrics(namespace: String, claim: String) {
   MetricsPanel { window -> VolumeCharts(namespace, claims, window) }
 }
 
-/** The reads of the charts of one panel, for its Retry. */
+/** The reads of the charts of one panel, for its Retry, and the notice each chart has, by its key. */
 private class PanelReads {
   val reads = mutableSetOf<Resource<*>>()
+  val notices = mutableStateMapOf<String, Notice>()
 }
+
+/**
+ * The notices of the charts of a panel, by chart, told once: a problem two charts or more share
+ * (one store, one failure) is [shared], said once by the panel, and the charts it speaks for
+ * are [covered]; a chart alone with its problem keeps it.
+ */
+internal data class PanelNotices(val shared: List<Notice>, val covered: Set<String>)
+
+internal fun panelNotices(byChart: Map<String, Notice>): PanelNotices {
+  val placed = place(byChart.map { (key, notice) -> Report(listOf(PANEL, key), notice) })
+  val shared = placed.filter { it.covered.isNotEmpty() }
+  return PanelNotices(shared.map { it.notice }, shared.flatMap { p -> p.covered.map { it.last() } }.toSet())
+}
+
+private const val PANEL = "panel"
+
+/** The charts whose notice the panel tells for them. */
+private val LocalCovered = compositionLocalOf { emptySet<String>() }
 
 private val LocalPanelReads = compositionLocalOf<PanelReads?> { null }
 
@@ -140,14 +171,19 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
         )
       }
     }
-    if (down != null) {
-      // A store that does not answer may answer again: degraded, told once for the panel.
-      ReadFailed(stringResource(R.string.metrics_unreachable, down.message.text()), onRetry = {
-        circuit.retry()
-        panel.reads.forEach { it.refresh(Priority.USER) }
-      })
+    val retry = {
+      circuit.retry()
+      panel.reads.forEach { it.refresh(Priority.USER) }
     }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked) { charts(window) }
+    val name = source?.kind?.title ?: stringResource(R.string.metrics_source_generic)
+    if (down != null) {
+      // A store that does not answer may answer again: told once for the panel, its charts with nothing to draw gone.
+      NoticeView(Notice(Cause.DISCONNECTED, txt(R.string.metrics_store_down, name), down.message, scope = Scope.SECTION, freshness = Freshness.Missing, fixes = listOf(Fix.RETRY)), fixes = mapOf(Fix.RETRY to retry))
+    }
+    // What several charts share is told here once.
+    val told = panelNotices(panel.notices)
+    told.shared.forEach { NoticeView(it, fixes = mapOf(Fix.RETRY to retry), now = rememberNow()) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalCovered provides told.covered) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -313,20 +349,44 @@ internal fun metricLine(answered: Boolean, failed: Boolean, noCluster: Boolean, 
   }
 
 /** What one read of the metrics last answered, and the one line that tells its state ([metricLine]). */
-private class MetricState<T : Any>(val answer: T?, private val error: ReadFailure?, private val noCluster: Boolean, private val refreshing: Boolean, private val down: Boolean, private val source: String, private val retry: () -> Unit) {
+private class MetricState<T : Any>(
+  val answer: T?,
+  private val error: ReadFailure?,
+  private val readAt: Long,
+  private val noCluster: Boolean,
+  private val refreshing: Boolean,
+  private val down: Boolean,
+  private val source: String,
+  private val store: Source?,
+  private val retry: () -> Unit,
+) {
   /** A chart with nothing to draw while the panel already says why. */
   val hidden: Boolean
     get() = answer == null && down
 
-  /** Reading, or why the metrics cannot be reached; once [answer] is there, only that it may be old. */
+  private val line: MetricLine
+    get() = metricLine(answer != null, error != null, noCluster, refreshing, down)
+
+  /** Why the chart is not current: in place of its chart, or over it when it was drawn before. */
+  val notice: Notice?
+    get() =
+      when (line) {
+        MetricLine.FAILED -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)
+        MetricLine.STALE -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)?.stale(Instant.ofEpochMilli(readAt))
+        else -> null
+      }
+
+  /** Reading, or why the metrics cannot be reached; once [answer] is there, only that it may be old. [covered]: the panel tells why. */
   @Composable
-  fun Status() {
-    when (metricLine(answer != null, error != null, noCluster, refreshing, down)) {
-      MetricLine.NONE -> Unit
-      MetricLine.NO_CLUSTER -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), CHART_LINE, FailureTone.FAILING)
-      MetricLine.FAILED -> error?.let { ReadFailed(it, CHART_LINE, other = R.string.metrics_unreachable, onRetry = retry) }
-      MetricLine.READING -> ChartReading(stringResource(R.string.metrics_reading, source))
-      MetricLine.STALE -> error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), CHART_LINE, it.kind.tone(), onRetry = retry) }
+  fun Status(covered: Boolean = false) {
+    val notice = notice
+    when {
+      line == MetricLine.READING -> ChartReading(stringResource(R.string.metrics_reading, source))
+      line == MetricLine.NO_CLUSTER -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW), CHART_LINE)
+      notice == null -> Unit
+      // Nothing drawn: a quiet line says the chart is not read, the panel says why. Drawn: the panel's notice dates it.
+      covered -> if (answer == null) NoticeView(Notice(notice.cause, txt(R.string.metrics_not_read), scope = Scope.ROW), CHART_LINE)
+      else -> NoticeView(notice, CHART_LINE, fixes = mapOf(Fix.RETRY to retry), now = rememberNow())
     }
   }
 }
@@ -361,7 +421,7 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
     }
   }
   val loaded = read?.collectOnPage()?.value
-  return MetricState(loaded?.value, loaded?.error, read == null, loaded?.refreshing == true, LocalStoreDown.current, name) { read?.refresh(Priority.USER) }
+  return MetricState(loaded?.value, loaded?.error, loaded?.fetchedAt ?: 0, read == null, loaded?.refreshing == true, LocalStoreDown.current, name, store?.let { Source(StoreCircuit.key(it), raw(name)) }) { read?.refresh(Priority.USER) }
 }
 
 /**
@@ -375,10 +435,19 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
 @Composable
 private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
+  // The panel gathers what its charts say, so a problem they share is told once.
+  val panel = LocalPanelReads.current
+  val notice = read.notice
+  if (panel != null) {
+    DisposableEffect(panel, key, notice) {
+      if (notice != null) panel.notices[key] = notice else panel.notices.remove(key)
+      onDispose { panel.notices.remove(key) }
+    }
+  }
   if (read.hidden) return
   ChartCard(title, read.answer?.let(value)) {
     read.answer?.let { chart(it) }
-    read.Status()
+    read.Status(covered = key in LocalCovered.current)
   }
 }
 

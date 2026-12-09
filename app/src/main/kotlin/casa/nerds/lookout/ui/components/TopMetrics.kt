@@ -30,6 +30,14 @@ import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.kube.Top
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Cause
 
 /** Where the metrics of a page come from: a metrics store draws charts over time, metrics-server alone gives usage now. */
 enum class MetricsSource {
@@ -113,8 +121,8 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
     }
     val failure = usage?.error
     when {
-      failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } })
-      usage == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
+      failure != null -> TopFailed(failure, now != null, usage?.fetchedAt ?: 0) { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } }
+      usage == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       now != null -> SourceLine(stringResource(R.string.top_source, source))
       read == null -> Reading(stringResource(R.string.metrics_reading_now), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_node_unread))
@@ -157,12 +165,19 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
     loaded?.value?.let { cards(it) }
     val failure = loaded?.error
     when {
-      failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { read.refresh(Priority.USER) })
-      read == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
+      failure != null -> TopFailed(failure, loaded?.value != null, loaded?.fetchedAt ?: 0) { read.refresh(Priority.USER) }
+      read == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       loaded?.value == null -> Reading(stringResource(R.string.metrics_reading, METRICS_SERVER), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_source, METRICS_SERVER))
     }
   }
+}
+
+/** Why the numbers cannot be read: in their place, or under them, dated, when they were read before ([shown], at [readAt]). */
+@Composable
+private fun TopFailed(failure: ReadFailure, shown: Boolean, readAt: Long, retry: () -> Unit) {
+  val notice = failure.toNotice(Scope.SECTION, txt(R.string.metrics_not_read))
+  NoticeView(if (shown) notice.stale(Instant.ofEpochMilli(readAt)) else notice, fixes = mapOf(Fix.RETRY to retry), now = rememberNow())
 }
 
 /** Where the numbers above come from, or why they cannot be read. */
