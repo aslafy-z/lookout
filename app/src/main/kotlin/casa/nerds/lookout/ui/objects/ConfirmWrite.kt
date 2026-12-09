@@ -19,7 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -93,7 +93,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

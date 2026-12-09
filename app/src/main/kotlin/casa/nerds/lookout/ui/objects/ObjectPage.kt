@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.page.pageColumnCount
+import casa.nerds.lookout.page.pageColumns
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.PrimaryScrollableTabRow
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.readableWidth
+import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageCopy
@@ -80,7 +88,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+    PageBack(onBack)
     Selectable(Modifier.weight(1f)) {
       Column {
         Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -182,19 +190,23 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
   LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
   if (keys.size > 1) {
-    PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) {
-      labels.forEachIndexed { i, label ->
-        Tab(
-          selected = pager.currentPage == i,
-          unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-          onClick = {
-            restoring = false
-            scope.launch { pager.animateScrollToPage(i) }
-          },
-          text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-        )
+    val tabs =
+      @Composable {
+        labels.forEachIndexed { i, label ->
+          Tab(
+            selected = pager.currentPage == i,
+            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = {
+              restoring = false
+              scope.launch { pager.animateScrollToPage(i) }
+            },
+            text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+          )
+        }
       }
-    }
+    // In a pane the tabs keep their own width from the start: no label is cut in a narrow one, none is stranded in a wide one.
+    if (LocalPane.current.large) PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex), edgePadding = 8.dp) { tabs() }
+    else PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) { tabs() }
   }
   // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
@@ -213,9 +225,9 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
 private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
-  LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    top()
+  val sections: LazyListScope.(IntRange) -> Unit = { shown ->
     model.sections.forEachIndexed { i, section ->
+      if (i !in shown) return@forEachIndexed
       when (section) {
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
@@ -250,6 +262,56 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
           }
       }
     }
+  }
+  BoxWithConstraints {
+    // What the page puts above its sections (a rollout, tiles, pods), when it has any, keeps the first column.
+    val hasTop = remember(top) { ItemCount().apply(top).count > 0 }
+    val weights = model.sections.map { sectionWeight(it) }
+    val width = if (LocalPane.current.large) maxWidth else 0.dp
+    val columns = pageColumns(width, hasTop, weights)
+    if (pageColumnCount(width) == 1 || columns.size + (if (hasTop) 1 else 0) < 2) {
+      // One column in a wide pane (a page with no sections, a Helm release) keeps a reader's line.
+      LazyColumn(Modifier.readableWidth(), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        top()
+        sections(model.sections.indices)
+      }
+    } else {
+      // Wide enough for two phone columns: each scrolls by itself, so a long list of keys does not push the state away.
+      Row(Modifier.fillMaxSize()) {
+        if (hasTop) LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { top() }
+        columns.forEachIndexed { at, shown ->
+          if (shown.isEmpty()) return@forEachIndexed
+          // A column of sections starts with a title, which brings its own gap: its top stands level with a card's.
+          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { sections(shown) }
+        }
+      }
+    }
+  }
+}
+
+/** How much room a section takes, in rows, to share the sections between columns. */
+private fun sectionWeight(section: PageSection): Int =
+  1 +
+    when (section) {
+      is PageSection.Facts -> section.rows.size
+      is PageSection.Conditions -> section.conditions.size
+      is PageSection.Values -> section.values.size.coerceAtLeast(1)
+    }
+
+/** Counts the items a page puts above its sections, without drawing them. */
+private class ItemCount : LazyListScope {
+  var count = 0
+
+  override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+    count++
+  }
+
+  override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) {
+    this.count += count
+  }
+
+  override fun stickyHeader(key: Any?, contentType: Any?, content: @Composable LazyItemScope.(Int) -> Unit) {
+    count++
   }
 }
 

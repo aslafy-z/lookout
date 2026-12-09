@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.Reading
@@ -19,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -151,7 +153,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
     val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
         is ContextStatus.Broken -> item { BrokenNote(status) }
@@ -166,7 +168,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
           ClusterPart.VERSIONS ->
             item {
-              val versions = clusterVersions()
+              // Larger than a phone a version still read keeps its row: the page under it does not move when it comes.
+              val versions = if (LocalPane.current.large) clusterVersionRows() else clusterVersions()
               if (versions.isNotEmpty()) {
                 Column {
                   Section(stringResource(R.string.about_versions))
@@ -237,7 +240,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (cloudSigningIn && cluster != null) CloudSignInSheet(cluster) { cloudSigningIn = false }
 
   if (clearing && cluster != null) {
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { clearing = false },
       title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
       text = { Text(stringResource(if (talosPaired(app, cluster.key) != null) R.string.cluster_clear_cache_text_talos else R.string.cluster_clear_cache_text)) },
@@ -263,7 +266,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { removing = false },
       title = { Text(stringResource(R.string.fleet_remove_title, name.orEmpty())) },
       text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
@@ -294,7 +297,7 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     onRename(text.text)
     onDismiss()
   }
-  AlertDialog(
+  PaneDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.cluster_rename_title)) },
     text = {

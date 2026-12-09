@@ -12,14 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -119,7 +119,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
+  Sheet(onDismissRequest = onCancel, sheetState = sheet) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
@@ -265,7 +265,7 @@ internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
   var deleting by remember { mutableStateOf(false) }
   BackHandler(enabled = !asking && !deleting) { asking = true }
   if (asking) {
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { asking = false },
       title = { Text(stringResource(R.string.node_shell_leave_title)) },
       text = { Text(stringResource(R.string.node_shell_leave_text, key.pod, node)) },
@@ -290,6 +290,48 @@ internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
     }
   }
   return { asking = true }
+}
+
+/**
+ * The question before a way out of two panes closes [shell] beside the list: a row of the list, a
+ * tab, Settings, or a switch to the cluster named [switchTo]. [onLeave] closes it, [onCancel]
+ * keeps it. A node shell asks what becomes of its pod, as its own Back does: Delete pod goes
+ * through the confirmation of any removal (dry run, unlock, read-only) before it leaves.
+ */
+@Composable
+internal fun ClosingShell(shell: ShellKey, switchTo: String?, onLeave: () -> Unit, onCancel: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = remember { app.clusters.selected.value }
+  val node = shell.node?.takeIf { cluster != null }
+  var deleting by remember(shell) { mutableStateOf(false) }
+  if (deleting && node != null && cluster != null) {
+    ConfirmWrite(WriteAction.DeleteNodeShell(shell.namespace, shell.pod), app.clusters.nameOf(cluster), null, app.data(cluster)::write) { done ->
+      deleting = false
+      if (done != null) onLeave() else onCancel()
+    }
+    return
+  }
+  val closes = stringResource(if (switchTo != null) R.string.shell_switch_text else if (node != null) R.string.shell_close_node_text else R.string.shell_close_text)
+  PaneDialog(
+    onDismissRequest = onCancel,
+    title = { Text(if (switchTo != null) stringResource(R.string.link_switch_title, switchTo) else stringResource(if (node != null) R.string.node_shell_leave_title else R.string.shell_close_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(closes)
+        if (node != null) Text(stringResource(R.string.node_shell_leave_text, shell.pod, node))
+      }
+    },
+    confirmButton = {
+      if (node != null) TextButton(onClick = { deleting = true }) { Text(stringResource(R.string.write_delete_pod), color = MaterialTheme.colorScheme.error) }
+      else TextButton(onClick = onLeave) { Text(stringResource(if (switchTo != null) R.string.link_switch else R.string.shell_close)) }
+    },
+    dismissButton = {
+      Row {
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.write_cancel)) }
+        if (node != null) TextButton(onClick = onLeave) { Text(stringResource(R.string.node_shell_leave_keep)) }
+      }
+    },
+  )
 }
 
 /** What runs in a node shell pod: the shell of its own image. */

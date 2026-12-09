@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
@@ -116,7 +118,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val data = rememberClusterData()
   val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
   val page = LocalPageReads.current
-  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, page) }
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
@@ -132,7 +135,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
-  LaunchedEffect(detail != null) { if (detail != null) app.recents.opened(nodeKey) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  LaunchedEffect(detail != null, atRest) { if (detail != null && !atRest) app.recents.opened(nodeKey) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = nodeKey in pins
 
@@ -193,7 +197,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     if (detail == null && !talos) {
       when {
         // Whether Talos can tell of the machine is not known yet either.
-        s is ObjectUiState.Loading || paired == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+        s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
           PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.

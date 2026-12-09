@@ -50,6 +50,8 @@ sealed interface EventsUiState {
 
   data class Live(
     val cluster: String,
+    /** The key of the cluster [rows] are of: for a moment after a switch, the one before. */
+    val key: String,
     val rows: List<EventRow>,
     /** Events the cluster holds, whatever the filters. */
     val total: Int,
@@ -71,7 +73,7 @@ sealed interface EventsUiState {
     val talos: TalosEventsState? = null,
   ) : EventsUiState
 
-  data class Failed(val cluster: String, val problem: ReadFailure) : EventsUiState
+  data class Failed(val cluster: String, val problem: ReadFailure, val key: String) : EventsUiState
 }
 
 /** The selected cluster's events from the shared feed, folded and filtered off the main thread. */
@@ -103,10 +105,11 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?) : V
               val events = feed.events
               when {
                 events == null || index == null ->
-                  if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem) else EventsUiState.Loading(app.clusters.nameOf(cluster))
+                  if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem, cluster.key) else EventsUiState.Loading(app.clusters.nameOf(cluster))
                 else ->
                   EventsUiState.Live(
                     cluster = app.clusters.nameOf(cluster),
+                    key = cluster.key,
                     rows = index.filter(query),
                     total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,

@@ -291,6 +291,9 @@ object Fleet {
       .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(WORST_FIRST)) }
       .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { site -> site.machines.any { it.rank == MachineRank.DOWN } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
 
+  /** [machines], the one that most needs a look first, whatever its group or site. */
+  fun worstFirst(machines: List<FleetMachine>): List<FleetMachine> = machines.sortedWith(WORST_FIRST)
+
   /** Machines that do not answer first, then by what is said of the machine, then pods in trouble, control planes, then by name. */
   private val WORST_FIRST = compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
 

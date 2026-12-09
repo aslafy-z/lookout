@@ -8,12 +8,24 @@ short list.
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
-On a tablet or an unfolded foldable the bar is a rail on the left, and a
-list keeps the left half while what it opens shows on the right (the rules
-are in [ui.md](ui.md), "Two panes"); logs and shells take the whole
-window. A phone, also on its side, keeps one page at a time.
+On a tablet, an unfolded foldable or any window that large, a list keeps
+the left pane while what it opens shows on the right, split on the fold
+where there is one, and no pane is ever empty: each list shows its first
+row's page until another is opened. From 880 dp of width the bar is a rail
+with the cluster at its top and Settings at its foot. A log opens beside
+the list, which narrows by itself to a name and a line under it a row
+(the kind in Search, a problem as its glyph);
+with 1000 dp of height under the tabs it docks under both panes instead,
+its header one row that drags it, and stays while they change. The divider
+drags between four widths; on a fold its handle keeps a gutter of the
+page beside it, and a sheet opens in the half that asked. Another cluster
+closes the pages still open (a shell open beside the list asks first, as
+before a row, a tab or Settings closes it): until its lists have read, they and the pane
+beside them show their skeleton or the page each list offered when that
+cluster was last in use. The rules are in [ui.md](ui.md), "Large
+screens". A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet, which only switches: a tap on a cluster puts it in use and
+cluster sheet (beside a page, a menu by the pill), which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
 and each has its page; there too, the radio of a cluster puts it in use and
 the rest of its row opens its page. Every
@@ -2479,7 +2491,8 @@ disabled; then comes the screen lock, the pod is created, and the sheet waits
 for it to run, telling why when it does not (the node cannot pull the image,
 say) and offering to delete it. The shell then opens in it like in any
 container, as a terminal or line by line. A node shell pod that already runs
-on the node is used again instead of creating another. Leaving the shell asks
+on the node is used again instead of creating another. Leaving the shell (its
+Back, or in two panes a row, a tab, Settings or another cluster) asks
 what becomes of the pod: Delete goes through the confirmation of any removal
 (the request, a dry run, the screen lock), Keep leaves it running. A pod that
 was kept is listed under Safety on the cluster's page, with Delete, until it

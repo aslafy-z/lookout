@@ -1,7 +1,8 @@
 package casa.nerds.lookout.navigation
 
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.ExecTarget
+import casa.nerds.lookout.data.ShellPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -131,18 +132,196 @@ class PanesTest {
     assertEquals(listOf(Tabs, deployment, pod), stack)
   }
 
+  private val logs = LogsKey("media", "jellyfin-0")
+  private val shell = ShellKey("media", "jellyfin-0", "main", listOf("sh"))
+
+  private fun large(wide: WidePlace, vararg stack: NavKey) = largePanes(stack.toList(), ::paneOf, ::docks, wide)
+
   @Test
-  fun twoPanesNeedTwoPhoneWidthsAndMoreThanAPhoneOnItsSide() {
-    assertFalse("phone", hasRoomForTwoPanes(412.dp, 830.dp))
-    assertFalse("phone on its side", hasRoomForTwoPanes(835.dp, 412.dp))
-    assertTrue("tablet, portrait, beside a rail", hasRoomForTwoPanes(720.dp, 1200.dp))
-    assertTrue("tablet, landscape", hasRoomForTwoPanes(1200.dp, 800.dp))
-    assertTrue("unfolded foldable", hasRoomForTwoPanes(761.dp, 673.dp))
+  fun inAWideWindowALogTakesTheRightPane() {
+    assertEquals(TwoPanes(list = 0, detail = 2), large(WidePlace.BESIDE, Tabs, pod, logs))
+    assertEquals(TwoPanes(list = 0, detail = 1), large(WidePlace.BESIDE, Tabs, logs))
   }
 
   @Test
-  fun theListPaneIsAPhoneWideAtMostHalfTheRoom() {
-    assertEquals(360.dp, listPaneWidth(720.dp))
-    assertEquals(412.dp, listPaneWidth(1200.dp))
+  fun inATallWindowALogDocksUnderThePanesItWasOpenedFrom() {
+    assertEquals(TwoPanes(list = 0, detail = 1, dock = 2), large(WidePlace.DOCK, Tabs, pod, logs))
+    assertEquals("the list alone over the dock", TwoPanes(list = 0, detail = null, dock = 1), large(WidePlace.DOCK, Tabs, logs))
+    assertEquals(TwoPanes(list = 1, detail = 2, dock = 3), large(WidePlace.DOCK, Tabs, AlertsKey, AlertKey("f"), logs))
   }
+
+  @Test
+  fun aShellNeverDocks() {
+    assertEquals(TwoPanes(list = 0, detail = 2), large(WidePlace.DOCK, Tabs, pod, shell))
+    assertEquals("over a docked log's page it takes the right pane, the log stays docked", TwoPanes(list = 0, detail = 2, dock = 3), large(WidePlace.DOCK, Tabs, pod, shell, logs))
+  }
+
+  @Test
+  fun onlyTheLogAtTheTopIsDocked() {
+    assertEquals(TwoPanes(list = 0, detail = 2), large(WidePlace.DOCK, Tabs, logs, pod))
+  }
+
+  @Test
+  fun thePanesChangeUnderTheDock() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, logs)
+    stack.underDock(docked = true) { openFrom(Tabs, machine) }
+    assertEquals("another row of the list", listOf(Tabs, machine, logs), stack)
+    stack.underDock(docked = true) { closeFrom(machine) }
+    assertEquals("the arrow of the page", listOf(Tabs, logs), stack)
+    stack.underDock(docked = true) { while (size > 1) removeAt(lastIndex) }
+    assertEquals("a tab of the rail", listOf(Tabs, logs), stack)
+  }
+
+  @Test
+  fun anotherLogTakesTheDock() {
+    val other = LogsKey("media", "immich-0")
+    val stack = mutableListOf<NavKey>(Tabs, deployment, logs)
+    stack.underDock(docked = true) { openFrom(deployment, other) }
+    assertEquals(listOf(Tabs, deployment, other), stack)
+  }
+
+  @Test
+  fun withoutADockTheStackChangesAsItIs() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, logs)
+    stack.underDock(docked = false) { openFrom(Tabs, machine) }
+    assertEquals(listOf(Tabs, machine), stack)
+  }
+
+  @Test
+  fun aPageOpensOnceOverTheTop() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment)
+    stack.openOnTop(deployment)
+    assertEquals(listOf(Tabs, deployment), stack)
+    stack.openOnTop(pod)
+    assertEquals(listOf(Tabs, deployment, pod), stack)
+  }
+
+  @Test
+  fun aLinkOfADockedLogOverNothingOpenOpensUnderIt() {
+    val stack = mutableListOf<NavKey>(Tabs, logs)
+    stack.openInPanes(logs, deployment, docked = true, atRest = false)
+    assertEquals("the log stays once, at the top", listOf(Tabs, deployment, logs), stack)
+  }
+
+  @Test
+  fun aLinkOfADockedLogReplacesNothingUnderIt() {
+    val stack = mutableListOf<NavKey>(Tabs, pod, logs)
+    stack.openInPanes(logs, deployment, docked = true, atRest = false)
+    assertEquals(listOf(Tabs, pod, deployment, logs), stack)
+  }
+
+  @Test
+  fun thePageAtRestIsOpenedForGoodUnderWhatItOpens() {
+    val stack = mutableListOf<NavKey>(Tabs)
+    stack.openInPanes(deployment, pod, docked = false, atRest = true)
+    assertEquals(listOf(Tabs, deployment, pod), stack)
+  }
+
+  @Test
+  fun aListAtRestMovesLeftOnceItOpensSomething() {
+    val alert = AlertKey("f00")
+    val stack = mutableListOf<NavKey>(Tabs)
+    stack.openInPanes(AlertsKey, alert, docked = false, atRest = true)
+    assertEquals(listOf(Tabs, AlertsKey, alert), stack)
+    assertEquals(TwoPanes(list = 1, detail = 2), panes(*stack.toTypedArray()))
+  }
+
+  @Test
+  fun aPageAtRestUnderADockKeepsTheDockOnTop() {
+    val stack = mutableListOf<NavKey>(Tabs, logs)
+    stack.openInPanes(deployment, pod, docked = true, atRest = true)
+    assertEquals(listOf(Tabs, deployment, pod, logs), stack)
+  }
+
+  @Test
+  fun aRowOfTheListOnTheLeftReplacesThePageBesideIt() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, pod)
+    stack.openInPanes(Tabs, machine, docked = false, atRest = false)
+    assertEquals(listOf(Tabs, machine), stack)
+  }
+
+  @Test
+  fun aPageAlreadyGoneOpensOverTheTop() {
+    val stack = mutableListOf<NavKey>(Tabs, machine)
+    stack.openInPanes(deployment, pod, docked = false, atRest = false)
+    assertEquals(listOf(Tabs, machine, pod), stack)
+  }
+
+  @Test
+  fun onlyTheTabsStandAloneOnTheLeft() {
+    val lists = listOf(SearchKey("web"), AlertsKey, SilencesKey, ArgoAppsKey, HelmReleasesKey, SettingsKey, TalosFleetTypesKey)
+    for (wide in WidePlace.entries.filter { it != WidePlace.ALONE }) {
+      assertEquals(TwoPanes(list = 0, detail = null), large(wide, Tabs))
+      for (list in lists) assertEquals("$list, $wide", TwoPanes(list = 0, detail = 1), large(wide, Tabs, list))
+      for (list in lists) assertEquals("$list under a dock, $wide", if (wide == WidePlace.DOCK) TwoPanes(list = 0, detail = 1, dock = 2) else null, large(wide, Tabs, list, logs).takeIf { wide == WidePlace.DOCK })
+    }
+  }
+
+  @Test
+  fun anotherClusterClosesThePagesThatReadTheOne() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, pod, logs)
+    stack.closeClusterPages()
+    assertEquals(listOf<NavKey>(Tabs), stack)
+    val settings = mutableListOf(Tabs, SettingsKey, ClusterKey("b"))
+    settings.closeClusterPages()
+    assertEquals("Settings and the clusters' pages stay", listOf(Tabs, SettingsKey, ClusterKey("b")), settings)
+  }
+
+  @Test
+  fun thePageAtRestKeepsItsPlaceWhileItIsARow() {
+    val other = ObjectKey("Deployment", "media", "immich")
+    assertEquals("the first row", deployment, restPick(null, listOf(deployment, other)))
+    assertEquals("kept while it is a row", other, restPick(other, listOf(deployment, other)))
+    assertEquals("gone: the first row", deployment, restPick(pod, listOf(deployment, other)))
+    assertEquals("nothing to show", null, restPick(pod, emptyList()))
+    val secret = ObjectKey("Secret", "media", "tls")
+    assertEquals("a Secret is never read without a tap", deployment, restPick(null, listOf(secret, deployment)))
+  }
+
+  @Test
+  fun eachClusterHasItsOwnPagesAtRest() {
+    val panes = PaneState()
+    val offers = panes.offers("tab:NOW")
+    offers.offer("a", deployment)
+    offers.offer("b", pod)
+    panes.cluster = "a"
+    assertEquals(deployment, panes.resting("tab:NOW"))
+    panes.cluster = "b"
+    assertEquals(pod, panes.resting("tab:NOW"))
+    assertEquals(pod, offers.shown("b"))
+    offers.offer("b", null)
+    assertNull(panes.resting("tab:NOW"))
+  }
+
+  @Test
+  fun aLogOrAShellMarksTheRowOfWhatItIsAbout() {
+    assertEquals(pod, subjectOf(logs))
+    assertEquals(deployment, subjectOf(LogsKey("media", "jellyfin", kind = "Deployment")))
+    assertEquals(pod, subjectOf(ShellKey("media", "jellyfin-0", "main", listOf("sh"))))
+    assertEquals(MachineKey("10.0.0.5", "worker-1"), subjectOf(TalosLogKey("10.0.0.5", "worker-1", "kubelet")))
+    assertNull(subjectOf(deployment))
+  }
+
+  @Test
+  fun aRowATabOrSettingsThatWouldCloseAShellIsToldApart() {
+    val stack = listOf(Tabs, pod, shell)
+    assertEquals("a row of the list beside it", shell, stack.shellClosedBy { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertEquals("a tab", shell, stack.shellClosedBy { underDock(false) { while (size > 1) removeAt(lastIndex) } })
+    assertEquals("Settings", shell, stack.shellClosedBy { underDock(false) { openFrom(Tabs, SettingsKey) } })
+    assertNull("no shell open", listOf(Tabs, pod).shellClosedBy { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertNull("a page over the shell keeps it", stack.shellClosedBy { add(deployment) })
+  }
+
+  @Test
+  fun onlyAShellThatCanStillRunOrANodeShellAsksBeforeClosing() {
+    val open = ShellPlace("kind", ExecTarget("media", "jellyfin-0", "main"))
+    assertTrue("its window is open", shell.asksBeforeClosing(open, "kind"))
+    assertTrue("a debug container beside it", shell.asksBeforeClosing(open.copy(target = open.target.copy(container = "debug-1")), "kind"))
+    assertFalse("its window closed", shell.asksBeforeClosing(null, "kind"))
+    assertFalse("the window of another pod", shell.asksBeforeClosing(open.copy(target = ExecTarget("media", "other-0", "main")), "kind"))
+    assertFalse("the same pod in another cluster", shell.asksBeforeClosing(open, "other"))
+    val node = ShellKey("kube-system", "node-shell-x1", "shell", listOf("sh"), node = "worker-1")
+    assertTrue("a node shell keeps its pod: always", node.asksBeforeClosing(null, "kind"))
+  }
+
 }

@@ -4,7 +4,27 @@
     <string name="tab_now">Now</string>
     <string name="tab_orbit">Machines</string>
     <string name="tab_events">Events</string>
-    <string name="pane_empty">What you open on the left shows here.</string>
+    <plurals name="now_compact_restarts">
+        <item quantity="one">%1$d restart</item>
+        <item quantity="other">%1$d restarts</item>
+    </plurals>
+    <string name="pane_handle">List width</string>
+    <string name="pane_wider">Wider list</string>
+    <string name="pane_narrower">Narrower list</string>
+    <string name="pane_folded">Hidden</string>
+    <string name="pane_compact">Compact</string>
+    <string name="pane_full">Full</string>
+    <string name="pane_half">Half the window</string>
+    <string name="dock_logs">Logs</string>
+    <string name="dock_handle">Dock height</string>
+    <string name="dock_taller">Taller dock</string>
+    <string name="dock_shorter">Shorter dock</string>
+    <string name="dock_expand">Whole window</string>
+    <string name="dock_restore">Back under the panes</string>
+    <string name="dock_collapse">Fold to one line</string>
+    <string name="dock_close">Close the log</string>
+    <string name="dock_belongs">Open what it belongs to</string>
+    <string name="rail_cluster">Cluster %1$s. Switch cluster</string>
 
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
@@ -634,6 +654,8 @@
     <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_reading">Reading what this search needs…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
+    <string name="search_indexed_here">%1$d objects indexed</string>
+    <string name="search_indexing_here">Indexing the objects…</string>
     <string name="search_recent">Recent</string>
     <string name="search_pinned">Pinned</string>
     <string name="object_pin">Pin</string>
@@ -1078,6 +1100,7 @@
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>
+    <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
     <string name="delete">Delete</string>
@@ -1724,6 +1747,11 @@
     <string name="link_switch_text">The link opens a page of that cluster. Lookout uses %1$s now.</string>
     <string name="link_switch_text_none">The link opens a page of that cluster. Lookout uses no cluster now.</string>
     <string name="link_switch">Switch</string>
+    <string name="shell_switch_text">The shell open beside the list closes: it runs in the cluster in use.</string>
+    <string name="shell_close_title">Close the shell?</string>
+    <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
+    <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
+    <string name="shell_close">Close shell</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">Copy address</string>
     <string name="talos_live">Live</string>
@@ -1777,6 +1805,7 @@
     <string name="fleet_cpu_short">CPU %1$d%%</string>
     <string name="fleet_memory_short">memory %1$d%%</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
+    <string name="fleet_ready_count">%1$d/%2$d</string>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
     <string name="fleet_links_up">links up</string>
     <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>

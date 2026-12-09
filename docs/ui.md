@@ -247,7 +247,8 @@ From top to bottom, each part only when the page has it:
 1. **Header** (`ScreenHeader`, `ui/components/Common.kt`): Back, the title
    and one line under it. It holds markers of the page's state (the pin)
    and Copy, never an action. A tab screen (Machines, Events) has a page
-   title and no Back; Now has the cluster pill and Settings.
+   title and no Back; Now has the cluster pill and Settings, which a rail
+   takes over ("Large screens").
 2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), when
    something else owns the object: who (an Argo CD app, a Flux
    Kustomization or HelmRelease, a Helm release, the Deployment of a
@@ -278,42 +279,263 @@ object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
 and its copies, the headline and the problem, the sections of the Overview
 (facts, keys and values, conditions), the events and the YAML. A source
 with no events (a Talos resource) has no Events tab, and one with no
-metrics no Metrics tab; what only one kind has (a rollout, tiles, pods)
+metrics no Metrics tab. In a window larger than a phone that tab stands
+from the first frame on the source of metrics last found for the cluster
+until its integrations and catalog are read again (`offeredMetricsSource`);
+a phone shows it once the source is read. What only one kind has (a rollout, tiles, pods)
 goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
 
-### Two panes
+### Large screens
 
-On a phone every page fills the screen, under the navigation bar. A window
-with room for two phone screens beside the navigation rail (a tablet either
-way up, an unfolded foldable) shows two panes instead of stretching one
-page:
+On a phone every page fills the screen, under the navigation bar. A larger
+window lays the same pages out by its size, its height and the fold it
+lies on, never by the device: the rules hold for a tablet either way up,
+any foldable, a split screen and a window resized by hand, and the layout
+follows while the window changes. The rules are one function,
+`LargeScreen.of` (`navigation/LargeScreen.kt`); the devices named here are
+examples.
 
-- **Left**: the list a page was opened from, as wide as a large phone
-  (412 dp, at most half the room): a tab (Now, Machines, Events, Search),
-  a page of Search, Alerts, Silences, the Argo CD apps, the Helm releases,
-  Settings, the Talos types, resources and files.
+**A phone stays a phone.** Under 600 dp of width or 480 dp of height (a
+phone either way up, the cover of a foldable) nothing here applies.
+
+**Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
+From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
+the cluster in use at its top, on one line (smaller down to 11 sp, then
+cut in its middle; a tap opens the clusters to pick from in a menu beside
+it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
+bar, Now's pill opens the same menu by the pill while a page shows beside
+the list (`ClusterMenu`): a sheet in the middle of the window would cross a
+fold. With a rail no page names the cluster or
+holds the gear: Now loses its pill.
+
+**Two panes** take two phone widths (720 dp) beside the rail. Under that,
+one pane.
+
+- **Left**: the list a page was opened from: a tab (Now, Machines, Events,
+  Search), a page of Search, Alerts, Silences, the Argo CD apps, the Helm
+  releases, Settings, the Talos types, resources and files.
 - **Right**: what it opened, an object, a machine, an alert, a cluster's
-  page, and what that page opens in turn. Before anything is open it says
-  so in one sentence in the secondary color.
-- **Alone**: logs, a shell and a Talos log take the whole window.
+  page, and what that page opens in turn.
 
 A list opened on the right (Alerts from Now) moves to the left once it
 opens something. A hairline (`outlineVariant`) parts the panes. Each pane
-is a page with its own header, its own line while it updates and its own
-action bar; the page itself does not know where it is. A sheet or a dialog
-opens over the whole window, as on a phone.
+is a page with its own header, its own line while it updates (`PageFrame`;
+the dock and the page at rest have theirs) and its own action bar; a page
+reads the pane it is in from `LocalPane` (`navigation/PaneInfo.kt`) and
+nothing else.
 
-Back pops the right pane first, then empties it; then it behaves as on a
-phone (another tab returns to Now, Now leaves the app). A row of the list
-replaces what the right pane shows, whatever was opened over it. The arrow
-of a list on the left closes that list with what it opened.
+**The list has four widths**, its anchors:
+
+- *folded*: out of sight, the right pane has the room;
+- *compact*, 152 dp: a glyph, the name cut in its middle and one line of
+  state a row; where rows are of several kinds (Search) the kind column
+  leaves for that line, as its label on one line, so the name keeps about
+  12 letters; the glyph comes first, as on Now, a problem's failure glyph
+  read out by a screen reader, else its room; two names that would read
+  alike, of any kind, drop the start they share for "…" and are cut at
+  their end, so where they part shows, the match still marked and the
+  whole name read out (`ui/search/ToldApart.kt`); Search's field loses its
+  mark and wraps the query on up to three lines, its clear button only
+  while it is typed in;
+  ranks and groups as a glyph and a count; the tiles, chips (the query's
+  helpers over the keyboard too), filters and second lines leave. A list draws its compact rows under 280 dp;
+- *full*, 400 dp, at most half the room;
+- *half* the room, where that is 48 dp more than full.
+
+The list goes by itself to *compact* beside a page that wants the width (a
+log, a shell, a Talos log) and to *full* beside any other. In a book
+posture (a vertical fold at an angle) the fold is the one anchor: a page
+that wants the width takes the half past the hinge, the list keeps the
+other, there is no handle, and nothing lies across the hinge; opened flat
+again, the list narrows to *compact* as before. The divider
+slides to a new anchor, it never jumps; a resize or a fold that changes
+puts it in place at once. Two panes are not composed or drawn before the
+system says where the window's fold is (at most 2 s, under the launch
+screen), so a foldable opens split on its fold, never at 400 dp first, its
+handle in place from the first frame. A handle centred on the divider, a
+48 by 96 dp target, overrides it, and the divider drags along its whole
+length through a 16 dp band: a drag settles on the nearest anchor, a tap
+swaps compact and full or brings a folded list back, and a screen reader
+reads the list, the handle ("Wider list", "Narrower list", only those the
+list can still make), then the page. What the person chose holds beside
+that page, and beside whatever page the list shows at rest; another page,
+Back or a tab brings the list back to where it goes by itself. A tap on the
+tab of a folded list brings it back and leaves the page beside it, so a
+bar window never hides the cluster and Settings behind a folded list. A
+row tapped in a narrowed list opens its page and keeps the list as narrow.
+The width is applied where the panes are laid out: a drag moves them
+without composing them again.
+
+**Where a log goes** depends on the height:
+
+- one pane: the whole window, as on a phone;
+- two panes under 1000 dp of height under the tabs (the window less a bar
+  of 80 dp; a rail takes none of the height): the right pane, the list
+  compact beside it (in a book, at the fold). That is a landscape tablet, a 4:3 foldable unfolded,
+  and a near-square foldable over a bar;
+- two panes from 1000 dp of height under the tabs (a portrait tablet, a
+  large tablet): the **dock**, under both panes, which stay. That height
+  is what the panes need for an object page (560 dp) with a dock of its
+  header and about a dozen lines, and the system bars.
+
+A shell never docks: the keyboard takes the dock's place. It takes the
+right pane, the list compact, in both. While the keyboard is up for a page
+of the panes, the dock is its strip; a filter typed in the dock itself
+keeps it open.
+
+**The dock** holds one log. Another log replaces it. Its page has no header
+of its own: one row holds what it reads (a tap there opens what the log
+belongs to, from a menu a chevron after the name tells of), Follow, and three controls: the whole window,
+one line, Close; under 1100 dp of width the chips, the filter, Copy and
+Share are a second row, from 1100 dp the same row. That header row is the
+handle: a drag on it sets the dock's height; a grip marks it, and a screen
+reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
+under the last line: Follow is in the header, not over the lines. Over an
+open dock Now's list leaves its tiles out, so its items keep the height;
+they come back with the strip or once the dock closes. The
+panes above a dock leave the navigation bar to it, which keeps its last
+line above the bar. It opens at 40 % of the height, less where that would
+leave the panes under 560 dp, never under 200 dp (its header and three
+lines) and never past what leaves the panes 480 dp; a drag stops at that
+most, so a drag back moves it at once. Dragged under its least height it
+folds to a strip of 48 dp that names the log, still read behind it. A row, a link or a tab
+changes the panes and leaves the dock. The log is the top of the back
+stack in every layout: Back gives the window back to the panes if the dock
+took it, then closes the dock, then acts on the panes; the arrow of a page
+closes that page and leaves the dock. A resize across the docking height, a turn or a
+fold only moves where the log is drawn: its lines, its place, its filters
+and Follow are kept, and so are the strip and the whole window.
+
+**On a fold.** A vertical fold with a phone's width on each side is where
+the panes part: *full* and *half* are that one anchor, and the handle
+sits just past the fold, in a gutter of its width the right pane leaves
+it, so it covers no tab or card of the page (`handleGutter`); beside a
+folded list the page leaves it the same gutter at the window's edge. A hinge that hides a band of
+the screen (a `FoldingFeature` that occludes) parts them at its two edges:
+the list ends where it starts, the page starts where it ends. The fold is
+measured from the start of the panes, on the right in a right-to-left
+language. A flat fold lets the dock
+cross it: its header row drags it across the crease, and its grip, with
+"Taller dock" and "Shorter dock", stands in the right half; in a book
+posture the dock keeps to the right half, under the page. A horizontal fold of a tall window
+with two panes carries the top of the dock.
+
+**No empty pane.** A pane never shows a blank or a sentence about itself,
+at a cold start or on the first view of a list: until Now has a cluster's
+state, the list is its skeleton (`ListSkeleton`) beside the page's
+(`PageSkeleton`). Before the person opens
+anything, the list names the page that shows beside it (`OfferRest`) and
+marks its row:
+
+- Now: the first item that needs a look;
+- Machines: the machine that most needs a look, whatever group it is in;
+- Events: what the newest warning is about, else the newest event;
+- Search: the first pinned object, else the last one opened, else the
+  busiest namespace, its chip marked; with a query, the first found.
+
+A list with no row to name once it has read (a quiet Now, no event, a
+cluster that does not answer) shows the page of the cluster in use, which
+says why and where its access is fixed; Now then says "Cluster not read"
+and leaves the why to that page. A Secret is never shown at rest:
+its page would be read without a tap.
+
+The page shown keeps its place while it is still a row of the list, and
+gives way to another only 1.5 s after the list stopped naming it, so a
+list that changes as a query is typed or as events come does not turn
+the pane over. It reads with the lists on screen, not ahead of them as a
+page the person opened does. What a list offers is the cluster's, kept
+per cluster: a switch to another cluster closes the pages still open, a
+docked log above all, and leaves Settings and the clusters' pages. Until
+the list holds the new cluster's rows it is its skeleton (`ListSkeleton`),
+never the cluster before under the new name, and the pane beside it shows
+what that list offered when the cluster was last in use, else the page's
+skeleton; the cluster's page comes only once the list has read and has no
+row (a snapshot of an earlier run is no read). A shell open beside the list
+is asked about first: the switch would cut it. So is anything else that
+would close it in two panes: a row of the list beside it, a tab (from the
+rail, the bar, or a tile or line of Now), Settings (`shellClosedBy`,
+`ClosingShell`), while its session can still run: its shell window is
+open (`asksBeforeClosing`). A node shell always asks, what becomes of its
+pod, as its own Back does: Delete pod (through the confirmation of any
+removal), Keep it, or Cancel.
+
+Only a tab can stand alone on the left: any other list opens on the right
+of the list it came from, and moves left once it opens something.
+
+That page is not on the back stack and has no arrow: Back behaves as if
+nothing were open, and it is no recent object. While the list still reads,
+the pane shows the shape of a page (header, headline, rows), and a saved
+snapshot fills both panes as it does a phone.
+
+**The row whose page shows** is marked: the selection color
+(`primaryContainer`) on the box a press lights, the row's whole line (see
+"Lists are flat" below), in a full list and a compact one, its text in
+`onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of what it reads is
+marked (a pod's card on Now for the log of its pod), and in Events the
+newest event of that object only. Beside the page of a machine its card would say the
+same twice: Machines is flat rows there, as for a large cluster.
+
+**A wide page** does not stretch a phone's, in any window larger than a
+phone, one pane from 600 dp included. Tabs keep their own width from
+the start of the pane. The action bar gathers its buttons at the end, by
+the menu, and says why some are dimmed in the room they leave at its
+start. A page of flat rows (Settings, a cluster's page) and an Overview
+of one column (a Helm release) keep 640 dp of content from the start of
+the pane; a cluster's page keeps the row of a version still read ("…"),
+Talos's too while a paired talosconfig waits for the nodes to name its
+control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
+spinner. In a window under 800 dp of height Now's tiles take their
+narrowest, four to a list as wide as a phone, with less padding and a
+smaller label, which most labels hold on one line. A row of tiles never
+ends on a tile alone where one more a row fits at their narrowest: seven
+tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
+first frame: until the integrations are found again, a snapshot's readings
+keep their tiles, so the list does not move down as they come; so does a
+failing workload's card its owner line ("In Argo CD app media"), which the
+snapshot keeps until Argo CD's apps are read again, and a row of pods no
+node keeps the scheduler's message of the same pod until it is read whole
+(their table lines carry none; a replacement pod starts with none). The line under the
+headline that says a snapshot's time ("As of 14:02 · refreshing…") keeps
+its room once the cluster answers and fades out, so the list does not move
+up either. An Overview, a machine's too, has two columns from 600 dp of pane and
+three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
+keeps the first, the sections share the others in order, and each column
+scrolls by itself; the columns start level. A log puts its chips and its
+filter on one line from 840 dp, and a log shorter than its pane starts at
+its top.
+
+**Sheets** are 560 dp wide at most and open over the pane that asked
+(`Sheet`, `ui/components/Sheet.kt`); in a window without room for two
+sheets side by side, a pane narrower than the sheet has it in the middle
+of the window. The sheets of a config being imported, drawn over the
+whole app, open over the pane that asked for the import (`LocalImportSpan`),
+and in the middle of the window for a config that came from another app.
+A sheet never crosses a fold: with a vertical fold the panes part on, flat
+or in a book, it opens in the half that holds the pane that asked, at most
+as wide as that half (`foldHalf`), the import sheets too; a config from
+another app opens in the right half.
+No screen calls `ModalBottomSheet` itself. The introduction
+keeps a sheet's width, in the middle of the window. Every dialog is a
+`PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
+`AlertDialog` anywhere else): in the middle of the window, and on a
+vertical fold the panes part on, flat or in a book, in the half that holds
+the pane that asked, above the keyboard, so it never crosses the hinge. A
+question about a shell (its own Back, or a way out that would close it)
+opens in the shell's half, and a link's switch to another cluster in the
+right half.
+
+Back pops the right pane first, then shows the page at rest; then it
+behaves as on a phone (another tab returns to Now, Now leaves the app). A
+row of the list replaces what the right pane shows, whatever was opened
+over it. The arrow of a list on the left closes that list with what it
+opened.
 
 ### Back goes back
 
 Back, the arrow of a header and the system gesture alike, returns to the
 page the person came from: the back stack, never a page Lookout picks for
-them. Logs opened from Now go back to Now, not to the pod's workload. A page
+them. A docked log is the top of that stack ("Large screens"). Logs opened from Now go back to Now, not to the pod's workload. A page
 that belongs to another gives the way there as a link forward instead: the
 owner banner of an object, the workload and its owner under the header of a
 log. Predictable Back matters more than a shorter path.
@@ -331,8 +553,9 @@ A title that is data (a namespace, a zone) passes `mono = Mono`.
 A list of rows is one surface: each row lies on the page, a hairline
 (`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
 no card around a row. That holds for the sections of Settings, a cluster's
-page (sign-in, Talos, versions, integrations, safety), the Argo CD apps and
-the items of Now.
+page (sign-in, Talos, versions, integrations, safety), the Argo CD apps,
+the items of Now and, in a window larger than a phone, the events of
+Events (a phone keeps their cards).
 
 A row's tap target and its state layer (pressed, or selected beside its
 page) are one box, as a Material list item's: the row's whole line, from
@@ -354,8 +577,11 @@ objects, the objects of a Helm release) starts every row with its kind, in
 the kind column (`KindColumn` in `ui/components/Rows.kt`), whatever the
 kind: built in, of an integration or of any CRD. The line under the name
 then says the namespace and nothing for a cluster-scoped object, so the
-kind is never said twice. The label (`kube/KindLabel.kt`) is at most two
-lines of 8 letters, in `labelMedium` and the second text color:
+kind is never said twice. In a compact list, where that line leaves, the
+label takes its place under the name, its lines joined on one line in
+`labelSmall`, and the name gets the column's width. The label
+(`kube/KindLabel.kt`) is at most two lines of 8 letters, in `labelMedium`
+and the second text color:
 
 1. The short name Lookout types the kind as: `deploy`, `svc`, `pvc`, `hpa`.
 2. Else the kind in lowercase when it fits a line: `pod`, `restore`,
@@ -735,7 +961,10 @@ What stays out of the bar:
   shows under it once the list has left its top, so rows cut there read as
   scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
-  input (line mode) or the keys row glued to the keyboard (terminal mode), so
+  input (line mode) or the keys row glued to the keyboard (terminal mode),
+  above the gesture handle beside a rail where no bar of tabs takes it (in
+  a pane the terminal's grid starts 8 dp from its edge, clear of the
+  divider and the hinge), so
   text size (A-, A+) and Copy all sit in the header, next to the pod or
   machine name. The line that says where the shell runs (namespace,
   container, cluster, command, or the profile and image of a Talos debug
@@ -747,7 +976,11 @@ What stays out of the bar:
   two steps show once something is typed. On a YAML tab it shares its row
   with the copy of the YAML (and Show, for a masked one), which leave the
   row to the count and the steps while something is typed.
-- **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
+- **The YAML editor** (`YamlEditor`) covers the window, Close in its header;
+  in a book posture it keeps to the half of the pane that opened it, full
+  height, the other half dimmed (a tap there is Close). Close on an edited
+  text hides the keyboard before it asks, so the question opens where it
+  stays.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
   the thumb is. What is wrong with the text shows in one line above the row.

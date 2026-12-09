@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -99,6 +101,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
@@ -137,7 +140,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val page = LocalPageReads.current
-  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page) }
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   // While the page is on screen it reads the object again now and then, as the shared lists poll.
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -165,7 +169,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var creating by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
-  LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = key in pins
 
@@ -182,7 +187,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
     above()
     when (val s = state) {
-      ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+      ObjectUiState.Loading -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
         PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
@@ -296,8 +302,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
           }
-        // metrics-server has no volume figures: a claim's tab needs a metrics store.
-        val source = metricsSource()
+        // metrics-server has no volume figures: a claim's tab needs a metrics store. Larger than a phone the tab stands from
+        // the first frame on the source last found; a phone offers it once the source is read.
+        val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val model = remember(d, context) { d.model(context) }
         val list = rememberLazyListState()

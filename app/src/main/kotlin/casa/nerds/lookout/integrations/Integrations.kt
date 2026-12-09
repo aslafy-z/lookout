@@ -89,7 +89,7 @@ class Integrations(context: Context) {
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
-    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)) } }.apply()
+    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(metricsKey(it)) } }.apply()
     seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
   }
 
@@ -121,6 +121,14 @@ class Integrations(context: Context) {
     prefs.edit().putString(tenantKey(c), tenant).apply()
     _found.value = _found.value?.map { Mimir.withTenant(it, tenant) }
     publish()
+  }
+
+  /** The source of metrics last found for [cluster], by name: a page offers its Metrics tab from its first frame. */
+  fun lastMetrics(cluster: String): String? = prefs.getString(metricsKey(cluster), null)
+
+  /** Keeps [source] as the source of metrics found for [cluster]. */
+  fun keepMetrics(cluster: String, source: String) {
+    if (lastMetrics(cluster) != source) prefs.edit().putString(metricsKey(cluster), source).apply()
   }
 
   /** The store every chart and usage figure is read from: the first found and on of [MetricsStores.STORES]. */
@@ -195,6 +203,8 @@ class Integrations(context: Context) {
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
+
+  private fun metricsKey(cluster: String) = "metrics-source|$cluster"
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
