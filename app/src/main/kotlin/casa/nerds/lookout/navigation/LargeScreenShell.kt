@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DemoTag
@@ -74,18 +77,24 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /**
  * The layout of the window as it is now: its size, and the fold it lies on. It follows a resize, a
- * turn and a fold. A window wide enough for two panes is not drawn before the system says where
- * its fold is, at most [LAYOUT_WAIT_MS]: panes drawn first would part at 400 dp, then at the fold.
+ * turn and a fold. A window wide enough for two panes is not drawn, nor its panes composed, before
+ * the system says where its fold is, at most [LAYOUT_WAIT_MS]: panes drawn first would part at
+ * 400 dp, then at the fold.
  */
 @Composable
 fun rememberLargeScreen(): LargeScreen {
   val density = LocalDensity.current
   val size = LocalWindowInfo.current.containerSize
   val activity = LocalActivity.current
-  // Null until the first layout of the window is read; then the fold it reports, if any.
+  // Null until the first layout of the window is read; then the fold it reports, if any. A layout
+  // that does not come in time counts as no fold, so two panes never stay empty; the fold it then
+  // reports moves them.
   val layout by
     produceState<WindowFold?>(if (activity == null) WindowFold(null) else null, activity) {
-      if (activity != null) WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { value = WindowFold(it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()) }
+      if (activity == null) return@produceState
+      val layouts = WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).map { WindowFold(it.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()) }
+      value = withTimeoutOrNull(LAYOUT_WAIT_MS) { layouts.first() } ?: WindowFold(null)
+      layouts.collect { value = it }
     }
   val fold = layout?.feature
   val view = LocalView.current
@@ -122,7 +131,7 @@ private class HeldDraw {
   var known = false
 }
 
-/** The longest the first frame of two panes waits for the window's layout: it comes within about 300 ms, later on a slow cold start. */
+/** The longest two panes wait for the window's layout, drawn or composed: it comes within about 300 ms, later on a slow cold start. */
 private const val LAYOUT_WAIT_MS = 2000L
 
 /**
