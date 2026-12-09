@@ -14,13 +14,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KindLabel
@@ -54,28 +55,58 @@ fun <T> FlatRows(items: List<T>, modifier: Modifier = Modifier, row: @Composable
 }
 
 /**
+ * Lays this out [edge] wider on each side than its parent gives, on the same middle: what reaches
+ * over the padding of its list.
+ */
+fun Modifier.widen(edge: Dp): Modifier =
+  if (edge == 0.dp) this
+  else
+    layout { measurable, constraints ->
+      val extra = edge.roundToPx()
+      if (!constraints.hasBoundedWidth) {
+        val p = measurable.measure(constraints)
+        return@layout layout(p.width, p.height) { p.place(0, 0) }
+      }
+      val width = constraints.maxWidth + 2 * extra
+      val p = measurable.measure(constraints.copy(minWidth = (constraints.minWidth + 2 * extra).coerceAtMost(width), maxWidth = width))
+      layout(constraints.maxWidth, p.height) { p.place(-extra, 0) }
+    }
+
+/**
+ * The tap target and the state layer of a row of a flat list, one box: the row's whole line, from
+ * one edge of its list to the other ([edge] past the row's own bounds on each side), from its
+ * hairline above to the one below, square, as a Material list item's. [target] is its clickable;
+ * the row's content keeps its place.
+ */
+fun Modifier.rowLine(edge: Dp, target: Modifier): Modifier = widen(edge).then(target).padding(horizontal = edge)
+
+/**
  * A row of a list that opens what it names, as Search lists objects: flat on the page, at least
- * 48 dp high, a pressed shape when tapped. [leading] is a [KindColumn] or a health glyph,
- * [content] the name and the line under it, [trailing] what acts on the row alone (a copy menu,
- * Show). A row that names nothing to open passes [enabled] false and takes no tap. A row whose
- * lines can unfold passes [Alignment.Top], so its glyph stays by its name.
+ * 48 dp high, its whole line pressed when tapped ([rowLine]), [edge] being how far the list's
+ * edges are past the row's own bounds. [leading] is a [KindColumn] or a health glyph, [content]
+ * the name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A
+ * row that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
+ * unfold passes [Alignment.Top], so its glyph stays by its name.
  */
 @Composable
 fun ListRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  edge: Dp = 16.dp,
   verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
   leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = verticalAlignment, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      leading?.invoke()
-      Column(Modifier.weight(1f), content = content)
-      trailing?.invoke(this)
-    }
+  Row(
+    modifier.fillMaxWidth().rowLine(edge, Modifier.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
+    verticalAlignment = verticalAlignment,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    leading?.invoke()
+    Column(Modifier.weight(1f), content = content)
+    trailing?.invoke(this)
   }
 }
 
