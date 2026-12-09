@@ -114,6 +114,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
+import casa.nerds.lookout.navigation.closesShell
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.machineScreen
@@ -222,6 +223,9 @@ fun LookoutApp() {
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellAsk by remember { mutableStateOf<StoredCluster?>(null) }
   val switchCluster: (StoredCluster) -> Unit = { c -> if (screen.twoPanes && c.key != inUse && backStack.any { it is ShellKey }) shellAsk = c else app.clusters.select(c) }
+  // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
+  var shellLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+  val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act -> if (screen.twoPanes && backStack.closesShell(change)) shellLeave = act else act() }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
   // A link may name a kind as kubectl takes it (cephclusters, cephcluster.ceph.rook.io): the
@@ -268,14 +272,16 @@ fun LookoutApp() {
           // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
           screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
           tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-          else -> open(tab)
+          else -> askingShell({ underDock(docked) { while (size > 1) removeAt(lastIndex) } }) { open(tab) }
         }
       },
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
       onSettings = {
-        panes.dockExpanded = false
-        backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
+        askingShell({ underDock(docked) { openFrom(Tabs, SettingsKey) } }) {
+          panes.dockExpanded = false
+          backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
+        }
       },
       label = { TabLabel(it) },
     ) {
@@ -305,11 +311,13 @@ fun LookoutApp() {
           return remember(owner, twoPanes, focus, docked, pane.beside, pane.atRest) {
             if (twoPanes) { target ->
               focus.clearFocus()
-              // What opens shows in the panes: a dock that took the window gives it back.
-              panes.dockExpanded = false
-              // A row of a narrowed list on the left changes the page beside it and keeps the list as narrow.
-              if (pane.beside) panes.keepNarrowFor(target)
-              backStack.openInPanes(owner, target, docked, pane.atRest)
+              askingShell({ openInPanes(owner, target, docked, pane.atRest) }) {
+                // What opens shows in the panes: a dock that took the window gives it back.
+                panes.dockExpanded = false
+                // A row of a narrowed list on the left changes the page beside it and keeps the list as narrow.
+                if (pane.beside) panes.keepNarrowFor(target)
+                backStack.openInPanes(owner, target, docked, pane.atRest)
+              }
             } else navigate
           }
         }
@@ -470,6 +478,20 @@ fun LookoutApp() {
         }) { Text(stringResource(R.string.link_switch)) }
       },
       dismissButton = { TextButton(onClick = { shellAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
+    )
+  }
+  shellLeave?.takeIf { !locked }?.let { act ->
+    AlertDialog(
+      onDismissRequest = { shellLeave = null },
+      title = { Text(stringResource(R.string.shell_close_title)) },
+      text = { Text(stringResource(R.string.shell_close_text)) },
+      confirmButton = {
+        TextButton(onClick = {
+          shellLeave = null
+          act()
+        }) { Text(stringResource(R.string.shell_close)) }
+      },
+      dismissButton = { TextButton(onClick = { shellLeave = null }) { Text(stringResource(R.string.write_cancel)) } },
     )
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.

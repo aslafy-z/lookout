@@ -1747,6 +1747,9 @@
     <string name="link_switch_text_none">The link opens a page of that cluster. Lookout uses no cluster now.</string>
     <string name="link_switch">Switch</string>
     <string name="shell_switch_text">The shell open beside the list closes: it runs in the cluster in use.</string>
+    <string name="shell_close_title">Close the shell?</string>
+    <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
+    <string name="shell_close">Close shell</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">Copy address</string>
     <string name="talos_live">Live</string>

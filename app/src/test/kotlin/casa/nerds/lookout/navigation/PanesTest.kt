@@ -2,7 +2,9 @@ package casa.nerds.lookout.navigation
 
 import androidx.navigation3.runtime.NavKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PanesTest {
@@ -296,5 +298,15 @@ class PanesTest {
     assertEquals(pod, subjectOf(ShellKey("media", "jellyfin-0", "main", listOf("sh"))))
     assertEquals(MachineKey("10.0.0.5", "worker-1"), subjectOf(TalosLogKey("10.0.0.5", "worker-1", "kubelet")))
     assertNull(subjectOf(deployment))
+  }
+
+  @Test
+  fun aRowATabOrSettingsThatWouldCloseAShellIsToldApart() {
+    val stack = listOf(Tabs, pod, shell)
+    assertTrue("a row of the list beside it", stack.closesShell { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertTrue("a tab", stack.closesShell { underDock(false) { while (size > 1) removeAt(lastIndex) } })
+    assertTrue("Settings", stack.closesShell { underDock(false) { openFrom(Tabs, SettingsKey) } })
+    assertFalse("no shell open", listOf(Tabs, pod).closesShell { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertFalse("a page over the shell keeps it", stack.closesShell { add(deployment) })
   }
 }
