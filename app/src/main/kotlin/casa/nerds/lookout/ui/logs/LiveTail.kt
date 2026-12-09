@@ -69,6 +69,9 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.filterTo(HashSet()) { it.instant == at }
   private val anchor = if (timed) emptyList() else shown.takeLast(ANCHOR)
   private val held = ArrayList<LogLine>()
+
+  /** The last lines received, as many as [anchor]: matched there, not in [held], a copy overlapping the one before is found too. */
+  private val recent = ArrayDeque<LogLine>()
   private var through = if (timed) at == null else anchor.isEmpty()
 
   /** Without times: whether lines are held until the replay is over. */
@@ -93,7 +96,9 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
       return if (drop) emptyList() else listOf(line)
     }
     held += line
-    if (held.size >= anchor.size && anchor.indices.all { held[held.size - anchor.size + it].text == anchor[it].text }) {
+    recent.addLast(line)
+    if (recent.size > anchor.size) recent.removeFirst()
+    if (recent.size == anchor.size && anchor.indices.all { recent[it].text == anchor[it].text }) {
       held.clear()
       matched = true
     }

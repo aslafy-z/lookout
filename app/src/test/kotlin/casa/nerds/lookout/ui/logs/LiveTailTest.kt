@@ -739,4 +739,13 @@ class LiveTailTest {
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  eth0: carrier on"), out.map { it.text })
   }
+
+  /** The last 3 lines shown appear last at the end of the replay, overlapping an earlier copy: nothing follows them. */
+  @Test
+  fun aReplayEndingInARunOfTheSameLineShowsNothingTwice() {
+    val shown = listOf("a", "r", "r", "r", "r").map(::plain)
+    val resume = Resume(shown, timed = false)
+    val out = shown.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(emptyList<String>(), out.map { it.text })
+  }
 }
