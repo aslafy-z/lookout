@@ -55,13 +55,13 @@ data class Reconnected(val at: Instant, val away: Int)
 
 /**
  * Drops what a stream opened again sends a second time, by one of two rules. With [timed] (a
- * pod's log read again from the second of its last line, the kernel's whole buffer: every line
- * carries its own time), a line older than the last one shown goes, one of the same time goes
- * when it was shown, and a line without a time goes with the line before it. Without (a Talos
- * service replaying its last lines, in its own format), the replay is held until it is over
- * ([settle]), and only what follows the last place where the last [ANCHOR] lines shown appear,
- * the same and in order, is kept; a replay where they do not appear is kept whole, and [matched]
- * says so, for a marker before it.
+ * pod's log, read again from the second of its last line: the kubelet stamps each line once), a
+ * line older than the last one shown goes, one of the same time goes when it was shown, and a
+ * line without a time goes with the line before it. Without (a Talos log: a service replaying
+ * its last lines, the kernel its whole buffer, whose times move by up to a second from one read
+ * to the next), the replay is held until it is over ([settle]), and only what follows the last
+ * place where the last [ANCHOR] lines shown appear, by their text and in order, is kept; a replay
+ * where they do not appear is kept whole, and [matched] says so, for a marker before it.
  */
 class Resume(shown: List<LogLine>, timed: Boolean) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
@@ -93,7 +93,7 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
       return if (drop) emptyList() else listOf(line)
     }
     held += line
-    if (held.size >= anchor.size && anchor.indices.all { same(held[held.size - anchor.size + it], anchor[it]) }) {
+    if (held.size >= anchor.size && anchor.indices.all { held[held.size - anchor.size + it].text == anchor[it].text }) {
       held.clear()
       matched = true
     }
@@ -105,9 +105,6 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
     through = true
     return held.toList().also { held.clear() }
   }
-
-  /** The same line as the source wrote it: its day, which a line's clock shows only on another day than today, aside. */
-  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (a.instant ?: a.time) == (b.instant ?: b.time)
 
   companion object {
     /** How many last lines shown are looked for in a replay. */

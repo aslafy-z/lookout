@@ -74,8 +74,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       deliver = ::deliver,
       // A Talos stream does not tell when the machine took it: one open a while without failing has.
       silenceAnswers = true,
-      // Kernel messages carry their time; a service writes in its own format, often without one.
-      timed = key.service == null,
+      // A service writes in its own format, often without a time; the kernel's times move by up to a second from one read to the next.
+      timed = false,
     )
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
