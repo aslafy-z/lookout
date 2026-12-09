@@ -248,7 +248,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           talosTypes()
         }
       } else {
-      if (state.kindCounts.size > 1) {
+      // A compact list is its rows: the chips that narrow them belong to the full width.
+      if (state.kindCounts.size > 1 && !compact) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.query.value = Search.withKind(state.query, null) }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
           items(state.kindCounts, key = { it.first }) { (kind, count) ->
