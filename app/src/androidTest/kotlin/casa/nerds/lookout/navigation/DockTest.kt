@@ -1,6 +1,7 @@
 package casa.nerds.lookout.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -86,6 +87,7 @@ class DockTest {
     gone(text(R.string.dock_close))
   }
 
+  @OptIn(ExperimentalTestApi::class)
   @Test
   fun theStripKeepsThePlaceInTheLines() {
     // At its least height the dock shows a few lines: read back to the oldest, the newer ones are out of sight.
