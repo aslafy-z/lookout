@@ -1,0 +1,182 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Maintenance",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:43Z",
+    "name": "archive",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "Repository",
+      "name": "archive"
+     }
+    ]
+   },
+   "spec": {
+    "ownership": {
+     "owner": "kopiur/media/archive",
+     "takeoverPolicy": "Never"
+    },
+    "repository": {
+     "kind": "Repository",
+     "name": "archive"
+    },
+    "schedule": {
+     "full": {
+      "cron": "0 3 * * *",
+      "jitter": "1h"
+     },
+     "quick": {
+      "cron": "0 */6 * * *",
+      "jitter": "30m"
+     }
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:46Z",
+      "message": "maintenance lease claimed",
+      "observedGeneration": 0,
+      "reason": "LeaseClaimed",
+      "status": "True",
+      "type": "LeaseOwned"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "full": {
+     "lastContentReclaimedBytes": 0,
+     "lastRunAt": "2026-12-09T01:22:46.826690804+00:00"
+    },
+    "observedGeneration": 1,
+    "observedIndexBlobs": {
+     "count": 3,
+     "observedAt": "2026-12-09T01:22:46.826690804+00:00"
+    },
+    "ownership": {
+     "claimedAt": "2026-12-09T01:22:46.826690804+00:00",
+     "owner": "kopiur/media/archive"
+    },
+    "quick": {
+     "lastRunAt": "2026-12-09T01:22:46.826690804+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Maintenance",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:10:09Z",
+    "name": "primary",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "Repository",
+      "name": "primary"
+     }
+    ]
+   },
+   "spec": {
+    "ownership": {
+     "owner": "kopiur/media/primary",
+     "takeoverPolicy": "Never"
+    },
+    "repository": {
+     "kind": "Repository",
+     "name": "primary"
+    },
+    "schedule": {
+     "full": {
+      "cron": "0 3 * * *"
+     },
+     "quick": {
+      "cron": "0 */6 * * *"
+     }
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "maintenance lease claimed",
+      "observedGeneration": 0,
+      "reason": "LeaseClaimed",
+      "status": "True",
+      "type": "LeaseOwned"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "Reconciled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "maintenance is reconciled",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "full": {
+     "lastContentReclaimedBytes": 0,
+     "lastRunAt": "2026-12-09T01:10:11.518004752+00:00"
+    },
+    "observedGeneration": 1,
+    "observedIndexBlobs": {
+     "count": 6,
+     "observedAt": "2026-12-09T01:10:11.518004752+00:00"
+    },
+    "ownership": {
+     "claimedAt": "2026-12-09T01:10:11.518004752+00:00",
+     "owner": "kopiur/media/primary"
+    },
+    "quick": {
+     "lastRunAt": "2026-12-09T01:10:11.518004752+00:00"
+    }
+   }
+  }
+ ]
+}

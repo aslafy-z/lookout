@@ -1,0 +1,82 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotReplication",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:35Z",
+    "name": "photos-to-archive",
+    "namespace": "media"
+   },
+   "spec": {
+    "destinationRef": {
+     "kind": "Repository",
+     "name": "archive"
+    },
+    "schedule": {
+     "cron": "45 * * * *"
+    },
+    "selection": {
+     "identities": {
+      "include": [
+       {
+        "username": "photos"
+       }
+      ]
+     }
+    },
+    "sourceRef": {
+     "kind": "Repository",
+     "name": "primary"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "Idle",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:47Z",
+      "message": "no destination SnapshotPolicy writes to the selected identities",
+      "observedGeneration": 1,
+      "reason": "NoOverlap",
+      "status": "False",
+      "type": "IdentityOverlap"
+     }
+    ],
+    "lastReplicated": "2026-12-09T01:22:47.692784900+00:00",
+    "lastRun": {
+     "alreadyPresent": 0,
+     "failed": 0,
+     "identitiesSelected": 1,
+     "incompleteSkipped": 0,
+     "pruned": 0,
+     "snapshotsCopied": 3
+    },
+    "observedGeneration": 1,
+    "phase": "Succeeded"
+   }
+  }
+ ]
+}

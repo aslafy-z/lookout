@@ -31,6 +31,8 @@ object IntegrationWrites {
 
   /** What a person can do to the object of [kind] in [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<WriteAction> {
+    // Kopiur has a kind of the cluster's scope, the ClusterRepository.
+    if (group == KopiurPages.GROUP) return KopiurWrites.actions(kind, obj, path)
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
     val name = obj.text("metadata", "name") ?: return emptyList()
     return when (group to kind) {

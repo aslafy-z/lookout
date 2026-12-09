@@ -20,6 +20,7 @@ enum class NowPart {
   VPAS,
   SCRAPES,
   VELERO,
+  KOPIUR,
   VOLUMES,
   ALERT_RULES,
 }
@@ -59,6 +60,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
       NowPart.VELERO -> s.copy(velero = emptyList())
+      NowPart.KOPIUR -> s.copy(kopiur = emptyList())
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

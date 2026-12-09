@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.DeleteScope
@@ -212,6 +213,8 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
     a.kind == "Pod" && builtIn -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
     a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
+    // A Snapshot's finalizer deletes the kopia snapshot with it, unless its deletionPolicy keeps it.
+    a.kind == "Snapshot" && a.group == KopiurPages.GROUP -> R.string.delete_effect_kopiur_snapshot
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
     else -> R.string.delete_effect
   }

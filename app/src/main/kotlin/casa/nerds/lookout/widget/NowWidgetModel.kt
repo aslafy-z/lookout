@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
@@ -106,7 +107,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero, kopiur) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
         when (it) {
@@ -175,6 +176,7 @@ object NowWidgetModels {
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       is AttentionItem.Velero -> obj(item.kind, item.namespace, item.name, VeleroPages.GROUP)
+      is AttentionItem.Kopiur -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, KopiurPages.GROUP)
       is AttentionItem.NodePool -> LinkTarget.Object("NodePool", null, item.name, Karpenter.GROUP)
       is AttentionItem.NodeClaim -> LinkTarget.Object("NodeClaim", null, item.name, Karpenter.GROUP)
       is AttentionItem.ClusterAutoscaler -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)

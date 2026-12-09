@@ -1,0 +1,70 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "RepositoryReplication",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:35Z",
+    "name": "primary-mirror",
+    "namespace": "media"
+   },
+   "spec": {
+    "destination": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "repo-creds"
+       }
+      },
+      "bucket": "shared",
+      "endpoint": "s3.storage.svc.cluster.local:8333",
+      "prefix": "media-mirror/",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "schedule": {
+     "cron": "15 */6 * * *"
+    },
+    "sourceRef": {
+     "kind": "Repository",
+     "name": "primary"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:38Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "Idle",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:38Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:38Z",
+      "message": "idle; waiting for the next scheduled run",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "destinationBackend": "S3",
+    "lastReplicated": "2026-12-09T01:22:38.372863066+00:00",
+    "observedGeneration": 1,
+    "phase": "Succeeded"
+   }
+  }
+ ]
+}

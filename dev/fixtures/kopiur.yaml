@@ -1,0 +1,155 @@
+# Kopiur without an operator: repositories, policies, schedules, snapshots and restores in good and
+# bad states, carrying the status Kopiur 0.11.4 writes (see app/src/test/resources/kopiur/,
+# written by a real operator). Dates written @-3h@ or @+20m@ are replaced by apply.sh with times
+# relative to now.
+apiVersion: v1
+kind: Namespace
+metadata: {name: backups}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Repository
+metadata: {name: nas, namespace: backups}
+spec:
+  backend: {s3: {bucket: lab-backups, prefix: kopia/, endpoint: s3.lab.example:9000, region: us-east-1, auth: {secretRef: {name: nas-creds}}}}
+  encryption: {passwordSecretRef: {name: nas-creds, key: KOPIA_PASSWORD}}
+  maintenance: {enabled: true, schedule: {quick: {cron: "0 */6 * * *"}, full: {cron: "0 3 * * *"}}}
+status:
+  phase: Ready
+  backend: S3
+  conditions:
+    - {type: Ready, status: "True", reason: Bootstrapped, message: connected to the existing repository, lastTransitionTime: "@-2d@"}
+    - {type: MaintenanceConfigured, status: "True", reason: MaintenanceConfigured, message: the operator manages a Maintenance for Repository nas, lastTransitionTime: "@-2d@"}
+  health: {lastHealthyAt: "@-5m@", lastProbeAt: "@-5m@"}
+  storageStats: {indexBlobCount: 14, snapshotCount: 36, totalSizeBytes: 5368709120}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Repository
+metadata: {name: offsite, namespace: backups}
+spec:
+  backend: {s3: {bucket: offsite-archive, endpoint: s3.offsite.example, region: eu-west-3, auth: {secretRef: {name: offsite-creds}}}}
+  encryption: {passwordSecretRef: {name: offsite-creds, key: KOPIA_PASSWORD}}
+status:
+  phase: Failed
+  backend: S3
+  conditions:
+    - {type: Ready, status: "False", reason: RepositoryUnavailable, message: "kopia `repository connect s3 --bucket offsite-archive` failed (exit code 1, class RepositoryUnavailable): can't connect to storage: Access Denied", lastTransitionTime: "@-1h@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Maintenance
+metadata: {name: nas, namespace: backups}
+spec:
+  repository: {kind: Repository, name: nas}
+  schedule: {quick: {cron: "0 */6 * * *"}, full: {cron: "0 3 * * *"}}
+status:
+  ownership: {owner: kopiur/backups/nas, claimedAt: "@-2d@"}
+  quick: {lastRunAt: "@-2h@", nextScheduledAt: "@+4h@"}
+  full: {lastRunAt: "@-20h@", nextScheduledAt: "@+4h@", consecutiveFailures: 2}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata: {name: media-library, namespace: backups}
+spec:
+  repository: {kind: Repository, name: nas}
+  copyMethod: Direct
+  sources: [{pvc: {name: library}}]
+  retention: {keepLatest: 5, keepDaily: 7, keepWeekly: 4}
+status:
+  lastSuccessfulSnapshot: "@-40m@"
+  repositorySummary: nas
+  conditions:
+    - {type: Ready, status: "True", reason: Ready, message: the policy is reconciled, lastTransitionTime: "@-2d@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata: {name: media-hourly, namespace: backups}
+spec:
+  policyRef: {name: media-library}
+  schedule: {cron: "H * * * *", jitter: 5m}
+status:
+  consecutiveFailures: 0
+  lastSchedule: {at: "@-40m@", snapshotRef: {name: media-hourly-1}}
+  lastSuccessfulSchedule: {at: "@-40m@", snapshotRef: {name: media-hourly-1}}
+  nextSchedule: {at: "@+20m@", cron: "H * * * *", jitter: 5m, timezone: UTC}
+  conditions:
+    - {type: Ready, status: "True", reason: Scheduled, message: the schedule is reconciled and active, lastTransitionTime: "@-2d@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: media-hourly-1
+  namespace: backups
+  labels: {kopiur.home-operations.com/config: media-library, kopiur.home-operations.com/origin: scheduled, kopiur.home-operations.com/schedule: media-hourly}
+spec: {deletionPolicy: Delete, policyRef: {name: media-library}}
+status:
+  phase: Succeeded
+  origin: scheduled
+  logTail: "Snapshot created: 75c8f8b56490e7ad8faa5d305d8b0604"
+  resolved: {repository: {kind: Repository, name: nas, namespace: backups}, sources: [{pvc: backups/library, sourcePath: /pvc/library}]}
+  snapshot: {identity: {hostname: backups, sourcePath: /pvc/library, username: media-library}, kopiaSnapshotID: 75c8f8b56490e7ad8faa5d305d8b0604}
+  stats: {filesNew: 12, filesUnchanged: 1200, sizeBytes: 2147483648, bytesNew: 41943040}
+  timing: {durationSeconds: 95, startTime: "@-42m@", endTime: "@-40m@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata: {name: database, namespace: backups}
+spec:
+  repository: {kind: Repository, name: nas}
+  copyMethod: Direct
+  sources: [{pvc: {name: database-data}}]
+  hooks: {beforeSnapshot: [{httpRequest: {url: "http://notifier.backups.svc:8080/freeze", timeout: 10s}}]}
+status:
+  repositorySummary: nas
+  conditions:
+    - {type: Ready, status: "True", reason: Ready, message: the policy is reconciled, lastTransitionTime: "@-2d@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata: {name: database-nightly, namespace: backups}
+spec:
+  policyRef: {name: database}
+  schedule: {cron: "0 2 * * *"}
+status:
+  consecutiveFailures: 1
+  lastSchedule: {at: "@-3h@", snapshotRef: {name: database-nightly-1}}
+  nextSchedule: {at: "@+21h@", cron: "0 2 * * *", timezone: UTC}
+  conditions:
+    - {type: Ready, status: "True", reason: Scheduled, message: the schedule is reconciled and active, lastTransitionTime: "@-2d@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: database-nightly-1
+  namespace: backups
+  labels: {kopiur.home-operations.com/config: database, kopiur.home-operations.com/origin: scheduled, kopiur.home-operations.com/schedule: database-nightly}
+spec: {deletionPolicy: Delete, policyRef: {name: database}}
+status:
+  phase: Failed
+  resolved: {repository: {kind: Repository, name: nas, namespace: backups}}
+  conditions:
+    - {type: HooksSucceeded, status: "False", reason: PreHookFailed, message: "beforeSnapshot hook #0 (HttpRequest) failed: POST http://notifier.backups.svc:8080/freeze failed: error sending request", lastTransitionTime: "@-3h@"}
+    - {type: Ready, status: "False", reason: SnapshotFailed, message: "the backup failed; see status.failure and the mover Job/pod logs", lastTransitionTime: "@-3h@"}
+  timing: {startTime: "@-3h@", endTime: "@-3h@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata: {name: offsite-weekly, namespace: backups}
+spec:
+  policyRef: {name: media-library}
+  schedule: {cron: "30 3 * * 0", suspend: true, timezone: Europe/Paris}
+status:
+  conditions:
+    - {type: Ready, status: "True", reason: Suspended, message: the schedule is suspended, lastTransitionTime: "@-2d@"}
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Restore
+metadata: {name: library-copy, namespace: backups}
+spec:
+  source: {snapshotRef: {name: media-hourly-1}}
+  target: {pvc: {name: library-restored, capacity: 10Gi, accessModes: [ReadWriteOnce]}}
+status:
+  phase: Failed
+  sourceKind: SnapshotRef
+  failure: {exitCode: 1, kopiaErrorClass: NotFound, op: snapshot restore, message: "snapshot restore failed (class NotFound): snapshot no longer exists in the repository"}
+  conditions:
+    - {type: Ready, status: "False", reason: MoverJobFailed, message: "the restore mover failed. Fix: check status.failure and status.logTail, then create a new Restore", lastTransitionTime: "@-30m@"}
+  timing: {startTime: "@-31m@", endTime: "@-30m@"}

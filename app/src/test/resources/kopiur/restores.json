@@ -1,0 +1,166 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Restore",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:11:45Z",
+    "name": "photos-copy",
+    "namespace": "media"
+   },
+   "spec": {
+    "source": {
+     "snapshotRef": {
+      "name": "photos-hourly-20261209010959"
+     }
+    },
+    "target": {
+     "pvc": {
+      "accessModes": [
+       "ReadWriteOnce"
+      ],
+      "capacity": "1Gi",
+      "name": "photos-restored"
+     }
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:11:51.704018852+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:11:49Z",
+      "message": "the restore mover wrote the snapshot data into the target",
+      "observedGeneration": 1,
+      "reason": "RestoreSucceeded",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:49Z",
+      "message": "the restore mover wrote the snapshot data into the target",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:45Z",
+      "message": "the restore mover wrote the snapshot data into the target",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "logTail": "Restore completed: snapshot ce6c753c1bc33d256ed5c621639a3e69",
+    "observedGeneration": 1,
+    "phase": "Completed",
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "ce6c753c1bc33d256ed5c621639a3e69",
+     "pinnedAt": "2026-12-09T01:11:45.280333759+00:00",
+     "resolution": "Snapshot",
+     "snapshotRef": {
+      "name": "photos-hourly-20261209010959",
+      "namespace": "media"
+     }
+    },
+    "sourceKind": "SnapshotRef"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Restore",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:11:45Z",
+    "name": "photos-old",
+    "namespace": "media"
+   },
+   "spec": {
+    "repository": {
+     "kind": "Repository",
+     "name": "primary"
+    },
+    "source": {
+     "identity": {
+      "hostname": "media",
+      "snapshotID": "0123456789abcdef0123456789abcdef",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     }
+    },
+    "target": {
+     "pvc": {
+      "accessModes": [
+       "ReadWriteOnce"
+      ],
+      "capacity": "1Gi",
+      "name": "photos-old"
+     }
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:12:23.304766648+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:11:45Z",
+      "message": "the restore mover failed. Fix: check status.failure and status.logTail, then create a new Restore",
+      "observedGeneration": 1,
+      "reason": "MoverJobFailed",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:49Z",
+      "message": "the restore mover failed. Fix: check status.failure and status.logTail, then create a new Restore",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:49Z",
+      "message": "the restore mover failed. Fix: check status.failure and status.logTail, then create a new Restore",
+      "observedGeneration": 1,
+      "reason": "MoverJobFailed",
+      "status": "True",
+      "type": "Stalled"
+     }
+    ],
+    "failure": {
+     "exitCode": 1,
+     "kopiaErrorClass": "NotFound",
+     "message": "snapshot restore failed (class NotFound): snapshot `0123456789abcdef0123456789abcdef` no longer exists in the repository. Its id may have changed (kopia rewrites it on pin, maintenance or migration), but the restore source carried no start time to re-resolve it safely, so Kopiur will not risk restoring a different snapshot from the same path. Fix: create a NEW Restore (it re-resolves the snapshot's current id), restore by the current id (find it with `kubectl kopiur snapshots list`), or restore via fromPolicy/identity with asOf",
+     "op": "snapshot restore",
+     "retryRecommended": false,
+     "stderrTail": "Restoring to local filesystem (/restore) with parallelism=8...\nerror restoring: restore error: error copying: copy file: error creating file: unable to open snapshot file for /restore: unable to open object: 0123456789abcdef0123456789abcdef: content 0123456789abcdef0123456789abcdef not found: object not found"
+    },
+    "logTail": "snapshot restore failed (class NotFound): snapshot `0123456789abcdef0123456789abcdef` no longer exists in the repository. Its id may have changed (kopia rewrites it on pin, maintenance or migration), but the restore source carried no start time to re-resolve it safely, so Kopiur will not risk restoring a different snapshot from the same path. Fix: create a NEW Restore (it re-resolves the snapshot's current id), restore by the current id (find it with `kubectl kopiur snapshots list`), or restore via fromPolicy/identity with asOf\nRestoring to local filesystem (/restore) with parallelism=8...\nerror restoring: restore error: error copying: copy file: error creating file: unable to open snapshot file for /restore: unable to open object: 0123456789abcdef0123456789abcdef: content 0123456789abcdef0123456789abcdef not found: object not found",
+    "observedGeneration": 1,
+    "phase": "Failed",
+    "resolved": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "0123456789abcdef0123456789abcdef",
+     "pinnedAt": "2026-12-09T01:11:45.278271047+00:00",
+     "resolution": "Snapshot"
+    },
+    "retry": {
+     "attempts": 0
+    },
+    "sourceKind": "Identity"
+   }
+  }
+ ]
+}

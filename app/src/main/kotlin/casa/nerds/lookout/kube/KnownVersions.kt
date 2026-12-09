@@ -29,6 +29,9 @@ object KnownVersions {
       "ServerStatusRequest", "BackupRepository",
     )
 
+  /** The kinds Kopiur serves at kopiur.home-operations.com/v1alpha1, all nine of its CRDs. */
+  private val KOPIUR_V1ALPHA1 = listOf("Repository", "ClusterRepository", "SnapshotPolicy", "Snapshot", "SnapshotSchedule", "Restore", "Maintenance", "RepositoryReplication", "SnapshotReplication")
+
   val all: List<Known> =
     listOf(
       Known(ARGO, "Application", listOf("v1alpha1")),
@@ -100,7 +103,8 @@ object KnownVersions {
       Known(NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy", listOf("v1")),
     ) +
       VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
-      listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) }
+      listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) } +
+      KOPIUR_V1ALPHA1.map { Known(KopiurPages.GROUP, it, listOf("v1alpha1")) }
 
   private val byKind = all.associateBy { it.group to it.kind }
 
