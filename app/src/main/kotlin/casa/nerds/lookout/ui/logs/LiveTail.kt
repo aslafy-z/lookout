@@ -334,7 +334,7 @@ class LiveTail(
           var broke: Exception? = null
           var healthy = false
           var lastLine = clock()
-          val back = reopening
+          val reopened = reopening
           try {
             coroutineScope {
               var caughtUp = 0
@@ -353,7 +353,7 @@ class LiveTail(
                 val replayed = !resume.matched
                 val lines = resume.settle()
                 if (lines.isEmpty()) return
-                if (!healthy) caughtUp += lines.size else if (back) cameLate(lines.size)
+                if (!healthy) caughtUp += lines.size else if (reopened) cameLate(lines.size)
                 if (replayed) incoming.send(LogMarker.line(source, LogMarker.Replayed, clock()))
                 lines.forEach { send(incoming, source, it) }
               }
