@@ -55,10 +55,12 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
-import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.data.Cause
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -93,16 +95,25 @@ fun ConfirmDelete(
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<Notice?>(null) }
+  // The last delete got no answer: the next check may find the object gone, deleted by it.
+  var unconfirmed by remember { mutableStateOf(false) }
   // An Argo CD app's name is typed while its delete may take what it deployed: until the read says it does not.
   val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
 
   LaunchedEffect(action, checks) {
     runCatching { write(action, true, null) }
       .onSuccess { request = it; passed = true }
-      .onFailure { checkNotice = changeNotice(app, it, dryRun = true); passed = false }
+      .onFailure {
+        // Gone after a delete that got no answer: that delete went through.
+        if (unconfirmed && (it as? KubeApiException)?.code == NOT_FOUND) onDone(context.getString(R.string.delete_done, action.name))
+        else {
+          checkNotice = changeNotice(app, it, dryRun = true)
+          passed = false
+        }
+      }
   }
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
-  val recheck = (error ?: checkNotice)?.takeIf { Fix.RECHECK in it.fixes } != null
+  val recheck = nextIsRecheck(error, checkNotice)
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
 
@@ -174,7 +185,7 @@ fun ConfirmDelete(
               val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
-              error = changeNotice(app, e, dryRun = false)
+              error = changeNotice(app, e, dryRun = false).also { unconfirmed = it.cause == Cause.FAILED }
             } finally {
               busy = false
             }
@@ -238,3 +249,5 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
     else -> R.string.delete_effect
   }
 }
+
+private const val NOT_FOUND = 404

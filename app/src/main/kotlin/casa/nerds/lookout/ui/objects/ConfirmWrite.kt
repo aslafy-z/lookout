@@ -67,10 +67,11 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
-import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.data.Tone
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -93,7 +94,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
   var checkNotice by remember(action, checks) { mutableStateOf<Notice?>(null) }
   var request by remember(action) { mutableStateOf<Sent?>(null) }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<Notice?>(null) }
+  // A send's failure belongs to the change it sent: another option starts over from its check.
+  var error by remember(action) { mutableStateOf<Notice?>(null) }
+  // The last send got no answer: the next check reads a state that may already hold it.
+  var unconfirmed by remember(action) { mutableStateOf(false) }
   val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
 
   LaunchedEffect(action, checks) {
@@ -102,11 +106,11 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
       .onSuccess { request = it; passed = true }
       .onFailure { e ->
         // A scale read live from another count than the page's starts again from it, and is checked again.
-        rebased(action, e)?.let { action = it } ?: run { checkNotice = changeNotice(app, e, dryRun = true); passed = false }
+        rebased(action, e)?.let { action = it } ?: run { checkNotice = if (unconfirmed && e is ObjectChangedException) changedSince() else changeNotice(app, e, dryRun = true); passed = false }
       }
   }
   // What the sheet's button does next: read the live state again when that is the way on, else send.
-  val recheck = (error ?: checkNotice)?.takeIf { Fix.RECHECK in it.fixes } != null
+  val recheck = nextIsRecheck(error, checkNotice)
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
@@ -219,7 +223,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
-              rebased(confirmed, e)?.let { action = it } ?: run { error = changeNotice(app, e, dryRun = false) }
+              rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false).let { n ->
+                error = n
+                unconfirmed = n.cause == Cause.FAILED
+              }
             } finally {
               busy = false
             }
@@ -273,9 +280,16 @@ internal fun CheckLine(passed: Boolean?, failed: Notice?) {
   }
 }
 
-/** [e], a change that did not go through, as its notice; an object that changed under a YAML edit says where the text is. */
-internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean): Notice =
-  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_rejected), txt(R.string.yaml_conflict), scope = Scope.OPERATION) else operationNotice(e, app.failure(e), dryRun)
+/**
+ * [e], a change that did not go through, as its notice; an object that changed under an edit is
+ * Lookout's own refusal, which says where the text is. [recheck]: the sheet's button reads the
+ * live state again.
+ */
+internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean, recheck: Boolean = true): Notice =
+  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), txt(R.string.yaml_conflict), scope = Scope.OPERATION) else operationNotice(e, app.failure(e), dryRun, recheck)
+
+/** A check after a send that got no answer finds the object changed: maybe by that send. */
+internal fun changedSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_changed), txt(R.string.notice_op_changed_body), tone = Tone.CAUTION, scope = Scope.OPERATION)
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable
