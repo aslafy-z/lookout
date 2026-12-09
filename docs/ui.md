@@ -466,9 +466,12 @@ snapshot fills both panes as it does a phone.
 **The row whose page shows** is marked: the selection color
 (`primaryContainer`) on the box a press lights, the row's whole line (see
 "Lists are flat" below), in a full list and a compact one, its text in
-`onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of what it reads is
-marked (a pod's card on Now for the log of its pod), and in Events the
-newest event of that object only. Beside the page of a machine its card would say the
+`onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of the page under it is
+marked, else the row of what it reads, and in Events the newest event of
+that object only. A log a list opens sits over its owner ("Back goes
+back"), so the owner's row is the one marked: on Now the failing
+workload's card, in Search after a link the workload's row (the pod's
+until the pod is read). Beside the page of a machine its card would say the
 same twice: Machines is flat rows there, as for a large cluster.
 
 **A wide page** does not stretch a phone's, in any window larger than a
