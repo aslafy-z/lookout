@@ -1052,7 +1052,8 @@ private val TILE_GAP = 8.dp
 
 /**
  * How many tiles a row of a pane [width] wide holds: three on a phone and in a list as wide as
- * one (null: no pane, a phone), more in a list the person dragged wider, seven at most.
+ * one (null: no pane, a phone), more in a list the person dragged wider, seven at most. In a
+ * [short] window a tile takes its narrowest, one line for its label, so the first item shows.
  */
 internal fun tilesPerRow(width: Dp?, short: Boolean = false): Int =
   if (width == null) TILES_PER_ROW else ((width - 32.dp + TILE_GAP) / ((if (short) TILE_SHORT_WIDTH else TILE_MIN_WIDTH) + TILE_GAP)).toInt().coerceIn(TILES_PER_ROW, 7)
