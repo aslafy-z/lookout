@@ -155,13 +155,18 @@ private data class LargeScene(
       if (state.listWidth.value < 0f) state.listWidth.snapTo(target) else state.listWidth.animateTo(target, spring(stiffness = SLIDE_STIFFNESS))
     }
     val width = with(density) { (if (state.listWidth.value < 0f) target else state.listWidth.value).toDp() }
-    Box(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+      // Where each pane lies across the window, once the list has settled: a sheet opens over the pane that asked.
+      val rail = if (screen.nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp
+      val parts = rail + screen.anchors.getValue(anchor)
+      val listPane = LocalPane.current.copy(beside = true, compact = width < LargeScreen.COMPACT_BELOW, selected = opened ?: resting?.toString(), span = rail to parts)
+      val detailPane = LocalPane.current.copy(span = parts to rail + maxWidth)
       Row(Modifier.fillMaxSize()) {
         Box(Modifier.width(width).fillMaxHeight().clipToBounds()) {
           // Under its compact width the list slides out from under the divider instead of being squeezed.
           Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(max(width, LargeScreen.COMPACT_WIDTH)).fillMaxHeight()) {
             CompositionLocalProvider(
-              LocalPane provides LocalPane.current.copy(beside = true, compact = width < LargeScreen.COMPACT_BELOW, selected = opened ?: resting?.toString()),
+              LocalPane provides listPane,
               LocalRestOffers provides remember(listKey) { state.offers(PaneState.restSlot(listKey, state.tab)) },
             ) {
               list.Content()
@@ -172,8 +177,8 @@ private data class LargeScene(
         Column(Modifier.weight(1f).fillMaxHeight()) {
           Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-              detail != null -> detail.Content()
-              resting != null -> CompositionLocalProvider(LocalPane provides LocalPane.current.copy(atRest = true)) { rest(resting) }
+              detail != null -> CompositionLocalProvider(LocalPane provides detailPane) { detail.Content() }
+              resting != null -> CompositionLocalProvider(LocalPane provides detailPane.copy(atRest = true)) { rest(resting) }
               else -> RestSkeleton()
             }
           }

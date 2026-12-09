@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.navigation.OfferRest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +100,8 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               FilterChip(selected = state == s, onClick = { state = s }, label = { Text(stringResource(label, all.getValue(s).size)) }, modifier = Modifier.heightIn(min = 48.dp))
             }
           }
+          // Beside the list, before the person opens anything: its first silence.
+          OfferRest(shown.firstOrNull()?.let { SilenceKey(it.id) })
           LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shown.isEmpty()) {
               item(key = "none") {

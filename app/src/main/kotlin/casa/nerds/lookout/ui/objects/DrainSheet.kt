@@ -16,7 +16,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -127,7 +127,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
   // Once something was sent the sheet closes with its button only: a swipe through the list would hide what was held and what is left.
   val pinned by rememberUpdatedState(running || started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  ModalBottomSheet(onDismissRequest = { if (!running && !started) close() }, sheetState = sheet) {
+  Sheet(onDismissRequest = { if (!running && !started) close() }, sheetState = sheet) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {

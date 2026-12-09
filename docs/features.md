@@ -8,10 +8,16 @@ short list.
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
-On a tablet or an unfolded foldable the bar is a rail on the left, and a
-list keeps the left half while what it opens shows on the right (the rules
-are in [ui.md](ui.md), "Two panes"); logs and shells take the whole
-window. A phone, also on its side, keeps one page at a time.
+On a tablet, an unfolded foldable or any window that large, a list keeps
+the left pane while what it opens shows on the right, split on the fold
+where there is one, and no pane is ever empty: each list shows its first
+row's page until another is opened. From 880 dp of width the bar is a rail
+with the cluster at its top and Settings at its foot. A log opens beside
+the list, which narrows by itself to a glyph, a name and a count a row; in
+a tall window it docks under both panes instead and stays while they
+change. The divider drags between four widths. The rules are in
+[ui.md](ui.md), "Large screens". A phone, also on its side, keeps one page
+at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet, which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added

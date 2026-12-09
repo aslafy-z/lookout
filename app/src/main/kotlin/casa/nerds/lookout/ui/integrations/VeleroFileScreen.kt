@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
@@ -184,7 +184,7 @@ private fun VeleroResults(fetched: VeleroFetched, modifier: Modifier) {
 @Composable
 fun VeleroCommandSheet(file: VeleroFile, onDone: () -> Unit) {
   val command = VeleroFiles.command(file)
-  ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.velero_command_title), style = MaterialTheme.typography.headlineSmall)
       Text(stringResource(R.string.velero_command_read_only), style = MaterialTheme.typography.bodyMedium)

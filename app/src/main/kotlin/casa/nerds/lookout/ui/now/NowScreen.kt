@@ -41,7 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -223,7 +223,7 @@ private data class SnoozeTarget(val title: String, val items: List<AttentionItem
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SnoozeSheet(target: SnoozeTarget, onPick: (Duration?) -> Unit, onDismiss: () -> Unit) {
-  ModalBottomSheet(onDismissRequest = onDismiss) {
+  Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_snooze), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 8.dp))
       Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp))
@@ -245,7 +245,7 @@ private fun SnoozeChoice(label: String, detail: String? = null, onClick: () -> U
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze: (AttentionItem) -> Unit, onDismiss: () -> Unit) {
-  ModalBottomSheet(onDismissRequest = onDismiss) {
+  Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_snoozed_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       snoozed.forEach { (item, snooze) ->
@@ -294,7 +294,7 @@ internal fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  ModalBottomSheet(onDismissRequest = onDismiss) {
+  Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       clusters.forEach { c ->
@@ -339,7 +339,10 @@ private fun NowContent(
   OfferRest(first?.target(s.key) ?: ClusterKey(s.key).takeIf { s.list != null || s.problem != null })
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(if (pane.compact) 0.dp else 12.dp)) {
     // With a rail the cluster and Settings are there, on every page.
-    if (!pane.clusterInRail) {
+    if (!pane.clusterInRail && pane.compact) {
+      // A compact list names the cluster in one line, which switches it as the pill does.
+      item { Text(clusterName(s.key, s.cluster), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp)) }
+    } else if (!pane.clusterInRail) {
       item {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) { ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch) }
@@ -350,6 +353,7 @@ private fun NowContent(
     item {
       val count = s.list?.count
       if (pane.clusterInRail) Spacer(Modifier.height(8.dp))
+      val side = if (pane.compact) 12.dp else 16.dp
       Text(
         when (count) {
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
@@ -360,29 +364,29 @@ private fun NowContent(
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
         // What was read before a failure is not told as now.
         color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
       val notRead = s.notReadSince
       when {
-        notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
-        s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp))
+        notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = side))
+        s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
-      cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+      cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
       // One sentence with the next step; the failure in its own words is on the cluster page, a tap away.
       if (!signedOut) {
         s.problem?.let {
           Text(
             it.line(R.string.events_failed),
             color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
           )
           // Kubernetes is silent and Talos is not: where to go from here.
           if (s.talosAnswers) {
             Text(
               stringResource(R.string.now_talos_answers),
               style = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.tab_orbit)) { openTab(TopLevel.ORBIT) }.padding(horizontal = 16.dp, vertical = 4.dp),
+              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.tab_orbit)) { openTab(TopLevel.ORBIT) }.padding(horizontal = side, vertical = 4.dp),
             )
           }
         }
@@ -621,7 +625,7 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
   val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
   val compact = LocalPane.current.compact
-  CompositionLocalProvider(LocalRowSelected provides isSelected(item.target(cluster))) {
+  CompositionLocalProvider(LocalRowSelected provides isSelected(item.target(cluster)), LocalRowNamespace provides item.id.namespace) {
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else if (item is AttentionItem.FailingWorkload && !nested) {
@@ -637,6 +641,9 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
 
 /** Whether the row being drawn is the one whose page shows in the pane beside the list. */
 private val LocalRowSelected = compositionLocalOf { false }
+
+/** The namespace of the item whose row is being drawn: a compact row leaves it out of its one line. */
+private val LocalRowNamespace = compositionLocalOf { "" }
 
 /** The start of a rank in a compact list: its glyph and how many items it holds. */
 @Composable
@@ -1151,7 +1158,7 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
 @Composable
 private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   if (LocalPane.current.compact) {
-    CompactRow(health, nested, title, detail.substringBefore('\n'), onClick)
+    CompactRow(health, nested, title, compactLine(detail, LocalRowNamespace.current), onClick)
     return
   }
   Row(Modifier.fillMaxWidth().flatRow(nested, onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

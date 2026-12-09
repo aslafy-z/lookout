@@ -115,6 +115,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val focusManager = LocalFocusManager.current
   // Beside another pane the page is read before anything is typed: the keyboard waits for a tap on the field.
   val beside = LocalPane.current.beside
+  // A compact list is its rows, the pinned and recent objects or what was found: the menu of kinds and namespaces belongs to the full width.
+  val compact = LocalPane.current.compact
+  val side = if (compact) 4.dp else 16.dp
   LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
   OfferRest(if (state.query.isBlank()) pins.firstOrNull() ?: recents.firstOrNull() ?: state.namespaces.maxByOrNull { it.second }?.let { ObjectKey("Namespace", null, it.first) } else state.hits.firstOrNull()?.obj?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) })
@@ -126,7 +129,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = side, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) PageBack(onBack)
         else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
@@ -172,8 +175,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       var allRecent by rememberSaveable { mutableStateOf(false) }
       var kindsHidden by remember(state.kinds.size) { mutableIntStateOf(0) }
       var namespacesHidden by remember(state.namespaces.size) { mutableIntStateOf(0) }
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        item {
+      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (!compact) item {
           Text(
             if (state.indexing) stringResource(R.string.search_indexing, state.cluster.orEmpty())
             else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
@@ -181,9 +184,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        if (pins.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_pinned)) }
+        if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
-        if (state.kinds.isNotEmpty()) {
+        if (state.kinds.isNotEmpty() && !compact) {
           item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
           item {
             BrowseChips(state.kinds, allKinds, { kindsHidden = it }) { kind ->
@@ -201,7 +204,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             }
           }
         }
-        if (state.namespaces.isNotEmpty()) {
+        if (state.namespaces.isNotEmpty() && !compact) {
           item { SectionHeader(stringResource(R.string.search_namespaces), foldLabel(allNamespaces, namespacesHidden, state.namespaces.size)) { allNamespaces = !allNamespaces } }
           item {
             BrowseChips(state.namespaces, allNamespaces, { namespacesHidden = it }) { ns ->
@@ -211,12 +214,12 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
         }
         val recent = recents.filter { it !in pins }
-        if (recent.isNotEmpty()) item {
+        if (recent.isNotEmpty() && !compact) item {
           SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
         items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
-        if (state.cluster != null) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
-        item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        if (state.cluster != null && !compact) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
+        if (!compact) item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
       val openType: (TalosTypeHit) -> Unit = { navigate(TalosFleetKey(it.type, state.talosFilter)) }
@@ -226,7 +229,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = "talos:${state.talosWord}" }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
       if (state.kindChoices.isNotEmpty()) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           items(state.kindChoices, key = { "k-${it.group}/${it.kind}" }) { k ->
             KindRow(k) {
               focusManager.clearFocus()
@@ -247,7 +250,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       val cluster = stringResource(R.string.search_cluster_wide)
       // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
       val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
           NothingFound(state) { viewModel.query.value = "talos:" }
@@ -458,11 +461,12 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
   // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
-  val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
+  // In a compact list the name has the width: the kind goes under it.
+  val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN && !LocalPane.current.compact }
   ListRow(
     onClick,
     selected = selected,
-    leading = if (showKind) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
+    leading = if (showKind && !LocalPane.current.compact) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
     trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {
     Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)

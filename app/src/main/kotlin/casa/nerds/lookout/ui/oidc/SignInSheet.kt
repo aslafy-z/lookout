@@ -15,7 +15,7 @@ import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -83,7 +83,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
     }
   }
 
-  ModalBottomSheet(onDismissRequest = close, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = close, sheetState = rememberSheetState()) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.headlineSmall)
       when (state) {

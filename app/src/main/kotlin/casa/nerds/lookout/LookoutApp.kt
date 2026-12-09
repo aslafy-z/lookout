@@ -168,6 +168,8 @@ fun LookoutApp() {
   val open: (TopLevel) -> Unit = { tab ->
     val covered = backStack.size > (if (docked) 2 else 1)
     backStack.underDock(docked) { while (size > 1) removeAt(lastIndex) }
+    // Another destination: its list is as wide as it goes by itself.
+    panes.held = null
     // Under a pushed screen the pager is not laid out, so an animated scroll does nothing: the
     // page is requested instead and taken when the pager comes back.
     if (covered) tabs.requestScrollToPage(tab.ordinal) else scope.launch { tabs.animateScrollToPage(tab.ordinal) }
@@ -233,7 +235,7 @@ fun LookoutApp() {
       onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
       label = { TabLabel(it) },
     ) {
-      CompositionLocalProvider(LocalPane provides PaneInfo(clusterInRail = screen.nav == NavPlace.RAIL)) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(panes = screen.twoPanes, clusterInRail = screen.nav == NavPlace.RAIL)) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes

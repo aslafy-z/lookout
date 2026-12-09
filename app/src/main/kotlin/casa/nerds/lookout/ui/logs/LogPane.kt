@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +67,7 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
 /**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
  * Its controls fit in two short rows (a chip row the screen can start with its own chips, and
- * the filter with Copy) so the lines get the screen. It opens on the newest line, at the bottom,
+ * the filter with Copy), one row in a wide pane of a large screen, so the lines get the screen. It opens on the newest line, at the bottom,
  * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
  * floats over the lines. A structured line shows its level and message, its fields folded to
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
@@ -124,8 +126,21 @@ fun LogPane(
     LaunchedEffect(nearOldest, few, older.loading, pending) { if ((nearOldest || few) && !older.loading && !pending) more() }
   }
 
-  Column(modifier) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  BoxWithConstraints(modifier) {
+  // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
+  val oneLine = LocalPane.current.panes && maxWidth >= ONE_LINE_FROM
+  val filterRow =
+    @Composable { row: Modifier ->
+      Row(row.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, Modifier.weight(1f), placeholder = hint, label = hint) }
+        // The lines as filtered on screen, oldest first, as a terminal would print them.
+        CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
+        LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+      }
+    }
+  Column(Modifier.fillMaxSize()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+    LazyRow(if (oneLine) Modifier.weight(1f) else Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       chips()
       item(key = "errors") {
         FilterChip(
@@ -137,12 +152,9 @@ fun LogPane(
       }
       if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, Modifier.weight(1f), placeholder = hint, label = hint) }
-      // The lines as filtered on screen, oldest first, as a terminal would print them.
-      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
-      LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+    if (oneLine) filterRow(Modifier.weight(1f))
     }
+    if (!oneLine) filterRow(Modifier.fillMaxWidth())
     exported?.let { (text, failed) ->
       LaunchedEffect(exported) {
         delay(NOTICE_MS)
@@ -188,9 +200,13 @@ fun LogPane(
       }
     }
   }
+  }
 }
 
 /** How long the result of a share or a save stays under the filter. */
+/** From this width of pane the chips and the filter of a log fit on one line. */
+private val ONE_LINE_FROM = 720.dp
+
 private const val NOTICE_MS = 4_000L
 
 /** How many lines before the oldest one the next page is asked for. */

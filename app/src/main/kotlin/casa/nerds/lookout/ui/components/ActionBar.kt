@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.components
 
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +94,8 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
 /** The buttons of [actions] that fit the width, removals at the end, then the menu with the rest and [menuOnly]. */
 @Composable
 private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>) {
+  // In a pane of a large screen the buttons gather at the end, by the menu and under the hand that holds the tablet.
+  val atEnd = LocalPane.current.panes
   SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
     val gap = GAP.roundToPx()
     val buttons = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
@@ -117,8 +120,9 @@ private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>) {
         buttons[i].placeRelative(end, (height - buttons[i].height) / 2)
         end -= gap
       }
-      for (i in 0 until fitting) {
-        if (actions[i].role == ActionRole.DESTRUCTIVE) break
+      val leading = (0 until fitting).takeWhile { actions[it].role != ActionRole.DESTRUCTIVE }
+      if (atEnd) start = (end - leading.sumOf { buttons[it].width + gap } + gap).coerceAtLeast(0)
+      for (i in leading) {
         buttons[i].placeRelative(start, (height - buttons[i].height) / 2)
         start += buttons[i].width + gap
       }

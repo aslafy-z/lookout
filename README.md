@@ -225,6 +225,24 @@ Each line opens on its detail. The full description of every screen is in
 [docs/features.md](docs/features.md).
 
 <details>
+<summary><b>Tablets and foldables</b>: two panes, a list that narrows beside a log, a dock on tall windows</summary>
+
+- From 720 dp of room a list keeps the left pane and what it opens shows
+  on the right, split on the fold of a foldable. No pane is empty: each
+  list shows the page of its first row until another is opened.
+- From 880 dp of width the tabs are a rail, with the cluster at its top
+  and Settings at its foot.
+- A log or a shell opens beside the list, which narrows by itself to a
+  glyph, a name and a count a row. In a window 900 dp tall or more a log
+  docks under both panes instead, and stays while they change.
+- The divider drags between four widths; sheets stay 560 dp wide over the
+  pane that opened them; wide pages lay their Overview in two or three
+  columns.
+- A phone, the cover of a foldable and a phone on its side keep one page.
+
+</details>
+
+<details>
 <summary><b>Now</b>: what needs a person in the selected cluster, refreshed every 30 s</summary>
 
 - What needs a person in the selected cluster, refreshed every 30 s: failing
