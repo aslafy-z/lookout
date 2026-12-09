@@ -723,7 +723,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithAnotherBootFractionShowsNothingTwice() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
-    val resume = Resume(shown, timed = false, textOnly = true)
+    val resume = Resume(shown, timed = false, drifting = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 600), kmsg(10_050, "eth0: carrier on", 600), kmsg(12_000, "new", 600))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  new"), out.map { it.text })
@@ -734,7 +734,7 @@ class LiveTailTest {
   @Test
   fun aKernelReplayReadWithASmallerBootFractionLosesNothing() {
     val shown = listOf(kmsg(10_000, "eth0: link up", 600))
-    val resume = Resume(shown, timed = false, textOnly = true)
+    val resume = Resume(shown, timed = false, drifting = true)
     val replay = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_200, "eth0: carrier on", 200))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("kern.info  eth0: carrier on"), out.map { it.text })
@@ -826,5 +826,31 @@ class LiveTailTest {
     assertEquals(TailState.Ended(TailEnd.Deleted), f.tail.states.value["web-a"])
     assertEquals(TailState.Live, f.tail.states.value["web-b"])
     assertNull(f.tail.reconnected.value)
+  }
+
+  /** A link flaps twice: the last 3 lines shown are written again while away, after another message; the copy shown is found by its time, nothing between is lost. */
+  @Test
+  fun aKernelSequenceWrittenAgainWhileAwayKeepsTheLinesBetween() {
+    val flap = listOf("eth0: link down", "eth0: link up", "eth0: carrier on")
+    val shown = flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 200) }
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay =
+      flap.mapIndexed { i, t -> kmsg(10_000L + i * 100, t, 600) } +
+        kmsg(12_000, "nf_conntrack: table full", 600) +
+        flap.mapIndexed { i, t -> kmsg(15_000L + i * 100, t, 600) } +
+        kmsg(16_000, "new", 600)
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("nf_conntrack: table full") + flap + "new", out.map { it.text.removePrefix("kern.info  ") })
+  }
+
+  /** The node's clock was stepped while away (NTP): every kernel time moved, and the last lines shown are still found by their text. */
+  @Test
+  fun aKernelReplayAfterAClockStepStillFindsTheLastLinesByText() {
+    val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
+    val resume = Resume(shown, timed = false, drifting = true)
+    val replay = listOf(kmsg(10_000, "eth0: link up", 30_600), kmsg(10_050, "eth0: carrier on", 30_600), kmsg(12_000, "new", 30_600))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("kern.info  new"), out.map { it.text })
+    assertTrue(resume.matched)
   }
 }
