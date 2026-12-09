@@ -134,8 +134,6 @@ internal fun panelNotices(byChart: Map<String, Notice>): PanelNotices {
 
 private const val PANEL = "panel"
 
-/** The charts whose notice the panel tells for them. */
-private val LocalCovered = compositionLocalOf { emptySet<String>() }
 
 private val LocalPanelReads = compositionLocalOf<PanelReads?> { null }
 
@@ -186,7 +184,7 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
     // What several charts share is told here once.
     val told = panelNotices(panel.notices)
     told.shared.forEach { NoticeView(it, fixes = mapOf(Fix.RETRY to retry), now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalCovered provides told.covered) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -469,7 +467,7 @@ private fun toldByPanel(key: String, notice: Notice?): Boolean {
     onDispose { panel.notices.remove(key) }
   }
   val problem = notice?.problem ?: return false
-  return key in LocalCovered.current || panel.notices.any { (k, n) -> k != key && n.problem == problem }
+  return panel.notices.any { (k, n) -> k != key && n.problem == problem }
 }
 
 @Composable
