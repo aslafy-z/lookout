@@ -119,7 +119,7 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
       ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
       WhenOn(IntegrationKind.ROOK_CEPH) {
         // In a list, so the pull that reads again still works.
-        LoadContent(clusters) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
+        LoadContent(clusters, navigate) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
       }
     }
     return

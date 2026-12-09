@@ -77,7 +77,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("etcd", selected?.let { clusterName(it) }, onBack, subtitleIsData = true)
-    Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
+    Box(Modifier.weight(1f)) { LoadContent(etcd, navigate) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           Selectable(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {

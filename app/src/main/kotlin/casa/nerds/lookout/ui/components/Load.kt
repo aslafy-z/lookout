@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -24,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -33,19 +30,25 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
-import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.text.txt
+import java.time.Instant
 
 sealed interface Load<out T> {
   data object Loading : Load<Nothing>
 
-  /** [failure] is the failed read, null when there is nothing to read ([message] says why). */
-  data class Failed(val message: String, val failure: ReadFailure? = null) : Load<Nothing>
+  /** Nothing to show: [notice] says why, in the room of the content. */
+  data class Failed(val notice: Notice) : Load<Nothing>
 
-  /** [problem] is why the last refresh failed while [value] stays on screen. */
-  data class Ready<T>(val value: T, val problem: String? = null) : Load<T>
+  /** [problem] is why the last refresh failed while [value], read earlier, stays on screen. */
+  data class Ready<T>(val value: T, val problem: Notice? = null) : Load<T>
 }
 
 /**
@@ -76,54 +79,43 @@ fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing:
 
 @Composable
 private fun <T> loadOf(resource: Resource<T>?): Load<T> {
-  if (resource == null) return Load.Failed(stringResource(R.string.load_no_cluster))
+  if (resource == null) return Load.Failed(Notice(Cause.INFO, txt(R.string.load_no_cluster), freshness = Freshness.Missing))
   val loaded by resource.collectOnPage()
   val value = loaded.value
   val failure = loaded.error
-  val error = failure?.line()
   return when {
-    value != null -> Load.Ready(value, error)
-    error != null -> Load.Failed(error, failure)
+    value != null -> Load.Ready(value, failure?.toNotice()?.stale(Instant.ofEpochMilli(loaded.fetchedAt)))
+    failure != null -> Load.Failed(failure.toNotice())
     else -> Load.Loading
   }
 }
 
 /**
- * Shows a spinner, the error, or [content] for a read, under pull to refresh, which reads it
- * again ahead of background reads. Collecting it keeps it polled. A failed refresh leaves the
- * value on screen with a note at the bottom. It fills the screen.
+ * Shows a spinner, a notice, or [content] for a read, under pull to refresh, which reads it
+ * again ahead of background reads. Collecting it keeps it polled. A read that fails with nothing
+ * to show is an expanded notice in the room of the content; a refresh that fails keeps the
+ * content and puts a compact notice above it, with the time it was read. [navigate] opens the
+ * cluster or Talos page when that is what fixes the failure.
  */
 @Composable
-fun <T> LoadContent(resource: Resource<T>?, content: @Composable (T) -> Unit) {
-  LoadBody(loadOf(resource), rememberPull(resource), content)
+fun <T> LoadContent(resource: Resource<T>?, navigate: ((NavKey) -> Unit)?, content: @Composable (T) -> Unit) {
+  val pull = rememberPull(resource)
+  LoadBody(loadOf(resource), pull, clusterFixes(navigate, pull), content)
 }
 
 @Composable
-private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, content: @Composable (T) -> Unit) {
+private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, fixes: Map<Fix, () -> Unit>, content: @Composable (T) -> Unit) {
   PullToRead(onRefresh, Modifier.fillMaxSize()) {
     when (val s = state) {
       Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       // Scrollable so the pull gesture can retry.
-      is Load.Failed ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-          val failure = s.failure
-          if (failure != null) ReadFailed(failure, Modifier.padding(16.dp), onRetry = onRefresh)
-          else ReadFailed(s.message, Modifier.padding(16.dp), FailureTone.FAILING)
-        }
+      is Load.Failed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.notice, fixes = fixes) }
       is Load.Ready ->
-        Box(Modifier.fillMaxSize()) {
-          content(s.value)
-          s.problem?.let { RefreshProblem(it, Modifier.align(Alignment.BottomCenter)) }
+        Column(Modifier.fillMaxSize()) {
+          s.problem?.let { NoticeView(it, fixes = fixes, now = rememberNow()) }
+          Box(Modifier.weight(1f)) { content(s.value) }
         }
     }
-  }
-}
-
-/** A note that the data on screen is older because the last refresh failed. */
-@Composable
-fun RefreshProblem(message: String, modifier: Modifier = Modifier) {
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = modifier.fillMaxWidth().padding(12.dp)) {
-    Text(stringResource(R.string.load_stale, message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
   }
 }
 

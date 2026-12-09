@@ -438,7 +438,7 @@ fun LookoutApp() {
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = backFrom(key)) }
+            entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetTypesKey> { key -> TalosFleetTypesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
           }
