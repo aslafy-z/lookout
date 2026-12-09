@@ -229,6 +229,8 @@ fun LookoutApp() {
   // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
   var shellLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
   val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act -> if (screen.twoPanes && backStack.closesShell(change)) shellLeave = act else act() }
+  // A tab opened from the rail, the bar, or a tile or line of a page beside a shell asks too.
+  val openTab: (TopLevel) -> Unit = { tab -> askingShell({ underDock(docked) { while (size > 1) removeAt(lastIndex) } }) { open(tab) } }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
   // A link may name a kind as kubectl takes it (cephclusters, cephcluster.ceph.rook.io): the
@@ -275,7 +277,7 @@ fun LookoutApp() {
           // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
           screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
           tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-          else -> askingShell({ underDock(docked) { while (size > 1) removeAt(lastIndex) } }) { open(tab) }
+          else -> openTab(tab)
         }
       },
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
@@ -349,7 +351,7 @@ fun LookoutApp() {
                 val offers = remember(page, twoPanes) { if (twoPanes) panes.offers(PaneState.restSlot(Tabs, TopLevel.entries[page])) else null }
                 CompositionLocalProvider(LocalRestOffers provides offers) {
                   when (TopLevel.entries[page]) {
-                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
+                    TopLevel.NOW -> NowScreen(openTab = openTab, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
                     TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
@@ -361,19 +363,19 @@ fun LookoutApp() {
             entry<SettingsKey> { key -> SettingsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<ClusterKey> { key -> ClusterScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<LicensesKey> { key -> LicensesScreen(onBack = backFrom(key)) }
-            entry<TalosKey> { key -> TalosScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open) }
+            entry<TalosKey> { key -> TalosScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab) }
             entry<ObjectKey> { key ->
               // An integration kind the cluster serves at no version its screen knows opens on the generic page.
               val catalog = remember(key) { app.clusters.selected.value?.let { app.data(it).catalog.last.value.value } }
               when (val screen = integrationScreen(key, catalog)) {
-                CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open)
+                CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab)
                 ArgoAppsKey -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 AlertsKey -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 HelmReleasesKey -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 is HelmReleaseKey -> HelmReleaseScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
                 else ->
                   when (val machine = machineScreen(key)) {
-                    null -> ObjectScreen(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = open)
+                    null -> ObjectScreen(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab)
                     else -> MachineScreen(machine, onBack = backFrom(key), navigate = navigateFrom(key))
                   }
               }
@@ -387,7 +389,7 @@ fun LookoutApp() {
             entry<SilencesKey> { key -> SilencesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<SilenceKey> { key -> SilenceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<ArgoAppsKey> { key -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open) }
+            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab) }
             entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
