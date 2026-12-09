@@ -389,13 +389,16 @@ private fun NowContent(
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
       // One sentence with the next step; the failure in its own words is on the cluster page, a tap away.
+      // When that page shows beside the list it says it: the headline is enough here.
+      val pageSays = isSelected(ClusterKey(s.key))
       if (!signedOut) {
         s.problem?.let {
-          Text(
-            it.line(R.string.events_failed),
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
-          )
+          if (!pageSays)
+            Text(
+              it.line(R.string.events_failed),
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
+            )
           // Kubernetes is silent and Talos is not: where to go from here.
           if (s.talosAnswers) {
             Text(

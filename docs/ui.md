@@ -404,7 +404,8 @@ marks its row:
 
 A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer) shows the page of the cluster in use, which
-says why and where its access is fixed. A Secret is never shown at rest:
+says why and where its access is fixed; Now then says "Cluster not read"
+and leaves the why to that page. A Secret is never shown at rest:
 its page would be read without a tap.
 
 The page shown keeps its place while it is still a row of the list, and
