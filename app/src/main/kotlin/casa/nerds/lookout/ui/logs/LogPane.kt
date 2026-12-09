@@ -163,8 +163,9 @@ fun LogPane(
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, Modifier.weight(1f), placeholder = hint, label = hint) }
       // The lines as filtered on screen, oldest first, as a terminal would print them.
-      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
-      LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+      // What pods wrote, not the markers of the log's events.
+      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown.filter { it.marker == null }, tagged = sources != null) }
+      LogShareMenu(exportName, lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources != null) }) { text, failed -> exported = text to failed }
     }
     exported?.let { (text, failed) ->
       LaunchedEffect(exported) {
@@ -177,11 +178,8 @@ fun LogPane(
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
         LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
-        LogBody.EMPTY ->
-          Column {
-            Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-            tail?.invoke()
-          }
+        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
+        LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
@@ -284,6 +282,7 @@ private const val OLDER_AHEAD = 40
 
 @Composable
 private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
+  line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   var open by remember { mutableStateOf(false) }
   val error = line.isError
   Row(
@@ -318,6 +317,45 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
     }
   }
 }
+
+/**
+ * A marker among the lines: a pod that joined, left (and why) or whose container restarted, at
+ * its time, in the pod's color, quieter than a line. Read whole by a screen reader.
+ */
+@Composable
+private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
+  val pod = line.source.orEmpty()
+  val name = sources?.label?.invoke(pod) ?: pod
+  val text =
+    when (marker) {
+      LogMarker.Joined -> stringResource(R.string.logs_marker_joined, name)
+      is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
+      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
+    }
+  val described =
+    when (marker) {
+      LogMarker.Joined -> stringResource(R.string.logs_marker_joined_described, pod, line.time.orEmpty())
+      is LogMarker.Left -> stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
+      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
+    }
+  NotSelectable {
+    Row(
+      Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = described }.padding(horizontal = 16.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
+      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(pod) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun leftWhy(end: TailEnd): String =
+  when (end) {
+    TailEnd.Deleted -> stringResource(R.string.logs_marker_deleted)
+    TailEnd.Closed -> stringResource(R.string.logs_marker_ended)
+    is TailEnd.Exited -> end.code?.let { stringResource(R.string.logs_marker_exited_code, it) } ?: stringResource(R.string.logs_marker_exited)
+  }
 
 @Composable
 private fun levelColor(level: String, otherwise: Color): Color =

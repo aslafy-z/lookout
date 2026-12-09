@@ -154,8 +154,10 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
-          state.previous -> stringResource(R.string.logs_previous_reading)
-          else -> null
+          state.previous -> stringResource(R.string.logs_previous_reading, state.container ?: key.name)
+          // The step the log is at: the pods it connects to, one by name.
+          state.pods.size > 1 -> pluralStringResource(R.plurals.logs_connecting_pods, state.pods.size, state.pods.size)
+          else -> stringResource(R.string.logs_connecting, state.pods.singleOrNull() ?: key.name)
         },
       older =
         if (!state.history) null

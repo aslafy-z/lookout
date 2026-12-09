@@ -72,6 +72,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       describe = app::failure,
       shown = { _state.value.let { it.lines + it.held } },
       deliver = ::deliver,
+      // A Talos stream does not tell when the machine took it: one open a while without failing has.
+      silenceAnswers = true,
     )
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
@@ -167,6 +169,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       modifier = Modifier.weight(1f),
       // Kernel messages have no service: the file says what they are, as talosctl names them.
       exportName = listOf(key.machine, key.service ?: "dmesg"),
+      reading = stringResource(R.string.logs_connecting, key.machine),
     )
   }
 }

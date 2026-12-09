@@ -509,7 +509,10 @@ editor names them for the person to set.
   room the chart will take (`ChartReading`), so the card does not grow when
   the chart comes. A log shows `Reading` over still placeholder lines in its
   shape, a time and a message of some length in `surfaceContainerHigh`
-  (`LogSkeleton`, `ui/logs/LogPane.kt`), from the first frame to the first
+  (`LogSkeleton`, `ui/logs/LogPane.kt`); its sentence says the step it is at,
+  with the source ("Connecting to web-7d9f", "Connecting to 4 pods",
+  "Asking VictoriaLogs for the last 24 h", "Reading the previous run of
+  api"), and is what a screen reader hears. It stays from the first frame to the first
   lines or the answer that there are none: the lines land where the
   placeholders were. Placeholders never shimmer (see Never); the spinner is
   the motion. A list read a page at a time shows `Reading` at the edge where
@@ -612,6 +615,18 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   ends its skeleton there: "No log lines." over this row).
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
   failed or ended has a glyph on its chip in place of its color.
+- **No line yet**: a live log that is open and has nothing to say shows only
+  this row, "Live · no lines yet", in place of its skeleton.
+
+The row tells the state now; the events that led there sit among the lines
+of a workload's log as markers, in the pod's color, at their time, as stern
+writes them: "+ 7x9k2 joined" when a pod starts streaming (a new pod, a
+rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
+(deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
+its container restarts. The pods are read again every 5 s while the log is
+live; a pod that joins streams from its start. A marker is not a line a pod
+wrote: copy and share leave it out, a text filter hides it, and a screen
+reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and

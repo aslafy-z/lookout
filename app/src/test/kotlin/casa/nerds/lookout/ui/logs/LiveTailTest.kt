@@ -262,4 +262,15 @@ class LiveTailTest {
     assertEquals(listOf("a", "b"), again.lines.map { it.text })
     assertTrue(again.held.isEmpty())
   }
+
+  @Test
+  fun markersTakeTheirPlaceAmongTheLinesByTime() {
+    val lines = listOf(LogLine(null, "a", t0.plusSeconds(1), source = "web-1"), LogLine(null, "b", t0.plusSeconds(5), source = "web-1"))
+    val joined = LogMarker.line("web-2", LogMarker.Joined, t0.plusSeconds(3))
+    val merged = LogLine.insert(lines, joined)
+    assertEquals(listOf("a", "", "b"), merged.map { it.text })
+    assertEquals(LogMarker.Joined, merged[1].marker)
+    // Copy and share take what pods wrote only.
+    assertEquals("a\nb", LogExport.text(merged.filter { it.marker == null }, tagged = false).lines().joinToString("\n") { it.substringAfterLast(' ') })
+  }
 }

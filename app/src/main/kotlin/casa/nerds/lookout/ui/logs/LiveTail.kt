@@ -107,13 +107,15 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 
 /**
  * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
- * open by itself, healthy once its server answers ([open]'s `answered`, or a first line): a stream that
+ * open by itself, healthy once its server answers ([open]'s `answered`, a first line, or with
+ * [silenceAnswers] a while without failing, for a stream that cannot tell): a stream that
  * ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
  * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
  * went to the background); [reopen] opens again the ones that are not over. While a stream is
- * down, the page that runs this waits for it ([PageReads], an overdue read).
+ * down, the page that runs this waits for it ([PageReads], an overdue read). Sources come and go
+ * ([add], [remove]) as pods do; [onEnd] hears of each that is over.
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -123,6 +125,8 @@ class LiveTail(
   private val shown: (source: String) -> List<LogLine>,
   private val deliver: suspend (List<LogLine>) -> Unit,
   private val clock: () -> Instant = Instant::now,
+  private val silenceAnswers: Boolean = false,
+  private val onEnd: (source: String, end: TailEnd) -> Unit = { _, _ -> },
 ) {
   private val _states = MutableStateFlow<Map<String, TailState>>(emptyMap())
   val states: StateFlow<Map<String, TailState>> = _states.asStateFlow()
@@ -156,6 +160,19 @@ class LiveTail(
     _states.value = sources.associateWith { TailState.Live }
     if (batches?.isActive != true) batches = scope.launch { incoming.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
     sources.forEach { follow(it, reconnect = false) }
+  }
+
+  /** Opens a stream for [source] too, which joined the log (a new pod of the workload). */
+  fun add(source: String) {
+    if (source in _states.value) return
+    _states.update { it + (source to TailState.Live) }
+    follow(source, reconnect = false)
+  }
+
+  /** Closes the stream of [source] and forgets it: it left the log, and a marker says so. */
+  fun remove(source: String) {
+    synchronized(jobs) { jobs.remove(source)?.cancel() }
+    _states.update { it - source }
   }
 
   /** Closes every stream and forgets them: another log is shown. */
@@ -219,19 +236,19 @@ class LiveTail(
               var caughtUp = 0
               // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
               val answered = CompletableDeferred<Unit>()
-              // A first opening that answers with nothing for a while ends the log's wait for lines.
+              // A stream that says nothing for a while ends the log's wait for lines; one whose source
+              // cannot tell that it answered ([silenceAnswers]) counts as answered then.
               val quiet =
-                if (reopening) null
-                else
-                  launch {
-                    delay(HEALTHY_MS)
-                    _settled.value = true
-                  }
+                launch {
+                  delay(HEALTHY_MS)
+                  _settled.value = true
+                  if (silenceAnswers) answered.complete(Unit)
+                }
               val settling =
                 launch {
                   answered.await()
                   delay(SETTLE_MS)
-                  quiet?.cancel()
+                  quiet.cancel()
                   resume.settle().forEach { incoming.send(it) }
                   healthy = true
                   _settled.value = true
@@ -247,7 +264,7 @@ class LiveTail(
                 }
               }
               settling.cancel()
-              quiet?.cancel()
+              quiet.cancel()
               resume.settle().forEach { incoming.send(it) }
             }
           } catch (e: CancellationException) {
@@ -255,6 +272,8 @@ class LiveTail(
           } catch (e: Exception) {
             broke = e
           }
+          // Down is a state the last row tells: the log stops waiting for lines.
+          _settled.value = true
           val end =
             try {
               ended(source, broke)
@@ -266,6 +285,7 @@ class LiveTail(
           if (end != null) {
             _settled.value = true
             set(source, TailState.Ended(end))
+            onEnd(source, end)
             settleReconnect()
             return@launch
           }
