@@ -55,8 +55,8 @@ class ArrivalsTest {
   fun aBatchWithoutTintLeavesNoArrivalToTintAgain() {
     val arrivals = Arrivals()
     assertNotNull(arrivals.take(lines(3), 0, following = true))
-    // A batch of markers only, or one while paused: the last arrival is not current any more.
-    arrivals.take(listOf(LogMarker.line("web-2", LogMarker.Joined, t0)), 150, following = true)
+    // A batch while paused: the last arrival is not current any more.
+    arrivals.take(lines(1, 5), 150, following = false)
     assertNull(arrivals.current.value)
     assertNotNull(arrivals.take(lines(1, 10), 300, following = true))
     arrivals.clear()
@@ -89,6 +89,15 @@ class ArrivalsTest {
   fun markersAreEventsNotArrivals() {
     val marker = LogMarker.line("web-2", LogMarker.Joined, t0)
     assertNull(Arrivals().take(listOf(marker), 0, following = true))
+  }
+
+  @Test
+  fun aBatchOfMarkersLeavesTheLastArrivalTinted() {
+    val arrivals = Arrivals()
+    val arrival = arrivals.take(lines(2), 0, following = true)
+    // A pod joined a moment later: its marker comes alone, before the rows read the arrival.
+    arrivals.take(listOf(LogMarker.line("web-2", LogMarker.Joined, t0)), 50, following = true)
+    assertEquals(arrival, arrivals.current.value)
   }
 
   @Test

@@ -24,9 +24,15 @@ class Arrivals {
   /** The arrival of the last batch; null once a batch gets no tint, or another log is shown, so no older batch is tinted again. */
   val current: StateFlow<Arrival?> = _current.asStateFlow()
 
-  /** The arrival of [batch] at [nowMs], or null when it gets no tint; it becomes [current] either way. */
+  /**
+   * The arrival of [batch] at [nowMs], or null when it gets no tint; it becomes [current] either
+   * way. A batch of markers alone is no batch of lines: the last arrival stays, still fading.
+   */
   @Synchronized
-  fun take(batch: List<LogLine>, nowMs: Long, following: Boolean): Arrival? = arrival(batch, nowMs, following).also { _current.value = it }
+  fun take(batch: List<LogLine>, nowMs: Long, following: Boolean): Arrival? {
+    if (batch.all { it.marker != null }) return null
+    return arrival(batch, nowMs, following).also { _current.value = it }
+  }
 
   /** Another log is shown (a container, a run, a history): its lines did not arrive. */
   fun clear() {
