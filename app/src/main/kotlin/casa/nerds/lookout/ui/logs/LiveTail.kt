@@ -152,7 +152,9 @@ class LiveTail(
   val lastLineAt: StateFlow<Instant?> = _lastLineAt.asStateFlow()
 
   private val jobs = HashMap<String, Job>()
-  private val incoming = Channel<LogLine>(Channel.UNLIMITED)
+
+  /** The lines of the log shown, batched by [batches]; each [start] has its own, so no line of a log cleared reaches the next. */
+  private var incoming = Channel<LogLine>(Channel.UNLIMITED)
   private var batches: Job? = null
   private var stoppedAt: Instant? = null
 
@@ -163,7 +165,8 @@ class LiveTail(
   fun start(sources: List<String>) {
     clear()
     _states.value = sources.associateWith { TailState.Live }
-    if (batches?.isActive != true) batches = scope.launch { incoming.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
+    val lines = Channel<LogLine>(Channel.UNLIMITED).also { incoming = it }
+    batches = scope.launch { lines.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
     sources.forEach { follow(it, reconnect = false) }
   }
 
@@ -180,9 +183,12 @@ class LiveTail(
     _states.update { it - source }
   }
 
-  /** Closes every stream and forgets them: another log is shown. */
+  /** Closes every stream and forgets them, with the lines still on their way: another log is shown. */
   fun clear() {
     stop()
+    batches?.cancel()
+    batches = null
+    incoming.close()
     stoppedAt = null
     away = 0
     _states.value = emptyMap()
@@ -229,6 +235,7 @@ class LiveTail(
   private fun follow(source: String, reconnect: Boolean) {
     val job =
       scope.launch {
+        val incoming = incoming
         var reopening = reconnect
         var attempt = 0
         while (true) {

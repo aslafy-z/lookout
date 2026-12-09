@@ -238,6 +238,22 @@ class LiveTailTest {
   }
 
   @Test
+  fun aClearedLogDeliversNothingToTheNextOne() = runTest {
+    // Another container, run or pod is shown while lines of the old streams wait in the batch.
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "old container"))
+    runCurrent()
+    f.tail.clear()
+    f.screen.clear()
+    f.tail.start(listOf("web"))
+    runCurrent()
+    advanceTimeBy(LiveTail.BATCH_MS + 50)
+    assertEquals(emptyList<String>(), f.screen.map { it.text })
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
