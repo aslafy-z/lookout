@@ -514,7 +514,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** Reads every container, or the one shown alone (else the one the pods name, else the first) when [all] is off. */
   fun setAll(all: Boolean) {
-    _state.update { if (all) it.copy(all = true, onlyContainer = null) else it.copy(all = false, container = it.onlyContainer ?: it.container ?: single, onlyContainer = null).runChecked() }
+    _state.update { (if (all) it.copy(all = true, onlyContainer = null) else it.copy(all = false, container = it.onlyContainer ?: it.container ?: single ?: it.allContainers.firstOrNull(), onlyContainer = null)).runChecked() }
     if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
   }
 
@@ -652,10 +652,16 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       viewModelScope.launch { deliver(listOf(LogMarker.line(stream.pod, LogMarker.Left(end), at, stream.container.takeIf { byContainer }))) }
       return
     }
-    // Its lines and chip stay with their color; the row and the count of pods say what streams now.
-    tail.remove(source)
-    starts.remove(source)
-    waiting.remove(source)
+    // Its lines and chip stay with their color; the row and the count of pods say what streams now. Its
+    // other streams that are down (a container that exited) will not hear of the deletion: they go too.
+    val gone = tail.states.value.filter { (k, state) -> k == source || LogStream.of(k).pod == stream.pod && state != TailState.Live }.keys
+    for (k in gone) {
+      tail.remove(k)
+      starts.remove(k)
+      waiting.remove(k)
+      restarts.remove(k)
+      revived.remove(k)
+    }
     if (!deleted.add(stream.pod)) return
     viewModelScope.launch { deliver(listOf(LogMarker.line(stream.pod, LogMarker.Left(end), at))) }
     order = order - stream.pod
@@ -766,7 +772,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val streams = if (s.previous) plan.read.filter { it.container == null || it.container in s.restarted } else plan.read
     loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
-        val tailLines = if (streams.size > 1) (TAIL / streams.size).coerceAtLeast(100) else TAIL
+        // As many lines a stream as the screen keeps of them all: a stream whose lines were all cut would read its whole run again when it opens.
+        val tailLines = if (streams.size > 1) (MAX_LINES / streams.size).coerceAtMost(TAIL) else TAIL
         val results =
           coroutineScope {
             streams.map { stream ->
