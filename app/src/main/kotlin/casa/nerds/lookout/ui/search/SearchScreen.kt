@@ -6,6 +6,7 @@ import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.ListSkeleton
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.runtime.mutableIntStateOf
@@ -182,7 +183,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     state.problem?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
-    if (state.query.isBlank()) {
+    // Right after a switch the index is still the cluster before's: beside a page, never under the new name.
+    val selectedKey = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+    if (beside && state.key != null && state.key != selectedKey) {
+      ListSkeleton(Modifier.weight(1f))
+    } else if (state.query.isBlank()) {
       // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.
       var allKinds by rememberSaveable { mutableStateOf(false) }
       var allNamespaces by rememberSaveable { mutableStateOf(false) }

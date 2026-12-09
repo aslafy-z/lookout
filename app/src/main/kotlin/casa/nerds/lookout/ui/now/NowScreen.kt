@@ -179,6 +179,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
   val imports = rememberConfigImports { notice = it }
   var snoozing by remember { mutableStateOf<SnoozeTarget?>(null) }
   var showSnoozed by remember { mutableStateOf(false) }
+  val selectedKey = app.clusters.selected.collectAsStateWithLifecycle().value?.key
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     if (note != null) {
@@ -204,6 +205,8 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
           }
         // On a large screen the list has its shape from the first frame, beside the page's.
         NowUiState.Starting -> if (LocalPane.current.large) ListSkeleton()
+        // Right after a switch the state is still the cluster before's: beside a page, never under the new name.
+        is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
             NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true })
@@ -353,7 +356,8 @@ private fun NowContent(
   val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val entries = s.list?.entries.orEmpty()
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
-  OfferRest(s.key, settled = s.list != null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
+  // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
+  OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(if (pane.compact) 0.dp else 12.dp)) {
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {

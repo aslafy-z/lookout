@@ -203,14 +203,14 @@ fun LookoutApp() {
   // The cluster a link switched to: the pages it opened are of that cluster already.
   var linkSwitch by remember { mutableStateOf<String?>(null) }
   // Another cluster: in two panes the pages still open, a docked log above all, read the one left.
-  // They close; Settings and the clusters' pages stay, a phone never has others open here.
+  // They close; Settings and the clusters' pages stay, a phone never has others open here. What
+  // the lists offered at rest is kept by cluster: back on a cluster, its page shows at once.
   val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.key
   panes.cluster = inUse
   var lastCluster by rememberSaveable { mutableStateOf(inUse) }
   LaunchedEffect(inUse) {
     if (lastCluster != null && inUse != lastCluster && screen.twoPanes && inUse != linkSwitch) {
       backStack.closeClusterPages()
-      panes.rest.clear()
     }
     linkSwitch = null
     lastCluster = inUse

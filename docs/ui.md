@@ -415,9 +415,14 @@ The page shown keeps its place while it is still a row of the list, and
 gives way to another only 1.5 s after the list stopped naming it, so a
 list that changes as a query is typed or as events come does not turn
 the pane over. It reads with the lists on screen, not ahead of them as a
-page the person opened does. What a list offers is the cluster's: a switch
-to another cluster closes the pages still open, a docked log above all,
-and leaves Settings and the clusters' pages. A shell open beside the list
+page the person opened does. What a list offers is the cluster's, kept
+per cluster: a switch to another cluster closes the pages still open, a
+docked log above all, and leaves Settings and the clusters' pages. Until
+the list holds the new cluster's rows it is its skeleton (`ListSkeleton`),
+never the cluster before under the new name, and the pane beside it shows
+what that list offered when the cluster was last in use, else the page's
+skeleton; the cluster's page comes only once the list has read and has no
+row (a snapshot of an earlier run is no read). A shell open beside the list
 is asked about first: the switch would cut it.
 
 Only a tab can stand alone on the left: any other list opens on the right
