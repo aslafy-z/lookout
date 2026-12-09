@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +54,27 @@ fun metricsSource(): MetricsSource {
   if (rememberMetricsStore() != null) return MetricsSource.STORE
   return if (hasMetricsServer()) MetricsSource.SERVER else MetricsSource.NONE
 }
+
+/**
+ * The source of metrics a page offers its Metrics tab for: [metricsSource] once what decides it
+ * is read (the integrations found, the cluster's catalog), until then the one last found for the
+ * cluster, so the tab does not come in late and push the tabs after it aside.
+ */
+@Composable
+fun offeredMetricsSource(): MetricsSource {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return MetricsSource.NONE
+  val known by app.integrations.known.collectAsStateWithLifecycle()
+  val catalog by app.data(cluster).catalog.collectOnPage()
+  val live = metricsSource()
+  val last = remember(cluster.key) { app.integrations.lastMetrics(cluster.key)?.let { n -> MetricsSource.entries.firstOrNull { it.name == n } } }
+  val settled = metricsSettled(live, found = known.cluster == cluster.key && known.found != null, catalogRead = catalog.value != null)
+  LaunchedEffect(cluster.key, live, settled) { if (settled) app.integrations.keepMetrics(cluster.key, live.name) }
+  return if (settled) live else last ?: live
+}
+
+/** Whether [live] is the cluster's source of metrics: a store is found, or both the integrations ([found]) and the catalog ([catalogRead]) are read. */
+internal fun metricsSettled(live: MetricsSource, found: Boolean, catalogRead: Boolean): Boolean = live == MetricsSource.STORE || found && catalogRead
 
 /** Whether the cluster serves metrics-server, which tells what a node or a pod uses now. */
 @Composable

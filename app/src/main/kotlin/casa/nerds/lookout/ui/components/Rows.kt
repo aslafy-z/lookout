@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,27 +89,36 @@ fun Modifier.rowLine(edge: Dp, target: Modifier): Modifier = widen(edge).then(ta
  * edges are past the row's own bounds. [leading] is a [KindColumn] or a health glyph, [content]
  * the name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A
  * row that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
- * unfold passes [Alignment.Top], so its glyph stays by its name.
+ * unfold passes [Alignment.Top], so its glyph stays by its name. The row whose page shows in the
+ * pane beside the list is [selected]: its whole line is marked, as it is pressed. [gap] parts
+ * the leading column, the content and the trailing one; [inset] keeps them from the row's ends.
  */
 @Composable
 fun ListRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  selected: Boolean = false,
   edge: Dp = 16.dp,
+  gap: Dp = 12.dp,
+  inset: Dp = 8.dp,
   verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
   leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Row(
-    modifier.fillMaxWidth().rowLine(edge, Modifier.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
-    verticalAlignment = verticalAlignment,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    leading?.invoke()
-    Column(Modifier.weight(1f), content = content)
-    trailing?.invoke(this)
+  val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
+  val color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current
+  CompositionLocalProvider(LocalContentColor provides color) {
+    Row(
+      modifier.fillMaxWidth().rowLine(edge, mark.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = inset, end = if (trailing != null) 0.dp else inset, top = 8.dp, bottom = 8.dp),
+      verticalAlignment = verticalAlignment,
+      horizontalArrangement = Arrangement.spacedBy(gap),
+    ) {
+      leading?.invoke()
+      Column(Modifier.weight(1f), content = content)
+      trailing?.invoke(this)
+    }
   }
 }
 

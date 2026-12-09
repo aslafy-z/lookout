@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.navigation.isSelected
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +155,8 @@ internal fun LazyListScope.compactFleet(
       val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
       item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
     }
-    val open: (FleetMachine) -> Unit = { m -> navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }
+    val target: (FleetMachine) -> MachineKey = { m -> MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name) }
+    val open: (FleetMachine) -> Unit = { m -> navigate(target(m)) }
     val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)
     if (grid) {
       itemsIndexed(shown.chunked(columns), key = { i, _ -> "c-${group.key}-$i" }, contentType = { _, _ -> "cells" }) { _, cells -> CellRow(cells, open) }
@@ -161,7 +164,7 @@ internal fun LazyListScope.compactFleet(
       itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
         Column {
           if (i > 0) Hairline()
-          CompactRow(m) { open(m) }
+          CompactRow(m, isSelected(target(m))) { open(m) }
         }
       }
       val rest = group.machines.size - shown.size
@@ -172,10 +175,12 @@ internal fun LazyListScope.compactFleet(
 
 /**
  * The header of a group: the glyph of its worst machine, its name, how many of its machines are
- * ready, and under the name how many need a look, by rank. A tap folds or unfolds it.
+ * ready, and under the name how many need a look, by rank. A tap folds or unfolds it. In a compact
+ * list it is the glyph, the name and the count on one line: the glyph says the worst.
  */
 @Composable
 private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
+  val compact = LocalPane.current.compact
   val counts = group.machines.groupingBy { it.rank }.eachCount()
   val trouble =
     listOfNotNull(
@@ -187,10 +192,15 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
   ListRow(
     onClick = onClick,
     modifier = Modifier.padding(top = 8.dp),
+    edge = listEdge(),
     leading = { HealthGlyph(group.worst.health) },
     trailing = {
-      Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+      if (compact) {
+        Text(stringResource(R.string.fleet_ready_count, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+      } else {
+        Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+      }
     },
   ) {
     val name = group.name
@@ -207,9 +217,11 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
       fontFamily = if (name != null) Mono else null,
       style = MaterialTheme.typography.titleSmall,
       maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+      softWrap = false,
+      // A name of the cluster is cut in its middle, where names differ; words at their end.
+      overflow = if (compact && name != null) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
     )
-    if (trouble.isNotEmpty()) Text(trouble, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    if (trouble.isNotEmpty() && !compact) Text(trouble, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
   }
 }
 
@@ -220,6 +232,7 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
     Hairline()
     ListRow(
       onClick = onClick,
+      edge = listEdge(),
       leading = { Spacer(Modifier.width(12.dp)) },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(90f)) },
     ) {
@@ -233,13 +246,17 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
  * one ([why]). A tap opens its page, which has the rest.
  */
 @Composable
-private fun CompactRow(m: FleetMachine, onClick: () -> Unit) {
+private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) {
   val why = why(m)
+  // In a narrow pane the one thing to know goes under the name, which keeps the width.
+  val narrow = LocalPane.current.compact
   ListRow(
     onClick = onClick,
+    selected = selected,
+    edge = listEdge(),
     leading = { HealthGlyph(m.rank.health) },
     trailing = {
-      if (why != null) {
+      if (why != null && !narrow) {
         Text(
           why.text,
           style = MaterialTheme.typography.labelMedium,
@@ -251,9 +268,16 @@ private fun CompactRow(m: FleetMachine, onClick: () -> Unit) {
       }
     },
   ) {
-    Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(m.name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+    if (why != null && narrow) {
+      Text(why.text, style = MaterialTheme.typography.bodySmall, color = if (why.failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
+
+/** How far the edges of the Machines list are past its rows: its side padding, narrower in a compact pane. */
+@Composable
+private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 
 /** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
 private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)

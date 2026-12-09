@@ -13,7 +13,7 @@ import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
@@ -61,7 +61,7 @@ private fun MimirTenantSheet(current: String, onSave: (String) -> Unit, onDone: 
     onSave(tenant)
     onDone()
   }
-  ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.mimir_tenant_title), style = MaterialTheme.typography.headlineSmall)
       Text(stringResource(R.string.mimir_tenant_hint, Mimir.TENANT_HEADER, Mimir.DEFAULT_TENANT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

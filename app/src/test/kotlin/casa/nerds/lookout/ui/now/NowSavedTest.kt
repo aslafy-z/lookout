@@ -2,8 +2,17 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.store.SavedOwner
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,8 +55,68 @@ class NowSavedTest {
     assertTrue(back.saved.isEmpty())
   }
 
+  @Test
+  fun aSnapshotKeepsTheTilesItHoldsAReadingFor() {
+    val tiles = snapshot.copy(summary = NowSummary(apps = 7, cephHealth = "OK", etcdMembers = 3, helmReleases = 3)).withSavedTiles()
+    assertTrue(tiles.argo && tiles.ceph && tiles.helmOn && tiles.etcd != null)
+    assertFalse("no NodePool read", tiles.karpenterOn)
+    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().argo)
+    assertFalse("found since: Argo CD turned off", snapshot.copy(summary = NowSummary(apps = 7), integrationsFound = true).withSavedTiles().argo)
+    assertTrue("etcd waits for the nodes, not the integrations", snapshot.copy(integrationsFound = true).withSavedTiles().etcd != null)
+  }
+
   private companion object {
     const val SAVED = 1_000_000L
     const val READ = 2_000_000L
+  }
+
+  @Test
+  fun aFailingWorkloadNamesItsSavedOwnerUntilArgoCdIsReadAgain() {
+    val web = WorkloadRef("Deployment", "shop", "web")
+    val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
+    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
+    val owner = Owner(OwnerKind.ARGO_APP, "shop", app)
+    val read = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), owners = mapOf(web to owner, WorkloadRef("Deployment", "shop", "fine") to owner))
+    assertEquals("only the failing workloads' owners are kept", listOf(SavedOwner(web, app)), read.ownersToSave())
+    val cold = snapshot.copy(core = listOf(failing), savedOwners = mapOf(web to owner))
+    assertEquals(owner, cold.withSavedOwners().owners[web])
+    assertTrue("read again: the apps say", cold.read(NowPart.GIT_OPS).withSavedOwners().owners.isEmpty())
+    assertTrue("Argo CD found gone", cold.copy(integrationsFound = true, argo = false).withSavedOwners().owners.isEmpty())
+  }
+
+  @Test
+  fun aSaveBeforeArgoCdAnswersAgainKeepsTheSnapshotsOwners() {
+    val web = WorkloadRef("Deployment", "shop", "web")
+    val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
+    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
+    val owner = Owner(OwnerKind.ARGO_APP, "shop", app)
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)
+    assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())
+    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.GIT_OPS).ownersToSave().isEmpty())
+  }
+
+  @Test
+  fun aPodsTableLineKeepsTheSchedulersMessageShownUntilThePodIsReadWhole() {
+    val frigate = WorkloadRef("Deployment", "home", "frigate")
+    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 3 Insufficient memory.", emptyList())
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val lines = cold.assessed(listOf(said.copy(message = null)), 2_000_000L, failedMeanwhile = false)
+    assertEquals("the table lines", listOf(said), lines.core)
+    val whole = lines.assessed(listOf(said.copy(message = "0/6 nodes are available: 6 Insufficient memory.")), 2_001_000L, failedMeanwhile = false)
+    assertEquals("the pod read whole", "0/6 nodes are available: 6 Insufficient memory.", (whole.core?.single() as AttentionItem.Unschedulable).message)
+    val other = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "other"), null, emptyList())
+    assertEquals("another workload has nothing to keep", listOf(other), whole.assessed(listOf(other), 2_002_000L, failedMeanwhile = false).core)
+  }
+
+  @Test
+  fun aReplacedPodDoesNotKeepTheMessageOfThePodBefore() {
+    val frigate = WorkloadRef("Deployment", "home", "frigate")
+    val old = KubePod(PodMeta(name = "frigate-6d9f-abcde", namespace = "home"))
+    val replaced = KubePod(PodMeta(name = "frigate-7c41-fghij", namespace = "home"))
+    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 6 Insufficient cpu.", listOf(old))
+    val shown = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), readAt = 1_000_000L)
+    val next = shown.assessed(listOf(AttentionItem.Unschedulable(frigate, null, listOf(replaced))), 2_000_000L, failedMeanwhile = false)
+    assertNull((next.core?.single() as AttentionItem.Unschedulable).message)
   }
 }

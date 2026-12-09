@@ -47,9 +47,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.DockActions
+import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
+import casa.nerds.lookout.kube.LogContainer
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.navigation.OwnerLink
@@ -97,41 +101,48 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
   val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now)
 
+  val docked = LocalDock.current?.expanded == false
+  val pods = if (state.history) state.shownPods else state.allPods
+  val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
+  val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
+  val about = listOfNotNull(what, key.namespace, state.container, from).joinToString(" · ")
+  // More pods than are followed: which ones are, and how to read another.
+  val some = if (!state.history && state.allPods.size > state.pods.size) stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size) else null
+  // Why there is no live log to go back to.
+  val gone = if (state.gone) stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()) else null
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
-      Column(Modifier.weight(1f)) {
-        Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
-        val pods = if (state.history) state.shownPods else state.allPods
-        val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
-        val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
-        Text(listOfNotNull(what, key.namespace, state.container, from).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Why there is no live log to go back to.
-        // More pods than are followed: which ones are, and how to read another.
-        if (!state.history && state.allPods.size > state.pods.size) {
-          Text(stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // In the dock the name, the controls and the filter share one header row, which the dock is dragged by.
+    if (!docked) {
+      Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PageBack(onBack)
+        Column(Modifier.weight(1f)) {
+          Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+          Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          some?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          OwnerLinks(state.belongs, navigate)
+          gone?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
         }
-        OwnerLinks(state.belongs, navigate)
-        if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
+        DockActions()
       }
     }
-    val pods = state.shownPods
+    val shownPods = state.shownPods
     val window = state.window.label
-    // Containers get their own line: which one is read matters more than the other filters.
-    if (state.containers.size > 1) {
+    val containerChip: @Composable (LogContainer) -> Unit = { c ->
+      FilterChip(
+        selected = c.name == state.container,
+        onClick = { viewModel.pickContainer(c.name) },
+        label = {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(c.name, fontFamily = Mono)
+            roleLabel(c.role)?.let { Text(stringResource(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          }
+        },
+      )
+    }
+    // Containers get their own line: which one is read matters more than the other filters. In the dock they lead the chips.
+    if (state.containers.size > 1 && !docked) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        items(state.containers, key = { "c-${it.name}" }) { c ->
-          FilterChip(
-            selected = c.name == state.container,
-            onClick = { viewModel.pickContainer(c.name) },
-            label = {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.name, fontFamily = Mono)
-                roleLabel(c.role)?.let { Text(stringResource(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-              }
-            },
-          )
-        }
+        items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
       }
     }
     LogPane(
@@ -144,8 +155,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       // A history is read back, never followed.
       onFollow = if (state.history) null else viewModel::toggleFollow,
       followEnabled = !state.previous,
-      sources = if (pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(pods.indexOf(it)) } else null,
-      modifier = Modifier.weight(1f).padding(top = 8.dp),
+      sources = if (shownPods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(shownPods.indexOf(it)) } else null,
+      modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
       exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       onRetry = viewModel::retry,
@@ -172,7 +183,13 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               },
             more = if (state.older == Older.MORE || state.older == Older.LOADING) viewModel::loadOlder else null,
           ),
+      head =
+        if (!docked) null
+        else {
+          { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), links = state.belongs, navigate = navigate, subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
+        },
       chips = {
+        if (docked && state.containers.size > 1) items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
         // What is gone has no live log to go back to: its history is the screen, not a choice.
         if (state.store != null && !state.gone) {
           item(key = "history") { FilterChip(selected = state.history, onClick = { viewModel.setHistory(!state.history) }, label = { Text(stringResource(R.string.logs_history)) }) }
@@ -186,8 +203,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
           }
         }
-        if (pods.size > 1) {
-          items(pods, key = { "pod-$it" }) { pod ->
+        if (shownPods.size > 1) {
+          items(shownPods, key = { "pod-$it" }) { pod ->
             FilterChip(
               selected = state.onlyPod == pod,
               onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
@@ -196,7 +213,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                 when (tailStates[pod]) {
                   is TailState.Failed -> HealthGlyph(Health.WARN)
                   is TailState.Ended -> HealthGlyph(Health.FAIL)
-                  else -> Box(Modifier.size(8.dp).background(podColor(pods.indexOf(pod)), CircleShape))
+                  else -> Box(Modifier.size(8.dp).background(podColor(shownPods.indexOf(pod)), CircleShape))
                 }
               },
               label = { Text(shortPod(pod), fontFamily = Mono) },
