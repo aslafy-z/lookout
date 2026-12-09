@@ -968,7 +968,9 @@ What stays out of the bar:
   two steps show once something is typed. On a YAML tab it shares its row
   with the copy of the YAML (and Show, for a masked one), which leave the
   row to the count and the steps while something is typed.
-- **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
+- **The YAML editor** (`YamlEditor`) covers the window, Close in its header;
+  in a book posture it keeps to the half of the pane that opened it, full
+  height, the other half dimmed (a tap there is Close).
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
   the thumb is. What is wrong with the text shows in one line above the row.

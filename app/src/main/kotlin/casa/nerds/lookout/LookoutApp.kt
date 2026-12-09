@@ -225,7 +225,7 @@ fun LookoutApp() {
   val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   // A config from another app asked from no pane: the middle of the window, or the right half of a fold.
   val fold = screen.foldSpan
-  val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold)
+  val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold, book = screen.foldHalfOpened)
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
   // Read when asked, not when composed: a lambda kept by a page (navigateFrom) outlives a cluster switch.
@@ -309,7 +309,7 @@ fun LookoutApp() {
     ) {
       // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
       if (screen.pending) return@Navigation
-      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan), LocalImportSpan provides importSpan) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan, book = screen.foldHalfOpened), LocalImportSpan provides importSpan) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes
@@ -493,7 +493,7 @@ fun LookoutApp() {
   LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value.isEmpty()) importSpan.value = null }
   // Its confirmation sheet opens over the shell's pane: the right half of a fold, else the window.
   shellExit?.takeIf { !locked }?.let { exit ->
-    CompositionLocalProvider(LocalPane provides PaneInfo(span = if (screen.twoPanes) (fold?.second ?: 0.dp) to windowWidth else null, fold = fold)) {
+    CompositionLocalProvider(LocalPane provides PaneInfo(span = if (screen.twoPanes) (fold?.second ?: 0.dp) to windowWidth else null, fold = fold, book = screen.foldHalfOpened)) {
     ClosingShell(
       exit.shell,
       exit.switchTo?.let { clusterName(it) },
