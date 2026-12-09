@@ -1913,7 +1913,12 @@ own tool does:
   eviction. Each Eviction carries the pod's UID as a precondition, so a pod
   that took the name since the plan is never evicted in its place. The node
   stays cordoned afterwards. Once something was sent the sheet closes with
-  its button only. A drain lives as long as its sheet: closing the app or
+  its button only, and the page's action bar says how the drain ended: in
+  the OK color only when every pod is gone; amber when some left and others
+  did not, with how many are left and why (held by a PodDisruptionBudget,
+  refused, still stopping, not evicted); red when none left the node or the
+  run stopped before the cordon, in the API server's words then. A drain
+  before a Talos reboot that stopped there is told the same way. A drain lives as long as its sheet: closing the app or
   turning the phone ends it where it is, and Drain again goes on from
   there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named

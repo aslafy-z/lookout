@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -71,6 +72,7 @@ import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -114,7 +116,8 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val data = rememberClusterData()
   val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
   val page = LocalPageReads.current
@@ -160,6 +163,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
+  // How the last drain ended, for the color of its notice; null for any other notice.
+  var drained by remember { mutableStateOf<DrainOutcome.Kind?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
@@ -333,13 +338,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
               detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
             )
-        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice)
+        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice, failed = drained == DrainOutcome.Kind.FAILED, partial = drained == DrainOutcome.Kind.PARTIAL)
       }
     }
   }
   val done: (String?) -> Unit = { message ->
     if (message != null) {
       notice = message
+      drained = null
       viewModel.refresh()
     }
   }
@@ -358,9 +364,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
   if (draining) {
-    DrainSheet(key.name) { message ->
+    DrainSheet(key.name) { outcome ->
       draining = false
-      done(message)
+      // Closed with nothing sent: the last notice stays as it was, with its color.
+      if (outcome != null) {
+        done(outcome.notice.resolve(context.resources))
+        drained = outcome.kind
+      }
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
@@ -383,9 +393,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       key.name,
       guarded = (op is TalosOp.Reboot && !worker) || (op is TalosOp.ServiceRestart && op.service == ETCD),
       drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
-    ) { answer ->
+    ) { answer, drainKind ->
       talosOp = null
-      if (answer != null) notice = answer
+      if (answer != null) {
+        notice = answer
+        drained = drainKind
+      }
     }
   }
   if (debugShell) {
