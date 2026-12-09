@@ -146,7 +146,7 @@ class NodeDrainTest {
   }
 
   @Test
-  fun aFailedOrStoppedReReadIsTriedAgainByTheNextRun() = runTest {
+  fun aFailedReReadIsTriedAgainByTheNextRun() = runTest {
     val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
     var fail = true
     var reads = 0
@@ -167,8 +167,10 @@ class NodeDrainTest {
     fail = false
     d.run(withBare = false, freshProof())
     assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
-    // Read once it answered: a third run reads no more.
+    // Read once it answered: a third run reads no more, and the node is cordoned once.
+    val answered = reads
     d.run(withBare = false, freshProof())
+    assertEquals(answered, reads)
     assertEquals(1, sent.count { it.first == WriteAction.Cordon("n1", cordon = true) })
   }
 
