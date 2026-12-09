@@ -119,6 +119,19 @@ class NodeDrainTest {
   }
 
   @Test
+  fun aPodThatLandedAfterThePlanIsEvictedToo() = runTest {
+    val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
+    val d = drain()
+    d.plan()
+    // Scheduled on the node between the sheet's plan and the cordon: the plan is read again once the node is cordoned.
+    plan = plan.copy(pods = plan.pods + late)
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
+    assertEquals(DrainStep.GONE, d.state.value.step(late))
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
   fun theRunCordonsThenEvictsInOrderAndWaitsForThePodsToGo() = runTest {
     there = ArrayDeque(listOf(setOf("u-web", "u-api", "u-lonely", "u-proxy"), setOf("u-api", "u-lonely", "u-proxy"), setOf("u-lonely", "u-proxy")))
     val d = drain()

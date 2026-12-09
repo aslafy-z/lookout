@@ -198,10 +198,13 @@ class NodeDrain(
   suspend fun run(withBare: Boolean, proof: Proof?) = confirm(proof) { confirmed -> run(withBare, confirmed) }
 
   private suspend fun run(withBare: Boolean, confirmed: Confirmed) {
-    val plan = _state.value.plan ?: plan()
+    var plan = _state.value.plan ?: plan()
     if (!_state.value.cordoned) {
       val _ = write(WriteAction.Cordon(node, cordon = true), false, confirmed)
       _state.update { it.copy(cordoned = true) }
+      // Read again once cordoned, when nothing lands on the node any more: a pod scheduled since the
+      // sheet read its plan goes too, as kubectl's drain, which lists the pods after the cordon.
+      plan = withLate(plan)
     }
     val targets = plan.targets(withBare)
     while (true) {
@@ -212,6 +215,25 @@ class NodeDrain(
       val there = podsThere()
       _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
     }
+  }
+
+  /**
+   * [plan] with the pods the node holds now that it did not: the plan's own pods keep their place
+   * and their checks. A read that fails leaves the plan as the sheet showed it.
+   */
+  private suspend fun withLate(plan: DrainPlan): DrainPlan {
+    val known = plan.pods.map { it.uid }.toSet()
+    val now =
+      try {
+        readPlan()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        return plan
+      }
+    val late = now.pods.filter { it.uid !in known }
+    if (late.isEmpty()) return plan
+    return plan.copy(pods = plan.pods + late).also { grown -> _state.update { it.copy(plan = grown) } }
   }
 
   private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
