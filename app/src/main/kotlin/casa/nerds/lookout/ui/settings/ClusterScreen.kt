@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.settings
 
 import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +58,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -474,7 +474,7 @@ private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
 @Composable
 private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
-  val pods by produceState(Loaded<List<NodeShellPod>>(), cluster.key) { data.nodeShellPods().state.collect { value = it } }
+  val pods by remember(data) { data.nodeShellPods() }.collectOnPage()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   var deleting by remember { mutableStateOf<NodeShellPod?>(null) }
   val scope = rememberCoroutineScope()
