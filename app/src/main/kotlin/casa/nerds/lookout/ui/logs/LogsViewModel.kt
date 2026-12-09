@@ -649,6 +649,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     if (!tagged && !byContainer || !tagged && end == TailEnd.Deleted) return
     val at = (end as? TailEnd.Exited)?.at?.plusMillis(SECOND_END) ?: Instant.now()
     if (end != TailEnd.Deleted) {
+      // The one pod of a log that tags none: its last row says it.
+      if (!byContainer && _state.value.pods.size <= 1) return
       viewModelScope.launch { deliver(listOf(LogMarker.line(stream.pod, LogMarker.Left(end), at, stream.container.takeIf { byContainer }))) }
       return
     }
