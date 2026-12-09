@@ -1045,4 +1045,17 @@ class LiveTailTest {
     assertEquals(listOf("a1", "a2", "p1", "p2"), screen.map { it.text }.sorted())
     assertEquals(1, tail.reconnected.value?.away)
   }
+
+  @Test
+  fun aPodWhoseContainersAllEndedShowsTheOneThatEndedInError() {
+    val ok = TailState.Ended(TailEnd.Exited(0, t0))
+    val bad = TailState.Ended(TailEnd.Exited(1, t0))
+    // Whichever comes first, a container that failed marks its pod.
+    assertEquals(bad, podState(mapOf("job-a/uploader" to ok, "job-a/report" to bad), "job-a"))
+    assertEquals(ok, podState(mapOf("job-a/uploader" to ok, "job-a/report" to ok), "job-a"))
+    // One still live: no mark.
+    assertNull(podState(mapOf("job-a/uploader" to ok, "job-a/report" to TailState.Live), "job-a"))
+    assertTrue(endedWell(TailEnd.Exited(0, null)))
+    assertFalse(endedWell(TailEnd.Exited(1, null)))
+  }
 }
