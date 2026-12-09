@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlinx.coroutines.flow.drop
@@ -76,6 +77,12 @@ data class LogLine(
    * which a pod log's resume and a line's identity in the list rely on; [Resume] compares it itself.
    */
   val stamp: String? = null,
+  /**
+   * Which line this is, unique in the process: a list keys its rows on it, so a row keeps its
+   * state as lines come. Kept by [copy] (a line read apart is the same line), left out of [equals]
+   * (a line a stream sends again is the same as the one shown).
+   */
+  val seq: Long = SEQ.incrementAndGet(),
 ) {
   override fun equals(other: Any?): Boolean =
     this === other ||
@@ -94,6 +101,8 @@ data class LogLine(
     get() = if (fields.isEmpty()) text else "$text $fieldText".trim()
 
   companion object {
+    private val SEQ = java.util.concurrent.atomic.AtomicLong()
+
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -374,6 +383,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
 
+  private val arrivals = Arrivals()
+
+  /** The last batch of live lines that came while followed, for its brief tint; none since a batch that gets no tint. */
+  val arrival: StateFlow<Arrival?> = arrivals.current
+
   /** Whether the screen is in the foreground: streams are opened again only then. */
   private var foreground = true
 
@@ -480,6 +494,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
    */
   private fun loadHistory(asked: Boolean = false) {
     tail.clear()
+    arrivals.clear()
     watchJob?.cancel()
     loadJob?.cancel()
     val now = Instant.now()
@@ -672,6 +687,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** The lines of the pods, container and run picked, read again; [asked] as for [loadHistory]. */
   private fun reload(asked: Boolean = false) {
     tail.clear()
+    arrivals.clear()
     watchJob?.cancel()
     // A load still on its way reads another container or run: its lines must not land after this one's.
     loadJob?.cancel()
@@ -786,6 +802,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private suspend fun deliver(batch: List<LogLine>) =
     withContext(Dispatchers.Default) {
       _state.update { it.received(batch, MAX_LINES) }
+      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow)
     }
 
   private companion object {

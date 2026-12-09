@@ -11,9 +11,20 @@ class LogView(
   val errors: Int,
   /** Whether the log is written in JSON or logfmt, so reading it apart can be offered. */
   val structured: Boolean,
+  /** The key of the row of each line of [shown]: its id, which stays as lines come; a line there again gets one of its own. */
+  val keys: List<Any> = keys(shown),
 ) {
   companion object {
     val EMPTY = LogView(emptyList(), emptyList(), 0, false)
+
+    /** The row keys of [lines]: each line's id, and for the same line again, the id and how many times it came. */
+    fun keys(lines: List<LogLine>): List<Any> {
+      val times = HashMap<Long, Int>()
+      return lines.map { line ->
+        val n = times.merge(line.seq, 1, Int::plus) ?: 1
+        if (n == 1) line.seq else "${line.seq}/$n"
+      }
+    }
   }
 }
 
@@ -35,7 +46,8 @@ class LogReader {
     val readable = if (structured && !raw) lines.map { kept.getValue(it) } else lines
     val matching = LogLine.filter(readable, filter)
     val errors = matching.count { it.isError }
-    return LogView(lines, if (errorsOnly) matching.filter { it.isError } else matching, errors, structured)
+    val shown = if (errorsOnly) matching.filter { it.isError } else matching
+    return LogView(lines, shown, errors, structured)
   }
 
   private companion object {

@@ -1,5 +1,23 @@
 package casa.nerds.lookout.ui.logs
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.DisposableEffect
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.State
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -111,6 +129,7 @@ fun LogPane(
   reading: String? = null,
   onRetry: (() -> Unit)? = null,
   onPause: (() -> Unit)? = null,
+  arrival: StateFlow<Arrival?>? = null,
   tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
@@ -129,10 +148,17 @@ fun LogPane(
   val structured = view.structured
   val errors = view.errors
   val shown = view.shown
+  // Taken with the lines shown: the key lambda runs at measure, when a newer view may be out.
+  val keys = view.keys
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
+  // With animations off (the system's "Remove animations"), arrivals get no tint.
+  val motion = animationsOn()
+  // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
+  val arrivals = (arrival ?: NO_ARRIVAL).collectAsStateWithLifecycle()
+  val arrived = remember(arrivals, motion) { derivedStateOf { arrivals.value.takeIf { motion } } }
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
@@ -250,7 +276,8 @@ fun LogPane(
             ) {
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
-              itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth) }
+              // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -353,6 +380,28 @@ private fun timeColumn(chars: Int): Dp {
   return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
 }
 
+/** Whether the system's animations are on (an animator duration scale above 0), followed while shown: the setting can change with the screen open. */
+@Composable
+private fun animationsOn(): Boolean {
+  val resolver = LocalContext.current.contentResolver
+  val read = { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+  var on by remember(resolver) { mutableStateOf(read()) }
+  DisposableEffect(resolver) {
+    val observer =
+      object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+          on = read()
+        }
+      }
+    resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+    onDispose { resolver.unregisterContentObserver(observer) }
+  }
+  return on
+}
+
+/** The arrivals of a log that has none to tell. */
+private val NO_ARRIVAL: StateFlow<Arrival?> = MutableStateFlow(null)
+
 /** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L
 
@@ -360,13 +409,30 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: State<Arrival?>) {
   line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   var open by remember { mutableStateOf(false) }
+  // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
+  // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
+  val fade = remember(line) { Animatable(0f) }
+  LaunchedEffect(line) {
+    snapshotFlow { arrived.value?.takeIf { line in it } }
+      .filterNotNull()
+      .distinctUntilChanged { a, b -> a.id == b.id }
+      .collectLatest { arrival ->
+        // A row that comes into view after its batch came fades from where the batch is now.
+        val left = Arrivals.FADE_MS - (SystemClock.uptimeMillis() - arrival.at)
+        if (left <= 0) return@collectLatest
+        fade.snapTo(left.toFloat() / Arrivals.FADE_MS)
+        fade.animateTo(0f, tween(left.toInt()))
+      }
+  }
+  val tint = MaterialTheme.colorScheme.surfaceContainerHighest
   val error = line.isError
   Row(
     Modifier.fillMaxWidth()
       .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+      .drawBehind { if (fade.value > 0f) drawRect(tint, alpha = fade.value) }
       .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
       .padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.logs.Arrival
+import casa.nerds.lookout.ui.logs.Arrivals
+import casa.nerds.lookout.ui.logs.OpeningReplay
+import android.os.SystemClock
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.ui.logs.TailEnd
 import casa.nerds.lookout.ui.logs.RECONNECTED_MS
@@ -84,12 +88,17 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
   val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
   val settled: StateFlow<Boolean> = tail.settled
+  private val arrivals = Arrivals()
+  private val replay = OpeningReplay()
+  val arrival: StateFlow<Arrival?> = arrivals.current
   private var foreground = true
 
   init {
     tail.start(listOf(SOURCE))
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
     viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
+    // A stream opening again replays first: its first batch is no arrival.
+    viewModelScope.launch { tail.states.collect { states -> if (states.values.any { it is TailState.Reconnecting }) replay.reopened() } }
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
@@ -125,9 +134,12 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       .map(parse)
       .flowOn(Dispatchers.Default)
 
-  private suspend fun deliver(batch: List<LogLine>) =
+  private suspend fun deliver(batch: List<LogLine>): Unit =
     withContext(Dispatchers.Default) {
       _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
+      // The replay a stream starts with is the recent lines, not lines arriving.
+      val now = SystemClock.uptimeMillis()
+      arrivals.take(batch, now, _state.value.follow && replay.over(now, tail.settled.value))
     }
 
   private companion object {
@@ -173,6 +185,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       follow = state.follow,
       onFollow = vm::toggleFollow,
       onPause = vm::toggleFollow,
+      arrival = vm.arrival,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, onRetry = vm::reconnect) } },
       modifier = Modifier.weight(1f),
       // Kernel messages have no service: the file says what they are, as talosctl names them.

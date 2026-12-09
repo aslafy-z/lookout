@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -148,12 +149,14 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       // A history is read back, never followed.
       onFollow = if (state.history) null else viewModel::toggleFollow,
       followEnabled = !state.previous,
-      sources = if (shownPods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(shownPods.indexOf(it)) } else null,
+      // The same while the pods are: a line's row then recomposes only when its line changes.
+      sources = remember(shownPods, state.onlyPod) { if (shownPods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(shownPods.indexOf(it)) } else null },
       modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
       exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       onRetry = viewModel::retry,
       onPause = viewModel::toggleFollow,
+      arrival = viewModel.arrival,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, onRetry = viewModel::reconnect, podName = ::shortPod) } },
       reading =
         when {
