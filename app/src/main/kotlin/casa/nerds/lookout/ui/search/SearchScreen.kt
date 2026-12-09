@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -121,6 +122,12 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   // A compact list is its rows, the pinned and recent objects or what was found: the menu of kinds and namespaces belongs to the full width.
   val compact = LocalPane.current.compact
   val side = if (compact) 4.dp else 16.dp
+  // A compact list cuts names in their middle: two of one kind that would read alike show where they part.
+  val told =
+    remember(compact, state.hits, pins, recents) {
+      if (!compact) emptyMap()
+      else (state.hits.map { it.obj.kind to it.obj.name } + (pins + recents).map { it.kind to it.name }).groupBy({ it.first }, { it.second }).flatMap { (kind, names) -> toldApart(names).map { (name, shown) -> (kind to name) to shown } }.toMap()
+    }
   LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
   OfferRest(state.key, settled = !state.indexing || state.problem != null, state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
@@ -195,7 +202,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             )
         }
         if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
-        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
+        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
         if (state.kinds.isNotEmpty() && !compact) {
           item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
           item {
@@ -227,7 +234,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (recent.isNotEmpty() && !compact) item {
           SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
-        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
+        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
         if (state.cluster != null && !compact) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
         if (!compact) item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
@@ -283,7 +290,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
           item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
             val target = ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)
-            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target)) { navigate(target) }
+            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target), shown = told[hit.obj.kind to hit.obj.name]) { navigate(target) }
           }
         }
         if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
@@ -477,17 +484,17 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 /**
  * An object found, pinned or opened lately: its kind in the first column ([KindColumn]), left out
  * where the search names the one kind listed, then its name and, under it, its namespace and what
- * else matched.
+ * else matched. [shown] is the name as a compact list tells it from a like one ([toldApart]).
  */
 @Composable
-private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
+private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, shown: String? = null, onClick: () -> Unit) {
   ListRow(
     onClick,
     selected = selected,
     leading = if (showKind) { { KindColumn(kind) } } else null,
     trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {
-    Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
     val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
     if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

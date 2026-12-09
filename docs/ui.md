@@ -317,10 +317,11 @@ nothing else.
 **The list has four widths**, its anchors:
 
 - *folded*: out of sight, the right pane has the room;
-- *compact*, 152 dp: a glyph, the name cut in its middle and one line of
-  state a row; ranks and groups as a glyph and a count; the tiles, chips,
-  filters and second lines leave. A list draws its compact rows under
-  280 dp;
+- *compact*, 152 dp: a glyph (or the kind column), the name cut in its
+  middle and one line of state a row; two names of one kind that would
+  read alike drop the start they share for "…" (`ui/search/ToldApart.kt`);
+  ranks and groups as a glyph and a count; the tiles, chips, filters and
+  second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;
 - *half* the room, where that is 48 dp more than full.
 
