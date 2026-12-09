@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -129,11 +131,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   // A compact list is its rows, the pinned and recent objects or what was found: the menu of kinds and namespaces belongs to the full width.
   val compact = LocalPane.current.compact
   val side = if (compact) 4.dp else 16.dp
-  // A compact list cuts names in their middle: two of one kind that would read alike show where they part.
+  // A compact list cuts names in their middle: two that would read alike show where they part.
   val told =
     remember(compact, state.hits, pins, recents) {
       if (!compact) emptyMap()
-      else (state.hits.map { it.obj.kind to it.obj.name } + (pins + recents).map { it.kind to it.name }).groupBy({ it.first }, { it.second }).flatMap { (kind, names) -> toldApart(names).map { (name, shown) -> (kind to name) to shown } }.toMap()
+      else {
+        // Across kinds: the kind under a name is small, the name is what is read.
+        val listed = state.hits.map { it.obj.kind to it.obj.name } + (pins + recents).map { it.kind to it.name }
+        val shown = toldApart(listed.map { it.second })
+        listed.mapNotNull { key -> shown[key.second]?.let { key to it } }.toMap()
+      }
     }
   LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
@@ -152,25 +159,28 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = side, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) PageBack(onBack)
-        else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
+        // A compact field gives the query its width: no mark in front, and its lines wrap.
+        else if (!compact) Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
         TextField(
           value = field,
           onValueChange = {
-            field = it
-            viewModel.query.value = it.text
+            val typed = if (compact) oneLine(it) else it
+            field = typed
+            viewModel.query.value = typed.text
           },
           // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
           placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           // Clearing goes back to the browse page, keyboard up for the next search.
           trailingIcon =
-            if (field.text.isEmpty()) null
+            if (field.text.isEmpty() || compact && !typing) null
             else ({
               IconButton(onClick = {
                 viewModel.query.value = ""
                 focus.requestFocus()
               }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear)) }
             }),
-          singleLine = true,
+          singleLine = !compact,
+          maxLines = if (compact) COMPACT_QUERY_LINES else 1,
           // Names and kinds are typed as they are: a keyboard correcting `pvc` into `PVC` finds nothing.
           // Keyboards correct nothing in an address, and offer `/` and `.` on their first page.
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
@@ -348,7 +358,8 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
   ListRow(
     onClick,
     edge = if (compact) 4.dp else 16.dp,
-    leading = if (compact) null else { { KindColumn(talos) } },
+    gap = if (compact) COMPACT_GAP else 12.dp,
+    leading = if (compact) { { Spacer(Modifier.width(GLYPH)) } } else { { KindColumn(talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -491,6 +502,21 @@ private fun ChipLines(maxLines: Int, onHidden: (Int) -> Unit, content: @Composab
 
 private const val CHIP_LINES = 2
 
+/** The lines a compact field wraps its query on: it keeps the whole query in sight in 152 dp. */
+private const val COMPACT_QUERY_LINES = 3
+
+/** The room of a compact row's glyph, and between it and the name, as in a compact row of Now. */
+private val GLYPH = 12.dp
+private val COMPACT_GAP = 8.dp
+
+/** [value] without line breaks: a compact field wraps its query, but it stays one line. */
+private fun oneLine(value: TextFieldValue): TextFieldValue {
+  if ('\n' !in value.text) return value
+  val before = value.text.take(value.selection.start).count { it == '\n' }
+  val text = value.text.replace("\n", "")
+  return TextFieldValue(text, TextRange((value.selection.start - before).coerceIn(0, text.length)))
+}
+
 @Composable
 private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
   val r = hit?.matched
@@ -518,12 +544,13 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     onClick,
     selected = selected,
     edge = if (compact) 4.dp else 16.dp,
-    leading = if (showKind && !compact) { { KindColumn(kind) } } else null,
-    trailing =
-      problem?.let { problem ->
-        if (compact) { { HealthGlyph(Health.FAIL, Modifier.padding(end = 8.dp).semantics { contentDescription = problem }, describe = false) } }
-        else { { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } }
-      },
+    gap = if (compact) COMPACT_GAP else 12.dp,
+    // A compact row starts with its glyph, as a compact row of Now: a problem's, else its room.
+    leading =
+      if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else Spacer(Modifier.width(GLYPH)) } }
+      else if (showKind) { { KindColumn(kind) } }
+      else null,
+    trailing = problem?.takeIf { !compact }?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {
     // A name told apart from a like one starts where they part, its match still marked, and its end
     // is what gives way; a screen reader reads it whole.

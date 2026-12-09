@@ -327,11 +327,13 @@ nothing else.
 - *compact*, 152 dp: a glyph, the name cut in its middle and one line of
   state a row; where rows are of several kinds (Search) the kind column
   leaves for that line, as its label on one line, so the name keeps about
-  13 letters, and a problem is the failure glyph at the row's end, read
-  out by a screen reader; two names of one kind that would read alike drop
-  the start they share for "…" and are cut at their end, so where they
-  part shows, the match still marked and the whole name read out
-  (`ui/search/ToldApart.kt`);
+  12 letters; the glyph comes first, as on Now, a problem's failure glyph
+  read out by a screen reader, else its room; two names that would read
+  alike, of any kind, drop the start they share for "…" and are cut at
+  their end, so where they part shows, the match still marked and the
+  whole name read out (`ui/search/ToldApart.kt`); Search's field loses its
+  mark and wraps the query on up to three lines, its clear button only
+  while it is typed in;
   ranks and groups as a glyph and a count; the tiles, chips (the query's
   helpers over the keyboard too), filters and second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;

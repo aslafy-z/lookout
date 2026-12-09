@@ -90,7 +90,8 @@ fun Modifier.rowLine(edge: Dp, target: Modifier): Modifier = widen(edge).then(ta
  * the name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A
  * row that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
  * unfold passes [Alignment.Top], so its glyph stays by its name. The row whose page shows in the
- * pane beside the list is [selected]: its whole line is marked, as it is pressed.
+ * pane beside the list is [selected]: its whole line is marked, as it is pressed. [gap] parts
+ * the leading column, the content and the trailing one.
  */
 @Composable
 fun ListRow(
@@ -99,6 +100,7 @@ fun ListRow(
   enabled: Boolean = true,
   selected: Boolean = false,
   edge: Dp = 16.dp,
+  gap: Dp = 12.dp,
   verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
   leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -110,7 +112,7 @@ fun ListRow(
     Row(
       modifier.fillMaxWidth().rowLine(edge, mark.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
       verticalAlignment = verticalAlignment,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
       leading?.invoke()
       Column(Modifier.weight(1f), content = content)

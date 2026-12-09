@@ -1,7 +1,7 @@
 package casa.nerds.lookout.ui.search
 
 /**
- * Names of one kind in a narrow column, where a name is cut in its middle and only its first and
+ * Names in a narrow column, of any kind, where a name is cut in its middle and only its first and
  * last [ends] letters show (about 13 letters in a compact list): two names that would show alike
  * (`argocd…roller` for both `argocd-application-controller` and
  * `argocd-applicationset-controller`) drop the start they share, up to where they part, for "…",
