@@ -105,8 +105,11 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
   }
 }
 
-/** The anchor the list goes to by itself: compact beside what wants the width, full otherwise. */
-fun LargeScreen.restingAnchor(wantsWidth: Boolean): ListAnchor = if (wantsWidth && wide == WidePlace.BESIDE) ListAnchor.COMPACT else ListAnchor.FULL
+/**
+ * The anchor the list goes to by itself: compact beside what wants the width, full otherwise. A
+ * log that docks is never beside the list, so in a tall window this is a shell.
+ */
+fun LargeScreen.restingAnchor(wantsWidth: Boolean): ListAnchor = if (wantsWidth) ListAnchor.COMPACT else ListAnchor.FULL
 
 /** The anchor a drag let go at [width], moving at [velocity] (per second), settles on. */
 fun LargeScreen.anchorNear(width: Dp, velocity: Dp): ListAnchor {

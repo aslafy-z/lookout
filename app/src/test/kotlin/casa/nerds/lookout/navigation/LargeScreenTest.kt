@@ -90,11 +90,19 @@ class LargeScreenTest {
   }
 
   @Test
-  fun theListNarrowsByItselfOnlyBesideWhatWantsTheWidthInAWideWindow() {
+  fun theListNarrowsByItselfBesideWhatWantsTheWidth() {
     val wide = LargeScreen.of(1280.dp, 800.dp)
     assertEquals(ListAnchor.COMPACT, wide.restingAnchor(wantsWidth = true))
     assertEquals(ListAnchor.FULL, wide.restingAnchor(wantsWidth = false))
-    assertEquals("a docked log leaves the list as it is", ListAnchor.FULL, LargeScreen.of(800.dp, 1280.dp).restingAnchor(wantsWidth = true))
+    assertEquals("a shell in a tall window", ListAnchor.COMPACT, LargeScreen.of(800.dp, 1280.dp).restingAnchor(wantsWidth = true))
+  }
+
+  @Test
+  fun aShellInATallWindowTakesTheRightPaneBesideACompactList() {
+    val tall = LargeScreen.of(800.dp, 1280.dp)
+    val shell = ShellKey("media", "jellyfin-0", "main", listOf("sh"))
+    assertEquals(TwoPanes(list = 0, detail = 2), largePanes(listOf(Tabs, ObjectKey("Pod", "media", "jellyfin-0"), shell), ::paneOf, ::docks, tall.wide))
+    assertEquals(ListAnchor.COMPACT, PaneState().anchorFor(tall, shell.toString(), wantsWidth(shell)))
   }
 
   @Test
