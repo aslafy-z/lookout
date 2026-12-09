@@ -22,7 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -307,7 +307,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
     }
     if (leaving) {
-      AlertDialog(
+      PaneDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.yaml_leave_title)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.yaml_leave_discard)) } },

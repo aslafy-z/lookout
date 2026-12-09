@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -129,7 +129,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 
   removing?.let { file ->
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { removing = null },
       title = { Text(stringResource(R.string.cluster_unreadable_remove_title)) },
       text = { Text(stringResource(R.string.cluster_unreadable_remove_text)) },

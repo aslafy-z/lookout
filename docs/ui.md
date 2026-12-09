@@ -511,11 +511,14 @@ or in a book, it opens in the half that holds the pane that asked, at most
 as wide as that half (`foldHalf`), the import sheets too; a config from
 another app opens in the right half.
 No screen calls `ModalBottomSheet` itself. The introduction
-keeps a sheet's width, in the middle of the window. A dialog opens in the
-middle of the window; on a vertical fold the panes part on, flat or in a
-book, a question about a shell (its own Back, or a way out that would
-close it) opens in the shell's half, and a link's switch to another
-cluster in the right half (`PaneDialog`), so it never crosses the hinge.
+keeps a sheet's width, in the middle of the window. Every dialog is a
+`PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
+`AlertDialog` anywhere else): in the middle of the window, and on a
+vertical fold the panes part on, flat or in a book, in the half that holds
+the pane that asked, above the keyboard, so it never crosses the hinge. A
+question about a shell (its own Back, or a way out that would close it)
+opens in the shell's half, and a link's switch to another cluster in the
+right half.
 
 Back pops the right pane first, then shows the page at rest; then it
 behaves as on a phone (another tab returns to Now, Now leaves the app). A

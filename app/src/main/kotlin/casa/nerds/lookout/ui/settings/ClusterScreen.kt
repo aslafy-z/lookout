@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -238,7 +238,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (cloudSigningIn && cluster != null) CloudSignInSheet(cluster) { cloudSigningIn = false }
 
   if (clearing && cluster != null) {
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { clearing = false },
       title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
       text = { Text(stringResource(if (talosPaired(app, cluster.key) != null) R.string.cluster_clear_cache_text_talos else R.string.cluster_clear_cache_text)) },
@@ -264,7 +264,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { removing = false },
       title = { Text(stringResource(R.string.fleet_remove_title, name.orEmpty())) },
       text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
@@ -295,7 +295,7 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     onRename(text.text)
     onDismiss()
   }
-  AlertDialog(
+  PaneDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.cluster_rename_title)) },
     text = {
