@@ -1,7 +1,8 @@
 package casa.nerds.lookout.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -9,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import androidx.navigation3.runtime.NavKey
+import kotlinx.coroutines.delay
 
 /**
  * What a page may know of the pane it is drawn in. On a phone it is the default: one pane,
@@ -32,28 +34,49 @@ class DockControls(val expanded: Boolean, val onExpand: () -> Unit, val onRestor
 
 val LocalDock = compositionLocalOf<DockControls?> { null }
 
-/** Where a list tells what the pane beside it shows while nothing is open: null where there is no such pane. */
-class RestOffers(val slot: String, val offer: (slot: String, target: NavKey?) -> Unit)
+/**
+ * Where a list tells what the pane beside it shows while nothing is open, for the cluster in use:
+ * null where there is no such pane. [shown] is what it shows now.
+ */
+class RestOffers(val slot: String, val shown: (cluster: String?) -> NavKey?, val offer: (cluster: String?, target: NavKey?) -> Unit)
 
 val LocalRestOffers = staticCompositionLocalOf<RestOffers?> { null }
 
 /**
- * A list names the page that fills the pane beside it while the person has opened nothing: its
- * first row that needs a look. With no row to name once it has read ([settled]: an empty list, a
+ * A list names the page that fills the pane beside it while the person has opened nothing, among
+ * its [rows], best first. With no row to name once it has read ([settled]: an empty list, a
  * cluster that does not answer), it is the page of the cluster in use, which says why and where
- * its access is fixed. Nothing while the list still reads.
+ * its access is fixed. Nothing while the list first reads; while it reads again, what it showed.
+ * A page shown keeps its place while it is still a row, and gives way to another only after a
+ * pause, so a list that changes as it is typed in or as events come does not turn the pane over
+ * at each change.
  */
 @Composable
-fun OfferRest(target: NavKey?, settled: Boolean) {
+fun OfferRest(rows: List<NavKey>, settled: Boolean) {
   val offers = LocalRestOffers.current ?: return
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
-  val shown = target ?: cluster?.takeIf { settled }?.let(::ClusterKey)
-  DisposableEffect(offers, shown) {
-    offers.offer(offers.slot, shown)
-    onDispose {}
+  val shown = offers.shown(cluster)
+  val picked = remember(shown, rows) { restPick(shown, rows) }
+  val next = picked ?: if (settled) cluster?.let(::ClusterKey) else shown
+  LaunchedEffect(offers, cluster, next) {
+    if (next == shown) return@LaunchedEffect
+    if (shown != null) delay(REST_SETTLE_MS)
+    offers.offer(cluster, next)
   }
 }
+
+/**
+ * The page shown at rest among [rows], best first: [shown] while it is still a row, else the
+ * first. A Secret never is: its page would be read without a tap.
+ */
+fun restPick(shown: NavKey?, rows: List<NavKey>): NavKey? {
+  val open = rows.filterNot { it is ObjectKey && it.kind == "Secret" && it.group.isNullOrEmpty() }
+  return shown?.takeIf { it in open } ?: open.firstOrNull()
+}
+
+/** How long a page at rest stays after its list stopped naming it. */
+private const val REST_SETTLE_MS = 1_500L
 
 /** Whether the row that opens [target] is the one whose page shows beside the list. */
 @Composable fun isSelected(target: NavKey?): Boolean = target != null && LocalPane.current.selected == target.toString()

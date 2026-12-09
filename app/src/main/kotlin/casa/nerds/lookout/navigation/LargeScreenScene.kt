@@ -153,8 +153,9 @@ private data class LargeScene(
     val density = LocalDensity.current
     val listKey = LargeScreenSceneStrategy.keyOf(list)
     val slot = PaneState.restSlot(listKey, state.tab)
-    val resting = state.rest[slot].takeIf { detail == null }
-    val page = (detail?.let(LargeScreenSceneStrategy::keyOf) ?: resting ?: listKey).toString()
+    val resting = state.resting(slot).takeIf { detail == null }
+    // What the person did to the list beside a page at rest holds for any page the list shows there.
+    val page = (detail?.let(LargeScreenSceneStrategy::keyOf)?.toString() ?: resting?.let { "rest:$slot" } ?: listKey.toString())
     val wantsWidth = detail?.let { wantsWidth(LargeScreenSceneStrategy.keyOf(it)) } == true
     val anchor = state.anchorFor(screen, page, wantsWidth)
     val target = with(density) { screen.anchors.getValue(anchor).toPx() }

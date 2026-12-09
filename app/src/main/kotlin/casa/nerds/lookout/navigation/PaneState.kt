@@ -33,8 +33,14 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = n
   /** The tab the pager shows: its list names what the right pane shows at rest. */
   var tab by mutableStateOf(TopLevel.NOW)
 
-  /** What each list offers for the pane beside it, by slot ([restSlot]). */
+  /** The cluster in use: what a list offers at rest is its own. */
+  var cluster by mutableStateOf<String?>(null)
+
+  /** What each list offers for the pane beside it, by cluster and slot ([restKey]). */
   val rest = mutableStateMapOf<String, NavKey>()
+
+  /** What the list of [slot] offers for the cluster in use. */
+  fun resting(slot: String): NavKey? = rest[restKey(cluster, slot)]
 
   /** The anchor of the list beside [page] in [screen]: the one held for that page, else where the list goes by itself. */
   fun anchorFor(screen: LargeScreen, page: String, wantsWidth: Boolean): ListAnchor =
@@ -51,7 +57,11 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = n
   }
 
   /** Where the list of [slot] offers the page that shows beside it at rest. */
-  fun offers(slot: String) = RestOffers(slot) { at, target -> if (target == null) rest.remove(at) else rest[at] = target }
+  fun offers(slot: String) =
+    RestOffers(slot, shown = { cluster -> rest[restKey(cluster, slot)] }) { cluster, target ->
+      val at = restKey(cluster, slot)
+      if (target == null) rest.remove(at) else rest[at] = target
+    }
 
   /** The dock closed: the next one opens docked. */
   fun dockClosed() {
@@ -62,6 +72,9 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = n
   companion object {
     /** The slot of the list [key] shows: each tab has its own. */
     fun restSlot(list: NavKey, tab: TopLevel): String = if (list == Tabs) "tab:${tab.name}" else list.toString()
+
+    /** Where the offer of [slot] for [cluster] is kept: a list never offers another cluster's page. */
+    fun restKey(cluster: String?, slot: String): String = "$cluster/$slot"
 
     val Saver: Saver<PaneState, Any> =
       listSaver(

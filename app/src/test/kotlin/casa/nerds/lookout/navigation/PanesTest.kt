@@ -252,4 +252,40 @@ class PanesTest {
       for (list in lists) assertEquals("$list under a dock, $wide", if (wide == WidePlace.DOCK) TwoPanes(list = 0, detail = 1, dock = 2) else null, large(wide, Tabs, list, logs).takeIf { wide == WidePlace.DOCK })
     }
   }
+
+  @Test
+  fun anotherClusterClosesThePagesThatReadTheOne() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, pod, logs)
+    stack.closeClusterPages()
+    assertEquals(listOf<NavKey>(Tabs), stack)
+    val settings = mutableListOf(Tabs, SettingsKey, ClusterKey("b"))
+    settings.closeClusterPages()
+    assertEquals("Settings and the clusters' pages stay", listOf(Tabs, SettingsKey, ClusterKey("b")), settings)
+  }
+
+  @Test
+  fun thePageAtRestKeepsItsPlaceWhileItIsARow() {
+    val other = ObjectKey("Deployment", "media", "immich")
+    assertEquals("the first row", deployment, restPick(null, listOf(deployment, other)))
+    assertEquals("kept while it is a row", other, restPick(other, listOf(deployment, other)))
+    assertEquals("gone: the first row", deployment, restPick(pod, listOf(deployment, other)))
+    assertEquals("nothing to show", null, restPick(pod, emptyList()))
+    val secret = ObjectKey("Secret", "media", "tls")
+    assertEquals("a Secret is never read without a tap", deployment, restPick(null, listOf(secret, deployment)))
+  }
+
+  @Test
+  fun eachClusterHasItsOwnPagesAtRest() {
+    val panes = PaneState()
+    val offers = panes.offers("tab:NOW")
+    offers.offer("a", deployment)
+    offers.offer("b", pod)
+    panes.cluster = "a"
+    assertEquals(deployment, panes.resting("tab:NOW"))
+    panes.cluster = "b"
+    assertEquals(pod, panes.resting("tab:NOW"))
+    assertEquals(pod, offers.shown("b"))
+    offers.offer("b", null)
+    assertNull(panes.resting("tab:NOW"))
+  }
 }

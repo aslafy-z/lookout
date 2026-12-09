@@ -103,6 +103,7 @@ import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.navigation.closeClusterPages
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.machineScreen
@@ -188,6 +189,21 @@ fun LookoutApp() {
   }
   val pendingLink by app.links.pending.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
+  // The cluster a link switched to: the pages it opened are of that cluster already.
+  var linkSwitch by remember { mutableStateOf<String?>(null) }
+  // Another cluster: in two panes the pages still open, a docked log above all, read the one left.
+  // They close; Settings and the clusters' pages stay, a phone never has others open here.
+  val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  panes.cluster = inUse
+  var lastCluster by rememberSaveable { mutableStateOf(inUse) }
+  LaunchedEffect(inUse) {
+    if (lastCluster != null && inUse != lastCluster && screen.twoPanes && inUse != linkSwitch) {
+      backStack.closeClusterPages()
+      panes.rest.clear()
+    }
+    linkSwitch = null
+    lastCluster = inUse
+  }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
   // A link may name a kind as kubectl takes it (cephclusters, cephcluster.ceph.rook.io): the
@@ -402,6 +418,7 @@ fun LookoutApp() {
       confirmButton = {
         TextButton(onClick = {
           linkAsk = null
+          linkSwitch = ask.cluster.key
           app.clusters.select(ask.cluster)
           follow(ask.route)
         }) { Text(stringResource(R.string.link_switch)) }

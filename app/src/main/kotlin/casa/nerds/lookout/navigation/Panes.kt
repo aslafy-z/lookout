@@ -117,6 +117,12 @@ fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boole
     }
   }
 
+/** The pages that read the cluster in use close, after a switch to another: the tabs, Settings, the clusters' pages and the licenses stay. */
+fun MutableList<NavKey>.closeClusterPages() {
+  val root = firstOrNull() ?: return
+  removeAll { it != root && it != SettingsKey && it != LicensesKey && it !is ClusterKey }
+}
+
 /** [owner] closes, with what it opened; from the top of the stack, it is a pop. The root stays. */
 fun MutableList<NavKey>.closeFrom(owner: NavKey) {
   val at = lastIndexOf(owner).takeIf { it >= 0 } ?: lastIndex
