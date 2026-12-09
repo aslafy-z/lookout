@@ -54,10 +54,27 @@ class LargeScreenTest {
     assertEquals("4:3 foldable, unfolded", WidePlace.BESIDE, LargeScreen.of(933.dp, 704.dp).wide)
     assertEquals("small foldable, unfolded", WidePlace.BESIDE, LargeScreen.of(841.dp, 701.dp).wide)
     assertEquals("portrait tablet", WidePlace.DOCK, LargeScreen.of(800.dp, 1280.dp).wide)
-    assertEquals("near-square foldable", WidePlace.DOCK, LargeScreen.of(859.dp, 954.dp).wide)
+    assertEquals("near-square foldable: the bar leaves the panes and a dock no room", WidePlace.BESIDE, LargeScreen.of(859.dp, 954.dp).wide)
     assertEquals("large tablet", WidePlace.DOCK, LargeScreen.of(1600.dp, 1000.dp).wide)
-    assertEquals(WidePlace.BESIDE, LargeScreen.of(1280.dp, 899.dp).wide)
-    assertEquals(WidePlace.DOCK, LargeScreen.of(1280.dp, 900.dp).wide)
+    assertEquals("rail", WidePlace.BESIDE, LargeScreen.of(1280.dp, 999.dp).wide)
+    assertEquals("rail", WidePlace.DOCK, LargeScreen.of(1280.dp, 1000.dp).wide)
+    assertEquals("bar", WidePlace.BESIDE, LargeScreen.of(870.dp, 1079.dp).wide)
+    assertEquals("bar", WidePlace.DOCK, LargeScreen.of(870.dp, 1080.dp).wide)
+  }
+
+  @Test
+  fun aDockOpensWithAboutADozenLinesUnderPanesThatHoldAnObjectPage() {
+    // The pane area: the window less the status bar, the gesture bar and a bar of tabs.
+    for ((w, h) in listOf(800 to 1280, 1600 to 1000, 870 to 1080, 1000 to 1600)) {
+      val s = LargeScreen.of(w.dp, h.dp)
+      assertEquals("$w x $h", WidePlace.DOCK, s.wide)
+      val area = h.dp - 48.dp - (if (s.nav == NavPlace.BAR) LargeScreen.BAR_HEIGHT else 0.dp)
+      val dock = dockHeight(area, dockFraction(area))
+      assertTrue("$w x $h: panes ${area - dock}", area - dock >= 560.dp)
+      // A header of two rows under a dock narrower than 1100 dp, one above; a line is 24 dp.
+      val header = if (w >= 1100) 56.dp else 112.dp
+      assertTrue("$w x $h: dock $dock", dock - header >= 24.dp * 11)
+    }
   }
 
   @Test
@@ -83,7 +100,7 @@ class LargeScreenTest {
 
   @Test
   fun aHorizontalFoldCarriesTheDockInATallWindow() {
-    assertEquals(500.dp, LargeScreen.of(800.dp, 1000.dp, Fold(vertical = false, at = 500.dp, halfOpened = true)).dockFold)
+    assertEquals(500.dp, LargeScreen.of(800.dp, 1100.dp, Fold(vertical = false, at = 500.dp, halfOpened = true)).dockFold)
     assertNull("too little above the fold for the panes", LargeScreen.of(859.dp, 954.dp, Fold(vertical = false, at = 440.dp, halfOpened = true)).dockFold)
     assertNull("too short for two panes over a dock", LargeScreen.of(841.dp, 701.dp, Fold(vertical = false, at = 350.dp, halfOpened = true)).dockFold)
     assertNull("one pane", LargeScreen.of(704.dp, 933.dp, Fold(vertical = false, at = 466.dp, halfOpened = false)).dockFold)

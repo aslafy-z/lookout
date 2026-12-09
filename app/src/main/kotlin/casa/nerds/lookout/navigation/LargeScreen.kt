@@ -72,7 +72,8 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
         put(ListAnchor.FULL, full)
         if (foldAt == null && room / 2 - full >= ANCHOR_GAP) put(ListAnchor.HALF, room / 2)
       }
-      val tall = height >= DOCK_MIN_HEIGHT
+      // The room under a bar: the panes over a dock need it, the rail takes none of the height.
+      val tall = height - (if (nav == NavPlace.BAR) BAR_HEIGHT else 0.dp) >= DOCK_MIN_HEIGHT
       val dockFold = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && height - it.at >= DOCK_MIN }?.at
       return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, dockFold)
     }
@@ -96,8 +97,14 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
     /** Two anchors closer than this are one. */
     private val ANCHOR_GAP = 48.dp
 
-    /** From this height a window holds two panes over a dock: Material's expanded height. */
-    val DOCK_MIN_HEIGHT = 900.dp
+    /**
+     * From this height under the tabs a window holds two panes over a dock: the panes keep the
+     * room of an object page (560 dp) and the dock its header and a dozen lines, with the system bars.
+     */
+    val DOCK_MIN_HEIGHT = 1000.dp
+
+    /** The height a bar of tabs takes. */
+    val BAR_HEIGHT = 80.dp
 
     /** The least height of an open dock, and of its strip. */
     val DOCK_MIN = 200.dp
