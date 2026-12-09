@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.Access
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AccessView
@@ -37,6 +39,9 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -51,6 +56,10 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
   val inUse = remember(cluster.key) { app.integrations.knownFor(cluster.key).let { (found, disabled) -> found.orEmpty().filter { it.id !in disabled && !it.unread }.map { it.kind }.toSet() } }
   val refusedReads by remember(data, inUse) { data.refusedIntegrations(inUse) }.collectAsStateWithLifecycle(emptyList())
+  // A list refused across the cluster is learned when it is read, by any page: the access is read again after each one settles.
+  LaunchedEffect(data) {
+    combine(listOf(data.nodes, data.pods, data.metadata).map { r -> r.last.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.access.stale(Priority.BACKGROUND) }
+  }
   val access = data.access.collectOnPage().value.value ?: return
   if (!access.limited && refusedReads.isEmpty()) return
   val added = app.clusters.namespaces.collectAsStateWithLifecycle().value[cluster.key].orEmpty()
