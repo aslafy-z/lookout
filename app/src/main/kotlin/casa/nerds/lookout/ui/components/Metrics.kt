@@ -4,12 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.data.ReadFailure
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -144,10 +141,11 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
       }
     }
     if (down != null) {
-      StoreDownLine(down.message.text()) {
+      // A store that does not answer may answer again: degraded, told once for the panel.
+      ReadFailed(stringResource(R.string.metrics_unreachable, down.message.text()), onRetry = {
         circuit.retry()
         panel.reads.forEach { it.refresh(Priority.USER) }
-      }
+      })
     }
     CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked) { charts(window) }
     source?.service?.let { service ->
@@ -315,7 +313,7 @@ internal fun metricLine(answered: Boolean, failed: Boolean, noCluster: Boolean, 
   }
 
 /** What one read of the metrics last answered, and the one line that tells its state ([metricLine]). */
-private class MetricState<T : Any>(val answer: T?, private val error: ReadFailure?, private val noCluster: Boolean, private val refreshing: Boolean, private val down: Boolean, private val source: String) {
+private class MetricState<T : Any>(val answer: T?, private val error: ReadFailure?, private val noCluster: Boolean, private val refreshing: Boolean, private val down: Boolean, private val source: String, private val retry: () -> Unit) {
   /** A chart with nothing to draw while the panel already says why. */
   val hidden: Boolean
     get() = answer == null && down
@@ -325,10 +323,10 @@ private class MetricState<T : Any>(val answer: T?, private val error: ReadFailur
   fun Status() {
     when (metricLine(answer != null, error != null, noCluster, refreshing, down)) {
       MetricLine.NONE -> Unit
-      MetricLine.NO_CLUSTER -> MetricsStatus(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), problem = true)
-      MetricLine.FAILED -> MetricsStatus(error?.line(R.string.metrics_unreachable).orEmpty(), problem = true)
+      MetricLine.NO_CLUSTER -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), CHART_LINE, FailureTone.FAILING)
+      MetricLine.FAILED -> error?.let { ReadFailed(it, CHART_LINE, other = R.string.metrics_unreachable, onRetry = retry) }
       MetricLine.READING -> ChartReading(stringResource(R.string.metrics_reading, source))
-      MetricLine.STALE -> MetricsStatus(stringResource(R.string.metrics_stale, error?.line().orEmpty()), problem = true)
+      MetricLine.STALE -> error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), CHART_LINE, it.kind.tone(), onRetry = retry) }
     }
   }
 }
@@ -363,7 +361,7 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
     }
   }
   val loaded = read?.collectOnPage()?.value
-  return MetricState(loaded?.value, loaded?.error, read == null, loaded?.refreshing == true, LocalStoreDown.current, name)
+  return MetricState(loaded?.value, loaded?.error, read == null, loaded?.refreshing == true, LocalStoreDown.current, name) { read?.refresh(Priority.USER) }
 }
 
 /**
@@ -396,15 +394,8 @@ private fun MetricsStatus(text: String, problem: Boolean) {
   )
 }
 
-/** The one line a panel shows for a store that does not answer, with the way to ask it again. */
-@Composable
-private fun StoreDownLine(message: String, onRetry: () -> Unit) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    HealthGlyph(Health.WARN)
-    Selectable(Modifier.weight(1f)) { Text(stringResource(R.string.metrics_unreachable, message), style = MaterialTheme.typography.bodySmall) }
-    TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.metrics_retry)) }
-  }
-}
+/** Where a chart's failure sits under its title. */
+private val CHART_LINE = Modifier.padding(top = 8.dp)
 
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
 private const val PANEL_TIMEOUT = 8_000L

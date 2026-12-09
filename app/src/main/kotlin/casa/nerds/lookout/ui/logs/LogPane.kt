@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,12 +49,12 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +79,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read.
+ * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
+ * [ReadFailed], and [onRetry] reads it again.
  */
 @Composable
 fun LogPane(
@@ -92,6 +96,7 @@ fun LogPane(
   followEnabled: Boolean = true,
   empty: String? = null,
   reading: String? = null,
+  onRetry: (() -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
@@ -111,6 +116,7 @@ fun LogPane(
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
+  val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
@@ -159,14 +165,14 @@ fun LogPane(
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
-        LogBody.FAILED -> Selectable(Modifier.padding(16.dp)) { Text(error?.line().orEmpty(), color = MaterialTheme.colorScheme.error) }
+        LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
-              itemsIndexed(newestFirst) { _, line -> Line(line, sources) }
+              itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -182,7 +188,7 @@ fun LogPane(
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) {
-        Selectable(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        ReadFailed(error, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp), onRetry = onRetry)
       }
       if (onFollow != null && followEnabled) {
         ExtendedFloatingActionButton(
@@ -239,6 +245,21 @@ private fun LogSkeleton(reading: String) {
 /** The lengths of the placeholder messages, as a share of the row: uneven, as a log is. */
 private val SKELETON_WIDTHS = listOf(0.9f, 0.55f, 0.75f, 0.4f, 0.85f, 0.65f, 0.3f, 0.8f, 0.5f, 0.7f, 0.95f, 0.45f, 0.6f, 0.35f, 0.85f, 0.5f, 0.75f, 0.6f, 0.4f, 0.9f, 0.55f, 0.7f, 0.3f, 0.8f, 0.65f, 0.45f, 0.9f, 0.5f, 0.75f, 0.35f)
 
+/** The longest time of [lines], in characters: a clock, or a clock with its day. */
+internal fun timeChars(lines: List<LogLine>): Int = lines.maxOfOrNull { it.time?.length ?: 0 } ?: 0
+
+/**
+ * The width of the time column: [chars] digits of the time's Mono type, measured, so the
+ * longest time stays on one line at any font scale.
+ */
+@Composable
+private fun timeColumn(chars: Int): Dp {
+  val measurer = rememberTextMeasurer()
+  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
+  val density = LocalDensity.current
+  return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
+}
+
 /** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L
 
@@ -246,7 +267,7 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
   var open by remember { mutableStateOf(false) }
   val error = line.isError
   Row(
@@ -256,7 +277,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
       .padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
+    if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
     if (line.source != null && sources != null) {
       Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(48.dp))
     }

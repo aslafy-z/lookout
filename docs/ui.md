@@ -102,7 +102,7 @@ The grammar, in the order a screen is checked against it:
    (`ReadFailure.line()`); a failure of no known kind keeps its own words.
    The page of what failed (the cluster page for the way to the API server,
    a machine's page for its Talos API) shows the sentence with the failure
-   in its own words folded under Details (`ReadProblem`). A cause is told
+   in its own words folded under Details (`ReadFailed`). A cause is told
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
@@ -190,6 +190,10 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. A button is 48 dp high in the action bar and
 56 dp at the bottom of a sheet.
+A link in a line of text (the owner links of a log's header) is a tap
+target of its own: it takes taps over 48 dp around it without taking that
+room, over the lines next to it, and the nearer link takes a tap that falls
+between two.
 
 ### Corners
 
@@ -514,8 +518,23 @@ editor names them for the person to set.
 - **Empty**: one sentence in the secondary color where the list would be
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
-- **Failed**: the message of the failure in the failing color, in the
-  cluster's own words and selectable, with "pull to retry" under it.
+- **Failed**: every failed read is told by one component, `ReadFailed`
+  (`ui/components/ReadFailed.kt`), where its content would be: on a page,
+  a chart, a section, a log in any mode, a sheet. A glyph, the sentence
+  (`ReadFailure.line()`, which names the source once: "VictoriaLogs has
+  no running pod"), the failure in its own words folded under Details,
+  and Retry when asking again may help. Its tone comes from the kind of
+  the failure (`FailureKind.tone()`): **amber** (`DEGRADED`) when the way
+  or the server fails (offline, a name that does not resolve, refused, no
+  answer, a 5xx, a store with no running pod, a failure of no known kind):
+  it may pass, so the sentence is in the first text color and Retry is
+  offered; **red** (`FAILING`) when who asks is refused or not trusted (a
+  certificate, credentials, a sign-in, a 403) or nothing can be read (no
+  cluster): asking again changes nothing until a person does, so the
+  sentence is in the failing color and there is no Retry. A row of a list
+  keeps its one plain sentence (rule 6). The answer of a write, a field
+  that does not validate and a refusal of a gate are not failed reads and
+  keep their own lines.
 - **Stale**: when a refresh fails over content already shown, the content
   stays and a banner at the bottom says since when it is old
   (`RefreshProblem`).
