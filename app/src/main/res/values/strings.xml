@@ -258,7 +258,7 @@
     <string name="notice_forbidden">Access denied</string>
     <string name="notice_server">Server error</string>
     <string name="notice_failed">Read failed</string>
-    <string name="notice_stale">Showing data from %1$s</string>
+    <string name="notice_stale">Data from %1$s</string>
     <string name="notice_details">Technical details</string>
     <string name="notice_more">Show more</string>
     <string name="notice_less">Show less</string>
