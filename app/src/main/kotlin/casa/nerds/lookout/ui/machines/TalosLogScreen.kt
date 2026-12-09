@@ -171,7 +171,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       follow = state.follow,
       onFollow = vm::toggleFollow,
       onPause = vm::toggleFollow,
-      arrival = vm.arrival.collectAsStateWithLifecycle().value,
+      arrival = vm.arrival,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, onRetry = vm::reconnect) } },
       modifier = Modifier.weight(1f),
       // Kernel messages have no service: the file says what they are, as talosctl names them.

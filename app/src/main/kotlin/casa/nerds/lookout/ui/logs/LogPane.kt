@@ -8,6 +8,9 @@ import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.State
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -112,7 +115,7 @@ fun LogPane(
   reading: String? = null,
   onRetry: (() -> Unit)? = null,
   onPause: (() -> Unit)? = null,
-  arrival: Arrival? = null,
+  arrival: StateFlow<Arrival?>? = null,
   tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
@@ -137,8 +140,9 @@ fun LogPane(
   // With animations off (the system's "Remove animations"), arrivals get no tint.
   val context = LocalContext.current
   val motion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-  // A state, not a value: a line reads it in a derived state, so only the lines of a new batch recompose.
-  val arrived = rememberUpdatedState(arrival.takeIf { motion })
+  // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
+  val arrivals = (arrival ?: NO_ARRIVAL).collectAsStateWithLifecycle()
+  val arrived = remember(arrivals, motion) { derivedStateOf { arrivals.value.takeIf { motion } } }
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
@@ -302,6 +306,9 @@ private fun timeColumn(chars: Int): Dp {
   val density = LocalDensity.current
   return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
 }
+
+/** The arrivals of a log that has none to tell. */
+private val NO_ARRIVAL: StateFlow<Arrival?> = MutableStateFlow(null)
 
 /** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L
