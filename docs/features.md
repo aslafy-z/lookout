@@ -13,12 +13,14 @@ the left pane while what it opens shows on the right, split on the fold
 where there is one, and no pane is ever empty: each list shows its first
 row's page until another is opened. From 880 dp of width the bar is a rail
 with the cluster at its top and Settings at its foot. A log opens beside
-the list, which narrows by itself to a glyph, a name and a count a row;
+the list, which narrows by itself to a name and a line under it a row
+(the kind in Search, a problem as its glyph);
 with 1000 dp of height under the tabs it docks under both panes instead,
 its header one row that drags it, and stays while they change. The divider
 drags between four widths; on a fold its handle keeps a gutter of the
-page beside it. Another cluster closes the pages still open (a shell open
-beside the list asks first): until its lists have read, they and the pane
+page beside it, and a sheet opens in the half that asked. Another cluster
+closes the pages still open (a shell open beside the list asks first, as
+before a row, a tab or Settings closes it): until its lists have read, they and the pane
 beside them show their skeleton or the page each list offered when that
 cluster was last in use. The rules are in [ui.md](ui.md), "Large
 screens". A phone, also on its side, keeps one page at a time.
