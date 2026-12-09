@@ -1195,16 +1195,24 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+    // In a short window of a large screen a tile is one line of label, set smaller rather than wrapped, so its row keeps low.
+    val large = LocalPane.current.large
+    val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
+    Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
       val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
       // On a large screen a narrow tile sets its count smaller rather than cut it.
-      if (LocalPane.current.large) {
+      if (large) {
         val style = MaterialTheme.typography.number
         BasicText(value, style = style.copy(color = ink), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
       } else {
         Text(value, style = MaterialTheme.typography.number, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
-      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (short) {
+        val style = MaterialTheme.typography.labelMedium
+        BasicText(label, style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = MaterialTheme.typography.labelSmall.fontSize, maxFontSize = style.fontSize))
+      } else {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
     }
   }
 }
