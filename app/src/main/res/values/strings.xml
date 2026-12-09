@@ -623,6 +623,7 @@
     <string name="logs_marker_exited">exited</string>
     <string name="logs_marker_exited_code">exited (code %1$d)</string>
     <string name="tail_live_ago">Live · last line %1$s ago</string>
+    <string name="tail_live_waiting">Live · waiting for new lines</string>
     <string name="tail_paused">Paused</string>
     <plurals name="tail_paused_new">
         <item quantity="one">Paused · %1$d new line</item>

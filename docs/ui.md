@@ -853,7 +853,9 @@ A followed log (a pod, the pods of a workload, a Talos service) ends with one
 quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 `labelSmall` and `textTertiary`, that says what its streams do now:
 
-- **Live**: "Live · last line 3 s ago", the age counting.
+- **Live**: "Live · last line 3 s ago", the age counting from the last line
+  a stream sent. A log opened on lines read before its streams, which have
+  sent none since, says "Live · waiting for new lines".
 - **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
   pauses a log: Pause, or a scroll away from the newest line. A stream that
   breaks, a reconnect or new lines never do. Paused, the streams stay open and
@@ -891,8 +893,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   ends its skeleton there and shows this row alone).
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
   failed or ended has a glyph on its chip in place of its color.
-- **No line yet**: a live log that is open and has nothing to say shows only
-  this row, "Live · no lines yet", in place of its skeleton.
+- **No line yet**: a live log that is open and holds no line at all shows
+  only this row, "Live · no lines yet", in place of its skeleton. The row
+  never says so over lines.
 - **Filtered out**: when the filter or "errors only" hides every line, "No
   lines match these filters." stands over this row, so a live log does not
   read as quiet.
