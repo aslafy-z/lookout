@@ -542,8 +542,8 @@ A log opened from a list rather than a page (Logs on an item of Now, a
 link from a notification or a chat) gets that page put under it on the back stack
 (`push`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
 DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
-itself when it has none or a link's read of it fails. The list that opens the log names its owner
-(`OwnedLog`), so both open together, and that is decided once: what the
+itself when it has none or until a link's read of it answers. Every live pod log opener names its owner
+(`OwnedLog`), only a list puts it under the log, so both open together, and that is decided once: what the
 stack does later (a tab, the owner's arrow) never brings the owner back.
 A link opens the log over its pod's page at once; the page of the pod's
 workload takes that place once the pod is read (`ownerUnder`), only while
