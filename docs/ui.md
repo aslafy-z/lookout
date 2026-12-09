@@ -893,6 +893,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   ends its skeleton there and shows this row alone).
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
   failed or ended has a glyph on its chip in place of its color.
+- **Several containers**: with All containers, each container of each pod
+  is a stream of its own, reconnected and resumed apart, and the row counts
+  them: "5 of 6 containers live · jclkh/app reconnecting". A pod's chip
+  takes the glyph when one of its streams failed or all of them ended; in a
+  pod's log, a container's chip does.
 - **No line yet**: a live log that is open and holds no line at all shows
   only this row, "Live · no lines yet", in place of its skeleton. The row
   never says so over lines.
@@ -905,7 +910,9 @@ of a workload's log as markers, in the pod's color, at their time, as stern
 writes them: "+ 7x9k2 joined" when a pod starts streaming (a new pod, a
 rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
 (deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
-its container restarts. The pods are read again every 5 s while the log is
+its container restarts. With All containers, a container's stop and
+restart name it ("↻ jclkh/app restarted · attempt 6"); a pod joins and
+leaves once, whatever its containers. The pods are read again every 5 s while the log is
 live; a pod that joins streams from its start, as does one not started yet
 when the log opened. A marker is not a line a pod
 wrote: copy and share leave it out, a text filter hides it, and a screen
