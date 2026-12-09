@@ -21,9 +21,11 @@ private val SHEET_MAX_WIDTH = 560.dp
 
 /**
  * How far from the middle of a [window] wide window a sheet of [width] stands to be over the pane
- * from [start] to [end], without leaving the window.
+ * from [start] to [end], without leaving the window. A window without room for two sheets side by
+ * side, where a pane narrower than the sheet would push it against an edge, has it in its middle.
  */
 internal fun sheetOffset(window: Dp, width: Dp, start: Dp, end: Dp): Dp {
+  if (end - start < width && window < width * 2) return 0.dp
   val room = ((window - width) / 2).coerceAtLeast(0.dp)
   return ((start + end) / 2 - window / 2).coerceIn(-room, room)
 }

@@ -14,7 +14,14 @@ class SheetTest {
 
   @Test
   fun itNeverLeavesTheWindow() {
-    assertEquals("a pane narrower than the sheet, at the edge", (-120).dp, sheetOffset(window = 800.dp, width = 560.dp, start = 0.dp, end = 152.dp))
+    assertEquals("a pane narrower than the sheet, at the edge", (-420).dp, sheetOffset(window = 1400.dp, width = 560.dp, start = 0.dp, end = 152.dp))
+  }
+
+  @Test
+  fun aWindowWithoutRoomForTwoSheetsHasItInItsMiddle() {
+    assertEquals("the right pane of a portrait tablet", 0.dp, sheetOffset(window = 800.dp, width = 560.dp, start = 400.dp, end = 800.dp))
+    assertEquals("its list", 0.dp, sheetOffset(window = 800.dp, width = 560.dp, start = 0.dp, end = 400.dp))
+    assertEquals("a pane as wide as the sheet keeps it", 200.dp, sheetOffset(window = 1000.dp, width = 560.dp, start = 400.dp, end = 1000.dp))
     assertEquals("a window as wide as the sheet", 0.dp, sheetOffset(window = 560.dp, width = 560.dp, start = 280.dp, end = 560.dp))
   }
 }
