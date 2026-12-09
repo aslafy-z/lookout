@@ -273,7 +273,10 @@
     <string name="notice_op_rejected">Change rejected</string>
     <string name="notice_op_rejected_check">Change rejected by the dry run</string>
     <string name="notice_op_failed">Change failed</string>
-    <string name="notice_op_failed_body">The API server answered with an error. Check again to read the live state before sending it again.</string>
+    <string name="notice_op_check_failed">Check failed</string>
+    <string name="notice_op_unknown_look">No answer came back: the change may or may not have been applied. Look at what the cluster holds before sending it again.</string>
+    <string name="notice_op_changed">The object changed since the check</string>
+    <string name="notice_op_changed_body">It may hold the change sent before. Open it again to see what it holds now.</string>
     <string name="notice_op_not_checked">Not checked</string>
     <string name="notice_op_unknown">Change not confirmed</string>
     <string name="notice_op_unknown_body">No answer came back: the change may or may not have been applied. Check again to read the live state before sending it again.</string>

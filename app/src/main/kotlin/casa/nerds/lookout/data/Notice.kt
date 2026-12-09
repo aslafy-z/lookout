@@ -14,7 +14,7 @@ enum class Cause {
   /** The server answered that who asks may not do this: credentials, a certificate, a 403. */
   DENIED,
 
-  /** A change reached the server and was turned down: admission, validation, a conflict. */
+  /** A change turned down: by the server (admission, validation, a conflict) or by a guard of Lookout before it left. */
   REJECTED,
 
   /** Something broke on the way or on the server and it is not a refusal: a 5xx, a failure of no known kind. */

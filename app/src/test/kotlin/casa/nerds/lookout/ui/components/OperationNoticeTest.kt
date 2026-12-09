@@ -2,11 +2,14 @@ package casa.nerds.lookout.ui.components
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.NotUnlockedException
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.writeFailure
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
@@ -94,5 +97,70 @@ class OperationNoticeTest {
     assertEquals(Cause.REJECTED, n.cause)
     assertEquals("Not sent", n.title.en())
     assertEquals("Stopping etcd here would cost its quorum", n.body?.en())
+  }
+
+  @Test
+  fun aLinkThatBrokeAfterTheRequestLeftIsNotConfirmedNotUnsent() {
+    val reset = java.net.SocketException("Connection reset")
+    assertEquals("Change not confirmed", notice(reset).title.en())
+    assertEquals("Not checked", notice(reset, dryRun = true).title.en())
+  }
+
+  @Test
+  fun aSendOfflineMayHaveLandedAndAMissingNameNeverLeft() {
+    val offline = ReadFailure.of(SocketTimeoutException("timeout"), online = false)
+    assertEquals(FailureKind.OFFLINE, offline.kind)
+    assertEquals("Change not confirmed", operationNotice(SocketTimeoutException("timeout"), offline, dryRun = false).title.en())
+  }
+
+  @Test
+  fun theFailureAWriteWrapsIsToldTheSame() {
+    val timeout = SocketTimeoutException("timeout")
+    val wrapped = writeFailure(timeout, ReadFailure.of(timeout))
+    assertEquals("Change not confirmed", operationNotice(wrapped, ReadFailure.of(wrapped), dryRun = false).title.en())
+  }
+
+  @Test
+  fun aServiceBehindTheProxyRefusingIsNotTheKubeconfigs() {
+    for (code in listOf(401, 403)) {
+      val n = notice(KubeApiException(code, "oauth2-proxy: unauthorized", proxied = true))
+      assertEquals(Cause.DENIED, n.cause)
+      assertEquals(Tone.NEUTRAL, n.tone)
+      assertEquals(emptyList<Fix>(), n.fixes)
+    }
+  }
+
+  @Test
+  fun everyTurnDownOfTheChangeIsARejectionAndAServerErrorOnACheckIsACheckThatFailed() {
+    assertEquals(Cause.REJECTED, notice(KubeApiException(405, "method not allowed")).cause)
+    assertEquals(Cause.REJECTED, notice(KubeApiException(413, "too large")).cause)
+    notice(KubeApiException(500, "webhook failed"), dryRun = true).let {
+      assertEquals("Check failed", it.title.en())
+      assertEquals(listOf(Fix.RECHECK), it.fixes)
+    }
+  }
+
+  @Test
+  fun aSheetWithoutACheckSaysToLookBeforeSendingAgain() {
+    val n = operationNotice(SocketTimeoutException("timeout"), ReadFailure.of(SocketTimeoutException("timeout")), dryRun = false, recheck = false)
+    assertEquals(emptyList<Fix>(), n.fixes)
+    assertEquals(true, n.body!!.en().contains("Look at what the cluster holds"))
+  }
+
+  @Test
+  fun aChangeNotUnlockedIsAGate() {
+    assertEquals(Presentation.NOTE, notice(NotUnlockedException()).presentation)
+  }
+
+  @Test
+  fun theSheetsButtonChecksAgainWhenTheLastWordSaysSo() {
+    val unconfirmed = notice(SocketTimeoutException("timeout"))
+    val rejected = notice(KubeApiException(422, "invalid"))
+    assertEquals(true, nextIsRecheck(unconfirmed, null))
+    assertEquals(true, nextIsRecheck(null, notice(SocketTimeoutException("timeout"), dryRun = true)))
+    assertEquals(false, nextIsRecheck(rejected, null))
+    // The send's word wins over the check's: a rejection after a check that could not answer.
+    assertEquals(false, nextIsRecheck(rejected, unconfirmed))
+    assertEquals(false, nextIsRecheck(null, null))
   }
 }

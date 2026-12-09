@@ -12,56 +12,94 @@ import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.txt
 
 /**
  * What a change that did not go through says in its sheet, put in its kind: [e] as it failed,
- * [failure] as the cluster's reads diagnose it, [dryRun] for the check before the send. Four
+ * [failure] as the cluster's reads diagnose it, [dryRun] for the check before the send. The
  * outcomes the person acts on differently:
  *
  * - rejected: the API server answered and turned the change down (a 4xx: admission, validation,
- *   a conflict). Nothing was changed; the server's words say why. Red, nothing to retry as is.
- * - denied: these credentials may not make this change (a 403): gray, a fact of the role, with
- *   See access; refused credentials (a 401) red, with Cluster settings.
- * - failed: no answer, or an error of the server. A dry run is checked again; a send that
- *   reached the server may or may not have been applied, so "Check again" reads the live state
- *   before anything is sent again. Red: the change did not happen as asked.
+ *   a conflict), or a guard of Lookout did (a count that moved, etcd quorum). Nothing was
+ *   changed; the words say why. Red, nothing to retry as is.
+ * - denied: these credentials, or the service behind the API server's proxy, may not make this
+ *   change (a 403): gray, a fact of the role, with See access; refused credentials (a 401) red,
+ *   with Cluster settings.
+ * - failed: no answer, or an error of the server, or a link that broke after the request left.
+ *   A check is asked again; a send may or may not have been applied, so the live state is read
+ *   again before anything is sent again ([recheck]: the sheet's button does it; without one, the
+ *   words say to look before sending again).
  * - a gate of Lookout or of the phone: the cluster is read-only, the screen lock was cancelled
  *   or is not set. A fact, nothing was sent: a gray note.
- *
- * [refusedHere] is Lookout's own refusal of a change it guards (etcd quorum, a count that moved):
- * rejected, in Lookout's words.
  */
-fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean): Notice {
+fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck: Boolean = true): Notice {
   val api = generateSequence(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KubeApiException }
   val said = failure.said
   return when {
     e is UnlockException || e is ReadOnlyException || e is NotUnlockedException -> Notice(Cause.INFO, e.txt(), scope = Scope.OPERATION)
+    // The demo cluster refuses every change with its own words: a gate too.
+    api != null && api.code == FORBIDDEN && api.message == Words.say(DemoApi.READ_ONLY) -> Notice(Cause.INFO, DemoApi.READ_ONLY, scope = Scope.OPERATION)
+    // A service behind the API server's proxy refusing says nothing of the credentials of the kubeconfig.
+    api != null && api.byService && api.code in 401..403 ->
+      Notice(Cause.DENIED, txt(R.string.notice_op_denied), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION)
     failure.kind == FailureKind.FORBIDDEN -> Notice(Cause.DENIED, txt(R.string.notice_op_denied), txt(R.string.notice_op_denied_body), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
     // Refused credentials or certificates are told as a read's: the same page mends them.
     failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
-    api != null && api.code in REJECTED -> Notice(Cause.REJECTED, txt(if (dryRun) R.string.notice_op_rejected_check else R.string.notice_op_rejected), said, scope = Scope.OPERATION)
-    api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), txt(R.string.notice_op_failed_body), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
-    failure.kind.connection -> unanswered(failure, dryRun)
-    // Lookout's own words: a guard of the change refused it.
-    else -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
+    api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun) R.string.notice_op_rejected_check else R.string.notice_op_rejected), said, scope = Scope.OPERATION)
+    api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+    api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+    failure.kind.connection -> unanswered(failure, dryRun, recheck)
+    // Lookout's own words: a guard of the change refused it before it left.
+    e is TxtException && failure.kind == FailureKind.OTHER -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
+    // A link that broke with the request on its way (a reset, a stream cut, an answer that could not be read).
+    else -> unknown(failure, dryRun, recheck)
   }
 }
+
+/** Whether an API server's [code] turns the change down as it is: every 4xx but credentials, a role, a timeout and a rate limit. */
+private fun rejected(code: Int): Boolean = code in 400..499 && code !in NOT_REJECTED
 
 /** No answer: a check is asked again; a send that may have reached the server is read again before anything is resent. */
-private fun unanswered(failure: ReadFailure, dryRun: Boolean): Notice {
-  val title = failure.kind.toNotice().title
-  return when {
-    dryRun -> Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
-    // Sent, and no answer came back: the server may have applied it.
-    failure.kind == FailureKind.NO_ANSWER -> Notice(Cause.FAILED, txt(R.string.notice_op_unknown), txt(R.string.notice_op_unknown_body), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
-    // The request never left: offline, a name that does not resolve, nothing at the address.
-    else -> Notice(Cause.DISCONNECTED, title, txt(R.string.notice_op_not_sent_body, failure.sentence), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+private fun unanswered(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
+  when {
+    dryRun -> notChecked(failure)
+    // The request never left: no such name, nothing at the address.
+    failure.kind == FailureKind.NO_NAME || failure.kind == FailureKind.REFUSED ->
+      Notice(Cause.DISCONNECTED, failure.kind.toNotice().title, txt(R.string.notice_op_not_sent_body, failure.sentence), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK).takeIf { recheck }.orEmpty())
+    // Sent, and no answer came back, or the network went away on the way: the server may have applied it.
+    else -> unknown(failure, dryRun = false, recheck = recheck)
   }
-}
 
-/** The answers of an API server that turn a change down: bad request, not found, gone, a conflict, invalid. */
-private val REJECTED = setOf(400, 404, 409, 410, 422)
+private fun notChecked(failure: ReadFailure): Notice =
+  Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+
+private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
+  if (dryRun) notChecked(failure)
+  else
+    Notice(
+      Cause.FAILED,
+      txt(R.string.notice_op_unknown),
+      txt(if (recheck) R.string.notice_op_unknown_body else R.string.notice_op_unknown_look),
+      failure.said,
+      tone = Tone.CRITICAL,
+      recovery = Recovery.RETRY,
+      scope = Scope.OPERATION,
+      fixes = listOf(Fix.RECHECK).takeIf { recheck }.orEmpty(),
+    )
+
+/**
+ * Whether a sheet's button reads the live state again rather than sends: the last send's
+ * [error], else the check's [checkNotice], says that is the way on.
+ */
+fun nextIsRecheck(error: Notice?, checkNotice: Notice?): Boolean = (error ?: checkNotice)?.let { Fix.RECHECK in it.fixes } == true
+
+/** Unauthorized, forbidden, a request timeout, too many requests: not a turn-down of the change itself. */
+private val NOT_REJECTED = setOf(401, 403, 408, 429)
+
+private const val FORBIDDEN = 403
 
 private const val MAX_CAUSES = 12
