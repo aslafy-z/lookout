@@ -600,6 +600,9 @@
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_reading">Reading the log…</string>
+    <string name="logs_previous_reading">Reading the previous run…</string>
+    <string name="logs_older_reading">Reading older lines…</string>
     <plurals name="logs_pods">
         <item quantity="one">%1$s, %2$d pod</item>
         <item quantity="other">%1$s, %2$d pods</item>
@@ -609,6 +612,7 @@
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
+    <string name="logs_history_reading">Reading the last %2$s from %1$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
         <item quantity="one">Limit reached: %1$d line read.</item>

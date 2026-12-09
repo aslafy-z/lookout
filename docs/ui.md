@@ -201,7 +201,7 @@ role and never a radius.
 |---|---|---|
 | A container that stands apart: a card, a banner, a sheet | `card`, `tile` for a stat tile | 12 dp |
 | A control (a button, a chip, a field, a segmented choice), a block inside a container (a log excerpt, a value), the pressed shape of a row | `inset` | 8 dp |
-| A state: a status pill, a count, the cluster pill, the Demo tag | `pill` | half its height |
+| A state: a status pill, a count, the cluster pill, the Demo tag; a placeholder line of a log on its first read | `pill` | half its height |
 
 Buttons come from `ui/components/Buttons.kt` (`Button`,
 `FilledTonalButton`, `OutlinedButton`, `TextButton`), which give Material's
@@ -470,7 +470,20 @@ editor names them for the person to set.
 ### Loading, empty and failed
 
 - **Loading**: a spinner where the content will be (`LoadContent`,
-  `ui/components/Load.kt`), and nothing else: no skeleton, no sentence.
+  `ui/components/Load.kt`), and nothing else when it is the whole page. A
+  part of a page that reads on its own (a chart, a section, a field of a
+  sheet) shows `Reading`: a small gray spinner and, after it, what it reads
+  and from where ("Reading metrics from VictoriaMetrics…"), never the
+  sentence alone, which looks stuck. A chart holds it in the middle of the
+  room the chart will take (`ChartReading`), so the card does not grow when
+  the chart comes. A log shows `Reading` over still placeholder lines in its
+  shape, a time and a message of some length in `surfaceContainerHigh`
+  (`LogSkeleton`, `ui/logs/LogPane.kt`), from the first frame to the first
+  lines or the answer that there are none: the lines land where the
+  placeholders were. Placeholders never shimmer (see Never); the spinner is
+  the motion. A list read a page at a time shows `Reading` at the edge where
+  the next page comes (older log lines), not the line of the page: what is
+  shown is not being brought up to date.
 - **Empty**: one sentence in the secondary color where the list would be
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
@@ -497,7 +510,11 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   touched what the page shows and the read that shows it is not in yet (a
   Restart, a Scale, a cordon, a Talos service restart), or what the page shows
   is older than its poll and is being read again (a page opened again on an
-  old value). A routine poll, a first read (the spinner says it) and a
+  old value). A person's choice of what the page shows counts as asking:
+  the window of a chart (1 h, 6 h, 24 h, 7 d, through `Resource.ask`,
+  which reads only what is not current), a log's history, window,
+  container, previous run or return to the live log (its loads run under
+  `Waiting`). A routine poll, a first read (the spinner says it) and a
   retry after a failure (the failure says it) show nothing.
 - **No flicker.** A person's or a change's wait shows at once; an overdue
   read shows only after 500 ms, so a read that answers sooner shows nothing.

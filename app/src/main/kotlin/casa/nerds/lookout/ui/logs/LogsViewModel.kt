@@ -9,6 +9,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.Wait
+import casa.nerds.lookout.data.Waiting
+import casa.nerds.lookout.ui.components.pageScope
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.integrations.LogPaging
@@ -268,7 +274,7 @@ private const val NO_RUN_LOG = "unable to retrieve container logs"
  * the cluster, it also shows what the store kept, a page at a time from the newest line back,
  * which is all there is of a pod that is gone.
  */
-class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey) : ViewModel() {
+class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey, page: PageReads? = null) : ViewModel(pageScope(page)) {
 
   // The current run follows from the start; a previous run has nothing more to come.
   private val _state =
@@ -327,7 +333,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val previous = key.previous && pick in restarted
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
         _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
-        if (key.history && store != null) setHistory(true) else reload()
+        if (key.history && store != null) setHistory(true, asked = false) else reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = app.failure(e)) }
       }
@@ -383,32 +389,35 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     if (_state.value.history) {
       // A second tap takes the choice back: a pod that is gone has every container's lines to show.
       _state.update { it.copy(container = name.takeIf { n -> n != it.container || !it.gone }) }
-      loadHistory()
+      loadHistory(asked = true)
       return
     }
     // A container that never restarted has no previous run: back to the current one.
     _state.update { it.copy(container = name, previous = it.previous && name in it.restarted, follow = if (it.previous && name !in it.restarted) true else it.follow) }
-    reload()
+    reload(asked = true)
   }
 
-  /** Shows what the log store kept, or goes back to the live log, followed. */
-  fun setHistory(history: Boolean) {
+  /** Shows what the log store kept, or goes back to the live log, followed; [asked] as for [loadHistory]. */
+  fun setHistory(history: Boolean, asked: Boolean = true) {
     if (history) {
       _state.update { it.copy(history = true, follow = false, previous = false, onlyPod = null) }
-      loadHistory()
+      loadHistory(asked)
     } else {
       _state.update { it.copy(history = false, follow = true, onlyPod = null, lines = emptyList()) }
-      reload()
+      reload(asked)
     }
   }
 
   fun setWindow(window: MetricWindow) {
     _state.update { it.copy(window = window) }
-    loadHistory()
+    loadHistory(asked = true)
   }
 
-  /** The history from its newest line again, over the window picked, ending now. */
-  private fun loadHistory() {
+  /**
+   * The history from its newest line again, over the window picked, ending now. [asked] when a
+   * person's choice brought it: the page waits for it ([Waiting]), a first read does not.
+   */
+  private fun loadHistory(asked: Boolean = false) {
     followJob?.cancel()
     loadJob?.cancel()
     val now = Instant.now()
@@ -416,7 +425,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     before = now
     windowStart = now.minus(_state.value.window.duration)
     _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING) }
-    loadJob = viewModelScope.launch { page() }
+    loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }
 
   /** Asks for the page before the oldest line shown; the pane calls it as its reader nears that line. */
@@ -464,7 +473,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   fun setPrevious(previous: Boolean) {
     _state.update { it.copy(previous = previous, follow = if (previous) false else it.follow) }
-    reload()
+    reload(asked = true)
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
@@ -476,7 +485,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     if (pod in _state.value.pods) return onlyPod(pod)
     order = listOf(pod) + (order - pod)
     _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), onlyPod = pod) }
-    reload()
+    reload(asked = true)
   }
 
   fun toggleFollow() {
@@ -485,14 +494,15 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     if (follow) startFollow() else followJob?.cancel()
   }
 
-  private fun reload() {
+  /** The lines of the pods, container and run picked, read again; [asked] as for [loadHistory]. */
+  private fun reload(asked: Boolean = false) {
     followJob?.cancel()
     // A load still on its way reads another container or run: its lines must not land after this one's.
     loadJob?.cancel()
     val d = data ?: return
     val s = _state.value
     _state.update { it.copy(loading = true, error = null) }
-    loadJob = viewModelScope.launch {
+    loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
         val tail = if (s.pods.size > 1) (TAIL / s.pods.size).coerceAtLeast(100) else TAIL
         val tagged = s.pods.size > 1
@@ -553,6 +563,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   }
 
   private companion object {
+    /** What a load runs under: a person's choice is waited for by the page, a first read is not. */
+    fun waitFor(asked: Boolean): CoroutineContext = if (asked) Waiting(Wait.PERSON) else EmptyCoroutineContext
+
     const val TAIL = 500
     const val BATCH_MS = 150L
     const val MAX_LINES = 2_000
