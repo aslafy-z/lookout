@@ -7,6 +7,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -47,3 +49,9 @@ fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBo
   val shift = sheetOffset(window, min(SHEET_MAX_WIDTH, window), span.first, span.second)
   ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = SHEET_MAX_WIDTH, content = content)
 }
+
+/**
+ * Where an import was asked for, across the window, so its sheet (shown over the whole app, as a
+ * config that comes from another app is) opens over that pane; null on a phone.
+ */
+val LocalImportSpan = staticCompositionLocalOf<MutableState<Pair<Dp, Dp>?>?> { null }

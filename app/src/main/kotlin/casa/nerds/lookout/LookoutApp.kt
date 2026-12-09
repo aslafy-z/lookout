@@ -39,6 +39,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import casa.nerds.lookout.ui.components.LocalImportSpan
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -211,6 +215,10 @@ fun LookoutApp() {
     linkSwitch = null
     lastCluster = inUse
   }
+  // The pane an import was asked from: its sheet opens over it. In two panes only, as every sheet.
+  val importSpan = remember { mutableStateOf<Pair<Dp, Dp>?>(null) }
+  val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+  val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: (0.dp to windowWidth) else null)
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellAsk by remember { mutableStateOf<StoredCluster?>(null) }
   val switchCluster: (StoredCluster) -> Unit = { c -> if (screen.twoPanes && c.key != inUse && backStack.any { it is ShellKey }) shellAsk = c else app.clusters.select(c) }
@@ -271,7 +279,7 @@ fun LookoutApp() {
       },
       label = { TabLabel(it) },
     ) {
-      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL), LocalClusterSwitch provides switchCluster) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL), LocalClusterSwitch provides switchCluster, LocalImportSpan provides importSpan) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes
@@ -431,14 +439,21 @@ fun LookoutApp() {
     if (locked) LockScreen()
   }
   PortForwardsHost()
-  // A config from another app or a scan waits behind the lock; the first-run steps take one too.
-  IncomingConfig(open = !locked && onboarding != null)
-  // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
-  val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
-  val stored by app.clusters.clusters.collectAsStateWithLifecycle()
-  cloudToAsk.firstNotNullOfOrNull { asked -> stored.firstOrNull { it.key == asked } }?.takeIf { !locked }?.let { asking ->
-    key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.value -= asking.key } }
+  // Over the pane that asked for the import, or the middle of the window for a config from another app.
+  CompositionLocalProvider(LocalPane provides sheetPane) {
+    // A config from another app or a scan waits behind the lock; the first-run steps take one too.
+    IncomingConfig(open = !locked && onboarding != null)
+    // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
+    val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
+    val stored by app.clusters.clusters.collectAsStateWithLifecycle()
+    cloudToAsk.firstNotNullOfOrNull { asked -> stored.firstOrNull { it.key == asked } }?.takeIf { !locked }?.let { asking ->
+      key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.value -= asking.key } }
+    }
   }
+  // Once nothing waits to be imported, the next import says where it was asked from again.
+  val pendingImport by app.intake.pending.collectAsStateWithLifecycle()
+  val cloudWaiting by app.cloudToAsk.collectAsStateWithLifecycle()
+  LaunchedEffect(pendingImport == null && cloudWaiting.isEmpty()) { if (pendingImport == null && cloudWaiting.isEmpty()) importSpan.value = null }
   shellAsk?.takeIf { !locked }?.let { c ->
     AlertDialog(
       onDismissRequest = { shellAsk = null },

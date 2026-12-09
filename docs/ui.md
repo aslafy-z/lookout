@@ -452,7 +452,10 @@ its top.
 **Sheets** are 560 dp wide at most and open over the pane that asked
 (`Sheet`, `ui/components/Sheet.kt`); in a window without room for two
 sheets side by side, a pane narrower than the sheet has it in the middle
-of the window. No screen calls `ModalBottomSheet` itself. The introduction
+of the window. The sheets of a config being imported, drawn over the
+whole app, open over the pane that asked for the import (`LocalImportSpan`),
+and in the middle of the window for a config that came from another app.
+No screen calls `ModalBottomSheet` itself. The introduction
 keeps a sheet's width, in the middle of the window. A dialog opens over the window.
 
 Back pops the right pane first, then shows the page at rest; then it
