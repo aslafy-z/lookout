@@ -27,6 +27,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import casa.nerds.lookout.navigation.LocalPane
@@ -53,7 +57,9 @@ fun PaneDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Un
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } })
       Box(Modifier.fillMaxHeight().offset(x = start).width(end - start).safeDrawingPadding().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp), shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
+        // A screen reader names it a dialog, as Material's.
+        val dialog = stringResource(R.string.dialog_pane)
+        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = dialog }, shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
           Column(Modifier.padding(24.dp)) {
             title?.let {
               CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {

@@ -1100,6 +1100,7 @@
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>
+    <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
     <string name="delete">Delete</string>
