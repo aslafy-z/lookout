@@ -1786,6 +1786,7 @@
     <string name="fleet_cpu_short">CPU %1$d%%</string>
     <string name="fleet_memory_short">memory %1$d%%</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
+    <string name="fleet_ready_count">%1$d/%2$d</string>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
     <string name="fleet_links_up">links up</string>
     <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>

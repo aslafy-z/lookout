@@ -175,10 +175,12 @@ internal fun LazyListScope.compactFleet(
 
 /**
  * The header of a group: the glyph of its worst machine, its name, how many of its machines are
- * ready, and under the name how many need a look, by rank. A tap folds or unfolds it.
+ * ready, and under the name how many need a look, by rank. A tap folds or unfolds it. In a compact
+ * list it is the glyph, the name and the count on one line: the glyph says the worst.
  */
 @Composable
 private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
+  val compact = LocalPane.current.compact
   val counts = group.machines.groupingBy { it.rank }.eachCount()
   val trouble =
     listOfNotNull(
@@ -192,8 +194,12 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
     modifier = Modifier.padding(top = 8.dp),
     leading = { HealthGlyph(group.worst.health) },
     trailing = {
-      Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+      if (compact) {
+        Text(stringResource(R.string.fleet_ready_count, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+      } else {
+        Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+      }
     },
   ) {
     val name = group.name
@@ -210,9 +216,11 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
       fontFamily = if (name != null) Mono else null,
       style = MaterialTheme.typography.titleSmall,
       maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+      softWrap = false,
+      // A name of the cluster is cut in its middle, where names differ; words at their end.
+      overflow = if (compact && name != null) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
     )
-    if (trouble.isNotEmpty()) Text(trouble, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    if (trouble.isNotEmpty() && !compact) Text(trouble, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
   }
 }
 
