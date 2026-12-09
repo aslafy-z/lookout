@@ -69,6 +69,10 @@ class Resume(shown: List<LogLine>) {
   private val held = ArrayList<LogLine>()
   private var through = at == null && anchor.isEmpty()
 
+  /** Without times: whether lines are held until the last ones shown appear in the replay. */
+  val holding: Boolean
+    get() = at == null && !through
+
   /** With times: whether the line before was dropped, which a line without a time follows. */
   private var dropping = false
 
@@ -283,6 +287,7 @@ class LiveTail(
           try {
             coroutineScope {
               var caughtUp = 0
+              var received = 0
               // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
               val answered = CompletableDeferred<Unit>()
               // A stream that says nothing for a while ends the log's wait for lines; one whose source
@@ -296,7 +301,11 @@ class LiveTail(
               val settling =
                 launch {
                   answered.await()
-                  delay(SETTLE_MS)
+                  // A replay without times is over once its lines stop coming a while: on a slow link it takes longer than that.
+                  do {
+                    val before = received
+                    delay(SETTLE_MS)
+                  } while (resume.holding && received != before)
                   quiet.cancel()
                   resume.settle().forEach { send(incoming, source, it) }
                   healthy = true
@@ -307,6 +316,7 @@ class LiveTail(
                 }
               open(source, since) { answered.complete(Unit) }.collect { line ->
                 answered.complete(Unit)
+                received++
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
                   send(incoming, source, shownLine)

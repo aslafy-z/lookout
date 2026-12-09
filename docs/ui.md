@@ -603,7 +603,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
   when it is back, from the last line shown, so nothing is lost or shown
-  twice; one that breaks is opened again after 1, 2, 4, 8, 16 s, and at
+  twice. A Talos log cannot be read from a time: each opening replays the
+  whole kernel buffer, or a service's last 500 lines, and the lines already
+  shown are left out once the replay stops coming. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at
   once when a person taps Follow or Retry. When the phone's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
   old network can hang without ever failing.

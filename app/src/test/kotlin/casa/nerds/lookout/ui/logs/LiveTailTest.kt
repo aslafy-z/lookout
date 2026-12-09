@@ -308,6 +308,27 @@ class LiveTailTest {
   }
 
   @Test
+  fun aSlowReplayWithoutTimesIsNotShownTwice() = runTest {
+    fun plain(t: String) = LogLine(null, t)
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // A slow link: the replay takes longer than SETTLE_MS, a line every 600 ms.
+    (1..5).forEach {
+      f.opens[1].send(plain("$it"))
+      advanceTimeBy(600)
+    }
+    f.opens[1].send(plain("6"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
