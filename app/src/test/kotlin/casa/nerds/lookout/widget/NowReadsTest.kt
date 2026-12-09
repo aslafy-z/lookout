@@ -51,7 +51,7 @@ class NowReadsTest {
   fun derivesNowsItemsAndTilesAsNowDoes() {
     val snapshot = reads.snapshot(previous = null, now = now)
     assertEquals(listOf("api-1", "w2"), snapshot.core!!.map { (it as? AttentionItem.FailingWorkload)?.workload?.name ?: (it as AttentionItem.NodeNotReady).node.metadata.name })
-    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false), snapshot.summary)
+    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false, limited = false), snapshot.summary)
     assertEquals(now.toEpochMilli(), snapshot.savedAt)
   }
 
@@ -62,7 +62,7 @@ class NowReadsTest {
     assertNull(summary.nodesReady)
     assertNull(summary.warningsLastHour)
     assertEquals(setOf(NowTile.NODES, NowTile.WARNINGS), summary.refused)
-    assertTrue(summary.limited)
+    assertEquals(true, summary.limited)
   }
 
   @Test

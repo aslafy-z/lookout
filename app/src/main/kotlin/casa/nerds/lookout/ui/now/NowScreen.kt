@@ -413,7 +413,7 @@ private fun NowContent(
         s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
       }
       // What these credentials may read is told on the cluster page, a tap away.
-      if (count == 0 && !s.summary.quietKnown) {
+      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) {
         Text(
           stringResource(R.string.now_limited_open),
           style = MaterialTheme.typography.bodyMedium,

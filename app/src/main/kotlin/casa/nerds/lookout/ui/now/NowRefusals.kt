@@ -73,6 +73,12 @@ object NowRefusals {
    */
   fun partly(access: AccessView, inUse: Set<IntegrationKind>): Boolean = inUse.any { kind -> lists(kind).any { it in access.refused } }
 
-  /** The headline when nothing needs a person: quiet only when every list was read whole. */
-  @StringRes fun quiet(summary: NowSummary): Int = if (summary.quietKnown) R.string.now_quiet else R.string.now_quiet_limited
+  /** The headline when nothing needs a person: quiet only when every list was read whole, checking while that is not known. */
+  @StringRes
+  fun quiet(summary: NowSummary): Int =
+    when {
+      summary.quietKnown -> R.string.now_quiet
+      summary.limited == null && summary.refused.isEmpty() -> R.string.now_checking
+      else -> R.string.now_quiet_limited
+    }
 }

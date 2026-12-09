@@ -430,10 +430,18 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
     launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
-    launch { data.access.state.mapNotNull { it.value?.let(NowRefusals::limited) }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } } }
+    val coreReads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs)
     launch {
-      // A list refused across the cluster is learned when it is first read: the access is looked at again after each read.
-      val reads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs).map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
+      // A list refused across the cluster is learned when it is first read: what the access said before every list Now
+      // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
+      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.asOf != null || it.problem != null }) { it.all { a -> a } }.first { it }
+      val after = System.currentTimeMillis()
+      data.access.stale(Priority.BACKGROUND)
+      data.access.state.filter { it.fetchedAt >= after }.mapNotNull { it.value?.let(NowRefusals::limited) }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } }
+    }
+    launch {
+      // The access is looked at again after each read.
+      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
       combine(reads) { it.toList() }
         .distinctUntilChanged()
         .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }

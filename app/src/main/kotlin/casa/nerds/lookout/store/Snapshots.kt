@@ -54,12 +54,12 @@ data class NowSummary(
   val autoscalerGroupsOk: Int? = null,
   /** The tiles whose list the credentials may not read: each says so in place of a count. */
   val refused: Set<NowTile> = emptySet(),
-  /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. */
-  val limited: Boolean = false,
+  /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
+  val limited: Boolean? = null,
 ) {
   /** Whether nothing to show stands for a quiet cluster: every list Now reads was read whole. */
   val quietKnown: Boolean
-    get() = !limited && refused.isEmpty()
+    get() = limited == false && refused.isEmpty()
 
   /** This summary with [tile] marked refused, or not. */
   fun refusing(tile: NowTile, refused: Boolean): NowSummary = copy(refused = if (refused) this.refused + tile else this.refused - tile)

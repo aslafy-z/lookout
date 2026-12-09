@@ -89,7 +89,9 @@ class NowRefusalsTest {
 
   @Test
   fun nothingToShowIsQuietOnlyWhenEverythingWasRead() {
-    assertEquals(R.string.now_quiet, NowRefusals.quiet(NowSummary()))
+    assertEquals(R.string.now_quiet, NowRefusals.quiet(NowSummary(limited = false)))
+    assertEquals("not known before the access was read after the lists", R.string.now_checking, NowRefusals.quiet(NowSummary()))
+    assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(limited = false, refused = setOf(NowTile.INTEGRATIONS))))
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(limited = true)))
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(refused = setOf(NowTile.NODES))))
   }
