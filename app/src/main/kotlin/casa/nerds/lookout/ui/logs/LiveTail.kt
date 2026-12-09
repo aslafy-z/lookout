@@ -305,6 +305,7 @@ class LiveTail(
           var broke: Exception? = null
           var healthy = false
           var lastLine = clock()
+          val back = reopening
           try {
             coroutineScope {
               var caughtUp = 0
@@ -324,7 +325,7 @@ class LiveTail(
                 val replayed = !resume.matched
                 val lines = resume.settle()
                 if (lines.isEmpty()) return
-                if (!healthy) caughtUp += lines.size
+                if (!healthy) caughtUp += lines.size else if (back) cameLate(lines.size)
                 if (replayed) incoming.send(LogMarker.line(source, LogMarker.Replayed, clock()))
                 lines.forEach { send(incoming, source, it) }
               }
@@ -436,6 +437,15 @@ class LiveTail(
     synchronized(this) { away += caughtUp }
     set(source, TailState.Live)
     settleReconnect()
+  }
+
+  /**
+   * [lines] written while away came after their stream was taken as back: a replay slower than its
+   * connect. The reconnect still to come counts them, else the last one says them anew.
+   */
+  private fun cameLate(lines: Int) {
+    if (_states.value.values.any { it is TailState.Reconnecting }) synchronized(this) { away += lines }
+    else _reconnected.update { it?.let { last -> Reconnected(clock(), last.away + lines) } }
   }
 
   /** Once no stream is being opened again, the reconnect is over and says how many lines it brought. */

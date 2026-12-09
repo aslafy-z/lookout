@@ -748,4 +748,22 @@ class LiveTailTest {
     val out = shown.flatMap { resume.take(it) } + resume.settle()
     assertEquals(emptyList<String>(), out.map { it.text })
   }
+
+  /** A slow connect: the replay comes 4 s after the reopen; the one new line in it is counted as written while away. */
+  @Test
+  fun aReplayAfterASlowConnectIsCountedAsWhileAway() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    advanceTimeBy(4_000)
+    (1..6).forEach { f.opens[1].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+    assertEquals(1, f.tail.reconnected.value?.away)
+  }
 }
