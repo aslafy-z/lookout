@@ -126,7 +126,8 @@ object KopiurPages {
         },
         stat(last?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_last_run, trouble != null),
         stat("${snapshots.size}", R.string.stat_kopiur_snapshots),
-        stat("$failures", R.string.stat_kopiur_failures, failures > 0),
+        // Kopiur counts the fires that failed, not the snapshots: a zero beside failed snapshots would contradict them.
+        failures.takeIf { it > 0 }?.let { stat("$it", R.string.stat_kopiur_failures, true) },
       )
     val rows =
       listOfNotNull(

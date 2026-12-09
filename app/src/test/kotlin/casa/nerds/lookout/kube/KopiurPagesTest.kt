@@ -40,7 +40,7 @@ class KopiurPagesTest {
     assertNull(page.problem)
     assertEquals(Stat("17 min", "next run"), page.stats[0])
     assertEquals(Stat("2", "snapshots"), page.stats[2])
-    assertEquals(Stat("0", "failed in a row"), page.stats[3])
+    assertEquals(3, page.stats.size)
     assertEquals("*/20 * * * * · Every 20 min", row(page, "Cron"))
     assertTrue(row(page, "Last run"), row(page, "Last run").endsWith(" · Completed"))
     assertEquals("Snapshots", page.listTitle)
