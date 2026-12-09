@@ -3665,6 +3665,7 @@
     <string name="stat_kopiur_last_copy">last copy</string>
     <string name="stat_kopiur_copied">copied</string>
     <string name="stat_kopiur_snapshots_copied">snapshots copied</string>
+    <string name="stat_kopiur_copies_failed">copies failed</string>
     <string name="label_kopiur_why">Why</string>
     <string name="label_kopiur_timezone">Time zone</string>
     <string name="label_kopiur_jitter">Jitter</string>

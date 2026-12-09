@@ -131,7 +131,8 @@ object KopiurPages {
       )
     val rows =
       listOfNotNull(
-        notReady(obj),
+        // Kopiur's Ready message, unless the problem line tells why it stalled.
+        notReady(obj)?.takeIf { stalled == null },
         row(R.string.label_velero_cron, listOfNotNull(raw(cron), cronWords(cron, zone)).joined(" · ")),
         zone?.let { row(R.string.label_kopiur_timezone, it) },
         plan.text("jitter")?.let { row(R.string.label_kopiur_jitter, it) },
@@ -199,7 +200,6 @@ object KopiurPages {
       )
     val rows =
       listOfNotNull(
-        notReady(obj),
         row(R.string.label_kopiur_repository, (status.text("repositorySummary") ?: repositories.joinToString { it.name })),
         (resolved.ifEmpty { claims }).takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_sources, it.joinToString("\n")) },
         spec.list("sources").mapNotNull { selector(it.at("pvcSelector")) }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_selector, it.joinToString("\n")) },
@@ -485,7 +485,8 @@ object KopiurPages {
         time(health?.at("lastHealthyAt"))?.let { stat(ObjectFacts.ago(it, now), R.string.stat_kopiur_healthy, failures > 0) },
       ),
       listOfNotNull(
-        notReady(obj)?.takeIf { phase != "Ready" },
+        // A repository that is not up yet says why here; one that needs a person says it in the problem line.
+        notReady(obj)?.takeIf { phase != "Ready" && trouble == null },
         row(R.string.label_kopiur_backend, listOfNotNull(status.text("backend") ?: backend?.key, where).joinToString(" · ")),
         spec.text("mode")?.let { row(R.string.label_kopiur_mode, it) },
         spec.text("suspend")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_suspended, txt(R.string.word_yes)) },
@@ -582,10 +583,9 @@ object KopiurPages {
         next?.let { stat(if (it.isAfter(now)) raw(ObjectFacts.age(Duration.between(now, it))) else txt(R.string.time_now), R.string.stat_velero_next_run) },
         status.long("lastReplicatedBytes")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_copied) },
         run.int("snapshotsCopied")?.let { stat("$it", R.string.stat_kopiur_snapshots_copied) },
-        run.int("failed")?.let { stat("$it", R.string.stat_kopiur_failures, it > 0) },
+        run.int("failed")?.takeIf { it > 0 }?.let { stat("$it", R.string.stat_kopiur_copies_failed, true) },
       ),
       listOfNotNull(
-        notReady(obj)?.takeIf { phase == "Failed" },
         source?.let { row(R.string.label_kopiur_source, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         (destination?.let { listOfNotNull(it.namespace, it.name).joinToString("/") } ?: status.text("destinationBackend"))?.let { row(R.string.label_kopiur_destination, it) },
         cron?.let { row(R.string.label_velero_cron, listOfNotNull(raw(it), cronWords(it, spec?.at("schedule").text("timezone"))).joined(" · ")) },
