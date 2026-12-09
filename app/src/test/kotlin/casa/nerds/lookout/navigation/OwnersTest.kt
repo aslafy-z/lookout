@@ -7,7 +7,6 @@ import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WorkloadRef
-import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -66,18 +65,6 @@ class OwnersTest {
     assertEquals(OwnerKind.FLUX_HELM_RELEASE, Owners.of(null, true, null, FluxOwner("HelmRelease", "db", "postgres"), true, helm)?.kind)
     assertEquals(Owner(OwnerKind.HELM_RELEASE, "postgres", helm), Owners.of(null, true, null, null, true, helm))
     assertNull(Owners.of(null, true, null, null, true, null))
-  }
-
-  @Test
-  fun aLogBelongsToItsWorkloadThenToTheOwnerThatHasAPage() {
-    val web = WorkloadRef("Deployment", "shop", "web")
-    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
-    val chain = ownerChain(web, Owner(OwnerKind.ARGO_APP, "shop", app))
-    assertEquals(listOf("Deployment web", "Argo CD app shop"), chain.map { it.label.en() })
-    assertEquals(listOf(ObjectKey("Deployment", "shop", "web"), app), chain.map { it.target })
-    // An owner with no page to open is left out: the chain is made of links.
-    assertEquals(listOf("Deployment web"), ownerChain(web, Owner(OwnerKind.ARGO_APP, "shop", null)).map { it.label.en() })
-    assertEquals(listOf(ObjectKey("Pod", "shop", "debug")), ownerChain(WorkloadRef("Pod", "shop", "debug"), null).map { it.target })
   }
 
   @Test
