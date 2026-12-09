@@ -419,10 +419,10 @@ sealed interface WatchEvent<out T> {
   data class Error(val code: Int, val message: Txt) : WatchEvent<Nothing>
 }
 
-/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
 /** A followed log said nothing for [idleMs] on a connection with no ping: it is opened again, quietly. */
 class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms")
 
+/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
 class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
