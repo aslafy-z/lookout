@@ -55,27 +55,32 @@ data class Reconnected(val at: Instant, val away: Int)
 /**
  * Drops what a stream opened again sends a second time: the lines up to the last one [shown] of
  * its source. With times (a pod's log, read again from the second of its last line), a line older
- * than that one goes, and one of the same time goes when it was shown. Without (a Talos service
- * replaying its last lines), the lines up to where the last ones shown appear go; a replay that
- * does not hold them has a gap before it and is kept whole ([settle]).
+ * than that one goes, and one of the same time goes when it was shown; a line without a time of
+ * its own (a stack trace's next line) goes with the line before it, unless that is the last one
+ * shown. Without (a Talos service replaying its last lines), the lines up to where the last ones
+ * shown appear go; a replay that does not hold them has a gap before it and is kept whole
+ * ([settle]).
  */
 class Resume(shown: List<LogLine>) {
-  private val at = shown.lastOrNull()?.instant
+  private val last = shown.lastOrNull()
+  private val at = last?.instant
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.takeLastWhile { it.instant == at }.toHashSet()
   private val anchor = if (at == null) shown.takeLast(ANCHOR) else emptyList()
   private val held = ArrayList<LogLine>()
   private var through = at == null && anchor.isEmpty()
 
+  /** With times: whether the line before was dropped, which a line without a time follows. */
+  private var dropping = false
+
   /** The lines of [line] to show: none while it may still be a line shown before. */
   fun take(line: LogLine): List<LogLine> {
     if (through) return listOf(line)
     if (at != null) {
-      val time = line.instant ?: return listOf(line)
-      return when {
-        time.isBefore(at) -> emptyList()
-        time == at && line in sameTime -> emptyList()
-        else -> listOf(line)
-      }
+      val time = line.instant ?: return if (dropping) emptyList() else listOf(line)
+      val drop = time.isBefore(at) || time == at && line in sameTime
+      // What follows the last line shown was not shown.
+      dropping = drop && line != last
+      return if (drop) emptyList() else listOf(line)
     }
     held += line
     if (held.size >= anchor.size && held.subList(held.size - anchor.size, held.size) == anchor) {

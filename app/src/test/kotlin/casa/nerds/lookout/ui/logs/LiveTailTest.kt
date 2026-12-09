@@ -226,6 +226,18 @@ class LiveTailTest {
   }
 
   @Test
+  fun resumeWithTimesDropsReplayedLinesWithoutTime() {
+    // A continuation line (a stack trace's) has no time of its own: it goes with the line before it.
+    val cont = LogLine(null, "    at Foo.bar(Foo.kt:1)")
+    val shown = listOf(line(1, "panic"), cont, line(2, "b"))
+    val resume = Resume(shown)
+    assertEquals(listOf("c"), listOf(line(1, "panic"), cont, line(2, "b"), line(3, "c")).flatMap { resume.take(it) }.map { it.text })
+    // One written after the last line shown was not shown: it stays.
+    val after = Resume(listOf(line(1, "a"), line(2, "b")))
+    assertEquals(listOf("    at Foo.bar(Foo.kt:1)", "c"), listOf(line(1, "a"), line(2, "b"), cont, line(3, "c")).flatMap { after.take(it) }.map { it.text })
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
