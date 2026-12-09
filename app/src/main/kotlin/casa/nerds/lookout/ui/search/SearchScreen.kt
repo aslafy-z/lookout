@@ -337,17 +337,26 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
 /**
  * A Talos resource type, among the objects and as plain as one: "Talos" where their kind is, its
  * API group and what a tap reads under its name, then the lock mark of a type that holds secrets.
+ * A compact row is its name and "Talos" under it, as [Row1]'s, the lock at its end.
  */
 @Composable
 private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
+  val compact = LocalPane.current.compact
+  val talos = stringResource(R.string.search_talos)
+  val locked = type.locked?.let { stringResource(R.string.files_credentials, it.text()) }
   ListRow(
     onClick,
-    leading = { KindColumn(stringResource(R.string.search_talos)) },
+    leading = if (compact) null else { { KindColumn(talos) } },
+    trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-    val where = if (filter.isEmpty()) stringResource(R.string.search_talos_where, type.group) else stringResource(R.string.search_talos_where_filtered, type.group, filter)
-    Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    type.locked?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
+    if (compact) {
+      Text(talos, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    } else {
+      val where = if (filter.isEmpty()) stringResource(R.string.search_talos_where, type.group) else stringResource(R.string.search_talos_where_filtered, type.group, filter)
+      Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      type.locked?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
+    }
   }
 }
 
