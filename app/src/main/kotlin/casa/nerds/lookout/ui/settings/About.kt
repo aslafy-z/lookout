@@ -49,6 +49,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
+import casa.nerds.lookout.ui.integrations.Views
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
@@ -130,7 +131,13 @@ internal fun clusterVersionRows(): List<Pair<String, String?>> {
   // Where etcd opens is a control plane reached with the paired talosconfig.
   val controlPlane = rememberViews().firstNotNullOfOrNull { it.key as? EtcdKey }
   val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).collectOnPage().value else null
-  return listOfNotNull(kubernetes?.row("Kubernetes") { it }, talos?.row("Talos") { it.version })
+  // With a talosconfig paired, the Talos row waits for the nodes that name its control plane.
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val configs by app.talos.configs.collectAsStateWithLifecycle()
+  val paired = cluster?.let { c -> configs.any { it.key == pairs[c.key] } } == true
+  val nodes = data?.nodes?.last?.collectAsStateWithLifecycle()?.value?.value
+  val awaited = paired && controlPlane == null && (nodes == null || Views.etcdKey(true, nodes) != null)
+  return listOfNotNull(kubernetes?.row("Kubernetes") { it }, talos?.row("Talos") { it.version } ?: ("Talos" to null).takeIf { awaited })
 }
 
 /** [clusterVersionRows] that are read. */
