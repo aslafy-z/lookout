@@ -646,7 +646,7 @@ rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
 (deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
 its container restarts. The pods are read again every 5 s while the log is
 live; a pod that joins streams from its start, as does one not started yet
-when the log opened, once its container runs. A marker is not a line a pod
+when the log opened. A marker is not a line a pod
 wrote: copy and share leave it out, a text filter hides it, and a screen
 reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
 
