@@ -100,6 +100,7 @@ import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.MetricsSource
+import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
@@ -301,8 +302,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
           }
-        // metrics-server has no volume figures: a claim's tab needs a metrics store.
-        val source = offeredMetricsSource()
+        // metrics-server has no volume figures: a claim's tab needs a metrics store. Larger than a phone the tab stands from
+        // the first frame on the source last found; a phone offers it once the source is read.
+        val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val model = remember(d, context) { d.model(context) }
         val list = rememberLazyListState()

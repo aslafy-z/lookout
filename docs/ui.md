@@ -279,9 +279,10 @@ object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
 and its copies, the headline and the problem, the sections of the Overview
 (facts, keys and values, conditions), the events and the YAML. A source
 with no events (a Talos resource) has no Events tab, and one with no
-metrics no Metrics tab, which stands from the first frame on the source of
-metrics last found for the cluster until its integrations and catalog are
-read again (`offeredMetricsSource`); what only one kind has (a rollout, tiles, pods)
+metrics no Metrics tab. In a window larger than a phone that tab stands
+from the first frame on the source of metrics last found for the cluster
+until its integrations and catalog are read again (`offeredMetricsSource`);
+a phone shows it once the source is read. What only one kind has (a rollout, tiles, pods)
 goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
 
