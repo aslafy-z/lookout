@@ -541,11 +541,12 @@ owner banner of an object. Predictable Back matters more than a shorter path.
 Logs are the one exception: Back from a log lands on what it belongs to.
 A log opened from a list rather than a page (Logs on an item of Now, a
 link from a notification or a chat) gets that page put under it on the back stack
-(`ownerUnder`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
+(`push`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
 DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
 itself when it has none or cannot be read, the workload of a merged log,
-the machine of a Talos log. A pod's owner is known once its pod is read,
-so it goes under the log a moment after the log opens. A log opened from a
+the machine of a Talos log. The list that opens the log names its owner
+(`OwnedLog`), so both open together, and that is decided once: what the
+stack does later (a tab, the owner's arrow) never brings the owner back. A log opened from a
 page (its pod, its workload, a ReplicaSet, a machine) goes back to that
 page, and is never put over a second copy of its owner. In two panes the
 owner is the page beside the list: under a docked log, closing the dock

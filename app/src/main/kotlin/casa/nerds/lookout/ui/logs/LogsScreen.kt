@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +46,6 @@ import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
-import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -68,13 +66,11 @@ private fun roleLabel(role: ContainerRole): Int? =
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
 
 @Composable
-fun LogsScreen(key: LogsKey, onBack: () -> Unit, onOwner: (NavKey) -> Unit) {
+fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  // Back from the log lands on what it belongs to, once the read names it.
-  LaunchedEffect(state.owner) { state.owner?.let(onOwner) }
 
   val docked = LocalDock.current?.expanded == false
   val pods = if (state.history) state.shownPods else state.allPods

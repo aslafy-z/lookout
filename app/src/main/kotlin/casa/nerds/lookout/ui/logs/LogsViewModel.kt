@@ -30,8 +30,6 @@ import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
-import casa.nerds.lookout.navigation.logOwner
-import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -210,8 +208,6 @@ data class LogsUiState(
   /** The pods the history shown has lines of, past ones included. */
   val historyPods: List<String> = emptyList(),
   val older: Older = Older.MORE,
-  /** The page the log belongs to ([logOwner]); null while the pod that tells it is read. */
-  val owner: NavKey? = null,
 ) {
   /** The lines of the pod picked, before the text filter. */
   val fromPod: List<LogLine>
@@ -276,8 +272,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         container = key.container,
         previous = key.previous,
         follow = !key.previous,
-        // The logs of a workload belong to it from the start; a pod's wait for the read that names its workload.
-        owner = if (key.kind == "Pod") null else logOwner(key),
       )
     )
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
@@ -308,7 +302,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             if (e.code != 404 || store == null) throw e
             emptyList()
           }
-        _state.update { it.copy(owner = logOwner(key, pods.firstOrNull()?.takeIf { key.kind == "Pod" })) }
         if (pods.isEmpty()) {
           if (store == null) refuse(txt(R.string.logs_no_pods))
           // Nothing runs to read a log from: what the store kept is all there is.
@@ -325,8 +318,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
         if (key.history && store != null) setHistory(true, asked = false) else reload()
       } catch (e: Exception) {
-        // A pod that could not be read is the page its log belongs to: it says why.
-        _state.update { it.copy(loading = false, error = app.failure(e), owner = it.owner ?: logOwner(key)) }
+        _state.update { it.copy(loading = false, error = app.failure(e)) }
       }
     }
   }

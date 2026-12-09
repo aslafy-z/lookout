@@ -4,30 +4,37 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.KubePod
 
 /**
- * The page [log] belongs to, which Back from it lands on: the workload of a merged log, the
- * machine of a Talos log, and for the log of a pod the workload that runs [pod] (a Deployment
- * through its ReplicaSet), the pod itself when it has none or [pod] could not be read. Null for
- * any other page.
+ * The page the log of [pod] belongs to, which Back from it lands on: the workload that runs it
+ * (a Deployment through its ReplicaSet), the pod itself when it has none.
  */
-fun logOwner(log: NavKey, pod: KubePod? = null): NavKey? =
-  when (log) {
-    is LogsKey ->
-      when {
-        log.kind != "Pod" -> ObjectKey(log.kind, log.namespace, log.name)
-        pod != null -> pod.workload.let { ObjectKey(it.kind, it.namespace, it.name) }
-        else -> ObjectKey("Pod", log.namespace, log.name)
-      }
-    is TalosLogKey -> MachineKey(log.node, log.machine)
-    else -> null
-  }
+fun logOwner(pod: KubePod): ObjectKey = pod.workload.let { ObjectKey(it.kind, it.namespace, it.name) }
 
 /**
- * [owner], the page [log] belongs to ([logOwner]), goes under it when the log was opened from a
- * list (a tab, Search, a link): Back from the log then lands on that page, and in two panes it is
- * the page beside the list, under a docked log. A log opened from a page keeps that page under it.
+ * A log handed to `navigate` with the page it belongs to ([owner]), by an opener that knows that
+ * page. It is never on the back stack itself: [push] puts [log] there, over [owner] when
+ * [ownerGoesUnder].
  */
-fun MutableList<NavKey>.ownerUnder(log: NavKey, owner: NavKey) {
-  val at = lastIndexOf(log)
-  if (at < 1 || paneOf(this[at - 1]) != Pane.LIST) return
-  add(at, owner)
+data class OwnedLog(val log: NavKey, val owner: NavKey) : NavKey
+
+/**
+ * Whether [owner] goes under its log when the log is opened from [opener]: only from a list (a
+ * tab, Search), so a log opened from a page (its pod, a ReplicaSet) goes back to that page.
+ * Back to the owner from anywhere would read `opener != owner`.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun ownerGoesUnder(opener: NavKey, owner: NavKey): Boolean = paneOf(opener) == Pane.LIST
+
+/** What [target] puts on top of the stack: the log of an [OwnedLog]. */
+val NavKey.opened: NavKey
+  get() = if (this is OwnedLog) log else this
+
+/**
+ * [target] opens over the top. An [OwnedLog] is decided once, here, as it opens: its owner goes
+ * under it or never does, whatever the stack does after.
+ */
+fun MutableList<NavKey>.push(target: NavKey) {
+  if (target is OwnedLog) {
+    if (lastOrNull()?.let { ownerGoesUnder(it, target.owner) } == true) add(target.owner)
+    add(target.log)
+  } else add(target)
 }
