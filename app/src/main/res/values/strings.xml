@@ -637,6 +637,7 @@
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
     <string name="logs_previous_reading">Reading the previous run of %1$s…</string>
     <string name="logs_connecting">Connecting to %1$s…</string>

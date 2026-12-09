@@ -18,6 +18,13 @@ class LogBodyTest {
   }
 
   @Test
+  fun linesTheFiltersHideAreSaidSo() {
+    // A live log filtered on a word no line has: not "Live" alone, as if the log were quiet.
+    assertEquals(LogBody.HIDDEN, logBody(failed = false, reading = false, empty = true, hidden = true))
+    assertEquals(LogBody.READING, logBody(failed = false, reading = true, empty = true, hidden = true))
+  }
+
+  @Test
   fun aFailureWithNoLineSaysWhy() {
     assertEquals(LogBody.FAILED, logBody(failed = true, reading = true, empty = true))
     assertEquals(LogBody.FAILED, logBody(failed = true, reading = false, empty = true))

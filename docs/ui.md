@@ -618,11 +618,14 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   as a stream is open again.
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
-  ends its skeleton there: "No log lines." over this row).
+  ends its skeleton there and shows this row alone).
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
   failed or ended has a glyph on its chip in place of its color.
 - **No line yet**: a live log that is open and has nothing to say shows only
   this row, "Live · no lines yet", in place of its skeleton.
+- **Filtered out**: when the filter or "errors only" hides every line, "No
+  lines match these filters." stands over this row, so a live log does not
+  read as quiet.
 
 The row tells the state now; the events that led there sit among the lines
 of a workload's log as markers, in the pod's color, at their time, as stern
