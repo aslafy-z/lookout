@@ -569,10 +569,16 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** [pod]'s stream is over: a marker says so in a merged log, and a pod deleted leaves it. */
   private fun left(pod: String, end: TailEnd) {
     if (!tagged) return
-    viewModelScope.launch { deliver(listOf(LogMarker.line(pod, LogMarker.Left(end), (end as? TailEnd.Exited)?.at ?: Instant.now()))) }
+    viewModelScope.launch { deliver(listOf(LogMarker.line(pod, LogMarker.Left(end), (end as? TailEnd.Exited)?.at?.plusMillis(SECOND_END) ?: Instant.now()))) }
     // Its lines stay with their color; the row says what streams now.
     if (end == TailEnd.Deleted) tail.remove(pod)
   }
+
+  /**
+   * [time], a status time the API server gives to the second, as the end of that second: a marker
+   * at it comes after the lines its pod wrote within it, which carry their nanoseconds.
+   */
+  private fun endOfSecond(time: String): Instant? = runCatching { Instant.parse(time).plusMillis(SECOND_END) }.getOrNull()
 
   /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
   private fun watchPods() {
@@ -607,7 +613,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val count = status?.restartCount
       val before = if (count == null) restarts[name] else restarts.put(name, count)
       if (status != null && before != null && count != null && count > before && name in _state.value.pods) {
-        val at = status.lastState.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
+        // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
+        val at = status.state.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
         markers += LogMarker.line(name, LogMarker.Restarted(count), at)
         // A stream that ended with the container it read opens again on the new one.
         if (tail.states.value[name] is TailState.Ended) {
@@ -727,6 +734,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
     const val TAIL = 500
     const val MAX_LINES = 2_000
+
+    private const val SECOND_END = 999L
 
     /** How often the pods of a live log are read again, for the ones that join, leave or restart. */
     const val WATCH_MS = 5_000L
