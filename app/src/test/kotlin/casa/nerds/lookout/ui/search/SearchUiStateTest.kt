@@ -278,4 +278,18 @@ class SearchUiStateTest {
     assertEquals(emptyList<String>(), podsAsked.notSearched)
     assertEquals(emptyList<String>(), searchUiState("c", pods, null, "", 50, null, null, talos = false, refused = refused).notSearched)
   }
+
+  @Test
+  fun ofAndUsesClaimNoAbsenceInAKindTheCredentialsMayNotList() {
+    val pods = listOf(IndexedObject("Pod", "shop", "web-1-a"))
+    val secret = searchUiState("c", pods, null, "uses:secret/db-pass ", 50, null, null, talos = false, refused = listOf("Secret"))
+    assertNull(secret.notFound)
+    assertEquals(listOf("Secret"), secret.notSearched)
+    assertTrue(secret.kindNotSearched)
+    val owner = searchUiState("c", pods, null, "of:deployment/web ", 50, null, null, talos = false, refused = listOf("Deployment"))
+    assertNull(owner.notFound)
+    assertEquals(listOf("Deployment"), owner.notSearched)
+    // A kind that was searched still says the object is not there.
+    assertEquals("secret/db-pass", searchUiState("c", pods, null, "uses:secret/db-pass ", 50, null, null, talos = false, refused = listOf("Deployment")).notFound)
+  }
 }

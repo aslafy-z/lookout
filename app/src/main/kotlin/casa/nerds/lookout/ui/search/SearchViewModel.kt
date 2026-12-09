@@ -88,7 +88,7 @@ data class SearchUiState(
   val notFound: String? = null,
   /** The kinds the query covers that the credentials may not list, so they were not searched. */
   val notSearched: List<String> = emptyList(),
-  /** The query's `kind:` is one of [notSearched]: that, not "No objects match.", is why nothing is listed. */
+  /** The query's `kind:`, `of:` or `uses:` names one of [notSearched]: that, not "No objects match.", is why nothing is listed. */
   val kindNotSearched: Boolean = false,
   /** Why a read the results need failed, in one plain sentence. */
   val problem: Txt? = null,
@@ -356,7 +356,9 @@ internal fun searchUiState(
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
   val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad, uses?.users)
-  val notFound = if (completing == null) idx?.let { Search.missing(it, parsed) } else null
+  // `of:` or `uses:` naming a kind the credentials may not list cannot tell its object is absent: that kind was not searched.
+  val refersUnlisted = listOfNotNull(parsed.owner, parsed.uses).flatMap { n -> if (n.kind == null) refused else refused.filter { it == n.kind } }.distinct().sorted()
+  val notFound = if (completing == null && refersUnlisted.isEmpty()) idx?.let { Search.missing(it, parsed) } else null
   val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
   // Talos types: the one the word names goes first, the ones it starts after the objects.
@@ -372,7 +374,13 @@ internal fun searchUiState(
   val typeCompletions = if (completing == null || types == null) emptyList() else (listOfNotNull(talosNamed) + startable).map { "talos:" + types.token(it) }
   val reading = talos && talosTypes?.catalog == null && talosTypes?.error == null
   // Kinds the credentials may not list were not searched: all of them, or the one the query asks for.
-  val notSearched = if (talosScope || own != null || q.isBlank()) emptyList() else if (asked.kind != null) refused.filter { it == asked.kind } else refused.sorted()
+  val notSearched =
+    when {
+      talosScope || own != null || q.isBlank() -> emptyList()
+      refersUnlisted.isNotEmpty() -> refersUnlisted
+      asked.kind != null -> refused.filter { it == asked.kind }
+      else -> refused.sorted()
+    }
   return SearchUiState(
     cluster = cluster,
     indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers,
@@ -404,7 +412,7 @@ internal fun searchUiState(
     kindChoices = kindChoices,
     notFound = notFound,
     notSearched = notSearched,
-    kindNotSearched = asked.kind != null && notSearched.isNotEmpty(),
+    kindNotSearched = (asked.kind != null || refersUnlisted.isNotEmpty()) && notSearched.isNotEmpty(),
     problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: p,
   )
 }
