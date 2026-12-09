@@ -396,8 +396,9 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: St
 }
 
 /**
- * A marker among the lines: a pod that joined, left (and why) or whose container restarted, at
- * its time, in the pod's color, quieter than a line. Read whole by a screen reader.
+ * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
+ * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
+ * reader.
  */
 @Composable
 private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
@@ -408,12 +409,14 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, t
       LogMarker.Joined -> stringResource(R.string.logs_marker_joined, name)
       is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
       is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
+      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed)
     }
   val described =
     when (marker) {
       LogMarker.Joined -> stringResource(R.string.logs_marker_joined_described, pod, line.time.orEmpty())
       is LogMarker.Left -> stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
       is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
+      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
     }
   NotSelectable {
     Row(

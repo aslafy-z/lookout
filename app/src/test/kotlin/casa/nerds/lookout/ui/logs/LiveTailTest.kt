@@ -36,7 +36,7 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, timed: Boolean = true) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
@@ -53,6 +53,7 @@ class LiveTailTest {
         shown = { screen.toList() },
         deliver = { screen += it },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
+        timed = timed,
       )
   }
 
@@ -213,7 +214,7 @@ class LiveTailTest {
   @Test
   fun resumeWithTimesDropsWhatWasShown() {
     val shown = listOf(line(1, "a"), line(2, "b"), line(2, "c"))
-    val resume = Resume(shown)
+    val resume = Resume(shown, timed = true)
     assertEquals(emptyList<LogLine>(), resume.take(line(1, "a")))
     assertEquals(emptyList<LogLine>(), resume.take(line(2, "c")))
     assertEquals(listOf(line(2, "d")), resume.take(line(2, "d")))
@@ -223,11 +224,11 @@ class LiveTailTest {
   @Test
   fun resumeWithoutTimesDropsTheReplayUpToTheLastLinesShown() {
     fun plain(t: String) = LogLine(null, t)
-    val resume = Resume(listOf("1", "2", "3", "4").map(::plain))
+    val resume = Resume(listOf("1", "2", "3", "4").map(::plain), timed = false)
     val out = listOf("1", "2", "3", "4", "5", "6").flatMap { resume.take(plain(it)) } + resume.settle()
     assertEquals(listOf("5", "6"), out.map { it.text })
     // A replay that no longer holds them: more was written while away than it replays. All of it is new.
-    val gap = Resume(listOf("1", "2", "3").map(::plain))
+    val gap = Resume(listOf("1", "2", "3").map(::plain), timed = false)
     val held = listOf("7", "8").flatMap { gap.take(plain(it)) }
     assertEquals(emptyList<LogLine>(), held)
     assertEquals(listOf("7", "8"), gap.settle().map { it.text })
@@ -238,10 +239,10 @@ class LiveTailTest {
     // A continuation line (a stack trace's) has no time of its own: it goes with the line before it.
     val cont = LogLine(null, "    at Foo.bar(Foo.kt:1)")
     val shown = listOf(line(1, "panic"), cont, line(2, "b"))
-    val resume = Resume(shown)
+    val resume = Resume(shown, timed = true)
     assertEquals(listOf("c"), listOf(line(1, "panic"), cont, line(2, "b"), line(3, "c")).flatMap { resume.take(it) }.map { it.text })
     // One written after the last line shown was not shown: it stays.
-    val after = Resume(listOf(line(1, "a"), line(2, "b")))
+    val after = Resume(listOf(line(1, "a"), line(2, "b")), timed = true)
     assertEquals(listOf("    at Foo.bar(Foo.kt:1)", "c"), listOf(line(1, "a"), line(2, "b"), cont, line(3, "c")).flatMap { after.take(it) }.map { it.text })
   }
 
@@ -318,7 +319,7 @@ class LiveTailTest {
   @Test
   fun aSlowReplayWithoutTimesIsNotShownTwice() = runTest {
     fun plain(t: String) = LogLine(null, t)
-    val f = Fixture(this, t0)
+    val f = Fixture(this, t0, timed = false)
     f.tail.start(listOf("talos"))
     runCurrent()
     (1..5).forEach { f.opens[0].send(plain("$it")) }
@@ -397,7 +398,7 @@ class LiveTailTest {
   fun resumeAfterARepeatedTraceDoesNotReplayTheLinesBetween() {
     val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
     val shown = listOf(line(1, "panic")) + trace + line(2, "x") + line(3, "panic") + trace
-    val resume = Resume(shown)
+    val resume = Resume(shown, timed = false)
     val out = (shown + line(4, "new")).flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("new"), out.map { it.text })
   }
@@ -405,7 +406,7 @@ class LiveTailTest {
   /** The same through LiveTail: the lines it keeps of a source end on the trace. */
   @Test
   fun aTalosReopenAfterARepeatedTraceShowsNothingTwice() = runTest {
-    val f = Fixture(this, t0)
+    val f = Fixture(this, t0, timed = false)
     f.tail.start(listOf("talos"))
     runCurrent()
     val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
@@ -486,7 +487,7 @@ class LiveTailTest {
   fun resumeWithoutTimesFollowsOnFromTheLastCopyOfItsAnchor() {
     fun plain(t: String) = LogLine(null, t)
     val shown = listOf(plain("ok"), plain("ok"), plain("ok"))
-    val resume = Resume(shown)
+    val resume = Resume(shown, timed = false)
     // The same three lines came earlier in the replay too.
     val replay = listOf(plain("ok"), plain("ok"), plain("ok"), plain("x"), plain("ok"), plain("ok"), plain("ok"), plain("new"))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
@@ -496,7 +497,7 @@ class LiveTailTest {
   @Test
   fun aMatchedReplayIsReleasedThoughLinesKeepComing() = runTest {
     fun plain(t: String) = LogLine(null, t)
-    val f = Fixture(this, t0)
+    val f = Fixture(this, t0, timed = false)
     f.tail.start(listOf("talos"))
     runCurrent()
     (1..3).forEach { f.opens[0].send(plain("$it")) }
@@ -578,5 +579,134 @@ class LiveTailTest {
     assertEquals(LogMarker.Joined, merged[1].marker)
     // Copy and share take what pods wrote only.
     assertEquals("a\nb", LogExport.text(merged.filter { it.marker == null }, tagged = false).lines().joinToString("\n") { it.substringAfterLast(' ') })
+  }
+
+  /** A Talos service's stream: it tells nothing when the machine took it, and its lines are not timed. */
+  private class Service(scope: TestScope, start: Instant) {
+    val opens = ArrayList<Channel<LogLine>>()
+    val screen = ArrayList<LogLine>()
+    val tail =
+      LiveTail(
+        scope.backgroundScope,
+        open = { _, _, _ -> Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow() },
+        ended = { _, _ -> null },
+        describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
+        shown = { screen.toList() },
+        deliver = { screen += it },
+        clock = { start.plusMillis(scope.testScheduler.currentTime) },
+        silenceAnswers = true,
+        timed = false,
+      )
+  }
+
+  private fun plain(t: String) = LogLine(null, t)
+
+  /** A busy service reopened after a long absence: its last lines shown left the replay, so they are never found. */
+  @Test
+  fun aBusyServiceWhoseLastLinesLeftTheReplayIsHeldFiveSecondsAtMost() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..3).forEach { f.opens[0].send(plain("old$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    (1..50).forEach { f.opens[1].send(plain("away$it")) }
+    // A line every 500 ms: never a second of quiet.
+    repeat(10) {
+      f.opens[1].send(plain("live$it"))
+      advanceTimeBy(500)
+    }
+    advanceTimeBy(LiveTail.BATCH_MS + 50)
+    val texts = f.screen.map { if (it.marker == LogMarker.Replayed) "↺" else it.text }
+    assertEquals(listOf("old1", "old2", "old3", "↺", "away1"), texts.take(5))
+    assertEquals((1..50).map { "away$it" } + (0 until 10).map { "live$it" }, texts.drop(4))
+    assertEquals(TailState.Live, f.tail.states.value["talos"])
+    // The next reopen follows on from the lines, not the marker.
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    listOf("live7", "live8", "live9", "next").forEach { f.opens[2].send(plain(it)) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals("next", f.screen.last().text)
+    assertEquals(1, f.screen.count { it.text == "live9" })
+  }
+
+  /** The kernel's buffer replayed from inside a trace shown long before: its frames come before the first line with a time. */
+  @Test
+  fun aReplayStartingInsideAnOldTraceDoesNotShowItsFramesAgain() {
+    val shown = listOf(line(1, "panic"), cont("    at A"), cont("    at B"), line(2, "x"), line(3, "y"))
+    val resume = Resume(shown, timed = true)
+    val replay = listOf(cont("    at B"), line(2, "x"), line(3, "y"), line(4, "new"))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("new"), out.map { it.text })
+  }
+
+  /** A service's replay that starts inside the last lines shown does not hold them all: it shows whole, after a marker. */
+  @Test
+  fun aReplayStartingInsideTheLastLinesShownIsShownWhole() {
+    val resume = Resume(listOf(plain("a"), plain("b"), plain("c")), timed = false)
+    val out = listOf(plain("b"), plain("c"), plain("n1"), plain("n2")).flatMap { resume.take(it) }
+    assertEquals(emptyList<LogLine>(), out)
+    assertFalse(resume.matched)
+    assertEquals(listOf("b", "c", "n1", "n2"), resume.settle().map { it.text })
+  }
+
+  /** A service writing one line with a time, then many without: what follows on is the last lines, whatever their times. */
+  @Test
+  fun aMostlyUntimedServiceWhoseTimedLineLeftTheReplayShowsNothingTwice() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    val written = listOf(line(1, "started")) + (0 until 600).map { cont("u$it") }
+    written.forEach { f.opens[0].send(it) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // Talos replays the last 500 lines, then 3 new ones come.
+    (written + (1..3).map { cont("n$it") }).takeLast(500).forEach { f.opens[1].send(it) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals((written + (1..3).map { cont("n$it") }).map { it.text }, f.screen.map { it.text })
+  }
+
+  /** A trace cut by the break, its last frame sent still in the batch, the rest written while down. */
+  @Test
+  fun aTraceCutByTheBreakResumesAfterItsLastFrameSent() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.opens[0].send(line(1, "panic"))
+    f.opens[0].send(cont("    at A"))
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].send(cont("    at B"))
+    advanceTimeBy(50)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    listOf(line(1, "panic"), cont("    at A"), cont("    at B"), cont("    at C"), line(2, "new")).forEach { f.opens[1].send(it) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals(listOf("panic", "    at A", "    at B", "    at C", "new"), f.screen.map { it.text })
+  }
+
+  /** A service reopened on a slow link: the replay starts after the stream counts as answered, and is still held. */
+  @Test
+  fun aReplayAfterASlowConnectIsNotShownTwice() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // TLS and the first message take 4 s, then the replay trickles in.
+    advanceTimeBy(4_000)
+    (1..6).forEach {
+      f.opens[1].send(plain("$it"))
+      advanceTimeBy(300)
+    }
+    advanceTimeBy(LiveTail.SETTLE_MS * 2)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
   }
 }

@@ -621,8 +621,13 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   The streams close while the screen is in the background and open again
   when it is back, from the last line shown, so nothing is lost or shown
   twice. A Talos log cannot be read from a time: each opening replays the
-  whole kernel buffer, or a service's last 500 lines, and the lines already
-  shown are left out once the replay stops coming. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at
+  whole kernel buffer, or a service's last 500 lines. Kernel lines carry
+  their time, so the ones already shown are left out as they come. A
+  service's replay is held until it stops for 1 s, 5 s at most from its first
+  line, and shows what follows the last place where the last 3 lines shown
+  appear, the same and in order; a replay that does not hold them shows whole,
+  after a "↺ replayed after reconnect" marker, as its first lines may repeat
+  some above. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at
   once when a person taps Follow or Retry. When the phone's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
   old network can hang without ever failing. The API server's stream
@@ -653,7 +658,7 @@ rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
 (deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
 its container restarts. The pods are read again every 5 s while the log is
 live; a pod that joins streams from its start, as does one not started yet
-when the log opened, once its container runs. A marker is not a line a pod
+when the log opened. A marker is not a line a pod
 wrote: copy and share leave it out, a text filter hides it, and a screen
 reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
 

@@ -373,12 +373,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /**
    * Where the stream of each pod read starts while it has no line to follow on from: its
-   * container's start (the pod's for one that joined), so the lines written before its stream
-   * opened, or while it was down, are read.
+   * container's start, else the pod's (one that joined, or not started at the load), so the lines
+   * written before its stream opened, or while it was down, are read.
    */
   private val starts = HashMap<String, Instant>()
 
-  /** The pods read whose container had not started at the load: their start is taken once it runs. */
+  /** The pods read whose container had not started at the load: their container's start replaces the pod's once it runs. */
   private val waiting = HashSet<String>()
 
   /** Each pod as last read. */
@@ -702,7 +702,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val followed = s.pods.count { it !in deleted }
       val returning = deleted.remove(name)
       if (followed < PodLogs.MAX_FOLLOWED) {
-        val at = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
+        val at = podStart(pod) ?: Instant.now()
         starts[name] = at
         // Appended, not sorted in: the pods already shown keep their colors.
         _state.update { it.copy(pods = if (returning && name in it.pods) it.pods else it.pods + name, allPods = (it.allPods + name).sorted()) }
@@ -750,13 +750,21 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val ok = results.mapNotNull { it.getOrNull() }
         if (ok.isEmpty()) throw results.firstOrNull()?.exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
         val merged = withContext(Dispatchers.Default) { LogLine.merge(ok).takeLast(MAX_LINES) }
-        // A pod whose log was read follows on from its container's start until it has a line; one not started yet, once it runs.
+        // A pod whose log was read follows on from its container's start until it has a line; one not
+        // started yet from its own start, before any run of its container, as an attempt can come
+        // after the container started and before a read of the pods says so.
         starts.clear()
         waiting.clear()
         s.pods.zip(results).forEach { (pod, result) ->
-          val status = lastRead[pod]?.let { statusOf(it, s.container) }
+          val read = lastRead[pod]
+          val status = read?.let { statusOf(it, s.container) }
           val start = startOf(status)
-          if (result.isSuccess && start != null) starts[pod] = start else if (status?.state?.running == null) waiting += pod
+          if (result.isSuccess && start != null) {
+            starts[pod] = start
+          } else if (status?.state?.running == null) {
+            waiting += pod
+            read?.let(::podStart)?.let { starts[pod] = it }
+          }
         }
         _state.update { it.copy(lines = merged, held = emptyList(), loading = false) }
         // A previous run has nothing more to come; the current one streams, paused or not.
@@ -811,6 +819,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** The status of [container] in [pod], init, sidecar and debug ones included. */
   private fun statusOf(pod: KubePod, container: String?): ContainerStatus? =
     (pod.status.containerStatuses + pod.status.initContainerStatuses + pod.status.ephemeralContainerStatuses).firstOrNull { it.name == container }
+
+  /** When [pod] started, else when it was made: before any run of its containers. */
+  private fun podStart(pod: KubePod): Instant? = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** When the container of [status] started its run now, if it runs. */
   private fun startOf(status: ContainerStatus?): Instant? = status?.state?.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
