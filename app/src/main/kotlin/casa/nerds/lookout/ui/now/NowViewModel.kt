@@ -194,22 +194,23 @@ sealed interface NowUiState {
 }
 
 /**
- * The tiles of a state whose integrations are not found yet, from the readings it holds (a
- * snapshot's): a tile stands from the first frame instead of coming in once its integration is
- * found, which pushes the list down at a cold start or a switch. Cluster Autoscaler's tile needs
- * its namespace, which no snapshot keeps; etcd's opens on any control plane until its member list
- * is read again.
+ * The tiles of a state from the readings it holds (a snapshot's), until what decides them is read
+ * again: the integrations in use, and etcd's control plane, found once the nodes are read. A tile
+ * stands from the first frame instead of coming in later and pushing the list down at a cold
+ * start or a switch. Cluster Autoscaler's tile needs its namespace, which no snapshot keeps;
+ * etcd's opens on any control plane until its member list is read again.
  */
-internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready =
-  if (integrationsFound) this
-  else
-    copy(
-      argo = argo || summary.apps != null,
-      ceph = ceph || summary.cephHealth != null,
-      etcd = etcd ?: summary.etcdMembers?.let { EtcdKey(null) },
-      helmOn = helmOn || summary.helmReleases != null,
-      karpenterOn = karpenterOn || summary.nodePools != null,
-    )
+internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
+  val etcdTile = etcd ?: summary.etcdMembers?.let { EtcdKey(null) }
+  if (integrationsFound) return copy(etcd = etcdTile)
+  return copy(
+    argo = argo || summary.apps != null,
+    ceph = ceph || summary.cephHealth != null,
+    etcd = etcdTile,
+    helmOn = helmOn || summary.helmReleases != null,
+    karpenterOn = karpenterOn || summary.nodePools != null,
+  )
+}
 
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
