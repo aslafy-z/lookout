@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -141,15 +143,18 @@ private data class LargeScene(
       // In a book posture the dock keeps to the right half: a line of log does not bend around the fold.
       val underDetail = screen.foldHalfOpened
       Column(Modifier.fillMaxSize()) {
-        Panes(Modifier.weight(1f)) { if (dock != null && underDetail) Docked(dock, area, pastFold = true) }
+        // Over a dock the panes end above it: their action bars leave no room for the navigation bar, which the dock takes.
+        Panes(Modifier.weight(1f).then(if (dock != null && !underDetail) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier), docked = dock != null && underDetail) {
+          if (dock != null && underDetail) Docked(dock, area, pastFold = true)
+        }
         if (dock != null && !underDetail) Docked(dock, area, pastFold = false)
       }
     }
   }
 
-  /** The two panes, the divider between them and its handle; [under] goes at the foot of the right one. */
+  /** The two panes, the divider between them and its handle; [under] goes at the foot of the right one, a dock when [docked]. */
   @Composable
-  private fun Panes(modifier: Modifier, under: @Composable () -> Unit) {
+  private fun Panes(modifier: Modifier, docked: Boolean, under: @Composable () -> Unit) {
     val density = LocalDensity.current
     val listKey = LargeScreenSceneStrategy.keyOf(list)
     val slot = PaneState.restSlot(listKey, state.tab)
@@ -184,7 +189,7 @@ private data class LargeScene(
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-          Box(Modifier.weight(1f).fillMaxWidth()) {
+          Box(Modifier.weight(1f).fillMaxWidth().then(if (docked) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier)) {
             when {
               detail != null -> CompositionLocalProvider(LocalPane provides detailPane) { detail.Content() }
               resting != null -> CompositionLocalProvider(LocalPane provides detailPane.copy(atRest = true)) { rest(resting) }
@@ -258,13 +263,16 @@ private data class LargeScene(
   }
 
   /**
-   * [dock] under the panes of an [area] high window: its handle, then the log; or its strip.
-   * [pastFold]: it is drawn under the right pane only, already clear of the fold.
+   * [dock] under the panes of an [area] high window, or its strip. Its header row is its handle
+   * ([DockControls.handle]): a drag there sets its height, and let go under its least height it
+   * becomes the strip. A grip marks it, clear of a flat fold. [pastFold]: it is drawn under the
+   * right pane only, already clear of the fold.
    */
   @OptIn(ExperimentalLayoutApi::class)
   @Composable
   private fun Docked(dock: NavEntry<NavKey>, area: Dp, pastFold: Boolean) {
     val key = LargeScreenSceneStrategy.keyOf(dock)
+    val density = LocalDensity.current
     Hairline()
     // With the keyboard up the dock is its strip: the keyboard has its place, and the page being typed in keeps the rest.
     var typedIn by remember { mutableStateOf(false) }
@@ -275,32 +283,14 @@ private data class LargeScene(
     val toFold = screen.dockFold?.let { area - it }?.takeIf { it > 0.dp }
     val fraction = state.dockFraction ?: dockFraction(area)
     val height = dockHeight(area, fraction, toFold)
-    Column(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background)) {
-      if (toFold == null) DockHandle(area, height, pastFold)
-      // A filter typed in the dock itself keeps it open over the keyboard.
-      Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { typedIn = it.hasFocus }.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
-        CompositionLocalProvider(LocalDock provides controls) { dock.Content() }
-      }
-    }
-  }
-
-  /** The handle at the top of the dock: a drag sets its height, and let go under its least height it becomes the strip. */
-  @Composable
-  private fun DockHandle(area: Dp, height: Dp, pastFold: Boolean) {
-    val density = LocalDensity.current
     var dragged by remember { mutableStateOf<Dp?>(null) }
     val drag = rememberDraggableState { delta -> dragged = (dragged ?: height) - with(density) { delta.toDp() } }
-    fun resize(by: Float) {
-      state.dockFraction = dockHeight(area, height / area + by) / area
-    }
-    val taller = stringResource(R.string.dock_taller)
-    val shorter = stringResource(R.string.dock_shorter)
-    val label = stringResource(R.string.dock_handle)
     LaunchedEffect(dragged) { dragged?.let { state.dockFraction = dockHeight(area, it / area) / area } }
-    val start = screen.dockHandleStart(pastFold)
-    Box(
-      Modifier.fillMaxWidth().padding(start = start).height(DOCK_HANDLE_HEIGHT)
-        .draggable(
+    // On a horizontal fold the dock's top is the fold: nothing to drag.
+    val handle =
+      if (toFold != null) Modifier
+      else
+        Modifier.draggable(
           drag,
           Orientation.Vertical,
           onDragStopped = {
@@ -308,7 +298,30 @@ private data class LargeScene(
             dragged = null
           },
         )
-        .semantics {
+    val docked = remember(controls, handle) { controls.withHandle(handle) }
+    // The dock keeps its last line and Follow above the navigation bar the panes left it.
+    Box(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.background).windowInsetsPadding(NAV_BOTTOM)) {
+      // A filter typed in the dock itself keeps it open over the keyboard.
+      Box(Modifier.fillMaxSize().onFocusChanged { typedIn = it.hasFocus }.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+        CompositionLocalProvider(LocalDock provides docked) { dock.Content() }
+      }
+      if (toFold == null) DockGrip(area, height, pastFold)
+    }
+  }
+
+  /** The mark of the dock's handle, over its header row; a screen reader gets "Taller dock" and "Shorter dock" on it. */
+  @Composable
+  private fun BoxScope.DockGrip(area: Dp, height: Dp, pastFold: Boolean) {
+    fun resize(by: Float) {
+      state.dockFraction = dockHeight(area, height / area + by) / area
+    }
+    val taller = stringResource(R.string.dock_taller)
+    val shorter = stringResource(R.string.dock_shorter)
+    val label = stringResource(R.string.dock_handle)
+    val start = screen.dockHandleStart(pastFold)
+    Box(Modifier.align(Alignment.TopStart).padding(start = start).fillMaxWidth().height(DOCK_GRIP_HEIGHT), contentAlignment = Alignment.TopCenter) {
+      Box(
+        Modifier.size(48.dp, DOCK_GRIP_HEIGHT).semantics {
           contentDescription = label
           customActions =
             listOf(
@@ -322,16 +335,17 @@ private data class LargeScene(
               },
             )
         },
-      contentAlignment = Alignment.Center,
-    ) {
-      Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, Corners.pill))
+        contentAlignment = Alignment.Center,
+      ) {
+        Box(Modifier.size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outline, Corners.pill))
+      }
     }
   }
 
   /** The dock as one line: what is docked, still read behind it, and the way back to it. */
   @Composable
   private fun DockStrip(key: NavKey) {
-    Row(Modifier.fillMaxWidth().height(LargeScreen.DOCK_STRIP).background(MaterialTheme.colorScheme.background).clickable(onClickLabel = stringResource(R.string.dock_restore), onClick = controls.onRestore).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).windowInsetsPadding(NAV_BOTTOM).height(LargeScreen.DOCK_STRIP).clickable(onClickLabel = stringResource(R.string.dock_restore), onClick = controls.onRestore).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.dock_logs), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Spacer(Modifier.width(12.dp))
       Text(dockSubject(key), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
@@ -343,7 +357,8 @@ private data class LargeScene(
   private companion object {
     val HANDLE_WIDTH = 24.dp
     val HANDLE_HEIGHT = 72.dp
-    val DOCK_HANDLE_HEIGHT = 20.dp
+    /** The grip of the dock, at the top of its header row. */
+    val DOCK_GRIP_HEIGHT = 8.dp
 
     /** How far under its least height the dock is pulled before it becomes the strip. */
     val STRIP_PULL = 40.dp
@@ -361,6 +376,10 @@ private fun dockSubject(key: NavKey): String =
     is VeleroFileKey -> key.file.owner
     else -> ""
   }
+
+/** The navigation bar at the foot of the window. */
+private val NAV_BOTTOM: WindowInsets
+  @Composable get() = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
 
 private fun anchorName(anchor: ListAnchor): Int =
   when (anchor) {

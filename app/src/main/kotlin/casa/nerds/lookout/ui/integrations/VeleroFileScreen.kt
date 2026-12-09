@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.kube.VeleroFetched
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
@@ -46,6 +47,7 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.logs.LogLine
+import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -73,10 +75,13 @@ fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
         VeleroFiles.BACKUP_RESOURCE_LIST -> stringResource(R.string.velero_file_contents)
         else -> stringResource(R.string.velero_file_results)
       }
-    ScreenHeader(title, "${file.ownerKind} · ${file.owner}", onBack, subtitleIsData = true)
+    // In the dock the title of a log shares the row of the dock's controls.
+    val docked = LocalDock.current?.expanded == false && fetched != null && file.target in VeleroFiles.LOGS
+    val about = "${file.ownerKind} · ${file.owner}"
+    if (!docked) ScreenHeader(title, about, onBack, subtitleIsData = true)
     when {
       fetched == null -> Text(stringResource(R.string.velero_file_gone), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
-      file.target in VeleroFiles.LOGS -> VeleroLog(file, fetched, Modifier.weight(1f))
+      file.target in VeleroFiles.LOGS -> VeleroLog(file, fetched, Modifier.weight(1f), head = if (docked) { { DockTitle(title, about) } } else null)
       file.target == VeleroFiles.BACKUP_RESOURCE_LIST -> VeleroContents(fetched, files[file.copy(target = VeleroFiles.BACKUP_VOLUME_INFOS)], Modifier.weight(1f))
       else -> VeleroResults(fetched, Modifier.weight(1f))
     }
@@ -85,7 +90,7 @@ fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
 
 /** A log of Velero, one line per entry: logrus writes logfmt, which the log view reads into level, message and fields. */
 @Composable
-private fun VeleroLog(file: VeleroFile, fetched: VeleroFetched, modifier: Modifier) {
+private fun VeleroLog(file: VeleroFile, fetched: VeleroFetched, modifier: Modifier, head: (@Composable () -> Unit)? = null) {
   var filter by rememberSaveable { mutableStateOf("") }
   val lines by produceState(emptyList<LogLine>(), fetched) { value = withContext(Dispatchers.Default) { fetched.text.lineSequence().filter { it.isNotBlank() }.map { LogLine(null, it) }.toList() } }
   Column(modifier) {
@@ -102,6 +107,7 @@ private fun VeleroLog(file: VeleroFile, fetched: VeleroFetched, modifier: Modifi
       followEnabled = false,
       empty = stringResource(R.string.velero_file_empty),
       exportName = listOf(file.owner, file.target),
+      head = head,
     )
   }
 }

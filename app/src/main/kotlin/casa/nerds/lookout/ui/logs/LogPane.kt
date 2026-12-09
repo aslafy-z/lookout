@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +48,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.DockActions
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.line
@@ -73,6 +76,10 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName].
+ *
+ * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
+ * dock's controls, the row the dock is dragged by, with Follow among them; in a wide dock the
+ * chips and the filter join that row too, so the lines get the dock.
  */
 @Composable
 fun LogPane(
@@ -90,6 +97,7 @@ fun LogPane(
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
+  head: (@Composable () -> Unit)? = null,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
@@ -127,34 +135,63 @@ fun LogPane(
   }
 
   BoxWithConstraints(modifier) {
+  val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
   val oneLine = LocalPane.current.panes && maxWidth >= ONE_LINE_FROM
+  // A wide dock is one row: what it reads, the chips, the filter and its controls.
+  val oneRow = dock != null && maxWidth >= ONE_ROW_FROM
+  val tools =
+    @Composable {
+      // The lines as filtered on screen, oldest first, as a terminal would print them.
+      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
+      LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+    }
+  val field = @Composable { m: Modifier -> stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, m, placeholder = hint, label = hint) } }
   val filterRow =
     @Composable { row: Modifier ->
       Row(row.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, Modifier.weight(1f), placeholder = hint, label = hint) }
-        // The lines as filtered on screen, oldest first, as a terminal would print them.
-        CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
-        LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+        field(Modifier.weight(1f))
+        tools()
       }
     }
+  val chipRow =
+    @Composable { row: Modifier ->
+      LazyRow(row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        chips()
+        item(key = "errors") {
+          FilterChip(
+            selected = errorsOnly,
+            onClick = { errorsOnly = !errorsOnly },
+            label = { Text(if (errors > 0) pluralStringResource(R.plurals.logs_errors_only, errors, errors) else stringResource(R.string.logs_errors_none)) },
+            enabled = errors > 0 || errorsOnly,
+          )
+        }
+        if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
+      }
+    }
+  val following = onFollow != null && followEnabled
   Column(Modifier.fillMaxSize()) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-    LazyRow(if (oneLine) Modifier.weight(1f) else Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      chips()
-      item(key = "errors") {
-        FilterChip(
-          selected = errorsOnly,
-          onClick = { errorsOnly = !errorsOnly },
-          label = { Text(if (errors > 0) pluralStringResource(R.plurals.logs_errors_only, errors, errors) else stringResource(R.string.logs_errors_none)) },
-          enabled = errors > 0 || errorsOnly,
-        )
+    if (dock != null && head != null) {
+      Row(dock.handle.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(if (oneRow) 0.8f else 1f)) { head() }
+        if (oneRow) {
+          chipRow(Modifier.weight(1f))
+          field(Modifier.weight(0.8f).padding(start = 8.dp))
+          tools()
+        }
+        if (following) {
+          IconButton(onClick = onFollow) { Icon(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), contentDescription = stringResource(if (follow) R.string.logs_pause else R.string.logs_follow)) }
+        }
+        DockActions()
       }
-      if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
     }
-    if (oneLine) filterRow(Modifier.weight(1f))
+    if (!oneRow) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        chipRow(if (oneLine) Modifier.weight(1f) else Modifier.fillMaxWidth())
+        if (oneLine) filterRow(Modifier.weight(1f))
+      }
+      if (!oneLine) filterRow(Modifier.fillMaxWidth())
     }
-    if (!oneLine) filterRow(Modifier.fillMaxWidth())
     exported?.let { (text, failed) ->
       LaunchedEffect(exported) {
         delay(NOTICE_MS)
@@ -171,7 +208,15 @@ fun LogPane(
         else ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
+            LazyColumn(
+              state = list,
+              modifier = Modifier.fillMaxSize(),
+              reverseLayout = true,
+              // On a large screen a log shorter than its pane starts at its top, under the filter.
+              verticalArrangement = if (LocalPane.current.panes) Arrangement.Top else Arrangement.Bottom,
+              // Follow floats over the last lines; in the dock it is in the header, and a large screen leaves no room for a Follow it does not show.
+              contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.panes) 8.dp else 72.dp),
+            ) {
               itemsIndexed(newestFirst) { _, line -> Line(line, sources) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
@@ -189,7 +234,7 @@ fun LogPane(
       if (error != null && shown.isNotEmpty()) {
         Selectable(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
       }
-      if (onFollow != null && followEnabled) {
+      if (following && dock == null) {
         ExtendedFloatingActionButton(
           onClick = onFollow,
           icon = { Icon(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), contentDescription = null) },
@@ -203,10 +248,13 @@ fun LogPane(
   }
 }
 
-/** How long the result of a share or a save stays under the filter. */
 /** From this width of pane the chips and the filter of a log fit on one line. */
 private val ONE_LINE_FROM = 720.dp
 
+/** From this width a dock holds its header, chips, filter and controls on one row. */
+private val ONE_ROW_FROM = 1100.dp
+
+/** How long the result of a share or a save stays under the filter. */
 private const val NOTICE_MS = 4_000L
 
 /** How many lines before the oldest one the next page is asked for. */

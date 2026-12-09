@@ -23,6 +23,7 @@
     <string name="dock_restore">Back under the panes</string>
     <string name="dock_collapse">Fold to one line</string>
     <string name="dock_close">Close the log</string>
+    <string name="dock_belongs">Open what it belongs to</string>
     <string name="rail_cluster">Cluster %1$s. Switch cluster</string>
 
     <string name="now_welcome">Lookout</string>

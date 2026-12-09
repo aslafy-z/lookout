@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,8 +30,15 @@ data class PaneInfo(val panes: Boolean = false, val beside: Boolean = false, val
 
 val LocalPane = compositionLocalOf { PaneInfo() }
 
-/** The controls of the dock a page is drawn in, or of the window it took from the dock ([expanded]); null on any other page. */
-class DockControls(val expanded: Boolean, val onExpand: () -> Unit, val onRestore: () -> Unit, val onStrip: () -> Unit, val onClose: () -> Unit)
+/**
+ * The controls of the dock a page is drawn in, or of the window it took from the dock
+ * ([expanded]); null on any other page. [handle] goes on the dock's header row: a drag there sets
+ * the dock's height.
+ */
+class DockControls(val expanded: Boolean, val onExpand: () -> Unit, val onRestore: () -> Unit, val onStrip: () -> Unit, val onClose: () -> Unit, val handle: Modifier = Modifier) {
+  /** These controls, the dock's header dragged through [handle]. */
+  fun withHandle(handle: Modifier) = DockControls(expanded, onExpand, onRestore, onStrip, onClose, handle)
+}
 
 val LocalDock = compositionLocalOf<DockControls?> { null }
 
