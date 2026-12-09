@@ -301,7 +301,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         // A compact list is its rows: creating belongs to the full width.
         if (listed != null && state.cluster != null && !compact) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
-          NothingFound(state) { viewModel.query.value = "talos:" }
+          NothingFound(state, compact) { viewModel.query.value = "talos:" }
         }
         state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
         state.hits.forEachIndexed { i, hit ->
@@ -382,19 +382,27 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
   }
 }
 
-/** Why the list is empty. With Talos, a search for objects says where the machines' resources are found. */
+/**
+ * Why the list is empty. With Talos, a search for objects says where the machines' resources are
+ * found. A [compact] list keeps its text off the pane's edges, and its way to the Talos resources
+ * is a row as high as its words, which wrap there.
+ */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
+private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> Unit) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(Modifier.padding(horizontal = if (compact) COMPACT_TEXT else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
       state.notFound != null -> Text(stringResource(R.string.search_not_found, state.notFound), color = quiet)
       !state.talosScope -> {
         Text(stringResource(R.string.search_none), color = quiet)
         if (state.talos) {
           Text(stringResource(R.string.search_none_talos), style = MaterialTheme.typography.bodySmall, color = quiet)
-          LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
+          if (compact) {
+            ListRow(onTalos, edge = COMPACT_TEXT + 4.dp, inset = 0.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }) {
+              Text(stringResource(R.string.fleet_talos_resources), style = MaterialTheme.typography.labelLarge)
+            }
+          } else LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
         }
       }
       !state.talos -> Text(stringResource(R.string.search_talos_unpaired), color = quiet)
@@ -520,6 +528,9 @@ private val COMPACT_GAP = 8.dp
 
 /** How far a compact row keeps its glyph and its name from its ends: its name keeps 13 letters, as on Now. */
 private val COMPACT_INSET = 4.dp
+
+/** How far a compact list's empty state keeps its text inside the list's padding: 12 dp from the pane's edges. */
+private val COMPACT_TEXT = 8.dp
 
 /** [value] without line breaks: a compact field wraps its query, but it stays one line. */
 private fun oneLine(value: TextFieldValue): TextFieldValue {
