@@ -1,6 +1,15 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ArrivalsTest {
 
   private val t0 = Instant.parse("2026-12-09T06:00:00Z")
@@ -119,9 +129,47 @@ class ArrivalsTest {
   }
 
   @Test
-  fun theFirstLineOfAnEmptyLogArrives() {
-    // Nothing was replayed; the stream settled quiet, then a line came.
-    assertTrue(OpeningReplay().over(5_000, settled = true))
+  fun theFirstBatchOfAStreamNeverArrives() {
+    val replay = OpeningReplay()
+    // An empty log: the stream settled quiet, then a line came. Its first batch could be a replay late on a slow link.
+    assertFalse(replay.over(5_000, settled = true))
+    assertTrue(replay.over(6_500, settled = true))
+    // The stream opened again: it replays first.
+    replay.reopened()
+    assertFalse(replay.over(9_000, settled = true))
+    assertTrue(replay.over(10_500, settled = true))
+  }
+
+  /** A Talos stream whose first message takes longer than it takes to settle: its replay is not tinted. */
+  @Test
+  fun aReplayAfterASlowConnectIsNotAnArrival() = runTest {
+    val opens = ArrayList<Channel<LogLine>>()
+    val replay = OpeningReplay()
+    val tinted = ArrayList<Boolean>()
+    lateinit var tail: LiveTail
+    tail =
+      LiveTail(
+        backgroundScope,
+        open = { _, _, _ -> Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow() },
+        ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
+        describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
+        shown = { emptyList() },
+        deliver = { tinted += replay.over(testScheduler.currentTime, tail.settled.value) },
+        clock = { t0.plusMillis(testScheduler.currentTime) },
+        silenceAnswers = true,
+        timed = false,
+      )
+    tail.start(listOf("talos"))
+    runCurrent()
+    // TLS and the first message take 2.5 s on a slow mobile link, then the replay trickles in for 3 s.
+    advanceTimeBy(2_500)
+    repeat(30) {
+      opens[0].send(LogLine(null, "replay$it"))
+      advanceTimeBy(100)
+    }
+    advanceTimeBy(200)
+    assertTrue(tinted.isNotEmpty())
+    assertFalse("replay batches taken as arrivals: $tinted", tinted.any { it })
   }
 
   @Test

@@ -94,6 +94,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     tail.start(listOf(SOURCE))
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
     viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
+    // A stream opening again replays first: its first batch is no arrival.
+    viewModelScope.launch { tail.states.collect { states -> if (states.values.any { it is TailState.Reconnecting }) replay.reopened() } }
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
