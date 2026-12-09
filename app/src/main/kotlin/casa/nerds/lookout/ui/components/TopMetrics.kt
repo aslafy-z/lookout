@@ -98,7 +98,7 @@ fun rememberNodeUsage(): Loaded<NodeUsages>? {
 
 /** CPU and memory [node] uses now in [usage], against what it can give to pods, and where they were read. */
 @Composable
-fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL_PADDING) {
+fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL_PADDING, toldAbove: Boolean = false) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val nodes = cluster?.let { app.data(it).nodes.collectOnPage().value.value }
@@ -113,6 +113,8 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
     }
     val failure = usage?.error
     when {
+      // The page's notice already tells this cause: the numbers keep their last values and say no more.
+      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source, source))
       failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } })
       usage == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
       now != null -> SourceLine(stringResource(R.string.top_source, source))
