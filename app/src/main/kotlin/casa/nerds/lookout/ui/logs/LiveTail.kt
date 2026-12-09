@@ -165,6 +165,12 @@ class LiveTail(
    */
   private val sent = HashMap<String, ArrayDeque<LogLine>>()
 
+  /**
+   * The time of the last line of each source that had one, which its stream opened again starts
+   * from: kept here, since a quiet source's lines can leave the lines the screen keeps.
+   */
+  private val sentAt = HashMap<String, Instant>()
+
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
@@ -188,6 +194,7 @@ class LiveTail(
   fun remove(source: String) {
     synchronized(jobs) { jobs.remove(source)?.cancel() }
     sent.remove(source)
+    sentAt.remove(source)
     _states.update { it - source }
   }
 
@@ -198,6 +205,7 @@ class LiveTail(
     batches = null
     incoming.close()
     sent.clear()
+    sentAt.clear()
     stoppedAt = null
     away = 0
     _states.value = emptyMap()
@@ -249,7 +257,7 @@ class LiveTail(
         var attempt = 0
         while (true) {
           val resume = Resume(sentBy(source))
-          val since = shown(source).lastOrNull { it.instant != null }?.instant
+          val since = sentAt[source]
           var broke: Exception? = null
           var healthy = false
           try {
@@ -328,12 +336,20 @@ class LiveTail(
   }
 
   /** The last lines [source] sent; at its first opening, the ones shown of it. */
-  private fun sentBy(source: String): List<LogLine> = sent.getOrPut(source) { ArrayDeque(shown(source).takeLast(KEPT)) }.toList()
+  private fun sentBy(source: String): List<LogLine> =
+    sent
+      .getOrPut(source) {
+        val shown = shown(source)
+        shown.lastOrNull { it.instant != null }?.instant?.let { sentAt[source] = it }
+        ArrayDeque(shown.takeLast(KEPT))
+      }
+      .toList()
 
   /** Sends [line] of [source] on to the batch, and keeps it as the last one [source] sent. */
   private suspend fun send(incoming: Channel<LogLine>, source: String, line: LogLine) {
     val last = sent.getOrPut(source) { ArrayDeque() }
     last.addLast(line)
+    line.instant?.let { sentAt[source] = it }
     // As many as [Resume] reads: its last [Resume.ANCHOR], or every last one of the same time.
     while (last.size > KEPT || last.size > Resume.ANCHOR && (line.instant == null || last.first().instant != line.instant)) last.removeFirst()
     incoming.send(line)

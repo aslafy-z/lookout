@@ -690,7 +690,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     }
   }
 
-  /** The lines of [pod] on screen or waiting, which its stream follows on from. */
+  /** The lines of [pod] on screen or waiting, which its stream follows on from when it first opens. */
   private fun shownOf(pod: String): List<LogLine> {
     val s = _state.value
     val source = pod.takeIf { tagged }
