@@ -1,5 +1,12 @@
 package casa.nerds.lookout
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.Flow
+import android.net.Network
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -120,6 +127,40 @@ class LookoutApplication : Application() {
 
   /** [e], the failure of a read of the cluster in use made outside a shared read (a log, a stream), put in its kind. */
   fun failure(e: Throwable): ReadFailure = clusters.selected.value?.let { data(it).failure(e) } ?: ReadFailure.of(e, online = online())
+
+  /**
+   * The phone's default network, null while it has none; a new collector gets the current one
+   * first, read from the system then, so what comes after it is a change. A live stream on a
+   * network that went away can hang without failing, so live logs open their streams again when
+   * it changes. Registered while someone collects it.
+   */
+  val defaultNetwork: Flow<Network?> by lazy {
+    callbackFlow {
+        val manager =
+          getSystemService(ConnectivityManager::class.java)
+            ?: run {
+              close()
+              return@callbackFlow
+            }
+        // The callback says nothing while there is no network: the first value is read here.
+        trySend(manager.activeNetwork)
+        val callback =
+          object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+              trySend(network)
+            }
+
+            override fun onLost(network: Network) {
+              trySend(null)
+            }
+          }
+        manager.registerDefaultNetworkCallback(callback)
+        awaitClose { manager.unregisterNetworkCallback(callback) }
+      }
+      .distinctUntilChanged()
+      // The last network is forgotten once nobody collects: a later collector starts from the network then.
+      .shareIn(appScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+  }
 
   /** Whether the phone has a network that reaches the internet, as the system says now. */
   fun online(): Boolean {

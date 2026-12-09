@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import kotlinx.coroutines.delay
+import java.time.Instant
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +77,23 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
   val page = LocalPageReads.current
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val tailStates by viewModel.tailStates.collectAsStateWithLifecycle()
+  val reconnected by viewModel.reconnected.collectAsStateWithLifecycle()
+  val lastLineAt by viewModel.lastLineAt.collectAsStateWithLifecycle()
+  // Streams close while the screen is away and open again from their last line when it is back.
+  LifecycleStartEffect(viewModel) {
+    viewModel.foreground()
+    onStopOrDispose { viewModel.background() }
+  }
+  // "Reconnected" says so a moment, then the row says "Live" again.
+  val now by produceState(Instant.now(), reconnected) {
+    value = Instant.now()
+    if (reconnected != null) {
+      delay(RECONNECTED_MS)
+      value = Instant.now()
+    }
+  }
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now)
 
   val docked = LocalDock.current?.expanded == false
   val pods = if (state.history) state.shownPods else state.allPods
@@ -130,11 +153,15 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       onRetry = viewModel::retry,
+      onPause = viewModel::toggleFollow,
+      tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, onRetry = viewModel::reconnect, podName = ::shortPod) } },
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
-          state.previous -> stringResource(R.string.logs_previous_reading)
-          else -> null
+          state.previous -> stringResource(R.string.logs_previous_reading, state.container ?: key.name)
+          // The step the log is at: the pods it connects to, one by name.
+          state.pods.size > 1 -> pluralStringResource(R.plurals.logs_connecting_pods, state.pods.size, state.pods.size)
+          else -> stringResource(R.string.logs_connecting, state.pods.singleOrNull() ?: key.name)
         },
       older =
         if (!state.history) null
@@ -174,7 +201,14 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
             FilterChip(
               selected = state.onlyPod == pod,
               onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
-              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(shownPods.indexOf(pod)), CircleShape)) },
+              leadingIcon = {
+                // A pod whose stream is down says so on its chip, not over the lines of the others.
+                when (tailStates[pod]) {
+                  is TailState.Failed -> HealthGlyph(Health.WARN)
+                  is TailState.Ended -> HealthGlyph(Health.FAIL)
+                  else -> Box(Modifier.size(8.dp).background(podColor(shownPods.indexOf(pod)), CircleShape))
+                }
+              },
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
           }

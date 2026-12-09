@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
@@ -86,7 +88,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
  * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
- * [ReadFailed], and [onRetry] reads it again.
+ * [ReadFailed], and [onRetry] reads it again. A live log ends with [tail], the row that says how
+ * its streams stand; the reader's scroll away from the newest line calls [onPause].
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by, with Follow among them; in a wide dock the
@@ -107,6 +110,8 @@ fun LogPane(
   empty: String? = null,
   reading: String? = null,
   onRetry: (() -> Unit)? = null,
+  onPause: (() -> Unit)? = null,
+  tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
@@ -141,6 +146,11 @@ fun LogPane(
     if (added > 0) list.scrollToItem(list.firstVisibleItemIndex + added, list.firstVisibleItemScrollOffset)
   }
   LaunchedEffect(follow) { if (follow && shown.isNotEmpty()) list.scrollToItem(0) }
+  // Only the reader's own scroll away from the newest line pauses a followed log: never new lines, a stream or a reconnect.
+  val pause by rememberUpdatedState(onPause)
+  if (follow && onPause != null) {
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Stop && list.canScrollBackward) pause?.invoke() } }
+  }
   val more = older?.more
   if (more != null) {
     val nearOldest by remember { derivedStateOf { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - OLDER_AHEAD } } }
@@ -157,8 +167,9 @@ fun LogPane(
   val tools =
     @Composable {
       // The lines as filtered on screen, oldest first, as a terminal would print them.
-      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
-      LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+      // What pods wrote, not the markers of the log's events.
+      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown.filter { it.marker == null }, tagged = sources != null) }
+      LogShareMenu(exportName, lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources != null) }) { text, failed -> exported = text to failed }
     }
   val field = @Composable { m: Modifier -> stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, m, placeholder = hint, label = hint) } }
   val filterRow =
@@ -214,10 +225,17 @@ fun LogPane(
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
         LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
-        LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
+        LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
+        LogBody.HIDDEN ->
+          Column {
+            Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            tail?.invoke()
+          }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
@@ -230,6 +248,8 @@ fun LogPane(
               // Follow floats over the last lines; in the dock it is in the header, and a large screen leaves no room for a Follow it does not show.
               contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.large) 8.dp else 72.dp),
             ) {
+              // Laid out from the bottom, so this comes after the newest line.
+              if (tail != null) item(key = "tail") { tail() }
               itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
@@ -273,18 +293,23 @@ internal enum class LogBody {
   FAILED,
   READING,
   EMPTY,
+
+  /** There are lines, and the filters hide them all. */
+  HIDDEN,
   LINES,
 }
 
 /**
  * What the lines area shows: a failure with no line to keep, the skeleton while lines are read
- * (the first ones, or older ones the filter needs), the empty answer, or the lines.
+ * (the first ones, or older ones the filter needs), the empty answer, lines all [hidden] by the
+ * filters, or the lines.
  */
-internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean): LogBody =
+internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false): LogBody =
   when {
     !empty -> LogBody.LINES
     failed -> LogBody.FAILED
     reading -> LogBody.READING
+    hidden -> LogBody.HIDDEN
     else -> LogBody.EMPTY
   }
 
@@ -336,6 +361,7 @@ private const val OLDER_AHEAD = 40
 
 @Composable
 private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
+  line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   var open by remember { mutableStateOf(false) }
   val error = line.isError
   Row(
@@ -370,6 +396,48 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp) {
     }
   }
 }
+
+/**
+ * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
+ * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
+ * reader.
+ */
+@Composable
+private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
+  val pod = line.source.orEmpty()
+  val name = sources?.label?.invoke(pod) ?: pod
+  val text =
+    when (marker) {
+      LogMarker.Joined -> stringResource(R.string.logs_marker_joined, name)
+      is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
+      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
+      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed)
+    }
+  val described =
+    when (marker) {
+      LogMarker.Joined -> stringResource(R.string.logs_marker_joined_described, pod, line.time.orEmpty())
+      is LogMarker.Left -> stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
+      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
+      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
+    }
+  NotSelectable {
+    Row(
+      Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = described }.padding(horizontal = 16.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
+      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(pod) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun leftWhy(end: TailEnd): String =
+  when (end) {
+    TailEnd.Deleted -> stringResource(R.string.logs_marker_deleted)
+    TailEnd.Closed -> stringResource(R.string.logs_marker_ended)
+    is TailEnd.Exited -> end.code?.let { stringResource(R.string.logs_marker_exited_code, it) } ?: stringResource(R.string.logs_marker_exited)
+  }
 
 @Composable
 private fun levelColor(level: String, otherwise: Color): Color =

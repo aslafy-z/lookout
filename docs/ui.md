@@ -759,7 +759,10 @@ editor names them for the person to set.
   room the chart will take (`ChartReading`), so the card does not grow when
   the chart comes. A log shows `Reading` over still placeholder lines in its
   shape, a time and a message of some length in `surfaceContainerHigh`
-  (`LogSkeleton`, `ui/logs/LogPane.kt`), from the first frame to the first
+  (`LogSkeleton`, `ui/logs/LogPane.kt`); its sentence says the step it is at,
+  with the source ("Connecting to web-7d9f", "Connecting to 4 pods",
+  "Asking VictoriaLogs for the last 24 h", "Reading the previous run of
+  api"), and is what a screen reader hears. It stays from the first frame to the first
   lines or the answer that there are none: the lines land where the
   placeholders were. Placeholders never shimmer (see Never); the spinner is
   the motion. A list read a page at a time shows `Reading` at the edge where
@@ -834,6 +837,73 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   something is on its way, which is the information it carries. A pulse on
   the values that changed would be motion for its own sake (see Never), and
   would say nothing before the answer.
+
+### A live log
+
+A followed log (a pod, the pods of a workload, a Talos service) ends with one
+quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
+`labelSmall` and `textTertiary`, that says what its streams do now:
+
+- **Live**: "Live · last line 3 s ago", the age counting.
+- **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
+  pauses a log: Pause, or a scroll away from the newest line. A stream that
+  breaks, a reconnect or new lines never do. Paused, the streams stay open and
+  their lines wait, shown when the log is followed again.
+- **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
+  runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
+  The streams close while the screen is in the background and open again
+  when it is back, from the last line shown, so nothing is lost or shown
+  twice. A pod's log is read again from the time of its last line shown, and
+  the lines already shown are left out by their time. A Talos log, the
+  kernel's or a service's, cannot be read from a time: each opening replays
+  the whole kernel buffer, or a service's last 500 lines. Its replay is held
+  until it stops for 1 s, 5 s at most from its first line, and shows what
+  follows the last place where the last 3 lines shown appear, in order: a
+  service's lines by their text and the time written in them, to the
+  fraction of a second it carries, stamped once when the line is written;
+  the kernel's by their text and a time within 1 s of their own. A replay
+  that does not hold them shows whole, after a "↺ replayed after reconnect"
+  marker, as its first lines may repeat some above. One that breaks is
+  opened again after 1, 2, 4, 8, 16 s, and at once when a person taps
+  Follow or Retry. When the phone's network changes
+  (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
+  old network can hang without ever failing. The API server's stream
+  connections are pinged every 15 s, so one the network left without a word
+  fails and opens again; Talos's every 6 min, as apid closes a connection
+  pinged more often than every 5 min; over HTTP/1.1 (an API server
+  behind a proxy without HTTP/2), which has no ping, a log quiet for 2 min
+  is opened again, quietly, as is one a proxy closes after 10 s or more of
+  quiet (its idle timeout).
+- **Failed**: after those attempts, `ReadFailed` with Retry in this row,
+  where the missing lines would be, never over the lines. It leaves as soon
+  as a stream is open again.
+- **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
+  "Stream ended" for a Talos log whose stream closed by itself (an empty one
+  ends its skeleton there and shows this row alone).
+- **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
+  failed or ended has a glyph on its chip in place of its color.
+- **No line yet**: a live log that is open and has nothing to say shows only
+  this row, "Live · no lines yet", in place of its skeleton.
+- **Filtered out**: when the filter or "errors only" hides every line, "No
+  lines match these filters." stands over this row, so a live log does not
+  read as quiet.
+
+The row tells the state now; the events that led there sit among the lines
+of a workload's log as markers, in the pod's color, at their time, as stern
+writes them: "+ 7x9k2 joined" when a pod starts streaming (a new pod, a
+rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
+(deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
+its container restarts. The pods are read again every 5 s while the log is
+live; a pod that joins streams from its start, as does one not started yet
+when the log opened. A marker is not a line a pod
+wrote: copy and share leave it out, a text filter hides it, and a screen
+reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
+
+A history and a previous run have no row: nothing streams. The row is what
+k9s and Grafana do not have: k9s writes "stream closed" as a log line and
+retries quietly, Grafana's live tail shows no stream state at all; a phone
+goes to the background and changes networks, so its log says which of
+paused, flowing and down it is.
 
 ### Tabs
 

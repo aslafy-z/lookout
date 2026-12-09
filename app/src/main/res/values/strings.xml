@@ -609,6 +609,41 @@
 
     <string name="logs_previous">Previous run</string>
     <string name="logs_filter">Filter, regex allowed</string>
+    <string name="tail_live">Live · no lines yet</string>
+    <string name="logs_marker_joined">+ %1$s joined</string>
+    <string name="logs_marker_left">− %1$s left · %2$s</string>
+    <string name="logs_marker_restarted">↻ %1$s restarted · attempt %2$d</string>
+    <string name="logs_marker_joined_described">Pod %1$s joined the log at %2$s</string>
+    <string name="logs_marker_left_described">Pod %1$s left the log, %2$s, at %3$s</string>
+    <string name="logs_marker_restarted_described">The container of pod %1$s restarted, attempt %2$d, at %3$s</string>
+    <string name="logs_marker_replayed">↺ replayed after reconnect</string>
+    <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
+    <string name="logs_marker_deleted">deleted</string>
+    <string name="logs_marker_ended">stream ended</string>
+    <string name="logs_marker_exited">exited</string>
+    <string name="logs_marker_exited_code">exited (code %1$d)</string>
+    <string name="tail_live_ago">Live · last line %1$s ago</string>
+    <string name="tail_paused">Paused</string>
+    <plurals name="tail_paused_new">
+        <item quantity="one">Paused · %1$d new line</item>
+        <item quantity="other">Paused · %1$d new lines</item>
+    </plurals>
+    <string name="tail_reconnecting">Stream ended at %1$s · reconnecting…</string>
+    <string name="tail_reconnected">Reconnected</string>
+    <plurals name="tail_reconnected_away">
+        <item quantity="one">Reconnected · %1$d line while away</item>
+        <item quantity="other">Reconnected · %1$d lines while away</item>
+    </plurals>
+    <string name="tail_pod_deleted">Pod deleted</string>
+    <string name="tail_stream_ended">Stream ended</string>
+    <string name="tail_exited">Container exited</string>
+    <string name="tail_exited_code">Container exited (code %1$d)</string>
+    <string name="tail_exited_code_at">Container exited (code %1$d) at %2$s</string>
+    <string name="tail_pods_live">%1$d of %2$d pods live · %3$s</string>
+    <string name="tail_pod_reconnecting">%1$s reconnecting</string>
+    <string name="tail_pod_failed">%1$s failed</string>
+    <string name="tail_pod_ended">%1$s ended</string>
+    <string name="tail_pod_deleted_short">%1$s deleted</string>
     <plurals name="logs_errors_only">
         <item quantity="one">Errors only · %1$d</item>
         <item quantity="other">Errors only · %1$d</item>
@@ -623,8 +658,14 @@
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
-    <string name="logs_previous_reading">Reading the previous run…</string>
+    <string name="logs_previous_reading">Reading the previous run of %1$s…</string>
+    <string name="logs_connecting">Connecting to %1$s…</string>
+    <plurals name="logs_connecting_pods">
+        <item quantity="one">Connecting to %1$d pod…</item>
+        <item quantity="other">Connecting to %1$d pods…</item>
+    </plurals>
     <string name="logs_older_reading">Reading older lines…</string>
     <plurals name="logs_pods">
         <item quantity="one">%1$s, %2$d pod</item>
@@ -635,7 +676,7 @@
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
-    <string name="logs_history_reading">Reading the last %2$s from %1$s…</string>
+    <string name="logs_history_reading">Asking %1$s for the last %2$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
         <item quantity="one">Limit reached: %1$d line read.</item>
