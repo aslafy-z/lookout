@@ -703,7 +703,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val returning = deleted.remove(name)
       if (followed < PodLogs.MAX_FOLLOWED) {
         val at = podStart(pod) ?: Instant.now()
-        starts[name] = at
+        starts[name] = readFrom(pod) ?: at
         // Appended, not sorted in: the pods already shown keep their colors.
         _state.update { it.copy(pods = if (returning && name in it.pods) it.pods else it.pods + name, allPods = (it.allPods + name).sorted()) }
         markers += LogMarker.line(name, LogMarker.Joined, at)
@@ -763,7 +763,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             starts[pod] = start
           } else if (status?.state?.running == null) {
             waiting += pod
-            read?.let(::podStart)?.let { starts[pod] = it }
+            read?.let(::readFrom)?.let { starts[pod] = it }
           }
         }
         _state.update { it.copy(lines = merged, held = emptyList(), loading = false) }
@@ -820,8 +820,17 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private fun statusOf(pod: KubePod, container: String?): ContainerStatus? =
     (pod.status.containerStatuses + pod.status.initContainerStatuses + pod.status.ephemeralContainerStatuses).firstOrNull { it.name == container }
 
-  /** When [pod] started, else when it was made: before any run of its containers. */
-  private fun podStart(pod: KubePod): Instant? = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  /** When [pod] started, else when it was made: where it joined the log. */
+  private fun podStart(pod: KubePod): Instant? = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let(::instant)
+
+  /**
+   * Where to read [pod]'s log from before its container runs: its start, else a minute before it
+   * was made, as that is the API server's clock and the log's is its node's. Any time before the
+   * run reads the same lines.
+   */
+  private fun readFrom(pod: KubePod): Instant? = pod.status.startTime?.let(::instant) ?: pod.metadata.creationTimestamp?.let(::instant)?.minusSeconds(60)
+
+  private fun instant(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 
   /** When the container of [status] started its run now, if it runs. */
   private fun startOf(status: ContainerStatus?): Instant? = status?.state?.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }

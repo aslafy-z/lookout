@@ -622,15 +622,17 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
   when it is back, from the last line shown, so nothing is lost or shown
-  twice. A Talos log cannot be read from a time: each opening replays the
-  whole kernel buffer, or a service's last 500 lines. Kernel lines carry
-  their time, so the ones already shown are left out as they come. A
-  service's replay is held until it stops for 1 s, 5 s at most from its first
-  line, and shows what follows the last place where the last 3 lines shown
-  appear, the same and in order; a replay that does not hold them shows whole,
-  after a "↺ replayed after reconnect" marker, as its first lines may repeat
-  some above. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at
-  once when a person taps Follow or Retry. When the phone's network changes
+  twice. A pod's log is read again from the time of its last line shown, and
+  the lines already shown are left out by their time. A Talos log, the
+  kernel's or a service's, cannot be read from a time: each opening replays
+  the whole kernel buffer, or a service's last 500 lines, and a kernel line's
+  time moves by up to a second from one read to the next. Its replay is held
+  until it stops for 1 s, 5 s at most from its first line, and shows what
+  follows the last place where the last 3 lines shown appear, by their text
+  alone and in order; a replay that does not hold them shows whole, after a
+  "↺ replayed after reconnect" marker, as its first lines may repeat some
+  above. One that breaks is opened again after 1, 2, 4, 8, 16 s, and at once
+  when a person taps Follow or Retry. When the phone's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
   old network can hang without ever failing. The API server's stream
   connections are pinged every 15 s, so one the network left without a word

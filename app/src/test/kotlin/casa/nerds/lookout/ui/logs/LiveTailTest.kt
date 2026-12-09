@@ -10,6 +10,8 @@ import casa.nerds.lookout.kube.StreamIdleException
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -632,7 +634,7 @@ class LiveTailTest {
     assertEquals(1, f.screen.count { it.text == "live9" })
   }
 
-  /** The kernel's buffer replayed from inside a trace shown long before: its frames come before the first line with a time. */
+  /** A log read again from inside a trace shown long before: its frames come before the first line with a time. */
   @Test
   fun aReplayStartingInsideAnOldTraceDoesNotShowItsFramesAgain() {
     val shown = listOf(line(1, "panic"), cont("    at A"), cont("    at B"), line(2, "x"), line(3, "y"))
@@ -708,5 +710,84 @@ class LiveTailTest {
     }
     advanceTimeBy(LiveTail.SETTLE_MS * 2)
     assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+  }
+
+  /**
+   * A kernel message as Talos 1.14 formats it: go-kmsg stamps it boot time + its monotonic clock,
+   * boot time being `now - floor(uptime)`, so each read adds its own fraction of a second [skewMs].
+   */
+  private fun kmsg(monoMs: Long, text: String, skewMs: Long): LogLine =
+    LogLine.parseDmesg("kern:    info: [${t0.plusMillis(monoMs + skewMs)}]: $text", ZoneOffset.UTC, LocalDate.of(2026, 12, 9))
+
+  /** The stream read the kernel buffer with 0.2 s of fraction, the replay with 0.6 s: the last lines shown are found by their text. */
+  @Test
+  fun aKernelReplayReadWithAnotherBootFractionShowsNothingTwice() {
+    val shown = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_050, "eth0: carrier on", 200))
+    val resume = Resume(shown, timed = false)
+    val replay = listOf(kmsg(10_000, "eth0: link up", 600), kmsg(10_050, "eth0: carrier on", 600), kmsg(12_000, "new", 600))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("kern.info  new"), out.map { it.text })
+    assertTrue(resume.matched)
+  }
+
+  /** The other way, 0.6 s then 0.2 s: a message written 0.2 s after the last one shown reads older than it, and is kept. */
+  @Test
+  fun aKernelReplayReadWithASmallerBootFractionLosesNothing() {
+    val shown = listOf(kmsg(10_000, "eth0: link up", 600))
+    val resume = Resume(shown, timed = false)
+    val replay = listOf(kmsg(10_000, "eth0: link up", 200), kmsg(10_200, "eth0: carrier on", 200))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("kern.info  eth0: carrier on"), out.map { it.text })
+  }
+
+  /** The last 3 lines shown appear last at the end of the replay, overlapping an earlier copy: nothing follows them. */
+  @Test
+  fun aReplayEndingInARunOfTheSameLineShowsNothingTwice() {
+    val shown = listOf("a", "r", "r", "r", "r").map(::plain)
+    val resume = Resume(shown, timed = false)
+    val out = shown.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(emptyList<String>(), out.map { it.text })
+  }
+
+  /** A slow connect: the replay comes 4 s after the reopen; the one new line in it is counted as written while away. */
+  @Test
+  fun aReplayAfterASlowConnectIsCountedAsWhileAway() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    advanceTimeBy(4_000)
+    (1..6).forEach { f.opens[1].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
+    assertEquals(1, f.tail.reconnected.value?.away)
+  }
+
+  /** The replay ends at 0.3 s, then a line comes at 1.2 s: the 1 s pause after it ends the hold at 2.2 s. */
+  @Test
+  fun aOneSecondPauseEndsTheHold() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    (1..5).forEach { f.opens[1].send(plain("$it")) }
+    runCurrent()
+    advanceTimeBy(300)
+    f.opens[1].send(plain("6"))
+    runCurrent()
+    advanceTimeBy(900)
+    f.opens[1].send(plain("7"))
+    runCurrent()
+    // 1 s after the last line, and one batch.
+    advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 1)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6", "7"), f.screen.map { it.text })
   }
 }

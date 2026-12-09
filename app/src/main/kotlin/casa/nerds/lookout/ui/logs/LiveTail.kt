@@ -54,14 +54,15 @@ sealed interface TailState {
 data class Reconnected(val at: Instant, val away: Int)
 
 /**
- * Drops what a stream opened again sends a second time, by one of two rules. With [timed] (a
- * pod's log read again from the second of its last line, the kernel's whole buffer: every line
- * carries its own time), a line older than the last one shown goes, one of the same time goes
- * when it was shown, and a line without a time goes with the line before it. Without (a Talos
- * service replaying its last lines, in its own format), the replay is held until it is over
- * ([settle]), and only what follows the last place where the last [ANCHOR] lines shown appear,
- * the same and in order, is kept; a replay where they do not appear is kept whole, and [matched]
- * says so, for a marker before it.
+ * Drops what a stream opened again sends a second time, by one of two rules. With [timed] (a pod's
+ * log, read again from the second of its last line: the kubelet stamps each line once), a line
+ * older than the last one shown goes, one of the same time goes when it was shown, and a line
+ * without a time goes with the line before it, except after the last line shown, where it is kept,
+ * as it may not have been shown (a pod's log has none). Without (a Talos log: a service replaying
+ * its last lines, the kernel its whole buffer, whose times move by up to a second from one read to
+ * the next), the replay is held until it is over ([settle]), and only what follows the last place
+ * where the last [ANCHOR] lines shown appear, by their text and in order, is kept; a replay where
+ * they do not appear is kept whole, and [matched] says so, for a marker before it.
  */
 class Resume(shown: List<LogLine>, timed: Boolean) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
@@ -69,6 +70,9 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.filterTo(HashSet()) { it.instant == at }
   private val anchor = if (timed) emptyList() else shown.takeLast(ANCHOR)
   private val held = ArrayList<LogLine>()
+
+  /** The last lines received, as many as [anchor]: matched there, not in [held], a copy overlapping the one before is found too. */
+  private val recent = ArrayDeque<LogLine>()
   private var through = if (timed) at == null else anchor.isEmpty()
 
   /** Without times: whether lines are held until the replay is over. */
@@ -93,7 +97,9 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
       return if (drop) emptyList() else listOf(line)
     }
     held += line
-    if (held.size >= anchor.size && anchor.indices.all { same(held[held.size - anchor.size + it], anchor[it]) }) {
+    recent.addLast(line)
+    if (recent.size > anchor.size) recent.removeFirst()
+    if (recent.size == anchor.size && anchor.indices.all { recent[it].text == anchor[it].text }) {
       held.clear()
       matched = true
     }
@@ -105,9 +111,6 @@ class Resume(shown: List<LogLine>, timed: Boolean) {
     through = true
     return held.toList().also { held.clear() }
   }
-
-  /** The same line as the source wrote it: its day, which a line's clock shows only on another day than today, aside. */
-  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (a.instant ?: a.time) == (b.instant ?: b.time)
 
   companion object {
     /** How many last lines shown are looked for in a replay. */
@@ -303,10 +306,10 @@ class LiveTail(
           var broke: Exception? = null
           var healthy = false
           var lastLine = clock()
+          val back = reopening
           try {
             coroutineScope {
               var caughtUp = 0
-              var received = 0
               // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
               val answered = CompletableDeferred<Unit>()
               // A stream that says nothing for a while ends the log's wait for lines; one whose source
@@ -322,11 +325,12 @@ class LiveTail(
                 val replayed = !resume.matched
                 val lines = resume.settle()
                 if (lines.isEmpty()) return
-                if (!healthy) caughtUp += lines.size
+                if (!healthy) caughtUp += lines.size else if (back) cameLate(lines.size)
                 if (replayed) incoming.send(LogMarker.line(source, LogMarker.Replayed, clock()))
                 lines.forEach { send(incoming, source, it) }
               }
               var hold: Job? = null
+              var pause: Job? = null
               val settling =
                 launch {
                   answered.await()
@@ -342,20 +346,12 @@ class LiveTail(
                 }
               open(source, since) { answered.complete(Unit) }.collect { line ->
                 answered.complete(Unit)
-                received++
                 lastLine = clock()
-                // The replay is over once its lines stop coming a while, or REPLAY_HOLD_MS after its first line, however busy the source.
-                if (resume.holding && hold == null) {
-                  hold =
-                    launch {
-                      var held = 0L
-                      do {
-                        val before = received
-                        delay(SETTLE_MS)
-                        held += SETTLE_MS
-                      } while (received != before && held < REPLAY_HOLD_MS)
-                      release()
-                    }
+                // The replay is over once its lines stop coming for SETTLE_MS, or REPLAY_HOLD_MS after its first line, however busy the source.
+                if (resume.holding) {
+                  if (hold == null) hold = launch { delay(REPLAY_HOLD_MS); pause?.cancel(); release() }
+                  pause?.cancel()
+                  pause = launch { delay(SETTLE_MS); release(); hold?.cancel() }
                 }
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
@@ -365,6 +361,7 @@ class LiveTail(
               settling.cancel()
               quiet.cancel()
               hold?.cancel()
+              pause?.cancel()
               release()
             }
           } catch (e: CancellationException) {
@@ -434,6 +431,15 @@ class LiveTail(
     synchronized(this) { away += caughtUp }
     set(source, TailState.Live)
     settleReconnect()
+  }
+
+  /**
+   * [lines] written while away came after their stream was taken as back: a replay slower than its
+   * connect. The reconnect still to come counts them, else the last one says them anew.
+   */
+  private fun cameLate(lines: Int) {
+    if (_states.value.values.any { it is TailState.Reconnecting }) synchronized(this) { away += lines }
+    else _reconnected.update { it?.let { last -> Reconnected(clock(), last.away + lines) } }
   }
 
   /** Once no stream is being opened again, the reconnect is over and says how many lines it brought. */
