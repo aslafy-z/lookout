@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.store.LogSelector
 import casa.nerds.lookout.store.ThemeMode
 
 /** The Theme setting: follow the phone, or stay light or dark. */
@@ -32,6 +33,23 @@ fun ThemeSettings() {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
       labels.forEachIndexed { i, (choice, label) ->
         SegmentedButton(selected = mode == choice, onClick = { app.theme.set(choice) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size, Corners.inset)) { Text(stringResource(label)) }
+      }
+    }
+  }
+}
+
+/** The log selector variant, to try each of issue #129 on a device. */
+@Composable
+fun LogSelectorSettings() {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val selector by app.logSelector.selector.collectAsStateWithLifecycle()
+  Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(stringResource(R.string.log_selector_setting), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.log_selector_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val labels = listOf(LogSelector.CHIPS to R.string.log_selector_chips, LogSelector.TABS to R.string.log_selector_tabs, LogSelector.TWO_LEVEL to R.string.log_selector_two_level, LogSelector.HYBRID to R.string.log_selector_hybrid)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+      labels.forEachIndexed { i, (choice, label) ->
+        SegmentedButton(selected = selector == choice, onClick = { app.logSelector.set(choice) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size, Corners.inset)) { Text(stringResource(label), maxLines = 1) }
       }
     }
   }

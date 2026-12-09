@@ -712,6 +712,13 @@
     <string name="logs_follow">Follow</string>
     <string name="logs_following_streams">Following %1$d of %2$d pods: %3$d containers at most. Tap another pod to follow it.</string>
     <string name="logs_all_containers">All containers</string>
+    <string name="log_selector_setting">Log selector (preview)</string>
+    <string name="log_selector_about">Variants of issue #129, to compare on a log of several pods or containers.</string>
+    <string name="log_selector_chips">A · Chips</string>
+    <string name="log_selector_tabs">B · Tabs</string>
+    <string name="log_selector_two_level">C · 2 rows</string>
+    <string name="log_selector_hybrid">D · Hybrid</string>
+    <string name="logs_tab_all">All</string>
     <string name="logs_about_all_containers">all containers</string>
     <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
     <string name="logs_history">History</string>

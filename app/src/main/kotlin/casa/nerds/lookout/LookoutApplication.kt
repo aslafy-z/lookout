@@ -203,6 +203,7 @@ class LookoutApplication : Application() {
     private set
 
   lateinit var theme: ThemeSetting
+  lateinit var logSelector: casa.nerds.lookout.store.LogSelectorSetting
     private set
 
   lateinit var onboarding: Onboarding
@@ -282,6 +283,7 @@ class LookoutApplication : Application() {
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
     theme = ThemeSetting(this)
+    logSelector = casa.nerds.lookout.store.LogSelectorSetting(this)
     onboarding = Onboarding.of(this)
     val testSource = UpdateTestSource.read(this)
     updates = UpdateSettings(this, testSource)
