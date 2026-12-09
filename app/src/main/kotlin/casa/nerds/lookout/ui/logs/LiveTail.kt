@@ -309,7 +309,6 @@ class LiveTail(
           try {
             coroutineScope {
               var caughtUp = 0
-              var received = 0
               // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
               val answered = CompletableDeferred<Unit>()
               // A stream that says nothing for a while ends the log's wait for lines; one whose source
@@ -330,6 +329,7 @@ class LiveTail(
                 lines.forEach { send(incoming, source, it) }
               }
               var hold: Job? = null
+              var pause: Job? = null
               val settling =
                 launch {
                   answered.await()
@@ -345,20 +345,12 @@ class LiveTail(
                 }
               open(source, since) { answered.complete(Unit) }.collect { line ->
                 answered.complete(Unit)
-                received++
                 lastLine = clock()
-                // The replay is over once its lines stop coming a while, or REPLAY_HOLD_MS after its first line, however busy the source.
-                if (resume.holding && hold == null) {
-                  hold =
-                    launch {
-                      var held = 0L
-                      do {
-                        val before = received
-                        delay(SETTLE_MS)
-                        held += SETTLE_MS
-                      } while (received != before && held < REPLAY_HOLD_MS)
-                      release()
-                    }
+                // The replay is over once its lines stop coming for SETTLE_MS, or REPLAY_HOLD_MS after its first line, however busy the source.
+                if (resume.holding) {
+                  if (hold == null) hold = launch { delay(REPLAY_HOLD_MS); pause?.cancel(); release() }
+                  pause?.cancel()
+                  pause = launch { delay(SETTLE_MS); release(); hold?.cancel() }
                 }
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
@@ -368,6 +360,7 @@ class LiveTail(
               settling.cancel()
               quiet.cancel()
               hold?.cancel()
+              pause?.cancel()
               release()
             }
           } catch (e: CancellationException) {

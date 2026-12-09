@@ -766,4 +766,28 @@ class LiveTailTest {
     assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
     assertEquals(1, f.tail.reconnected.value?.away)
   }
+
+  /** The replay ends at 0.3 s, then a line comes at 1.2 s: the 1 s pause after it ends the hold at 2.2 s. */
+  @Test
+  fun aOneSecondPauseEndsTheHold() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..5).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    (1..5).forEach { f.opens[1].send(plain("$it")) }
+    runCurrent()
+    advanceTimeBy(300)
+    f.opens[1].send(plain("6"))
+    runCurrent()
+    advanceTimeBy(900)
+    f.opens[1].send(plain("7"))
+    runCurrent()
+    // 1 s after the last line, and one batch.
+    advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 1)
+    assertEquals(listOf("1", "2", "3", "4", "5", "6", "7"), f.screen.map { it.text })
+  }
 }
