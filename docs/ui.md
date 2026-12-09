@@ -322,7 +322,8 @@ nothing else.
 - *folded*: out of sight, the right pane has the room;
 - *compact*, 152 dp: a glyph (or the kind column), the name cut in its
   middle and one line of state a row; two names of one kind that would
-  read alike drop the start they share for "…" (`ui/search/ToldApart.kt`);
+  read alike drop the start they share for "…" and are cut at their end,
+  so where they part shows (`ui/search/ToldApart.kt`);
   ranks and groups as a glyph and a count; the tiles, chips, filters and
   second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;

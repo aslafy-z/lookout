@@ -499,7 +499,8 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     leading = if (showKind) { { KindColumn(kind) } } else null,
     trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {
-    Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    // A name told apart from a like one starts where they part: its end is what gives way.
+    Text(shown?.let(::AnnotatedString) ?: highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
     val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
     val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
     // A compact row is its kind and its name: the line under it leaves, as every compact list's.
