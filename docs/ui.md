@@ -393,7 +393,9 @@ posture the dock keeps to the right half, under the page. A horizontal fold of a
 with two panes carries the top of the dock.
 
 **No empty pane.** A pane never shows a blank or a sentence about itself,
-at a cold start or on the first view of a list. Before the person opens
+at a cold start or on the first view of a list: until Now has a cluster's
+state, the list is its skeleton (`ListSkeleton`) beside the page's
+(`PageSkeleton`). Before the person opens
 anything, the list names the page that shows beside it (`OfferRest`) and
 marks its row:
 

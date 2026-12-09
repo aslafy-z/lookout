@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.ListSkeleton
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.store.NowSummary
 import androidx.compose.foundation.layout.RowScope
@@ -201,7 +202,8 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
-        NowUiState.Starting -> Unit
+        // On a large screen the list has its shape from the first frame, beside the page's.
+        NowUiState.Starting -> if (LocalPane.current.large) ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
             NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true })
