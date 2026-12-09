@@ -332,8 +332,8 @@ nothing else.
   the start they share for "…" and are cut at their end, so where they
   part shows, the match still marked and the whole name read out
   (`ui/search/ToldApart.kt`);
-  ranks and groups as a glyph and a count; the tiles, chips, filters and
-  second lines leave. A list draws its compact rows under 280 dp;
+  ranks and groups as a glyph and a count; the tiles, chips (the query's
+  helpers over the keyboard too), filters and second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;
 - *half* the room, where that is 48 dp more than full.
 
