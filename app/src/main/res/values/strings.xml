@@ -1749,6 +1749,7 @@
     <string name="shell_switch_text">The shell open beside the list closes: it runs in the cluster in use.</string>
     <string name="shell_close_title">Close the shell?</string>
     <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
+    <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">Copy address</string>

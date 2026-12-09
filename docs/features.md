@@ -2491,7 +2491,8 @@ disabled; then comes the screen lock, the pod is created, and the sheet waits
 for it to run, telling why when it does not (the node cannot pull the image,
 say) and offering to delete it. The shell then opens in it like in any
 container, as a terminal or line by line. A node shell pod that already runs
-on the node is used again instead of creating another. Leaving the shell asks
+on the node is used again instead of creating another. Leaving the shell (its
+Back, or in two panes a row, a tab, Settings or another cluster) asks
 what becomes of the pod: Delete goes through the confirmation of any removal
 (the request, a dry run, the screen lock), Keep leaves it running. A pod that
 was kept is listed under Safety on the cluster's page, with Delete, until it

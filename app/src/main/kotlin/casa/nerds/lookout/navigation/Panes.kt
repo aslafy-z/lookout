@@ -129,13 +129,14 @@ fun MutableList<NavKey>.closeFrom(owner: NavKey) {
   while (size > maxOf(at, 1)) removeAt(lastIndex)
 }
 
-/** Whether [change] would close a shell open in this stack: in two panes the person is asked first. */
-fun List<NavKey>.closesShell(change: MutableList<NavKey>.() -> Unit): Boolean {
+/** The shell open in this stack that [change] would close, if any: in two panes the person is asked first. */
+fun List<NavKey>.shellClosedBy(change: MutableList<NavKey>.() -> Unit): ShellKey? {
   val shells = filterIsInstance<ShellKey>()
-  if (shells.isEmpty()) return false
+  if (shells.isEmpty()) return null
   val after = toMutableList().apply(change)
-  return shells.any { it !in after }
+  return shells.firstOrNull { it !in after }
 }
+
 
 /** What the page of [key] is about, when it is a log or a shell: the row of a list that opens that object or machine is the one marked. */
 fun subjectOf(key: NavKey): NavKey? =

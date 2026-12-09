@@ -440,8 +440,11 @@ what that list offered when the cluster was last in use, else the page's
 skeleton; the cluster's page comes only once the list has read and has no
 row (a snapshot of an earlier run is no read). A shell open beside the list
 is asked about first: the switch would cut it. So is anything else that
-would close it in two panes: a row of the list beside it, a tab, Settings
-(`closesShell`).
+would close it in two panes: a row of the list beside it, a tab (from the
+rail, the bar, or a tile or line of Now), Settings (`shellClosedBy`,
+`ClosingShell`). A node shell asks what becomes of its pod, as its own
+Back does: Delete pod (through the confirmation of any removal), Keep it,
+or Cancel.
 
 Only a tab can stand alone on the left: any other list opens on the right
 of the list it came from, and moves left once it opens something.

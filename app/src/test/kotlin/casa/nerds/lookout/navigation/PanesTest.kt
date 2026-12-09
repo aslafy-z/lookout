@@ -303,10 +303,11 @@ class PanesTest {
   @Test
   fun aRowATabOrSettingsThatWouldCloseAShellIsToldApart() {
     val stack = listOf(Tabs, pod, shell)
-    assertTrue("a row of the list beside it", stack.closesShell { openInPanes(Tabs, deployment, docked = false, atRest = false) })
-    assertTrue("a tab", stack.closesShell { underDock(false) { while (size > 1) removeAt(lastIndex) } })
-    assertTrue("Settings", stack.closesShell { underDock(false) { openFrom(Tabs, SettingsKey) } })
-    assertFalse("no shell open", listOf(Tabs, pod).closesShell { openInPanes(Tabs, deployment, docked = false, atRest = false) })
-    assertFalse("a page over the shell keeps it", stack.closesShell { add(deployment) })
+    assertEquals("a row of the list beside it", shell, stack.shellClosedBy { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertEquals("a tab", shell, stack.shellClosedBy { underDock(false) { while (size > 1) removeAt(lastIndex) } })
+    assertEquals("Settings", shell, stack.shellClosedBy { underDock(false) { openFrom(Tabs, SettingsKey) } })
+    assertNull("no shell open", listOf(Tabs, pod).shellClosedBy { openInPanes(Tabs, deployment, docked = false, atRest = false) })
+    assertNull("a page over the shell keeps it", stack.shellClosedBy { add(deployment) })
   }
+
 }

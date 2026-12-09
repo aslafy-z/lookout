@@ -114,7 +114,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
-import casa.nerds.lookout.navigation.closesShell
+import casa.nerds.lookout.navigation.shellClosedBy
 import casa.nerds.lookout.navigation.foldSpan
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
@@ -154,6 +154,7 @@ import casa.nerds.lookout.ui.settings.ClusterScreen
 import casa.nerds.lookout.ui.settings.LicensesScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
+import casa.nerds.lookout.ui.shell.ClosingShell
 import casa.nerds.lookout.ui.shell.ShellScreen
 import kotlinx.coroutines.launch
 
@@ -224,11 +225,16 @@ fun LookoutApp() {
   val fold = screen.foldSpan
   val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold)
   // In two panes a switch would close a shell open beside the list: the person says so first.
-  var shellAsk by remember { mutableStateOf<StoredCluster?>(null) }
-  val switchCluster: (StoredCluster) -> Unit = { c -> if (screen.twoPanes && c.key != inUse && backStack.any { it is ShellKey }) shellAsk = c else app.clusters.select(c) }
+  var shellExit by remember { mutableStateOf<ShellExit?>(null) }
+  val switchCluster: (StoredCluster) -> Unit = { c ->
+    val shell = backStack.firstOrNull { it is ShellKey } as ShellKey?
+    if (screen.twoPanes && c.key != inUse && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+  }
   // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
-  var shellLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
-  val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act -> if (screen.twoPanes && backStack.closesShell(change)) shellLeave = act else act() }
+  val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act ->
+    val shell = if (screen.twoPanes) backStack.shellClosedBy(change) else null
+    if (shell != null) shellExit = ShellExit(shell, null, act) else act()
+  }
   // A tab opened from the rail, the bar, or a tile or line of a page beside a shell asks too.
   val openTab: (TopLevel) -> Unit = { tab -> askingShell({ underDock(docked) { while (size > 1) removeAt(lastIndex) } }) { open(tab) } }
   // What Now says about the last link, when it could not be followed.
@@ -471,32 +477,15 @@ fun LookoutApp() {
   // A scan closed without a config leaves nothing to import; one that read a config made it pending first.
   val scanning = app.intake.scan.collectAsStateWithLifecycle().value != null
   LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value.isEmpty()) importSpan.value = null }
-  shellAsk?.takeIf { !locked }?.let { c ->
-    AlertDialog(
-      onDismissRequest = { shellAsk = null },
-      title = { Text(stringResource(R.string.link_switch_title, clusterName(c))) },
-      text = { Text(stringResource(R.string.shell_switch_text)) },
-      confirmButton = {
-        TextButton(onClick = {
-          shellAsk = null
-          app.clusters.select(c)
-        }) { Text(stringResource(R.string.link_switch)) }
+  shellExit?.takeIf { !locked }?.let { exit ->
+    ClosingShell(
+      exit.shell,
+      exit.switchTo?.let { clusterName(it) },
+      onLeave = {
+        shellExit = null
+        exit.act()
       },
-      dismissButton = { TextButton(onClick = { shellAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
-    )
-  }
-  shellLeave?.takeIf { !locked }?.let { act ->
-    AlertDialog(
-      onDismissRequest = { shellLeave = null },
-      title = { Text(stringResource(R.string.shell_close_title)) },
-      text = { Text(stringResource(R.string.shell_close_text)) },
-      confirmButton = {
-        TextButton(onClick = {
-          shellLeave = null
-          act()
-        }) { Text(stringResource(R.string.shell_close)) }
-      },
-      dismissButton = { TextButton(onClick = { shellLeave = null }) { Text(stringResource(R.string.write_cancel)) } },
+      onCancel = { shellExit = null },
     )
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.
@@ -518,6 +507,9 @@ fun LookoutApp() {
     )
   }
 }
+
+/** A way out of two panes that closes [shell]: a switch to [switchTo], or a row, a tab or Settings; [act] once the person agrees. */
+private class ShellExit(val shell: ShellKey, val switchTo: StoredCluster?, val act: () -> Unit)
 
 /**
  * Every screen paints its own background, so while the back gesture previews the screen behind,
