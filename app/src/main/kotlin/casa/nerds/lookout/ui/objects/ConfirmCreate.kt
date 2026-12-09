@@ -19,12 +19,10 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +50,9 @@ import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -106,10 +107,9 @@ fun ConfirmCreate(
           else -> stringResource(R.string.create_status_partial, batch.createdCount, count, batch.failed!!)
         }
       val refused = batch.checked && !batch.accepted
-      Selectable(enabled = refused || batch.failed != null) {
-        Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || batch.failed != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (refused || batch.failed != null) Refusal(status)
+      else Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      error?.let { Refusal(it) }
       if (!batch.started) {
         Button(
           enabled = !busy && batch.accepted,

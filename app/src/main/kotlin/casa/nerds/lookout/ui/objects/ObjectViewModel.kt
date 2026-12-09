@@ -109,7 +109,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -139,6 +138,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import casa.nerds.lookout.text.plus
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
 data class Link(val label: Txt, val name: String, val target: NavKey)
@@ -242,7 +242,8 @@ sealed interface ObjectUiState {
    */
   data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
 
-  data class Ready(val detail: ObjectDetail) : ObjectUiState
+  /** [problem] is why the last read failed while [detail], read at [since], stays on screen. */
+  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Long = 0) : ObjectUiState
 }
 
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
@@ -437,17 +438,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
               owner = owner,
-            )
+            ),
+            since = System.currentTimeMillis(),
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else ObjectUiState.Failed(app.failure(e))
+          if (e.code == 404) gone() else failed(app.failure(e))
         } catch (e: Exception) {
-          ObjectUiState.Failed(app.failure(e))
+          failed(app.failure(e))
         }
       readWrites = maxOf(readWrites, seen)
     }
+
+  /** [failure] over what the page shows: a page already read keeps it, the failure told over it. */
+  private fun failed(failure: ReadFailure): ObjectUiState = (_state.value as? ObjectUiState.Ready)?.copy(problem = failure) ?: ObjectUiState.Failed(failure)
 
   /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
   private suspend fun gone(): ObjectUiState {

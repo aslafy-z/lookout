@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.events
 
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
@@ -39,12 +38,10 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +75,6 @@ import casa.nerds.lookout.talos.TalosEvents
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.line
@@ -88,6 +84,11 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.flow.drop
+import casa.nerds.lookout.ui.components.FailedPage
+import casa.nerds.lookout.ui.components.StaleBanner
+import casa.nerds.lookout.ui.components.PartialFailure
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,7 +133,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-      is EventsUiState.Failed -> ReadFailed(s.problem, Modifier.padding(16.dp), other = R.string.events_failed, onRetry = viewModel::refresh)
+      is EventsUiState.Failed -> FailedPage(s.problem, other = R.string.events_failed, onRetry = viewModel::refresh)
       is EventsUiState.Live ->
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
@@ -271,26 +272,27 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: (
   LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
   // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
   var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-  LazyColumn(
-    modifier = Modifier.fillMaxSize(),
-    state = list,
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    if (state.problem != null) {
-      item(key = "problem") { ReadFailed(state.problem, Modifier.padding(4.dp), other = R.string.events_failed, onRetry = onRetry) }
-    }
-    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
-    if (!state.query.isEmpty) {
-      item(key = "narrowed") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
-          TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.events_clear_filters)) }
+  // The header says since when the events are old; the banner says why.
+  Column(Modifier.fillMaxSize()) {
+    state.problem?.let { StaleBanner(it, since = null, other = R.string.events_failed, onRetry = onRetry) }
+    LazyColumn(
+      modifier = Modifier.weight(1f).fillMaxWidth(),
+      state = list,
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
+      if (!state.query.isEmpty) {
+        item(key = "narrowed") {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.events_clear_filters)) }
+          }
         }
       }
-    }
-    items(state.rows, key = { "row|" + it.key }) { row ->
-      EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+      items(state.rows, key = { "row|" + it.key }) { row ->
+        EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+      }
     }
   }
 }
@@ -366,12 +368,13 @@ private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
 @Composable
 private fun TalosNotes(talos: TalosEventsState) {
   if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
-  Selectable(Modifier.padding(4.dp)) {
-    Column {
-      talos.problems.toSortedMap().forEach { (machine, why) -> ReadFailed(stringResource(R.string.events_talos_problem, machine, why.text())) }
-      if (talos.followed < talos.machines) {
-        Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-      }
+  Column(Modifier.padding(horizontal = 4.dp)) {
+    if (talos.problems.isNotEmpty()) {
+      val failed = talos.problems.toSortedMap().map { (machine, why) -> machine to why.text() }
+      PartialFailure(pluralStringResource(R.plurals.events_talos_not_read, failed.size, failed.size, talos.machines), failed)
+    }
+    if (talos.followed < talos.machines) {
+      Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
   }
 }

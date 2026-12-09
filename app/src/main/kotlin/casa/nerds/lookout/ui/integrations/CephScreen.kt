@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.ui.components.tone
-import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,13 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -83,6 +80,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Past this many OSDs, the ones without trouble wait behind a row. */
 private const val OSD_FOLD = 12
@@ -304,7 +304,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
+        series.state.error?.let { FailedPart(stringResource(R.string.metrics_stale, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
       }
     }
   }

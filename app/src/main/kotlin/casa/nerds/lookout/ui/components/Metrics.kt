@@ -14,11 +14,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,6 +43,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
 @Composable
@@ -142,7 +142,7 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
     }
     if (down != null) {
       // A store that does not answer may answer again: degraded, told once for the panel.
-      ReadFailed(stringResource(R.string.metrics_unreachable, down.message.text()), onRetry = {
+      FailedPart(stringResource(R.string.metrics_unreachable, down.message.text()), onRetry = {
         circuit.retry()
         panel.reads.forEach { it.refresh(Priority.USER) }
       })
@@ -323,10 +323,10 @@ private class MetricState<T : Any>(val answer: T?, private val error: ReadFailur
   fun Status() {
     when (metricLine(answer != null, error != null, noCluster, refreshing, down)) {
       MetricLine.NONE -> Unit
-      MetricLine.NO_CLUSTER -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), CHART_LINE, FailureTone.FAILING)
-      MetricLine.FAILED -> error?.let { ReadFailed(it, CHART_LINE, other = R.string.metrics_unreachable, onRetry = retry) }
+      MetricLine.NO_CLUSTER -> ChartFailed { FailedPart(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING) }
+      MetricLine.FAILED -> error?.let { ChartFailed { FailedPart(it, other = R.string.metrics_unreachable, onRetry = retry) } }
       MetricLine.READING -> ChartReading(stringResource(R.string.metrics_reading, source))
-      MetricLine.STALE -> error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), CHART_LINE, it.kind.tone(), onRetry = retry) }
+      MetricLine.STALE -> error?.let { FailedPart(stringResource(R.string.metrics_stale, it.line()), tone = it.kind.tone(), onRetry = retry) }
     }
   }
 }
@@ -393,9 +393,6 @@ private fun MetricsStatus(text: String, problem: Boolean) {
     modifier = Modifier.padding(top = 8.dp),
   )
 }
-
-/** Where a chart's failure sits under its title. */
-private val CHART_LINE = Modifier.padding(top = 8.dp)
 
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
 private const val PANEL_TIMEOUT = 8_000L

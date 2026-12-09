@@ -21,12 +21,10 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +46,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Offers a debug container next to [target]'s container, whose image has no shell: names the
@@ -154,8 +155,8 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           else -> check ?: stringResource(R.string.write_checking)
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      status?.let { if (checkFailed && starting == null) Refusal(stringResource(R.string.write_dry_run_refused), said = it) else Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      error?.let { Refusal(it) }
       Button(
         enabled = !busy && (reuse != null || (check != null && !checkFailed)),
         onClick = {

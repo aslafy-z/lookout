@@ -31,13 +31,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -76,7 +74,6 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.line
@@ -101,6 +98,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.FailedPage
+import casa.nerds.lookout.ui.components.FailedPart
+import casa.nerds.lookout.ui.components.RowProblem
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.navigation.ClusterKey
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * One machine of the cluster: its Kubernetes Node and, where a talosconfig is paired and it runs
@@ -197,7 +201,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadFailed(s.failure, Modifier.padding(16.dp), onRetry = pull) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+              FailedPage(s.failure, onRetry = pull, onOpenCluster = { app.clusters.selected.value?.key?.let { navigate(ClusterKey(it)) } })
+            }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -423,8 +429,8 @@ fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
   val error = state.error
   when {
     error == null -> Reading(reading)
-    detail -> ReadFailed(error)
-    else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    detail -> FailedPart(error)
+    else -> Selectable { RowProblem(error.line(), tone = error.kind.tone()) }
   }
 }
 

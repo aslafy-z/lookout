@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.search
 
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -41,11 +40,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -55,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -87,6 +83,10 @@ import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.KindColumn
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -159,7 +159,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     }
     // The empty page says it in its first line; a search says what it waits for under the field.
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-    state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
+    state.problem?.let { FailedPart(it.text(), Modifier.padding(horizontal = 16.dp)) }
 
     if (state.query.isBlank()) {
       // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.

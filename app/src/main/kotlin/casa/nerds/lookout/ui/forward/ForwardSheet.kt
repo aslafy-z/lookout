@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.forward
 
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import android.Manifest
 import android.content.pm.PackageManager
@@ -31,11 +30,9 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +63,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.FailedPart
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** The pod a forward goes to and the ports it offers; [pod] is null when no pod is ready to take it. */
 private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>)
@@ -152,7 +153,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       when {
-        choices == null -> error?.let { ReadFailed(it) } ?: Reading(stringResource(R.string.forward_loading))
+        choices == null -> error?.let { FailedPart(it) } ?: Reading(stringResource(R.string.forward_loading))
         pod == null -> Text(stringResource(R.string.forward_no_pod), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -190,7 +191,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
       }
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
       // A failed read of the ports is told in their place; this is the answer of a start.
-      if (choices != null) error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (choices != null) error?.let { Refusal(it) }
       val title = stringResource(R.string.forward_title)
       Button(
         enabled = !busy && target != null,

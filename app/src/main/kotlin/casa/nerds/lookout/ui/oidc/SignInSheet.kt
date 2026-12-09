@@ -22,12 +22,10 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +46,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Signs in to the issuer of [cluster]: the code and the address of the device grant, or the
@@ -95,7 +96,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
         is SignInState.Device -> DeviceCode(state)
         is SignInState.Browser -> Text(stringResource(R.string.oidc_browser_text), style = MaterialTheme.typography.bodyMedium)
         is SignInState.Done -> Text(state.who?.let { stringResource(R.string.oidc_done, it) } ?: stringResource(R.string.oidc_done_anonymous), style = MaterialTheme.typography.bodyLarge)
-        is SignInState.Failed -> Selectable { Text(state.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        is SignInState.Failed -> Refusal(state.message.text())
       }
       if (noBrowser) Text(stringResource(R.string.oidc_no_browser), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 

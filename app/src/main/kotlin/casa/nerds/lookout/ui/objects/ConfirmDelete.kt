@@ -23,12 +23,10 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -54,6 +52,10 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.FailedPart
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -134,7 +136,8 @@ fun ConfirmDelete(
         }
       }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (checkFailed) Refusal(stringResource(R.string.write_dry_run_refused), said = check)
+      else Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -147,7 +150,7 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { Refusal(it) }
       Button(
         enabled = !busy && check != null && !checkFailed && (!typing || typed == action.name),
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
@@ -186,7 +189,7 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
           // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
           if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        failed != null -> FailedPart(failed, other = R.string.delete_count_failed)
         else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }

@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.line
@@ -41,11 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -129,6 +126,11 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.ui.components.FailedPage
+import casa.nerds.lookout.ui.components.StaleBanner
+import casa.nerds.lookout.navigation.ClusterKey
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -186,7 +188,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed ->
         PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
-          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadFailed(s.failure, Modifier.padding(16.dp), onRetry = viewModel::pull) }
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            FailedPage(s.failure, onRetry = viewModel::pull, onOpenCluster = { app.clusters.selected.value?.key?.let { navigate(ClusterKey(it)) } })
+          }
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,6 +203,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
+        s.problem?.let { StaleBanner(it, s.since, onRetry = viewModel::pull) }
         val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()

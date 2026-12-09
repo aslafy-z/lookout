@@ -9,13 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -26,12 +24,14 @@ import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * The device unlock before a type that holds secrets is read, asked each time with a prompt that
@@ -125,7 +125,7 @@ fun LockedType(why: Txt, demo: Boolean, read: LockedRead<*>, modifier: Modifier 
     when {
       demo -> Text(stringResource(R.string.talos_locked_demo), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
       !read.openable -> Text(stringResource(R.string.talos_locked_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-      failure != null -> ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
+      failure != null -> FailedPart(failure, Modifier.padding(top = 4.dp), other = R.string.files_not_shown)
     }
     if (showable && read.openable) Button(onClick = { read.open() }, enabled = !read.opening, modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.object_show)) }
   }

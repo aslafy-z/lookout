@@ -3,7 +3,6 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.ui.components.tone
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,6 +33,8 @@ import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.ui.Modifier
 
 /** The read of the claims' fill of the cluster in use, shared with Now; null without a cluster. */
 @Composable
@@ -81,7 +81,7 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
 private fun ClaimUseFailed(failure: ReadFailure, onRetry: () -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SectionTitle(stringResource(R.string.claim_use))
-    ReadFailed(stringResource(R.string.claim_use_failed, failure.line()), tone = failure.kind.tone(), onRetry = onRetry)
+    FailedPart(stringResource(R.string.claim_use_failed, failure.line()), tone = failure.kind.tone(), onRetry = onRetry)
   }
 }
 

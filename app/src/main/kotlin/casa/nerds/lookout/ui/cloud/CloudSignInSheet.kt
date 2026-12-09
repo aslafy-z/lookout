@@ -23,14 +23,12 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +59,9 @@ import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Asks for the credentials of [cluster]'s cloud, in place of the exec plugin its kubeconfig
@@ -120,7 +121,7 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
           // The form stays while the cloud checks it, so a refusal leaves what was typed in place.
           null, SignInState.Starting, is SignInState.Failed -> {
             if (state == SignInState.Starting) Waiting(stringResource(R.string.cloud_checking, found.provider.title()))
-            (state as? SignInState.Failed)?.let { Selectable { Text(it.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+            (state as? SignInState.Failed)?.let { Refusal(it.message.text()) }
             Form(found, cluster, close) { input -> if (state != SignInState.Starting) submit(input) }
           }
         }

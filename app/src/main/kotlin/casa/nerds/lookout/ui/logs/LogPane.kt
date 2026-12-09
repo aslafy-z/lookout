@@ -28,12 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -49,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
@@ -60,6 +57,10 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.FailedPart
+import casa.nerds.lookout.ui.components.StaleBanner
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** How a source (a pod of a workload) is tagged on its lines. */
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
@@ -79,8 +80,9 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
- * [ReadFailed], and [onRetry] reads it again.
+ * it shows [LogSkeleton] with [reading], what is being read. A read that fails before the first
+ * line says so with [FailedPart], one that fails after them with [StaleBanner] over them, and
+ * [onRetry] reads it again.
  */
 @Composable
 fun LogPane(
@@ -165,7 +167,7 @@ fun LogPane(
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
-        LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
+        LogBody.FAILED -> error?.let { FailedPart(it, Modifier.padding(horizontal = 16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         LogBody.LINES ->
@@ -188,7 +190,7 @@ fun LogPane(
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) {
-        ReadFailed(error, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp), onRetry = onRetry)
+        StaleBanner(error, since = null, onRetry = onRetry)
       }
       if (onFollow != null && followEnabled) {
         ExtendedFloatingActionButton(

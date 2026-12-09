@@ -147,6 +147,12 @@ fun ChartReading(text: String) {
   Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT + READING_EXTRA), contentAlignment = Alignment.Center) { Reading(text) }
 }
 
+/** A chart whose first read failed, inside a [ChartCard]: [content] where [ChartReading] was, in the room of the chart. */
+@Composable
+fun ChartFailed(content: @Composable () -> Unit) {
+  Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT + READING_EXTRA), contentAlignment = Alignment.Center) { content() }
+}
+
 /** Counts over time inside a [ChartCard], one bar each, the latest at the end, over a value axis. */
 @Composable
 fun BarChart(bars: List<Double>, described: String) {

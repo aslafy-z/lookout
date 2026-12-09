@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
 import casa.nerds.lookout.ui.components.tone
-import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,12 +24,10 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +53,10 @@ import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.FailedPart
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Names where a shell is about to open and with which command, checks what can be checked
@@ -170,10 +171,10 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           else -> stringResource(R.string.shell_checking) to false
         }
       val unread = loaded.error.takeIf { running && loaded.value == null }
-      if (unread != null) ReadFailed(check, tone = unread.kind.tone())
+      if (unread != null) FailedPart(check, tone = unread.kind.tone())
       else Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(stringResource(R.string.shell_warning), style = MaterialTheme.typography.bodyMedium)
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { Refusal(it) }
       val title = stringResource(R.string.shell_connect_title)
       Button(
         enabled = !busy && running && !denied && argv.isNotEmpty(),

@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import casa.nerds.lookout.ui.components.clockTime
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.ui.components.DemoTag
@@ -50,11 +51,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,10 +144,11 @@ import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it.
@@ -278,12 +278,6 @@ private const val CLUSTER_AUTOSCALER = "Cluster Autoscaler"
 /** The node of an item's pods a node autoscaler is taking away, in a calm line: what fails there may be its drain. */
 @Composable
 private fun removalLine(removal: NodeRemoval?): String? = removal?.let { stringResource(R.string.now_node_removed, it.node, it.by) }
-
-/** A time of today as its hour, of another day with its weekday. */
-private fun clockTime(epochMillis: Long): String {
-  val at = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-  return DateTimeFormatter.ofPattern(if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "EEE HH:mm").format(at)
-}
 
 /**
  * Switches cluster without leaving Now: a tap on a cluster puts it in use and closes the sheet.

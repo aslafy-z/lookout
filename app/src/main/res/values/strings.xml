@@ -173,7 +173,6 @@
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
     <string name="events_talos">Talos machines</string>
-    <string name="events_talos_problem">Talos events of %1$s: %2$s</string>
     <string name="events_talos_capped">Talos events of the first %1$d of %2$d machines</string>
     <string name="events_filter_placeholder">Object, reason or message</string>
     <string name="events_facet_namespace">Namespace</string>
@@ -220,6 +219,12 @@
     <string name="metrics_source_generic">metrics</string>
     <string name="events_failed">Cannot read the cluster: %1$s</string>
     <string name="read_retry">Retry</string>
+    <string name="failure_open_cluster">Open the cluster</string>
+    <string name="failure_as_of">As of %1$s, not read now. %2$s</string>
+    <plurals name="events_talos_not_read">
+        <item quantity="one">Talos events: %1$d of %2$d machines did not answer.</item>
+        <item quantity="other">Talos events: %1$d of %2$d machines did not answer.</item>
+    </plurals>
     <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
@@ -701,7 +706,6 @@
     <string name="metrics_restarts_described">Restarts over the last %2$s: %1$d</string>
     <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_updating">Updating</string>
-    <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
     <plurals name="integrations_rescan_found">
         <item quantity="one">%1$d integration found</item>
@@ -1076,6 +1080,7 @@
     <string name="write_replicas">%1$d → %2$d replicas</string>
     <string name="write_gitops">%1$s manages this object; it may undo a change Git does not hold.</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
+    <string name="write_dry_run_refused">The API server refuses this change (dry run).</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="write_cancel">Cancel</string>

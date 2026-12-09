@@ -14,13 +14,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -47,6 +45,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.store.TalosImport
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * The config that came from another app or a scan and waits, shown to its owner once the app is
@@ -192,7 +193,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<
 
 @Composable
 private fun Failure(why: Txt) {
-  Selectable { Text(why.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+  Refusal(why.text())
 }
 
 @Composable

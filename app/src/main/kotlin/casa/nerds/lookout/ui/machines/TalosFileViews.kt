@@ -34,12 +34,10 @@ import androidx.compose.material3.TextFieldDefaults
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,17 +63,19 @@ import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /** A file's size, to the byte while it is small. */
 fun fileSize(bytes: Long): String = if (bytes < 1000) "$bytes B" else bytes(bytes.toDouble())
@@ -253,7 +253,7 @@ fun LockedFile(target: FileTarget, unlockable: Boolean, failure: ReadFailure?) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
     FileFacts(target)
     if (!unlockable) Text(stringResource(R.string.files_credentials_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-    else if (failure != null) ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
+    else if (failure != null) FailedPart(failure, Modifier.padding(top = 4.dp), other = R.string.files_not_shown)
   }
 }
 

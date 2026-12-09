@@ -7,18 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +32,8 @@ import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import androidx.compose.runtime.getValue
 
 sealed interface Load<out T> {
   data object Loading : Load<Nothing>
@@ -44,8 +41,8 @@ sealed interface Load<out T> {
   /** [failure] is the failed read, null when there is nothing to read ([message] says why). */
   data class Failed(val message: String, val failure: ReadFailure? = null) : Load<Nothing>
 
-  /** [problem] is why the last refresh failed while [value] stays on screen. */
-  data class Ready<T>(val value: T, val problem: String? = null) : Load<T>
+  /** [problem] is why the last refresh failed while [value], read at [since], stays on screen. */
+  data class Ready<T>(val value: T, val problem: ReadFailure? = null, val since: Long = 0) : Load<T>
 }
 
 /**
@@ -80,10 +77,9 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
   val loaded by resource.collectOnPage()
   val value = loaded.value
   val failure = loaded.error
-  val error = failure?.line()
   return when {
-    value != null -> Load.Ready(value, error)
-    error != null -> Load.Failed(error, failure)
+    value != null -> Load.Ready(value, failure, loaded.fetchedAt)
+    failure != null -> Load.Failed(failure.line(), failure)
     else -> Load.Loading
   }
 }
@@ -91,7 +87,7 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
 /**
  * Shows a spinner, the error, or [content] for a read, under pull to refresh, which reads it
  * again ahead of background reads. Collecting it keeps it polled. A failed refresh leaves the
- * value on screen with a note at the bottom. It fills the screen.
+ * value on screen under a [StaleBanner]. It fills the screen.
  */
 @Composable
 fun <T> LoadContent(resource: Resource<T>?, content: @Composable (T) -> Unit) {
@@ -107,23 +103,15 @@ private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, content: @Compos
       is Load.Failed ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
           val failure = s.failure
-          if (failure != null) ReadFailed(failure, Modifier.padding(16.dp), onRetry = onRefresh)
-          else ReadFailed(s.message, Modifier.padding(16.dp), FailureTone.FAILING)
+          if (failure != null) FailedPage(failure, onRetry = onRefresh)
+          else FailedPage(s.message, tone = FailureTone.FAILING)
         }
       is Load.Ready ->
-        Box(Modifier.fillMaxSize()) {
-          content(s.value)
-          s.problem?.let { RefreshProblem(it, Modifier.align(Alignment.BottomCenter)) }
+        Column(Modifier.fillMaxSize()) {
+          s.problem?.let { StaleBanner(it, s.since, onRetry = onRefresh) }
+          Box(Modifier.weight(1f).fillMaxWidth()) { content(s.value) }
         }
     }
-  }
-}
-
-/** A note that the data on screen is older because the last refresh failed. */
-@Composable
-fun RefreshProblem(message: String, modifier: Modifier = Modifier) {
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = modifier.fillMaxWidth().padding(12.dp)) {
-    Text(stringResource(R.string.load_stale, message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
   }
 }
 

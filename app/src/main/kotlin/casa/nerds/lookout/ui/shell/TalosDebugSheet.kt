@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +50,8 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.Refusal
+import androidx.compose.runtime.setValue
 
 /**
  * Offers a debug shell on the Talos machine named [machine], reached through [node]: what
@@ -124,7 +125,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
         Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ProgressBar(if (state.total > 0) ({ state.bytes.toFloat() / state.total }) else null)
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { Refusal(it) }
       Button(
         enabled = !busy && image.isNotBlank() && Terminals.available,
         onClick = {

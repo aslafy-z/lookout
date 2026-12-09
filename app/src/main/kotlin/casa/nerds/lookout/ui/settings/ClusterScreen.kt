@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.CertificateLine
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,13 +37,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +74,6 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FlatRows
-import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
@@ -100,6 +96,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.FailedPart
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import casa.nerds.lookout.ui.components.Hairline
 
 /**
  * One stored cluster. In use, it lists its integrations, each opening the view it adds, and
@@ -331,7 +331,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
   // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
   val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
-    problem?.let { ReadFailed(stringResource(R.string.integrations_problem, it.said.text()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
+    problem?.let { FailedPart(stringResource(R.string.integrations_problem, it.said.text()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     when {
       integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       integrations !is ClusterIntegrations.Found -> if (problem == null) Reading(stringResource(R.string.settings_integrations_looking), Modifier.padding(horizontal = 4.dp), MaterialTheme.typography.bodyMedium)
@@ -400,7 +400,8 @@ private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: 
   if (failure == null && facts.isEmpty() && cluster.certificate == null) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
-    failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
+    // The page of the way to the API server: what the failure said shows unfolded.
+    failure?.let { FailedPart(it, Modifier.padding(horizontal = 4.dp), unfolded = true) }
     FlatRows(facts) { Fact(it) }
     cluster.certificate?.let { end ->
       Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
@@ -485,7 +486,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   if (list.isEmpty() && failed == null) return
   Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
-    failed?.let { ReadFailed(stringResource(R.string.cluster_node_shells_failed, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
+    failed?.let { FailedPart(stringResource(R.string.cluster_node_shells_failed, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     FlatRows(list) { pod ->
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
