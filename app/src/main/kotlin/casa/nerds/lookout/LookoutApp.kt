@@ -72,13 +72,11 @@ import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.LocalRestOffers
 import casa.nerds.lookout.navigation.NavPlace
 import casa.nerds.lookout.navigation.Navigation
-import casa.nerds.lookout.navigation.Pane
 import casa.nerds.lookout.navigation.PaneInfo
 import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
-import casa.nerds.lookout.navigation.openOnTop
-import casa.nerds.lookout.navigation.paneOf
+import casa.nerds.lookout.navigation.openInPanes
 import casa.nerds.lookout.navigation.rememberLargeScreen
 import casa.nerds.lookout.navigation.underDock
 import casa.nerds.lookout.navigation.LinkPlan
@@ -255,23 +253,13 @@ fun LookoutApp() {
         @Composable
         fun navigateFrom(owner: NavKey): (NavKey) -> Unit {
           val focus = LocalFocusManager.current
-          return remember(owner, twoPanes, focus, docked) {
+          val pane = LocalPane.current
+          return remember(owner, twoPanes, focus, docked, pane.beside, pane.atRest) {
             if (twoPanes) { target ->
               focus.clearFocus()
-              // A row of a narrowed list changes the page beside it and keeps the list as narrow.
-              if (paneOf(owner) == Pane.LIST) panes.keepNarrowFor(target)
-              backStack.underDock(docked) {
-                when {
-                  owner in this -> openFrom(owner, target)
-                  // From the page a list shows at rest: that page is opened for good, and the target over it.
-                  size == 1 && paneOf(owner) != Pane.LIST -> {
-                    add(owner)
-                    add(target)
-                  }
-                  // From the docked log itself, or a page that is gone: over what the panes show.
-                  else -> openOnTop(target)
-                }
-              }
+              // A row of a narrowed list on the left changes the page beside it and keeps the list as narrow.
+              if (pane.beside) panes.keepNarrowFor(target)
+              backStack.openInPanes(owner, target, docked, pane.atRest)
             } else navigate
           }
         }

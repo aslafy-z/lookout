@@ -191,4 +191,56 @@ class PanesTest {
     stack.openOnTop(pod)
     assertEquals(listOf(Tabs, deployment, pod), stack)
   }
+
+  @Test
+  fun aLinkOfADockedLogOverNothingOpenOpensUnderIt() {
+    val stack = mutableListOf<NavKey>(Tabs, logs)
+    stack.openInPanes(logs, deployment, docked = true, atRest = false)
+    assertEquals("the log stays once, at the top", listOf(Tabs, deployment, logs), stack)
+  }
+
+  @Test
+  fun aLinkOfADockedLogReplacesNothingUnderIt() {
+    val stack = mutableListOf<NavKey>(Tabs, pod, logs)
+    stack.openInPanes(logs, deployment, docked = true, atRest = false)
+    assertEquals(listOf(Tabs, pod, deployment, logs), stack)
+  }
+
+  @Test
+  fun thePageAtRestIsOpenedForGoodUnderWhatItOpens() {
+    val stack = mutableListOf<NavKey>(Tabs)
+    stack.openInPanes(deployment, pod, docked = false, atRest = true)
+    assertEquals(listOf(Tabs, deployment, pod), stack)
+  }
+
+  @Test
+  fun aListAtRestMovesLeftOnceItOpensSomething() {
+    val alert = AlertKey("f00")
+    val stack = mutableListOf<NavKey>(Tabs)
+    stack.openInPanes(AlertsKey, alert, docked = false, atRest = true)
+    assertEquals(listOf(Tabs, AlertsKey, alert), stack)
+    assertEquals(TwoPanes(list = 1, detail = 2), panes(*stack.toTypedArray()))
+  }
+
+  @Test
+  fun aPageAtRestUnderADockKeepsTheDockOnTop() {
+    val stack = mutableListOf<NavKey>(Tabs, logs)
+    stack.openInPanes(deployment, pod, docked = true, atRest = true)
+    assertEquals(listOf(Tabs, deployment, pod, logs), stack)
+  }
+
+  @Test
+  fun aRowOfTheListOnTheLeftReplacesThePageBesideIt() {
+    val stack = mutableListOf<NavKey>(Tabs, deployment, pod)
+    stack.openInPanes(Tabs, machine, docked = false, atRest = false)
+    assertEquals(listOf(Tabs, machine), stack)
+  }
+
+  @Test
+  fun aPageAlreadyGoneOpensOverTheTop() {
+    val stack = mutableListOf<NavKey>(Tabs, machine)
+    stack.openInPanes(deployment, pod, docked = false, atRest = false)
+    assertEquals(listOf(Tabs, machine, pod), stack)
+  }
+
 }

@@ -98,6 +98,25 @@ fun MutableList<NavKey>.openFrom(owner: NavKey, target: NavKey) {
   add(target)
 }
 
+/**
+ * [owner], a page drawn in the panes, opens [target], with a log docked at the top when [docked].
+ * From a page on the stack, what stood above it gives way ([openFrom]). From the page a list shows
+ * at rest ([atRest], drawn while only the root is open), that page is opened for good and
+ * [target] over it, so a list there moves to the left. From the docked log, or a page already
+ * gone, [target] opens over what the panes show.
+ */
+fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boolean, atRest: Boolean) =
+  underDock(docked) {
+    when {
+      owner in this -> openFrom(owner, target)
+      atRest && size == 1 && !docks(owner) -> {
+        add(owner)
+        add(target)
+      }
+      else -> openOnTop(target)
+    }
+  }
+
 /** [owner] closes, with what it opened; from the top of the stack, it is a pop. The root stays. */
 fun MutableList<NavKey>.closeFrom(owner: NavKey) {
   val at = lastIndexOf(owner).takeIf { it >= 0 } ?: lastIndex
