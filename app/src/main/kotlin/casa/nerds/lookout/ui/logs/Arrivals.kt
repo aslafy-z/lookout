@@ -1,20 +1,13 @@
 package casa.nerds.lookout.ui.logs
 
-import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What tells a line apart once a log view has read it apart (its text may change): its time and pod, else its words. */
-data class LineKey(val instant: Instant?, val source: String?, val text: String?) {
-  companion object {
-    fun of(line: LogLine) = LineKey(line.instant, line.source, line.text.takeIf { line.instant == null })
-  }
-}
-
 /** A batch of lines that came into a followed log at [at] (uptime, ms), the [id]th, for its brief tint. */
-class Arrival(val id: Long, val at: Long, private val keys: Set<LineKey>) {
-  operator fun contains(line: LogLine): Boolean = LineKey.of(line) in keys
+class Arrival(val id: Long, val at: Long, private val lines: Set<Long>) {
+  /** Whether [line] came in it; a line read apart since is still the same line ([LogLine.seq]). */
+  operator fun contains(line: LogLine): Boolean = line.seq in lines
 }
 
 /**
@@ -47,7 +40,7 @@ class Arrivals {
     if (recent.sumOf { it.second } > MAX_RATE * WINDOW_MS / 1_000) return null
     val lines = batch.filter { it.marker == null }.takeLast(MAX_TINTED)
     if (lines.isEmpty()) return null
-    return Arrival(++next, nowMs, lines.mapTo(HashSet(), LineKey::of))
+    return Arrival(++next, nowMs, lines.mapTo(HashSet()) { it.seq })
   }
 
   companion object {

@@ -73,6 +73,19 @@ class ArrivalsTest {
   }
 
   @Test
+  fun aLineWithoutTimeIsTheOneThatArrivedNotItsTwin() {
+    // A periodic Talos message without a time of its own: the old copy is not tinted with the new.
+    val old = LogLine("06:00:00", "probe ok")
+    val new = LogLine("06:00:00", "probe ok")
+    val arrival = Arrivals().take(listOf(new), 0, following = true)!!
+    assertTrue(new in arrival)
+    assertFalse(old in arrival)
+    // Read apart (a klog or JSON line of a Talos service), it is still the line that came.
+    val json = LogLine(null, """{"level":"info","msg":"served"}""")
+    assertTrue(StructuredLog.apply(json) in Arrivals().take(listOf(json), 0, following = true)!!)
+  }
+
+  @Test
   fun markersAreEventsNotArrivals() {
     val marker = LogMarker.line("web-2", LogMarker.Joined, t0)
     assertNull(Arrivals().take(listOf(marker), 0, following = true))
