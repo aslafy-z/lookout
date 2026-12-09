@@ -183,7 +183,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     above()
     when (val s = state) {
       // In a pane the page keeps its shape while it reads; a phone shows a spinner.
-      ObjectUiState.Loading -> if (LocalPane.current.panes) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      ObjectUiState.Loading -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.

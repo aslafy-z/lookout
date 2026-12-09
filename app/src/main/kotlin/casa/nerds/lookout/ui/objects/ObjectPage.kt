@@ -205,7 +205,7 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
         }
       }
     // In a pane the tabs keep their own width from the start: no label is cut in a narrow one, none is stranded in a wide one.
-    if (LocalPane.current.panes) PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex), edgePadding = 8.dp) { tabs() }
+    if (LocalPane.current.large) PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex), edgePadding = 8.dp) { tabs() }
     else PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) { tabs() }
   }
   // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
@@ -267,7 +267,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
     // What the page puts above its sections (a rollout, tiles, pods), when it has any, keeps the first column.
     val hasTop = remember(top) { ItemCount().apply(top).count > 0 }
     val weights = model.sections.map { sectionWeight(it) }
-    val width = if (LocalPane.current.panes) maxWidth else 0.dp
+    val width = if (LocalPane.current.large) maxWidth else 0.dp
     val columns = pageColumns(width, hasTop, weights)
     if (pageColumnCount(width) == 1 || columns.size + (if (hasTop) 1 else 0) < 2) {
       LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

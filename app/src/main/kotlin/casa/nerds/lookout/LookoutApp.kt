@@ -249,7 +249,7 @@ fun LookoutApp() {
       onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
       label = { TabLabel(it) },
     ) {
-      CompositionLocalProvider(LocalPane provides PaneInfo(panes = screen.twoPanes, clusterInRail = screen.nav == NavPlace.RAIL)) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL)) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes

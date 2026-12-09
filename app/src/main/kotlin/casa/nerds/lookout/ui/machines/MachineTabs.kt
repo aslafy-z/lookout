@@ -142,7 +142,7 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   BoxWithConstraints(Modifier.fillMaxSize()) {
     // A wide pane lays the page in columns, as an object's Overview: what the machine does now and what is wrong with it first, its facts beside them.
     val columns =
-      when (if (LocalPane.current.panes && detail != null) pageColumnCount(maxWidth) else 1) {
+      when (if (LocalPane.current.large && detail != null) pageColumnCount(maxWidth) else 1) {
         1 -> listOf(listOf(live, facts, conditions, meta))
         2 -> listOf(listOf(live, conditions), listOf(facts, meta))
         else -> listOf(listOf(live, conditions), listOf(facts), listOf(meta))

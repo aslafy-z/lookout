@@ -208,7 +208,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       when {
         // Whether Talos can tell of the machine is not known yet either.
         // In a pane the page keeps its shape while it reads; a phone shows a spinner.
-        s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.panes) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
           PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.

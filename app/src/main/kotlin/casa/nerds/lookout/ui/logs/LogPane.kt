@@ -137,7 +137,7 @@ fun LogPane(
   BoxWithConstraints(modifier) {
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
-  val oneLine = LocalPane.current.panes && maxWidth >= ONE_LINE_FROM
+  val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
   // A wide dock is one row: what it reads, the chips, the filter and its controls.
   val oneRow = dock != null && maxWidth >= ONE_ROW_FROM
   val tools =
@@ -213,9 +213,9 @@ fun LogPane(
               modifier = Modifier.fillMaxSize(),
               reverseLayout = true,
               // On a large screen a log shorter than its pane starts at its top, under the filter.
-              verticalArrangement = if (LocalPane.current.panes) Arrangement.Top else Arrangement.Bottom,
+              verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
               // Follow floats over the last lines; in the dock it is in the header, and a large screen leaves no room for a Follow it does not show.
-              contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.panes) 8.dp else 72.dp),
+              contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.large) 8.dp else 72.dp),
             ) {
               itemsIndexed(newestFirst) { _, line -> Line(line, sources) }
               // Laid out from the bottom, so this comes above the oldest line.

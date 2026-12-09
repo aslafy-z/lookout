@@ -86,7 +86,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
         Text(it, style = MaterialTheme.typography.bodySmall, color = color)
       }
       // In a pane the buttons gather at the end: why some are dimmed goes in the room they leave at the start.
-      val beside = LocalPane.current.panes
+      val beside = LocalPane.current.large
       if (!beside) reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       ActionRow(ordered, menuOnly, reason.takeIf { beside })
     }
@@ -101,7 +101,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
 @Composable
 private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>, reason: String? = null) {
   // In a pane of a large screen the buttons gather at the end, by the menu and under the hand that holds the tablet.
-  val atEnd = LocalPane.current.panes
+  val atEnd = LocalPane.current.large
   SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
     val gap = GAP.roundToPx()
     val buttons = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }

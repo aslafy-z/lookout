@@ -17,7 +17,8 @@ import kotlinx.coroutines.delay
  * What a page may know of the pane it is drawn in. On a phone it is the default: one pane,
  * nothing selected.
  *
- * [panes]: the window shows two panes, so a page may be far wider than a phone.
+ * [large]: the window is larger than a phone (two panes, or one pane wider than a phone), so a
+ * page may be far wider than a phone.
  * [beside]: the page is a list with a pane beside it, which shows what a row opens: the row need
  * not repeat it.
  * [compact]: the pane is a narrow list, which draws a glyph, a name and one count a row.
@@ -26,7 +27,7 @@ import kotlinx.coroutines.delay
  * [span]: where the pane starts and ends across the window; null on a phone, where a page is the window.
  * [clusterInRail]: the rail names the cluster and holds Settings, so no page does.
  */
-data class PaneInfo(val panes: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false)
+data class PaneInfo(val large: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false)
 
 val LocalPane = compositionLocalOf { PaneInfo() }
 
