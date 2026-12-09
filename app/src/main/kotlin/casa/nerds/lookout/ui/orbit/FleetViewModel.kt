@@ -66,6 +66,8 @@ sealed interface FleetUiState {
     /** The pods by the machine they run on, for rows painted after the pod list arrived. */
     val podsByMachine: Map<String, List<PodSummary>>? = null,
     val problem: ReadFailure? = null,
+    /** When the machines shown were read, while [problem] keeps them from being read again (epoch milliseconds). */
+    val problemSince: Long? = null,
     /** Whether a talosconfig is paired: Talos rows and links show. */
     val talos: Boolean = false,
     /** The last usage read, by node name with where each was read (shown once under the list), for rows painted after it arrived. */
@@ -232,7 +234,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) to NowRefusals.problemSince(n, p) }.distinctUntilChanged().collect { (e, since) -> update { it.copy(problem = e, problemSince = since.takeIf { e != null }) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {

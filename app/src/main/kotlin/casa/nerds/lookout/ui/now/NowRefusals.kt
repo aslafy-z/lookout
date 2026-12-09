@@ -41,6 +41,10 @@ object NowRefusals {
   /** Why the nodes or pods could not be read: a list the credentials may not read is not a failure of the read. */
   fun problem(nodes: Loaded<*>, pods: Loaded<*>): ReadFailure? = nodes.error?.takeUnless { nodes.refused } ?: pods.error?.takeUnless { pods.refused }
 
+  /** When the list that failed ([problem]) was last read; null when it never was. */
+  fun problemSince(nodes: Loaded<*>, pods: Loaded<*>): Long? =
+    (if (nodes.error != null && !nodes.refused) nodes else pods).fetchedAt.takeIf { it > 0 }
+
   /** Whether the credentials may not read all of what Now reads: the nodes, or every namespace of a list Now reads. */
   fun limited(access: AccessView): Boolean = !access.everyNamespace || !access.nodes || access.refused.any { it in READ }
 

@@ -41,6 +41,8 @@ data class EventsFeedState(
   val stale: Boolean = false,
   /** When the stale events were read (epoch milliseconds). */
   val asOf: Long? = null,
+  /** Since when [events] are not followed because of [problem]: when the watch stopped, or the list was read (epoch milliseconds). */
+  val since: Long? = null,
   /** The last refresh that finished, with a list or a failure; see [EventsFeed.refresh]. */
   val generation: Int = 0,
   /** Watch events the app could not read and passed over, since the process started. */
@@ -130,7 +132,7 @@ class EventsFeed(
     var saving: Job? = null
     var batching: Job? = null
     fun publish(done: Boolean = false) {
-      current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
+      current = current.copy(events = events.values.toList(), connected = true, problem = null, since = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
       trySend(current)
       // One write per SAVE_DELAY, of what is known by then: a busy cluster publishes without a pause to wait for.
       if (saving?.isActive != true) {
@@ -194,6 +196,8 @@ class EventsFeed(
             events = events.values.toList().takeIf { events.isNotEmpty() },
             connected = false,
             problem = diagnosis?.of(e) ?: ReadFailure.of(e),
+            // Followed until now if the watch ran; else as old as the last list.
+            since = current.since ?: if (current.connected) System.currentTimeMillis() else listedAt,
             stale = versions == null,
             asOf = listedAt,
             generation = generation,

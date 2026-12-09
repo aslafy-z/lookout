@@ -95,4 +95,11 @@ class NowRefusalsTest {
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(limited = true)))
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(refused = setOf(NowTile.NODES))))
   }
+
+  @Test
+  fun aProblemIsDatedByTheListThatFailed() {
+    assertEquals(500L, NowRefusals.problemSince(Loaded<List<KubeNode>>(value = emptyList(), fetchedAt = 500, error = offline), pods))
+    assertEquals(1L, NowRefusals.problemSince(Loaded<List<KubeNode>>(value = emptyList(), fetchedAt = 500), Loaded<List<PodSummary>>(value = emptyList(), fetchedAt = 1, error = offline)))
+    assertNull(NowRefusals.problemSince(Loaded<List<KubeNode>>(error = offline), pods))
+  }
 }

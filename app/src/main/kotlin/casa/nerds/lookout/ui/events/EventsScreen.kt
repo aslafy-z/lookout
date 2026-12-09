@@ -100,6 +100,10 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.flow.drop
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,16 +153,19 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-      is EventsUiState.Failed -> ReadFailed(s.problem, Modifier.padding(16.dp), other = R.string.events_failed, onRetry = viewModel::refresh)
-      is EventsUiState.Live ->
+      is EventsUiState.Failed -> Column(Modifier.padding(16.dp)) { NoticeView(s.problem.toNotice(), fixes = clusterFixes(navigate, viewModel::refresh)) }
+      is EventsUiState.Live -> {
+        // The events known stay, dated, while the watch cannot follow the cluster.
+        s.problem?.let { p -> NoticeView(p.toNotice().stale(Instant.ofEpochMilli(s.problemSince ?: System.currentTimeMillis())), fixes = clusterFixes(navigate, viewModel::refresh), now = rememberNow()) }
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
-            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, onRetry = viewModel::refresh, navigate = navigate)
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
         }
+      }
     }
   }
 }
@@ -280,7 +287,7 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
   // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
   val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
   val now = Instant.now()
@@ -298,9 +305,6 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, onRetry: (
     // Flat rows meet at their hairline; a phone's cards keep a gap.
     verticalArrangement = Arrangement.spacedBy(if (LocalPane.current.large && !LocalPane.current.compact) 0.dp else 4.dp),
   ) {
-    if (state.problem != null) {
-      item(key = "problem") { ReadFailed(state.problem, Modifier.padding(4.dp), other = R.string.events_failed, onRetry = onRetry) }
-    }
     state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
     if (!state.query.isEmpty) {
       item(key = "narrowed") {
