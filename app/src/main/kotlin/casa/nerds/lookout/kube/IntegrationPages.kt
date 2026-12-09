@@ -27,7 +27,7 @@ data class Trouble(val message: Txt, val failing: Boolean)
  * CloudNativePG, Gateway API (in [GatewayPages]), the VictoriaMetrics and Prometheus operators,
  * Flux, the Argo CD AppProject, Rook's pools, filesystems and object stores, Karpenter's
  * NodeClaims and NodeClasses ([Karpenter]), Cluster Autoscaler's ProvisioningRequests and
- * CapacityBuffers, and the kinds of Velero ([VeleroPages]). A NodePool reads its NodeClaims too: its page is [Karpenter.nodePool]. Each
+ * CapacityBuffers, and the kinds of Velero ([VeleroPages]) and Kopiur ([KopiurPages]). A NodePool reads its NodeClaims too: its page is [Karpenter.nodePool]. Each
  * reads one object's JSON; kinds are told apart by API group, since several operators name a
  * kind Cluster, Backup or Gateway.
  */
@@ -54,11 +54,13 @@ object IntegrationPages {
 
   /**
    * The page of [kind] in [group], or null when Lookout has none for it. [gateway] is what a page
-   * of the Gateway API reads besides its object, [velero] what a page of Velero lists beside it.
+   * of the Gateway API reads besides its object, [velero] and [kopiur] what a page of Velero or
+   * Kopiur lists beside it.
    */
-  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateway: GatewayPages.Related = GatewayPages.Related(), velero: VeleroPages.Related = VeleroPages.Related()): KindPage? =
+  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateway: GatewayPages.Related = GatewayPages.Related(), velero: VeleroPages.Related = VeleroPages.Related(), kopiur: KopiurPages.Related = KopiurPages.Related()): KindPage? =
     when (group) {
       VeleroPages.GROUP -> VeleroPages.of(kind, obj, now, velero)
+      KopiurPages.GROUP -> KopiurPages.of(kind, obj, now, kopiur)
       CERT_MANAGER ->
         when (kind) {
           "Certificate" -> certificate(obj, now)

@@ -75,6 +75,8 @@ import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KopiurWrites
 import casa.nerds.lookout.kube.VeleroWrites
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
@@ -240,6 +242,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   // Velero's backup and restore are named after the second they were asked for, as velero names them.
                   is WriteAction.VeleroBackupNow -> action.copy(backup = VeleroWrites.timestamped(action.name, Instant.now()))
                   is WriteAction.VeleroRestore -> action.copy(restore = VeleroWrites.timestamped(action.name, Instant.now()))
+                  // Kopiur's snapshot, restore and new claim are named after the second they were asked for, as its plugin names them.
+                  is WriteAction.KopiurBackupNow -> action.copy(snapshot = KopiurWrites.manualName(action.name, Instant.now()))
+                  is WriteAction.KopiurRestore -> Instant.now().let { at -> action.copy(restore = KopiurWrites.restoreName(action.name, at), target = KopiurWrites.restoredClaim(action.claim, at)) }
+                  is WriteAction.KopiurRun -> action.copy(at = KopiurWrites.runAt(Instant.now()))
                   else -> action
                 }
             }
@@ -412,6 +418,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     is WriteAction.RunCronJob -> ObjectKey("Job", action.namespace, action.job)
                     is WriteAction.VeleroBackupNow -> ObjectKey("Backup", action.namespace, action.backup, VeleroPages.GROUP)
                     is WriteAction.VeleroRestore -> ObjectKey("Restore", action.namespace, action.restore, VeleroPages.GROUP)
+                    is WriteAction.KopiurBackupNow -> ObjectKey("Snapshot", action.namespace, action.snapshot, KopiurPages.GROUP)
+                    is WriteAction.KopiurRestore -> ObjectKey("Restore", action.namespace, action.restore, KopiurPages.GROUP)
                     else -> null
                   }
                 notice = createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message
@@ -670,6 +678,7 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>) {
 private fun openMade(made: ObjectKey): Int =
   when (made.kind) {
     "Backup" -> R.string.write_open_backup
+    "Snapshot" -> R.string.write_open_snapshot
     "Restore" -> R.string.write_open_restore
     else -> R.string.write_open_job
   }
@@ -678,6 +687,7 @@ private fun openMade(made: ObjectKey): Int =
 private fun madeNotice(made: ObjectKey): Int =
   when (made.kind) {
     "Backup" -> R.string.write_velero_backup_created
+    "Snapshot" -> R.string.write_kopiur_snapshot_created
     "Restore" -> R.string.write_velero_restore_created
     else -> R.string.write_job_created
   }

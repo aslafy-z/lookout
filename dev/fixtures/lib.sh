@@ -72,6 +72,15 @@ velero.io v1 DeleteBackupRequest deletebackuprequests Namespaced
 velero.io v1 BackupRepository backuprepositories Namespaced
 velero.io v2alpha1 DataUpload datauploads Namespaced
 velero.io v2alpha1 DataDownload datadownloads Namespaced
+kopiur.home-operations.com v1alpha1 Repository repositories Namespaced
+kopiur.home-operations.com v1alpha1 ClusterRepository clusterrepositories Cluster
+kopiur.home-operations.com v1alpha1 SnapshotPolicy snapshotpolicies Namespaced
+kopiur.home-operations.com v1alpha1 SnapshotSchedule snapshotschedules Namespaced
+kopiur.home-operations.com v1alpha1 Snapshot snapshots Namespaced
+kopiur.home-operations.com v1alpha1 Restore restores Namespaced
+kopiur.home-operations.com v1alpha1 Maintenance maintenances Namespaced
+kopiur.home-operations.com v1alpha1 RepositoryReplication repositoryreplications Namespaced
+kopiur.home-operations.com v1alpha1 SnapshotReplication snapshotreplications Namespaced
 karpenter.sh v1 NodePool nodepools Cluster status
 karpenter.sh v1 NodeClaim nodeclaims Cluster status
 karpenter.k8s.aws v1 EC2NodeClass ec2nodeclasses Cluster status

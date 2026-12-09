@@ -51,12 +51,17 @@ object ResourceTypes {
   /**
    * The kinds of integrations the search index covers too, read at the version Lookout knows
    * that the cluster serves, and left out where it serves none: Velero's backups, restores,
-   * schedules and storage locations.
+   * schedules and storage locations, Kopiur's snapshots, policies, schedules, restores and
+   * repositories.
    */
   val integrationSearchable: List<ResourceType> =
     listOf("Backup" to "backups", "Restore" to "restores", "Schedule" to "schedules", "BackupStorageLocation" to "backupstoragelocations").map { (kind, plural) ->
       ResourceType(kind, VeleroPages.GROUP, "v1", plural, namespaced = true)
-    }
+    } +
+      listOf("Snapshot" to "snapshots", "SnapshotPolicy" to "snapshotpolicies", "SnapshotSchedule" to "snapshotschedules", "Restore" to "restores", "Repository" to "repositories").map { (kind, plural) ->
+        ResourceType(kind, KopiurPages.GROUP, "v1alpha1", plural, namespaced = true)
+      } +
+      ResourceType("ClusterRepository", KopiurPages.GROUP, "v1alpha1", "clusterrepositories", namespaced = false)
 }
 
 /**

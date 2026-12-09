@@ -181,6 +181,17 @@ class UnknownFieldsTest {
     )
   }
 
+  @Test
+  fun kopiurPages() {
+    fun fixture(plural: String) = (json(javaClass.getResource("/kopiur/$plural.json")!!.readText())["items"] as JsonArray).map { it.toString() }
+    val kinds =
+      mapOf(
+        "snapshotschedules" to "SnapshotSchedule", "snapshotpolicies" to "SnapshotPolicy", "snapshots" to "Snapshot", "restores" to "Restore", "repositories" to "Repository",
+        "clusterrepositories" to "ClusterRepository", "maintenances" to "Maintenance", "repositoryreplications" to "RepositoryReplication", "snapshotreplications" to "SnapshotReplication",
+      )
+    for ((plural, kind) in kinds) for (obj in fixture(plural)) samePage(KopiurPages.GROUP, kind, obj)
+  }
+
   private fun fixtures(name: String): List<JsonObject> = (json(javaClass.getResource("/autoscalers/$name")!!.readText())["items"] as JsonArray).map { it.jsonObject }
 
   @Test

@@ -192,7 +192,7 @@ ones that add screens can be turned off per cluster.
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
-| Backups | Velero |
+| Backups | Velero, Kopiur |
 | Routing | Gateway API |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
@@ -243,7 +243,8 @@ Each line opens on its detail. The full description of every screen is in
   HelmReleases not Ready or suspended for over 24 h, Velero backups that
   failed in the last day (one item per schedule), schedules that are late
   or cannot be read, storage locations unavailable, restores that failed
-  or do not end, Helm releases failed
+  or do not end, the same of Kopiur's snapshots, schedules, repositories
+  and restores, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
 - Three or more items in the same trouble collapse into one card, opened in
@@ -349,7 +350,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -400,7 +401,9 @@ Each line opens on its detail. The full description of every screen is in
   CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and
-  errors (through a DownloadRequest), Alertmanager silence and expire.
+  errors (through a DownloadRequest), Kopiur back up now, suspend and
+  resume, run maintenance or a replication now, restore a snapshot to a
+  new claim, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
   dry run: its sheet counts the firing alerts a silence covers instead.

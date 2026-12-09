@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
@@ -45,6 +46,22 @@ object IntegrationReads {
     val locations = read("BackupStorageLocation", "backupstoragelocations")
     val restores = read("Restore", "restores")
     VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await())
+  }
+
+  /** The lists of Kopiur Now reads, as JSON: its Repositories and ClusterRepositories in one. */
+  data class KopiurLists(val schedules: List<JsonObject>, val snapshots: List<JsonObject>, val repositories: List<JsonObject>, val restores: List<JsonObject>, val maintenances: List<JsonObject>)
+
+  /** Kopiur's SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances, each read on its own. */
+  suspend fun kopiur(kube: KubeClient, versionOf: VersionOf): KopiurLists = coroutineScope {
+    fun read(kind: String, plural: String) = async { gone404 { listed(kube, versionOf, KopiurPages.GROUP, kind, plural) } }
+    val schedules = read("SnapshotSchedule", "snapshotschedules")
+    val snapshots = read("Snapshot", "snapshots")
+    val repositories = read("Repository", "repositories")
+    val restores = read("Restore", "restores")
+    val maintenances = read("Maintenance", "maintenances")
+    // A ClusterRepository is read whole or not at all: limited credentials skip it.
+    val shared = async { runCatching { gone404 { versionOf(KopiurPages.GROUP, "ClusterRepository")?.let { v -> items(kube.raw("/apis/${KopiurPages.GROUP}/$v/clusterrepositories")) }.orEmpty() } }.getOrDefault(emptyList()) }
+    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await())
   }
 
   private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =

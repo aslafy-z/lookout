@@ -58,6 +58,7 @@ import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.Karpenter
@@ -777,6 +778,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
             }
             type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
+            type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
             policy != null -> policyPage(client, policy)
             else -> IntegrationPages.of(type.group, key.kind, raw)
           }
@@ -927,6 +929,25 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         .awaitAll()
         .flatten()
     if (key.kind == "Schedule") VeleroPages.Related(backups = lists) else VeleroPages.Related(volumes = lists)
+  }
+
+  /**
+   * What the page of a Kopiur object lists beside it: the Snapshots of a schedule or a policy
+   * ([KopiurPages.snapshotsOf]), and whether the mover Job of a Snapshot or a Restore is still
+   * there, which its link opens with its logs. A read that fails leaves its part empty: the
+   * object's own status still tells.
+   */
+  private suspend fun kopiurRelated(client: KubeClient, versionOf: VersionOf, raw: JsonObject): KopiurPages.Related {
+    val ns = key.namespace ?: return KopiurPages.Related()
+    KopiurPages.job(key.kind, raw)?.let { job ->
+      val there = runCatching { client.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess
+      return KopiurPages.Related(job = there)
+    }
+    val selector = KopiurPages.snapshotsOf(key.kind, key.name) ?: return KopiurPages.Related()
+    val version = versionOf(KopiurPages.GROUP, "Snapshot") ?: return KopiurPages.Related()
+    val path = KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", "snapshots", ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
+    // Items of a list may come without their kind, which the rows need to open them.
+    return KopiurPages.Related(snapshots = items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive("Snapshot"))) })
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

@@ -1,0 +1,498 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotSchedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "config-hourly",
+    "namespace": "home"
+   },
+   "spec": {
+    "failedJobsHistoryLimit": 10,
+    "policyRef": {
+     "name": "config"
+    },
+    "schedule": {
+     "concurrencyPolicy": "Forbid",
+     "cron": "H * * * *",
+     "jitter": "5m",
+     "runOnCreate": true
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Scheduled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "schedule timezone resolved without ambiguity",
+      "observedGeneration": 1,
+      "reason": "TimezoneResolved",
+      "status": "False",
+      "type": "TimezoneDefaultAmbiguous"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule's concurrency gate is clear",
+      "observedGeneration": 1,
+      "reason": "Runnable",
+      "status": "True",
+      "type": "ScheduleRunnable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no replacement is held behind the repository's concurrency cap",
+      "observedGeneration": 1,
+      "reason": "ReplacementNotHeld",
+      "status": "False",
+      "type": "ReplacementHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no run outside this schedule is holding it",
+      "observedGeneration": 1,
+      "reason": "NoOtherRunActive",
+      "status": "False",
+      "type": "HeldByOtherRun"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "every fired slot's fan-out stayed within the cap",
+      "observedGeneration": 1,
+      "reason": "FanoutWithinCap",
+      "status": "False",
+      "type": "FanoutCapped"
+     }
+    ],
+    "consecutiveFailures": 0,
+    "lastSchedule": {
+     "at": "2026-12-09T01:09:59+00:00",
+     "snapshotRef": {
+      "name": "config-hourly-20261209010959"
+     }
+    },
+    "nextSchedule": {
+     "at": "2026-12-09T02:11:17.265393988+00:00",
+     "cron": "H * * * *",
+     "jitter": "5m",
+     "timezone": "UTC"
+    },
+    "observedGeneration": 1
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotSchedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "archive-weekly",
+    "namespace": "media"
+   },
+   "spec": {
+    "failedJobsHistoryLimit": 10,
+    "policyRef": {
+     "name": "archive"
+    },
+    "schedule": {
+     "concurrencyPolicy": "Forbid",
+     "cron": "30 3 * * 0",
+     "runOnCreate": false,
+     "suspend": true,
+     "timezone": "Europe/Paris"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is suspended",
+      "observedGeneration": 1,
+      "reason": "Suspended",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is suspended",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is suspended",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "schedule timezone resolved without ambiguity",
+      "observedGeneration": 1,
+      "reason": "TimezoneResolved",
+      "status": "False",
+      "type": "TimezoneDefaultAmbiguous"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule's concurrency gate is clear",
+      "observedGeneration": 1,
+      "reason": "Runnable",
+      "status": "True",
+      "type": "ScheduleRunnable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no replacement is held behind the repository's concurrency cap",
+      "observedGeneration": 1,
+      "reason": "ReplacementNotHeld",
+      "status": "False",
+      "type": "ReplacementHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no run outside this schedule is holding it",
+      "observedGeneration": 1,
+      "reason": "NoOtherRunActive",
+      "status": "False",
+      "type": "HeldByOtherRun"
+     }
+    ],
+    "nextSchedule": {
+     "at": "2026-12-13T02:30:00.169445433+00:00",
+     "cron": "30 3 * * 0",
+     "timezone": "Europe/Paris"
+    },
+    "observedGeneration": 1
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotSchedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "database-nightly",
+    "namespace": "media"
+   },
+   "spec": {
+    "failedJobsHistoryLimit": 10,
+    "policyRef": {
+     "name": "database"
+    },
+    "schedule": {
+     "concurrencyPolicy": "Forbid",
+     "cron": "*/30 * * * *",
+     "runOnCreate": true
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Scheduled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "schedule timezone resolved without ambiguity",
+      "observedGeneration": 1,
+      "reason": "TimezoneResolved",
+      "status": "False",
+      "type": "TimezoneDefaultAmbiguous"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule's concurrency gate is clear",
+      "observedGeneration": 1,
+      "reason": "Runnable",
+      "status": "True",
+      "type": "ScheduleRunnable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no replacement is held behind the repository's concurrency cap",
+      "observedGeneration": 1,
+      "reason": "ReplacementNotHeld",
+      "status": "False",
+      "type": "ReplacementHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no run outside this schedule is holding it",
+      "observedGeneration": 1,
+      "reason": "NoOtherRunActive",
+      "status": "False",
+      "type": "HeldByOtherRun"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "every fired slot's fan-out stayed within the cap",
+      "observedGeneration": 1,
+      "reason": "FanoutWithinCap",
+      "status": "False",
+      "type": "FanoutCapped"
+     }
+    ],
+    "consecutiveFailures": 0,
+    "lastSchedule": {
+     "at": "2026-12-09T01:09:59+00:00",
+     "snapshotRef": {
+      "name": "database-nightly-20261209010959"
+     }
+    },
+    "nextSchedule": {
+     "at": "2026-12-09T01:30:00.064682463+00:00",
+     "cron": "*/30 * * * *",
+     "timezone": "UTC"
+    },
+    "observedGeneration": 1
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotSchedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:01Z",
+    "name": "notes-often",
+    "namespace": "media"
+   },
+   "spec": {
+    "failedJobsHistoryLimit": 10,
+    "policyRef": {
+     "name": "notes"
+    },
+    "schedule": {
+     "concurrencyPolicy": "Forbid",
+     "cron": "*/10 * * * *",
+     "runOnCreate": true
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Scheduled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "schedule timezone resolved without ambiguity",
+      "observedGeneration": 1,
+      "reason": "TimezoneResolved",
+      "status": "False",
+      "type": "TimezoneDefaultAmbiguous"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "the schedule's concurrency gate is clear",
+      "observedGeneration": 1,
+      "reason": "Runnable",
+      "status": "True",
+      "type": "ScheduleRunnable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "no replacement is held behind the repository's concurrency cap",
+      "observedGeneration": 1,
+      "reason": "ReplacementNotHeld",
+      "status": "False",
+      "type": "ReplacementHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "no run outside this schedule is holding it",
+      "observedGeneration": 1,
+      "reason": "NoOtherRunActive",
+      "status": "False",
+      "type": "HeldByOtherRun"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "every fired slot's fan-out stayed within the cap",
+      "observedGeneration": 1,
+      "reason": "FanoutWithinCap",
+      "status": "False",
+      "type": "FanoutCapped"
+     }
+    ],
+    "consecutiveFailures": 0,
+    "lastSchedule": {
+     "at": "2026-12-09T01:22:01+00:00",
+     "snapshotRef": {
+      "name": "notes-often-20261209012201"
+     }
+    },
+    "nextSchedule": {
+     "at": "2026-12-09T01:30:00.536388853+00:00",
+     "cron": "*/10 * * * *",
+     "timezone": "UTC"
+    },
+    "observedGeneration": 1
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "SnapshotSchedule",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "photos-hourly",
+    "namespace": "media"
+   },
+   "spec": {
+    "failedJobsHistoryLimit": 10,
+    "policyRef": {
+     "name": "photos"
+    },
+    "schedule": {
+     "concurrencyPolicy": "Forbid",
+     "cron": "*/20 * * * *",
+     "runOnCreate": true
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Scheduled",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule is reconciled and active",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "schedule timezone resolved without ambiguity",
+      "observedGeneration": 1,
+      "reason": "TimezoneResolved",
+      "status": "False",
+      "type": "TimezoneDefaultAmbiguous"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the schedule's concurrency gate is clear",
+      "observedGeneration": 1,
+      "reason": "Runnable",
+      "status": "True",
+      "type": "ScheduleRunnable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no replacement is held behind the repository's concurrency cap",
+      "observedGeneration": 1,
+      "reason": "ReplacementNotHeld",
+      "status": "False",
+      "type": "ReplacementHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "no run outside this schedule is holding it",
+      "observedGeneration": 1,
+      "reason": "NoOtherRunActive",
+      "status": "False",
+      "type": "HeldByOtherRun"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "every fired slot's fan-out stayed within the cap",
+      "observedGeneration": 1,
+      "reason": "FanoutWithinCap",
+      "status": "False",
+      "type": "FanoutCapped"
+     }
+    ],
+    "consecutiveFailures": 0,
+    "lastSchedule": {
+     "at": "2026-12-09T01:20:00.064521460+00:00",
+     "snapshotRef": {
+      "name": "photos-hourly-20261209012000"
+     }
+    },
+    "nextSchedule": {
+     "at": "2026-12-09T01:40:00.325025120+00:00",
+     "cron": "*/20 * * * *",
+     "timezone": "UTC"
+    },
+    "observedGeneration": 1
+   }
+  }
+ ]
+}

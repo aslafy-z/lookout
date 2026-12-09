@@ -488,6 +488,34 @@ in the tests.
 good and bad states (`dev/fixtures/velero.yaml`), with no server: their
 status is the one a server would write.
 
+### Kopiur on kind
+
+The fixtures of the Kopiur pages (`app/src/test/resources/kopiur/`) were
+written by a real Kopiur, 0.11.4, on a throwaway kind cluster of its own
+(never the shared `lookout` one): the published chart (`helm install
+kopiur oci://ghcr.io/home-operations/charts/kopiur --version 0.11.4
+--namespace kopiur-system --create-namespace --set installScope=cluster`)
+against a SeaweedFS (`chrislusf/seaweedfs:3.80`, `server -s3` with an
+identity for the credentials, buckets made with `weed shell`) standing in
+for the bucket. In `media`: a Repository on S3 (plain HTTP,
+`tls.disableTls`) with its Maintenance, one whose endpoint does not
+resolve, a policy of a claim with a schedule every 20 min and a snapshot
+by hand, a policy whose claim does not exist, one whose `beforeSnapshot`
+HTTP hook fails, a suspended weekly schedule on the failed repository, a
+restore into a new claim and one of a snapshot id that is not there, a
+second repository with a RepositoryReplication and a SnapshotReplication
+into it. In `home`: a policy on a ClusterRepository whose credentials are
+not in the namespace. Every policy copies with `copyMethod: Direct`
+(kind has no CSI snapshots). `dev/kopiur/capture.py` writes the lists
+again from such a cluster (`KUBECONFIG` set to it, `plural/name`
+arguments to keep some objects of a kind only). A Maintenance that keeps
+failing and a restore that does not end are written by hand in the
+tests.
+
+`dev:fixtures` loads schemaless stand-ins of Kopiur's CRDs and objects in
+good and bad states (`dev/fixtures/kopiur.yaml`), with no server: their
+status is the one Kopiur would write.
+
 ### Create skeletons on kind
 
 `SchemaSkeletonTest` builds the text the create editor opens on from

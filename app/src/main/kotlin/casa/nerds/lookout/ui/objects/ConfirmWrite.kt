@@ -143,6 +143,9 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           is WriteAction.VeleroRestore -> Text(stringResource(R.string.write_velero_restore_name, a.restore), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.VeleroDownload -> Text(stringResource(R.string.write_velero_download_name, a.request), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+          is WriteAction.KopiurBackupNow -> Text(stringResource(R.string.write_kopiur_snapshot_name, a.snapshot), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.KopiurRestore -> Text(stringResource(R.string.write_kopiur_restore_names, a.restore, a.target), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -296,6 +299,10 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.VeleroRestore -> R.string.write_velero_restore
     is WriteAction.VeleroDeleteBackup -> R.string.delete
     is WriteAction.VeleroDownload -> veleroLabel(a)
+    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now
+    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+    is WriteAction.KopiurRun -> R.string.write_run_now
+    is WriteAction.KopiurRestore -> R.string.write_velero_restore
   }
 
 /** The word on the button that reads a file of Velero, by the file. */
@@ -341,6 +348,10 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_title else R.string.write_velero_unpause_title
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_title
     is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_title
+    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now_title
+    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_kopiur_suspend_title else R.string.write_kopiur_resume_title
+    is WriteAction.KopiurRun -> if (a.kind == "Maintenance") R.string.write_kopiur_maintenance_title else R.string.write_kopiur_replication_title
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_title
     is WriteAction.VeleroDownload ->
       when (a.targets.first()) {
         VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.write_velero_logs_title
@@ -372,6 +383,7 @@ private fun detailOf(a: WriteAction): Int? =
     is WriteAction.Rollback -> R.string.write_rollback_detail
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_detail
     is WriteAction.VeleroDownload -> R.string.write_velero_download_detail
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_detail
     else -> null
   }
 
@@ -404,6 +416,10 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_effect
     is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_effect
     is WriteAction.VeleroDownload -> R.string.write_velero_download_effect
+    is WriteAction.KopiurBackupNow -> R.string.write_kopiur_backup_now_effect
+    is WriteAction.KopiurSuspend -> kopiurSuspendEffect(a)
+    is WriteAction.KopiurRun -> if (a.kind != "Maintenance") R.string.write_kopiur_replication_effect else if (a.full) R.string.write_kopiur_full_effect else R.string.write_kopiur_quick_effect
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
@@ -412,4 +428,14 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Size -> R.string.write_edit_size_effect
         is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
+  }
+
+/** What suspending or resuming a Kopiur object of [WriteAction.KopiurSuspend.kind] does, as its plugin tells it. */
+@StringRes
+private fun kopiurSuspendEffect(a: WriteAction.KopiurSuspend): Int =
+  when (a.kind) {
+    "SnapshotSchedule" -> if (a.suspend) R.string.write_kopiur_suspend_schedule_effect else R.string.write_kopiur_resume_schedule_effect
+    "SnapshotPolicy" -> if (a.suspend) R.string.write_kopiur_suspend_policy_effect else R.string.write_kopiur_resume_policy_effect
+    "Repository", "ClusterRepository" -> if (a.suspend) R.string.write_kopiur_suspend_repository_effect else R.string.write_kopiur_resume_repository_effect
+    else -> if (a.suspend) R.string.write_kopiur_suspend_replication_effect else R.string.write_kopiur_resume_replication_effect
   }

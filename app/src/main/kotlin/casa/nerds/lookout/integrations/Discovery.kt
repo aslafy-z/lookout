@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -28,6 +29,7 @@ enum class IntegrationKind(val title: String) {
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
   VELERO("Velero"),
+  KOPIUR("Kopiur"),
   KARPENTER("Karpenter"),
   CLUSTER_AUTOSCALER("Cluster Autoscaler"),
   VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
@@ -83,6 +85,7 @@ object Discovery {
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
       VeleroPages.GROUP to IntegrationKind.VELERO,
+      KopiurPages.GROUP to IntegrationKind.KOPIUR,
       Karpenter.GROUP to IntegrationKind.KARPENTER,
       "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
       "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,

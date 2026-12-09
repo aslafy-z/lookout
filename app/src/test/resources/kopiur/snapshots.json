@@ -1,0 +1,744 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:10:00Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "config",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "config-hourly"
+    },
+    "name": "config-hourly-20261209010959",
+    "namespace": "home",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "config-hourly"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "config"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:06Z",
+      "message": "waiting for repository `shared` to be `Ready` (backend unreachable); the backup starts once it reconnects.",
+      "observedGeneration": 1,
+      "reason": "RepositoryNotReady",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:06Z",
+      "message": "waiting for repository `shared` to be `Ready` (backend unreachable); the backup starts once it reconnects.",
+      "observedGeneration": 1,
+      "reason": "RepositoryNotReady",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:06Z",
+      "message": "waiting for repository `shared` to be `Ready` (backend unreachable); the backup starts once it reconnects.",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:13Z",
+      "message": "credentials Secret `shared-creds` does not exist in namespace `home`, where the mover Job runs (envFrom cannot read a Secret from another namespace). The ClusterRepository `shared` keeps that Secret in namespace `kopiur-system`. Fix: create a Secret `shared-creds` in `home` with the same keys (e.g. `KOPIA_PASSWORD` and backend keys), or use a namespaced Repository in `home`.",
+      "observedGeneration": 1,
+      "reason": "MissingCredentialsSecret",
+      "status": "False",
+      "type": "CredentialsAvailable"
+     }
+    ],
+    "observedGeneration": 1,
+    "phase": "Pending"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:10:00Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "database",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "database-nightly"
+    },
+    "name": "database-nightly-20261209010959",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "database-nightly"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "database"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "source PVC `media/database-data` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "source PVC `media/database-data` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "source PVC `media/database-data` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "source PVC `media/database-data` does not exist; the backup waits, then fails at the missing-source deadline. Fix: recreate the PVC, or point the SnapshotPolicy's spec.sources at an existing PVC",
+      "observedGeneration": 1,
+      "reason": "SourcePvcMissing",
+      "status": "False",
+      "type": "SourcePvcAvailable"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T01:10:09.451186889+00:00"
+    },
+    "observedGeneration": 1,
+    "phase": "Pending"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:10Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "notes",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "notes-often"
+    },
+    "name": "notes-often-20261209012201",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "notes-often"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "notes"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:22:11.252499906+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:10Z",
+      "message": "beforeSnapshot hook #0 (HttpRequest) failed: POST http://notifier.media.svc:8080/freeze failed: error sending request for url (http://notifier.media.svc:8080/freeze). Check that the endpoint is reachable from the operator within the hook timeout (10s). Fix: correct SnapshotPolicy `notes` spec.hooks.beforeSnapshot, or set continueOnFailure: true on the hook",
+      "observedGeneration": 1,
+      "reason": "PreHookFailed",
+      "status": "False",
+      "type": "HooksSucceeded"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:11Z",
+      "message": "the backup failed; see status.failure and the mover Job/pod logs",
+      "observedGeneration": 1,
+      "reason": "SnapshotFailed",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:11Z",
+      "message": "the backup failed; see status.failure and the mover Job/pod logs",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:11Z",
+      "message": "the backup failed; see status.failure and the mover Job/pod logs",
+      "observedGeneration": 1,
+      "reason": "SnapshotFailed",
+      "status": "True",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed"
+    },
+    "observedGeneration": 1,
+    "phase": "Failed",
+    "resolved": {
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     }
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:10:00Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "photos",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "photos-hourly"
+    },
+    "name": "photos-hourly-20261209010959",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "photos-hourly"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "photos"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:10:14.328314328+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:11Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:00Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T01:10:09.435176945+00:00"
+    },
+    "logTail": "Snapshot created: ce6c753c1bc33d256ed5c621639a3e69",
+    "observedGeneration": 1,
+    "origin": "scheduled",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": false
+     },
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sources": [
+      {
+       "pvc": "media/photos-data",
+       "sourcePath": "/pvc/photos-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "ce6c753c1bc33d256ed5c621639a3e69"
+    },
+    "stats": {
+     "filesNew": 42,
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:10:11.127936099+00:00",
+     "startTime": "2026-12-09T01:10:11.117925011+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:20:00Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "photos",
+     "kopiur.home-operations.com/origin": "scheduled",
+     "kopiur.home-operations.com/schedule": "photos-hourly"
+    },
+    "name": "photos-hourly-20261209012000",
+    "namespace": "media",
+    "ownerReferences": [
+     {
+      "apiVersion": "kopiur.home-operations.com/v1alpha1",
+      "blockOwnerDeletion": false,
+      "controller": true,
+      "kind": "SnapshotSchedule",
+      "name": "photos-hourly"
+     }
+    ]
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "onScheduleDelete": "Retain",
+    "policyRef": {
+     "name": "photos"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:20:05.540793362+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:20:03Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:20:03Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:20:03Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T01:20:00.684304771+00:00"
+    },
+    "logTail": "Snapshot created: 75c8f8b56490e7ad8faa5d305d8b0604",
+    "observedGeneration": 1,
+    "origin": "scheduled",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": false
+     },
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sources": [
+      {
+       "pvc": "media/photos-data",
+       "sourcePath": "/pvc/photos-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "75c8f8b56490e7ad8faa5d305d8b0604"
+    },
+    "stats": {
+     "filesNew": 42,
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:20:02.825964788+00:00",
+     "startTime": "2026-12-09T01:20:02.823845386+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:11:44Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/config": "photos"
+    },
+    "name": "photos-manual-20261209011500",
+    "namespace": "media"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "description": "before the upgrade",
+    "policyRef": {
+     "name": "photos"
+    }
+   },
+   "status": {
+    "cleanup": {
+     "credsReapedAt": "2026-12-09T01:11:48.677371319+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:11:47Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "SnapshotCreated",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:47Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:47Z",
+      "message": "the kopia snapshot was created",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     }
+    ],
+    "hooks": {
+     "postPlan": "NotArmed",
+     "preCompletedAt": "2026-12-09T01:11:45.285472100+00:00"
+    },
+    "logTail": "Snapshot created: 02f03ff9308a58d867ef4ef047d1374e",
+    "observedGeneration": 1,
+    "origin": "manual",
+    "phase": "Succeeded",
+    "recorded": {
+     "fsGroup": 65532,
+     "schema": 1,
+     "src": "defaults"
+    },
+    "resolved": {
+     "cache": {},
+     "credentialProjection": {
+      "enabled": false
+     },
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sources": [
+      {
+       "pvc": "media/photos-data",
+       "sourcePath": "/pvc/photos-data"
+      }
+     ]
+    },
+    "snapshot": {
+     "description": "before the upgrade",
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "02f03ff9308a58d867ef4ef047d1374e"
+    },
+    "stats": {
+     "filesNew": 42,
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:11:46.840364545+00:00",
+     "startTime": "2026-12-09T01:11:46.838518730+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:47Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/origin": "replicated",
+     "kopiur.home-operations.com/repository-uid": "62918808-845a-43d0-b170-806bb6ba7cf7",
+     "kopiur.home-operations.com/snapshot-id": "9c24a389a61fe730d8fc2547543457eb",
+     "kopiur.home-operations.com/snapshot-replication": "photos-to-archive"
+    },
+    "name": "photos-to-archive-copy-9c24a389a61fe730-f8c68f25",
+    "namespace": "media"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "repository": {
+     "kind": "Repository",
+     "name": "archive",
+     "namespace": "media"
+    }
+   },
+   "status": {
+    "copiedFrom": {
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sourceManifestId": "75c8f8b56490e7ad8faa5d305d8b0604",
+     "startTime": "2026-12-09T01:20:02.823845386+00:00"
+    },
+    "origin": "replicated",
+    "phase": "Succeeded",
+    "resolved": {
+     "repository": {
+      "kind": "Repository",
+      "name": "archive",
+      "namespace": "media"
+     }
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "9c24a389a61fe730d8fc2547543457eb"
+    },
+    "stats": {
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:20:02.825964788+00:00",
+     "startTime": "2026-12-09T01:20:02.823845386+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:47Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/origin": "replicated",
+     "kopiur.home-operations.com/repository-uid": "62918808-845a-43d0-b170-806bb6ba7cf7",
+     "kopiur.home-operations.com/snapshot-id": "d0489a4dff554d18fdc4723563348533",
+     "kopiur.home-operations.com/snapshot-replication": "photos-to-archive"
+    },
+    "name": "photos-to-archive-copy-d0489a4dff554d18-3dd6c991",
+    "namespace": "media"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "repository": {
+     "kind": "Repository",
+     "name": "archive",
+     "namespace": "media"
+    }
+   },
+   "status": {
+    "copiedFrom": {
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sourceManifestId": "ce6c753c1bc33d256ed5c621639a3e69",
+     "startTime": "2026-12-09T01:10:11.117925011+00:00"
+    },
+    "origin": "replicated",
+    "phase": "Succeeded",
+    "resolved": {
+     "repository": {
+      "kind": "Repository",
+      "name": "archive",
+      "namespace": "media"
+     }
+    },
+    "snapshot": {
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "d0489a4dff554d18fdc4723563348533"
+    },
+    "stats": {
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:10:11.127936099+00:00",
+     "startTime": "2026-12-09T01:10:11.117925011+00:00"
+    }
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Snapshot",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:47Z",
+    "finalizers": [
+     "kopiur.home-operations.com/snapshot-cleanup"
+    ],
+    "labels": {
+     "kopiur.home-operations.com/origin": "replicated",
+     "kopiur.home-operations.com/repository-uid": "62918808-845a-43d0-b170-806bb6ba7cf7",
+     "kopiur.home-operations.com/snapshot-id": "fdfe090087e021061139b9d6fb3e9df4",
+     "kopiur.home-operations.com/snapshot-replication": "photos-to-archive"
+    },
+    "name": "photos-to-archive-copy-fdfe090087e02106-22ac3174",
+    "namespace": "media"
+   },
+   "spec": {
+    "deletionPolicy": "Delete",
+    "repository": {
+     "kind": "Repository",
+     "name": "archive",
+     "namespace": "media"
+    }
+   },
+   "status": {
+    "copiedFrom": {
+     "repository": {
+      "kind": "Repository",
+      "name": "primary",
+      "namespace": "media"
+     },
+     "sourceManifestId": "02f03ff9308a58d867ef4ef047d1374e",
+     "startTime": "2026-12-09T01:11:46.838518730+00:00"
+    },
+    "origin": "replicated",
+    "phase": "Succeeded",
+    "resolved": {
+     "repository": {
+      "kind": "Repository",
+      "name": "archive",
+      "namespace": "media"
+     }
+    },
+    "snapshot": {
+     "description": "before the upgrade",
+     "identity": {
+      "hostname": "media",
+      "sourcePath": "/pvc/photos-data",
+      "username": "photos"
+     },
+     "kopiaSnapshotID": "fdfe090087e021061139b9d6fb3e9df4"
+    },
+    "stats": {
+     "sizeBytes": 8000035
+    },
+    "timing": {
+     "durationSeconds": 0,
+     "endTime": "2026-12-09T01:11:46.840364545+00:00",
+     "startTime": "2026-12-09T01:11:46.838518730+00:00"
+    }
+   }
+  }
+ ]
+}

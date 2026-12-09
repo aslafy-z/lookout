@@ -117,6 +117,7 @@ object NowRefresh {
     val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val velero = async { listed(IntegrationKind.VELERO, data.velero)?.trouble }
+    val kopiur = async { listed(IntegrationKind.KOPIUR, data.kopiur)?.trouble }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
     // One list covers both operators: it is read under the first one found.
@@ -144,6 +145,7 @@ object NowRefresh {
       scrapeKind = scrapeKind,
       helm = helm.await(),
       velero = velero.await(),
+      kopiur = kopiur.await(),
       failed = failed,
     )
   }

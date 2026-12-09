@@ -122,6 +122,8 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.VeleroTrouble
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
@@ -749,6 +751,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_velero_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, VeleroPages.GROUP))
       }
+    is AttentionItem.Kopiur ->
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_kopiur_detail, item.kind, item.namespace.ifEmpty { stringResource(R.string.now_kopiur_cluster) }, item.message.text()), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.kind, item.namespace.ifEmpty { null }, item.name, KopiurPages.GROUP))
+      }
     is AttentionItem.HelmRelease -> {
       val detail =
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
@@ -890,6 +896,20 @@ private fun groupTitle(group: AttentionEntry.Group): String {
           VeleroTrouble.LAST_FAILED -> R.string.now_group_velero_last_failed
           VeleroTrouble.RESTORE_STUCK -> R.string.now_group_velero_restore_stuck
           else -> R.string.now_group_velero_restore_failed
+        },
+        n,
+      )
+    ReasonClass.KOPIUR ->
+      stringResource(
+        when (group.trouble) {
+          KopiurTrouble.SNAPSHOT_FAILED -> R.string.now_group_kopiur_snapshot_failed
+          KopiurTrouble.SNAPSHOT_WAITING -> R.string.now_group_kopiur_snapshot_waiting
+          KopiurTrouble.REPOSITORY -> R.string.now_group_kopiur_repository
+          KopiurTrouble.SCHEDULE_BLOCKED -> R.string.now_group_kopiur_schedule_blocked
+          KopiurTrouble.SCHEDULE_LATE -> R.string.now_group_kopiur_schedule_late
+          KopiurTrouble.RESTORE_STUCK -> R.string.now_group_kopiur_restore_stuck
+          KopiurTrouble.MAINTENANCE -> R.string.now_group_kopiur_maintenance
+          else -> R.string.now_group_kopiur_restore_failed
         },
         n,
       )

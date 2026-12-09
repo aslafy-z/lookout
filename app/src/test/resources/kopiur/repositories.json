@@ -1,0 +1,385 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Repository",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:22:35Z",
+    "name": "archive",
+    "namespace": "media"
+   },
+   "spec": {
+    "backend": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "repo-creds"
+       }
+      },
+      "bucket": "shared",
+      "endpoint": "s3.storage.svc.cluster.local:8333",
+      "prefix": "media-archive/",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "create": {
+     "enabled": true
+    },
+    "encryption": {
+     "passwordSecretRef": {
+      "key": "KOPIA_PASSWORD",
+      "name": "repo-creds"
+     }
+    },
+    "mode": "ReadWrite",
+    "onNamespaceDelete": "Orphan"
+   },
+   "status": {
+    "backend": "S3",
+    "catalog": {
+     "coverage": "Complete",
+     "discoveredBackupCount": 0,
+     "foreignSnapshotCount": 0,
+     "lastRefreshAt": "2026-12-09T01:22:43.085073320+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "created a new repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Bootstrapped"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "content-index blob count is within the configured threshold",
+      "observedGeneration": 1,
+      "reason": "Healthy",
+      "status": "True",
+      "type": "IndexBlobHealth"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "the last health probe reached the backend and the repository is present",
+      "observedGeneration": 1,
+      "reason": "Reachable",
+      "status": "True",
+      "type": "BackendReachable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "0 pending Snapshot deletions, below the threshold of 10",
+      "observedGeneration": 1,
+      "reason": "BelowThreshold",
+      "status": "False",
+      "type": "MassDeletionHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "created a new repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "created a new repository",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "created a new repository",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:22:43Z",
+      "message": "the operator manages a Maintenance for Repository archive",
+      "observedGeneration": 1,
+      "reason": "MaintenanceConfigured",
+      "status": "True",
+      "type": "MaintenanceConfigured"
+     }
+    ],
+    "health": {
+     "lastHealthyAt": "2026-12-09T01:22:43.069522511+00:00",
+     "lastProbeAt": "2026-12-09T01:22:43.069522511+00:00"
+    },
+    "observedGeneration": 1,
+    "parameters": {
+     "blobRetention": {
+      "enabled": false,
+      "mode": "",
+      "period": "0s"
+     },
+     "epoch": {
+      "advanceOnCount": 20,
+      "advanceOnSizeMiB": 10,
+      "checkpointFrequency": 7,
+      "cleanupSafetyMargin": "4h",
+      "deleteParallelism": 4,
+      "enabled": true,
+      "minDuration": "24h",
+      "refreshFrequency": "20m"
+     }
+    },
+    "phase": "Ready",
+    "resolvedCredentialVersion": "854",
+    "storageStats": {
+     "indexBlobCount": 2,
+     "indexBlobCountAt": "2026-12-09T01:22:42Z",
+     "snapshotCount": 0,
+     "totalSizeBytes": 0
+    },
+    "uniqueId": "d2e4727d6e46c13fecf42d11ae1120f5374198e81a72b4e3031ceb666e2aefe7"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Repository",
+   "metadata": {
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "offsite",
+    "namespace": "media"
+   },
+   "spec": {
+    "backend": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "repo-creds"
+       }
+      },
+      "bucket": "missing-bucket",
+      "endpoint": "offsite.storage.svc.cluster.local:8333",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "create": {
+     "enabled": true
+    },
+    "encryption": {
+     "passwordSecretRef": {
+      "key": "KOPIA_PASSWORD",
+      "name": "repo-creds"
+     }
+    },
+    "mode": "ReadWrite",
+    "onNamespaceDelete": "Orphan"
+   },
+   "status": {
+    "backend": "S3",
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:11:02Z",
+      "message": "kopia `repository create s3 --bucket missing-bucket --endpoint offsite.storage.svc.cluster.local:8333 --region us-east-1 --disable-tls` failed (exit code 1, class RepositoryUnavailable): can't connect to storage: error retrieving storage config from bucket \"missing-bucket\": Get \"http://offsite.storage.svc.cluster.local:8333/missing-bucket/.storageconfig\": dial tcp: lookup offsite.storage.svc.cluster.local on 10.96.0.10:53: no such host",
+      "observedGeneration": 1,
+      "reason": "RepositoryUnavailable",
+      "status": "False",
+      "type": "Bootstrapped"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:02Z",
+      "message": "kopia `repository create s3 --bucket missing-bucket --endpoint offsite.storage.svc.cluster.local:8333 --region us-east-1 --disable-tls` failed (exit code 1, class RepositoryUnavailable): can't connect to storage: error retrieving storage config from bucket \"missing-bucket\": Get \"http://offsite.storage.svc.cluster.local:8333/missing-bucket/.storageconfig\": dial tcp: lookup offsite.storage.svc.cluster.local on 10.96.0.10:53: no such host",
+      "observedGeneration": 1,
+      "reason": "RepositoryUnavailable",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:02Z",
+      "message": "kopia `repository create s3 --bucket missing-bucket --endpoint offsite.storage.svc.cluster.local:8333 --region us-east-1 --disable-tls` failed (exit code 1, class RepositoryUnavailable): can't connect to storage: error retrieving storage config from bucket \"missing-bucket\": Get \"http://offsite.storage.svc.cluster.local:8333/missing-bucket/.storageconfig\": dial tcp: lookup offsite.storage.svc.cluster.local on 10.96.0.10:53: no such host",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:11:02Z",
+      "message": "kopia `repository create s3 --bucket missing-bucket --endpoint offsite.storage.svc.cluster.local:8333 --region us-east-1 --disable-tls` failed (exit code 1, class RepositoryUnavailable): can't connect to storage: error retrieving storage config from bucket \"missing-bucket\": Get \"http://offsite.storage.svc.cluster.local:8333/missing-bucket/.storageconfig\": dial tcp: lookup offsite.storage.svc.cluster.local on 10.96.0.10:53: no such host",
+      "observedGeneration": 1,
+      "reason": "RepositoryUnavailable",
+      "status": "True",
+      "type": "Stalled"
+     }
+    ],
+    "health": {},
+    "observedGeneration": 1,
+    "phase": "Failed"
+   }
+  },
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Repository",
+   "metadata": {
+    "annotations": {
+     "kopiur.home-operations.com/catalog-scan-requested-at": "2026-12-09T01:22:10.864484123+00:00"
+    },
+    "creationTimestamp": "2026-12-09T01:09:59Z",
+    "name": "primary",
+    "namespace": "media"
+   },
+   "spec": {
+    "backend": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "repo-creds"
+       }
+      },
+      "bucket": "kopia",
+      "endpoint": "s3.storage.svc.cluster.local:8333",
+      "prefix": "media/",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "create": {
+     "enabled": true
+    },
+    "encryption": {
+     "passwordSecretRef": {
+      "key": "KOPIA_PASSWORD",
+      "name": "repo-creds"
+     }
+    },
+    "maintenance": {
+     "enabled": true,
+     "schedule": {
+      "full": {
+       "cron": "0 3 * * *"
+      },
+      "quick": {
+       "cron": "0 */6 * * *"
+      }
+     }
+    },
+    "mode": "ReadWrite",
+    "onNamespaceDelete": "Orphan"
+   },
+   "status": {
+    "backend": "S3",
+    "catalog": {
+     "coverage": "Complete",
+     "discoveredBackupCount": 0,
+     "foreignSnapshotCount": 0,
+     "lastRefreshAt": "2026-12-09T01:22:16.981017290+00:00",
+     "scanRequestAttemptAt": "2026-12-09T01:22:11.187843560+00:00",
+     "scanRequestHonored": "2026-12-09T01:22:10.864484123+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Bootstrapped"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "content-index blob count is within the configured threshold",
+      "observedGeneration": 1,
+      "reason": "Healthy",
+      "status": "True",
+      "type": "IndexBlobHealth"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "the last health probe reached the backend and the repository is present",
+      "observedGeneration": 1,
+      "reason": "Reachable",
+      "status": "True",
+      "type": "BackendReachable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "0 pending Snapshot deletions, below the threshold of 10",
+      "observedGeneration": 1,
+      "reason": "BelowThreshold",
+      "status": "False",
+      "type": "MassDeletionHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T01:10:09Z",
+      "message": "the operator manages a Maintenance for Repository primary",
+      "observedGeneration": 1,
+      "reason": "MaintenanceConfigured",
+      "status": "True",
+      "type": "MaintenanceConfigured"
+     }
+    ],
+    "health": {
+     "lastHealthyAt": "2026-12-09T01:22:16.966714362+00:00",
+     "lastProbeAt": "2026-12-09T01:22:16.966714362+00:00"
+    },
+    "observedGeneration": 1,
+    "parameters": {
+     "blobRetention": {
+      "enabled": false,
+      "mode": "",
+      "period": "0s"
+     },
+     "epoch": {
+      "advanceOnCount": 20,
+      "advanceOnSizeMiB": 10,
+      "checkpointFrequency": 7,
+      "cleanupSafetyMargin": "4h",
+      "deleteParallelism": 4,
+      "enabled": true,
+      "minDuration": "24h",
+      "refreshFrequency": "20m"
+     }
+    },
+    "phase": "Ready",
+    "resolvedCredentialVersion": "854",
+    "storageStats": {
+     "indexBlobCount": 14,
+     "indexBlobCountAt": "2026-12-09T01:22:16Z",
+     "snapshotCount": 3,
+     "totalSizeBytes": 8000035
+    },
+    "uniqueId": "d1e18423c1ac8794091f6e36ca7f869a0c4fab828f62f60e074234495f39e249"
+   }
+  }
+ ]
+}

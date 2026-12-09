@@ -80,6 +80,9 @@ object Search {
       "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
       "backup" to "Backup", "backups" to "Backup", "restore" to "Restore", "restores" to "Restore",
       "schedule" to "Schedule", "schedules" to "Schedule", "bsl" to "BackupStorageLocation", "backupstoragelocation" to "BackupStorageLocation",
+      "snapshot" to "Snapshot", "snapshots" to "Snapshot", "kopiasnap" to "Snapshot",
+      "snapshotpolicy" to "SnapshotPolicy", "kopiasp" to "SnapshotPolicy", "snapshotschedule" to "SnapshotSchedule", "kopiasched" to "SnapshotSchedule",
+      "repository" to "Repository", "repo" to "Repository", "kopiarepo" to "Repository", "clusterrepository" to "ClusterRepository", "kopiacrepo" to "ClusterRepository", "kopiarestore" to "Restore",
     )
 
   fun kindFor(alias: String): String? = aliases[alias.lowercase()]
