@@ -118,7 +118,7 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podNa
           }
           is TailStatus.Pods -> {
             when {
-              status.down.any { it.second is TailState.Failed } -> HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp))
+              status.down.any { (_, s) -> s is TailState.Failed || s is TailState.Ended && !endedWell(s.end) } -> HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp))
               status.live > 0 -> HealthGlyph(Health.OK, Modifier.padding(end = 8.dp))
             }
             // A few sources down are named; more are counted by how they stand, so the row stays one quiet line.
@@ -158,6 +158,17 @@ private fun endText(end: TailEnd): String =
 
 /** How many sources down the last row names; past them it counts them. */
 private const val NAMED_DOWN = 2
+
+/**
+ * How the streams of [states] of one [pod] stand together, for its chip: failed when one failed;
+ * over when all are, ended in error when one did.
+ */
+internal fun podState(states: Map<String, TailState>, pod: String): TailState? {
+  val mine = states.filterKeys { LogStream.of(it).pod == pod }.values
+  mine.firstOrNull { it is TailState.Failed }?.let { return it }
+  if (mine.isEmpty() || mine.any { it !is TailState.Ended }) return null
+  return mine.firstOrNull { !endedWell((it as TailState.Ended).end) } ?: mine.first()
+}
 
 /** A container that exited with code 0: the end of a run that went as expected. */
 internal fun endedWell(end: TailEnd): Boolean = end is TailEnd.Exited && end.code == 0

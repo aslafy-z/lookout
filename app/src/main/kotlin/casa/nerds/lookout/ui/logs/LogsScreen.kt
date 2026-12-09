@@ -73,12 +73,6 @@ private fun roleLabel(role: ContainerRole): Int? =
 @Composable
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
 
-/** How the streams of [states] of one pod stand together, for its chip: failed when one failed, over when all are. */
-private fun podState(states: Map<String, TailState>, pod: String): TailState? {
-  val mine = states.filterKeys { LogStream.of(it).pod == pod }.values
-  return mine.firstOrNull { it is TailState.Failed } ?: mine.firstOrNull()?.takeIf { mine.all { s -> s is TailState.Ended } }
-}
-
 /** The mark a chip leads with: a glyph for a source whose streams are down, else its color. */
 @Composable
 private fun SourceMark(state: TailState?, color: Color) {
