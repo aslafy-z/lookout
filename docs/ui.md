@@ -488,7 +488,10 @@ tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload's card its owner line ("In Argo CD app media"), which the
-snapshot keeps until Argo CD's apps are read again. An Overview, a machine's too, has two columns from 600 dp of pane and
+snapshot keeps until Argo CD's apps are read again. The line under the
+headline that says a snapshot's time ("As of 14:02 · refreshing…") keeps
+its room once the cluster answers and fades out, so the list does not move
+up either. An Overview, a machine's too, has two columns from 600 dp of pane and
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
 keeps the first, the sections share the others in order, and each column
 scrolls by itself; the columns start level. A log puts its chips and its

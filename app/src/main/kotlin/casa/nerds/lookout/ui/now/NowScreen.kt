@@ -54,6 +54,9 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
@@ -404,6 +407,7 @@ private fun NowContent(
       val notRead = s.notReadSince
       when {
         notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = side))
+        pane.large -> SavedAtLine(s.savedAt, side)
         s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
@@ -675,6 +679,25 @@ private fun rowStart(nested: Boolean) = if (nested) 46.dp else ROW_INSET + ROW_C
 @Composable
 private fun RowHairline(nested: Boolean) {
   Hairline(Modifier.padding(start = rowStart(nested), end = rowStart(nested = false)))
+}
+
+/**
+ * When the list shows a snapshot, the time it was read at ([savedAt]). Larger than a phone, once
+ * shown the line keeps its room and fades out as the cluster answers: what is under it does not
+ * move up at opening.
+ */
+@Composable
+private fun SavedAtLine(savedAt: Long?, side: Dp) {
+  val kept = remember { mutableStateOf(savedAt) }
+  if (savedAt != null && kept.value != savedAt) kept.value = savedAt
+  val shown = kept.value ?: return
+  val alpha by animateFloatAsState(if (savedAt != null) 1f else 0f, label = "saved-at")
+  Text(
+    stringResource(R.string.now_saved_at, clockTime(shown)),
+    style = MaterialTheme.typography.bodySmall,
+    color = LookoutTheme.colors.textTertiary,
+    modifier = Modifier.padding(horizontal = side).graphicsLayer { this.alpha = alpha }.then(if (savedAt == null) Modifier.clearAndSetSemantics {} else Modifier),
+  )
 }
 
 /**
