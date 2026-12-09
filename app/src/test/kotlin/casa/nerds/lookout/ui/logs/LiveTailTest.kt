@@ -853,4 +853,36 @@ class LiveTailTest {
     assertEquals(listOf("kern.info  new"), out.map { it.text })
     assertTrue(resume.matched)
   }
+
+  /** klog writes microseconds: lines written again in the second of the last ones shown, after them, are kept. */
+  @Test
+  fun klogLinesWrittenAgainInTheSecondOfTheLastShownAreKept() {
+    fun k(us: String, text: String) = LogLine.parseService("I1209 10:00:$us    1234 $text")
+    val shown = listOf(k("00.100000", "a.go:1] A"), k("00.200000", "b.go:1] B"), k("00.300000", "c.go:1] C"))
+    val resume = Resume(shown, timed = false)
+    val away = listOf(k("00.400000", "d.go:1] D"), k("00.500000", "a.go:1] A"), k("00.600000", "b.go:1] B"), k("00.700000", "c.go:1] C"), k("01.000000", "e.go:1] E"))
+    val out = (shown + away).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(away.map { it.text }, out.map { it.text })
+  }
+
+  /** The same for Go log with microseconds (log.Lmicroseconds). */
+  @Test
+  fun goLogLinesWrittenAgainInTheSecondOfTheLastShownAreKept() {
+    fun g(us: String, text: String) = LogLine.parseService("2026/12/09 10:00:$us $text")
+    val shown = listOf(g("00.100000", "A"), g("00.200000", "B"), g("00.300000", "C"))
+    val resume = Resume(shown, timed = false)
+    val away = listOf(g("00.400000", "D"), g("00.500000", "A"), g("00.600000", "B"), g("00.700000", "C"), g("01.000000", "E"))
+    val out = (shown + away).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(away.map { it.text }, out.map { it.text })
+  }
+
+  /** A Go log clock that does not read is compared as written, the same at every read: still found. */
+  @Test
+  fun anUnreadableGoLogClockStillMatches() {
+    fun g(hms: String, text: String) = LogLine.parseService("2026/12/09 $hms $text")
+    val shown = listOf(g("25:61:61", "A"), g("25:61:61", "B"), g("25:61:61", "C"))
+    val resume = Resume(shown, timed = false)
+    val out = (shown + g("25:61:62", "new")).flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("new"), out.map { it.text })
+  }
 }

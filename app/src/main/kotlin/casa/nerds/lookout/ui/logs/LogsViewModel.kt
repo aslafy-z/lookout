@@ -78,7 +78,19 @@ data class LogLine(
   val fields: List<Pair<String, String>> = emptyList(),
   /** Set on an event of the log (a pod joined, left, restarted) rather than a line a pod wrote. */
   val marker: LogMarker? = null,
+  /**
+   * The time a Go log or klog line carries, as written, to the microsecond where it has them: a
+   * replay is matched on it, the same at every read, where [time] keeps the second on the phone's
+   * clock. Left out of [equals]: it tells again what [time] tells.
+   */
+  val stamp: String? = null,
 ) {
+  override fun equals(other: Any?): Boolean =
+    this === other ||
+      other is LogLine && time == other.time && text == other.text && instant == other.instant && source == other.source && severe == other.severe && level == other.level && fields == other.fields && marker == other.marker
+
+  override fun hashCode(): Int = java.util.Objects.hash(time, text, instant, source, severe, level, fields, marker)
+
   /** Worked out once, where the line is made: a list asks every line at each pass. */
   val isError: Boolean = severe || ERROR.containsMatchIn(text)
 
@@ -147,8 +159,8 @@ data class LogLine(
 
     private val DMESG = Regex("""^(\w+):\s+(\w+): \[(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)[^\]]*)\]: (.*)$""")
     private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")
-    private val GO_LOG = Regex("""^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)? (.*)$""")
-    private val KLOG = Regex("""^([IWEF])\d{4} (\d\d:\d\d:\d\d)\.\d+\s+\d+ (.*)$""")
+    private val GO_LOG = Regex("""^(\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)?) (.*)$""")
+    private val KLOG = Regex("""^([IWEF])(\d{4} (\d\d:\d\d:\d\d)\.\d+)\s+\d+ (.*)$""")
     private val JSON_TS = Regex(""""ts":"(\d{4}-\d\d-\d\dT[^"]+)"""")
     private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
 
@@ -166,8 +178,8 @@ data class LogLine(
     /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */
     fun parseService(raw: String): LogLine {
       parse(raw).takeIf { it.time != null }?.let { return it }
-      GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[1]), it.groupValues[2]) }
-      KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F") }
+      GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], stamp = it.groupValues[1]) }
+      KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[3]), it.groupValues[4], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F", stamp = it.groupValues[2]) }
       JSON_TS.find(raw)?.let { m ->
         val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrDefault(m.groupValues[1].substring(11, 19))
         return LogLine(time, raw, severe = JSON_LEVEL.containsMatchIn(raw))

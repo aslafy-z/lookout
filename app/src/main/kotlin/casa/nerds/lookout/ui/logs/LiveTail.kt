@@ -121,8 +121,8 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
     return held.toList().also { held.clear() }
   }
 
-  /** The same line as the source wrote it: its day, which a line's clock shows only on another day than today, aside. */
-  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (drifting || (a.instant ?: a.time) == (b.instant ?: b.time))
+  /** The same line as the source wrote it: its text, and its time as written ([LogLine.stamp]), else its instant, else its clock. */
+  private fun same(a: LogLine, b: LogLine) = a.text == b.text && (drifting || (a.stamp ?: a.instant ?: a.time) == (b.stamp ?: b.instant ?: b.time))
 
   /** Whether a kernel line read again is the one shown: its time moved by [DRIFT] at most. */
   private fun near(a: LogLine, b: LogLine): Boolean {
