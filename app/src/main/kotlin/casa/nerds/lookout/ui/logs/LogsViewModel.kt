@@ -253,6 +253,9 @@ internal fun LogsUiState.followed(max: Int): LogsUiState = copy(follow = true, l
 internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
   if (follow) copy(lines = batch.fold(lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(max)) else copy(held = (held + batch).takeLast(max))
 
+/** The pods a log is read again from: [pods] without the [deleted] ones, else the first of [order] when none is left. */
+internal fun readAgain(pods: List<String>, deleted: Set<String>, order: List<String>, max: Int): List<String> = (pods - deleted).ifEmpty { order.take(max).sorted() }
+
 /**
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
  * [status], running: the stream ended with a container that exited (this one is its restart), or
@@ -342,6 +345,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The restarts of the container read, by pod, as last seen. */
   private val restarts = HashMap<String, Int>()
+
+  /** The pods deleted while the log was followed, left out of the pods read when it is read again. */
+  private val deleted = HashSet<String>()
 
   /** The container start each pod's stream was last opened again for, after it failed or ended. */
   private val revived = HashMap<String, String?>()
@@ -589,6 +595,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     // Its lines and chip stay with their color; the row and the count of pods say what streams now.
     if (end == TailEnd.Deleted) {
       tail.remove(pod)
+      deleted += pod
       order = order - pod
       _state.update { it.copy(allPods = it.allPods - pod) }
     }
@@ -651,11 +658,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val s = _state.value
       if (!tagged || pod.metadata.deletionTimestamp != null || name in s.allPods) continue
       order = order + name
-      if (s.pods.size < PodLogs.MAX_FOLLOWED) {
+      // A pod of the same name as one deleted (a StatefulSet's) is a new one.
+      val returning = deleted.remove(name)
+      if (s.pods.count { it !in deleted } < PodLogs.MAX_FOLLOWED) {
         val at = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
         joinedAt[name] = at
         // Appended, not sorted in: the pods already shown keep their colors.
-        _state.update { it.copy(pods = it.pods + name, allPods = (it.allPods + name).sorted()) }
+        _state.update { it.copy(pods = if (returning && name in it.pods) it.pods else it.pods + name, allPods = (it.allPods + name).sorted()) }
         markers += LogMarker.line(name, LogMarker.Joined, at)
         tail.add(name)
       } else {
@@ -678,8 +687,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     // A load still on its way reads another container or run: its lines must not land after this one's.
     loadJob?.cancel()
     val d = data ?: return
+    // A pod deleted while followed keeps its chip and color until the log is read again.
+    _state.update { it.copy(pods = readAgain(it.pods, deleted, order, PodLogs.MAX_FOLLOWED), loading = true, error = null) }
     val s = _state.value
-    _state.update { it.copy(loading = true, error = null) }
     loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
         val tailLines = if (s.pods.size > 1) (TAIL / s.pods.size).coerceAtLeast(100) else TAIL
@@ -696,7 +706,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           }
         // A pod without a previous run (or not started yet) is skipped while others have lines.
         val ok = results.mapNotNull { it.getOrNull() }
-        if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
+        if (ok.isEmpty()) throw results.firstOrNull()?.exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
         val merged = withContext(Dispatchers.Default) { LogLine.merge(ok).takeLast(MAX_LINES) }
         _state.update { it.copy(lines = merged, held = emptyList(), loading = false) }
         // A previous run has nothing more to come; the current one streams, paused or not.

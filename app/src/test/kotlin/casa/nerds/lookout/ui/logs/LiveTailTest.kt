@@ -390,6 +390,14 @@ class LiveTailTest {
   }
 
   @Test
+  fun aPodDeletedWhileFollowedIsNotReadAgain() {
+    // Another container is picked after web-b was deleted: its stream would only answer 404.
+    assertEquals(listOf("web-a", "web-c"), readAgain(listOf("web-a", "web-b", "web-c"), setOf("web-b"), listOf("web-a", "web-c", "web-d"), 3))
+    // Every pod read is gone: the next ones of the workload are read.
+    assertEquals(listOf("web-d"), readAgain(listOf("web-b"), setOf("web-b"), listOf("web-d"), 3))
+  }
+
+  @Test
   fun backoffDoubles() {
     assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
   }
