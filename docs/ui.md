@@ -729,13 +729,15 @@ person who taps its words.
   is the way on, the sheet's own button says "Check again" and runs a new
   dry run, so a blip never locks Confirm until the sheet is reopened, and
   the change is sent only from a check that passed; a delete with no
-  answer whose check then finds the object gone is told as done. The
-  silence sheet has no dry run: a silence with no answer is not sent again
-  from it, and its words say to look before sending again. A gate that
-  stopped the change before the cluster (the screen lock cancelled or not
-  set, a read-only cluster, the demo) is a gray note: nothing was sent,
-  nothing is wrong. `ConfirmCreate` tells its gates so; the documents it
-  creates keep their own lines.
+  answer whose check then finds the object gone is told as done. After a
+  send with no answer, a check that finds the object changed or the name
+  it creates taken says it may be that send's doing, in amber, and sends
+  nothing. The silence sheet has no dry run: a silence with no answer is
+  not sent again from it, and its words say to look before sending again.
+  A gate that stopped the change before the cluster (the screen lock
+  cancelled or not set, a read-only cluster, the demo) is a gray note:
+  nothing was sent, nothing is wrong. `ConfirmCreate` tells its gates so;
+  the documents it creates keep their own lines.
 - The sheet of a change Git holds (a count, a range, an edit, a pause, a
   suspend, a rollback, a delete) on an object Argo CD or Flux keeps as Git
   has it carries the owner banner's fact as an inline caution, worded for

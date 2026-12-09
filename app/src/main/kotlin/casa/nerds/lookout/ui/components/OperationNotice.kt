@@ -52,7 +52,7 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     // Only a check that is a dry run of the API server says so; a sheet without one prepares its request alone.
     api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), said, scope = Scope.OPERATION)
     api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
-    api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = listOf(Fix.RECHECK))
+    api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     failure.kind.connection -> unanswered(failure, dryRun, recheck)
     // Lookout's own words: a guard of the change refused it before it left.
     e is TxtException && failure.kind == FailureKind.OTHER -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
