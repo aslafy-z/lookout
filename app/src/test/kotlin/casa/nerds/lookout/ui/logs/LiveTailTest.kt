@@ -224,7 +224,7 @@ class LiveTailTest {
   fun resumeWithoutTimesDropsTheReplayUpToTheLastLinesShown() {
     fun plain(t: String) = LogLine(null, t)
     val resume = Resume(listOf("1", "2", "3", "4").map(::plain))
-    val out = listOf("1", "2", "3", "4", "5", "6").flatMap { resume.take(plain(it)) }
+    val out = listOf("1", "2", "3", "4", "5", "6").flatMap { resume.take(plain(it)) } + resume.settle()
     assertEquals(listOf("5", "6"), out.map { it.text })
     // A replay that no longer holds them: more was written while away than it replays. All of it is new.
     val gap = Resume(listOf("1", "2", "3").map(::plain))
@@ -332,7 +332,8 @@ class LiveTailTest {
       advanceTimeBy(600)
     }
     f.opens[1].send(plain("6"))
-    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Held until the replay has stopped a whole check of SETTLE_MS.
+    advanceTimeBy(LiveTail.SETTLE_MS * 2 + 200)
     assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
   }
 
@@ -418,6 +419,39 @@ class LiveTailTest {
     (written + line(4, "new")).forEach { f.opens[1].send(it) }
     advanceTimeBy(LiveTail.SETTLE_MS * 3)
     assertEquals((written + line(4, "new")).map { it.text }, f.screen.map { it.text })
+  }
+
+  @Test
+  fun resumeWithoutTimesFollowsOnFromTheLastCopyOfItsAnchor() {
+    fun plain(t: String) = LogLine(null, t)
+    val shown = listOf(plain("ok"), plain("ok"), plain("ok"))
+    val resume = Resume(shown)
+    // The same three lines came earlier in the replay too.
+    val replay = listOf(plain("ok"), plain("ok"), plain("ok"), plain("x"), plain("ok"), plain("ok"), plain("ok"), plain("new"))
+    val out = replay.flatMap { resume.take(it) } + resume.settle()
+    assertEquals(listOf("new"), out.map { it.text })
+  }
+
+  @Test
+  fun aMatchedReplayIsReleasedThoughLinesKeepComing() = runTest {
+    fun plain(t: String) = LogLine(null, t)
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..3).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    (1..3).forEach { f.opens[1].send(plain("$it")) }
+    // A busy service: a new line every half second, never a second of quiet.
+    repeat(20) {
+      f.opens[1].send(plain("n$it"))
+      advanceTimeBy(500)
+    }
+    assertTrue(f.screen.map { it.text }.containsAll(listOf("n0", "n10")))
+    assertEquals(listOf("1", "2", "3"), f.screen.take(3).map { it.text })
+    assertEquals(f.screen.size, f.screen.distinct().size)
   }
 
   @Test

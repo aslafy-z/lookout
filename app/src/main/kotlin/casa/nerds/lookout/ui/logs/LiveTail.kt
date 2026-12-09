@@ -59,8 +59,9 @@ data class Reconnected(val at: Instant, val away: Int)
  * a line older than that one goes, and one of the same time goes when it was shown; a line
  * without a time of its own (a stack trace's next line) goes with the line before it, and after
  * the last one with a time as many go as were shown after it. Without (a Talos service replaying
- * its last lines), the lines up to where the last ones shown appear go; a replay that does not
- * hold them has a gap before it and is kept whole ([settle]).
+ * its last lines), the lines up to where the last ones shown appear last go: lines are held until
+ * the replay is over ([settle]), as the same lines can come more than once. A replay that does
+ * not hold them has a gap before it and is kept whole.
  */
 class Resume(shown: List<LogLine>) {
   private val lastTimed = shown.indexOfLast { it.instant != null }
@@ -74,9 +75,13 @@ class Resume(shown: List<LogLine>) {
   private val held = ArrayList<LogLine>()
   private var through = at == null && anchor.isEmpty()
 
-  /** Without times: whether lines are held until the last ones shown appear in the replay. */
+  /** Without times: whether lines are held until the replay is over. */
   val holding: Boolean
     get() = at == null && !through
+
+  /** Without times: whether the last lines shown appeared in the replay; only the lines after their last copy are held. */
+  var matched = false
+    private set
 
   /** With times: whether the line before was dropped, which a line without a time follows. */
   private var dropping = false
@@ -106,14 +111,14 @@ class Resume(shown: List<LogLine>) {
     held += line
     if (held.size >= anchor.size && held.subList(held.size - anchor.size, held.size) == anchor) {
       held.clear()
-      through = true
+      matched = true
       return emptyList()
     }
     if (held.size > REPLAY) return settle()
     return emptyList()
   }
 
-  /** What is held when the replay is over without the last lines shown: all of it, after a gap. */
+  /** What is held once the replay is over: the lines after the last copy of the last lines shown, else all of it, after a gap. */
   fun settle(): List<LogLine> {
     through = true
     return held.toList().also { held.clear() }
@@ -327,10 +332,13 @@ class LiveTail(
                 launch {
                   answered.await()
                   // A replay without times is over once its lines stop coming a while: on a slow link it takes longer than that.
+                  // Once the last lines shown came, a busy source that never stops is let through after MATCHED_HOLD_MS.
+                  var matchedFor = 0L
                   do {
                     val before = received
                     delay(SETTLE_MS)
-                  } while (resume.holding && received != before)
+                    if (resume.matched) matchedFor += SETTLE_MS
+                  } while (resume.holding && received != before && matchedFor < MATCHED_HOLD_MS)
                   quiet.cancel()
                   resume.settle().forEach { send(incoming, source, it) }
                   healthy = true
@@ -439,6 +447,9 @@ class LiveTail(
     const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
+
+    /** How long a replay without times is held at most once the last lines shown came in it, for a later copy of them. */
+    const val MATCHED_HOLD_MS = 3_000L
 
     /** The most last lines kept of a source for [Resume]: lines of one same time beyond that are rare. */
     private const val KEPT = 1_000
