@@ -225,10 +225,14 @@ internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
 internal fun NowUiState.Ready.withSavedOwners(): NowUiState.Ready =
   if (NowPart.GIT_OPS in saved && !(integrationsFound && !argo) && savedOwners.isNotEmpty()) copy(owners = savedOwners + owners) else this
 
-/** The Argo CD apps of the failing workloads listed, which a snapshot keeps. */
+/**
+ * The Argo CD apps of the failing workloads listed, which a snapshot keeps: those shown, so a save
+ * before Argo CD answers again keeps the ones the last snapshot had.
+ */
 internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
   val failing = core.orEmpty().filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload }
-  return failing.mapNotNull { w -> owners[w]?.takeIf { it.kind == OwnerKind.ARGO_APP }?.let { o -> (o.target as? ObjectKey)?.let { SavedOwner(w, it) } } }
+  val shown = withSavedOwners().owners
+  return failing.mapNotNull { w -> shown[w]?.takeIf { it.kind == OwnerKind.ARGO_APP }?.let { o -> (o.target as? ObjectKey)?.let { SavedOwner(w, it) } } }
 }
 
 /** Turns the selected cluster's shared lists into what needs a person. */

@@ -81,4 +81,16 @@ class NowSavedTest {
     assertTrue("read again: the apps say", cold.read(NowPart.GIT_OPS).withSavedOwners().owners.isEmpty())
     assertTrue("Argo CD found gone", cold.copy(integrationsFound = true, argo = false).withSavedOwners().owners.isEmpty())
   }
+
+  @Test
+  fun aSaveBeforeArgoCdAnswersAgainKeepsTheSnapshotsOwners() {
+    val web = WorkloadRef("Deployment", "shop", "web")
+    val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
+    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
+    val owner = Owner(OwnerKind.ARGO_APP, "shop", app)
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)
+    assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())
+    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.GIT_OPS).ownersToSave().isEmpty())
+  }
 }
