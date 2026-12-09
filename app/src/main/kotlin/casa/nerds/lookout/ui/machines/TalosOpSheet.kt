@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
@@ -41,7 +42,9 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.DrainState
+import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
@@ -67,11 +70,11 @@ import casa.nerds.lookout.ui.theme.Corners
  * quorum, and takes one more tick when the machine holds etcd's only member. [drainNode] names
  * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
  * the call then waits for every evicted pod to be gone. [onDone] gets what the machine answered,
- * or null when nothing was sent.
+ * or how the drain ended when only the drain ran (with its kind), or null when nothing was sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (String?) -> Unit) {
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (String?, DrainOutcome.Kind?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -89,6 +92,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   var sending by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
+  var failure by remember { mutableStateOf<String?>(null) }
   val title = stringResource(titleOf(op))
 
   LaunchedEffect(Unit) { if (guarded) verdict = quorum(data, op, machine) }
@@ -105,6 +110,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 
   val go = {
     error = null
+    failure = null
     job =
       scope.launch {
         try {
@@ -134,13 +140,23 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           throw e
         } catch (e: Exception) {
           error = e.message
+          failure = e.message ?: e::class.simpleName
         } finally {
           sending = false
           job = null
         }
       }
   }
-  val close = { onDone(result ?: if (drainStarted) context.getString(R.string.drain_partial_notice, drainNode.orEmpty()) else null) }
+  val close = {
+    // Without an answer from the machine, what was done is the drain, told as it ended; a drain
+    // that ended but whose call was not sent is not the change asked for.
+    val drained =
+      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure)?.let { o ->
+        val why = error
+        if (o.kind == DrainOutcome.Kind.DONE && why != null) DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why))) else o
+      } else null
+    onDone(result ?: drained?.notice?.resolve(context.resources), drained?.kind)
+  }
 
   // Once a drain started or the machine answered, the sheet closes with its button only.
   val pinned by rememberUpdatedState(running || drainStarted || result != null)

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -56,6 +57,19 @@ object WorkloadWrites {
       else -> emptyList()
     }
   }
+
+  /**
+   * The patch of a scale subresource to [replicas], held to the [resourceVersion] of the scale
+   * it was read from: the API server refuses it (409) when the workload changed since.
+   */
+  fun scale(resourceVersion: String?, replicas: Int): String =
+    buildJsonObject {
+      if (resourceVersion != null) putJsonObject("metadata") { put("resourceVersion", resourceVersion) }
+      putJsonObject("spec") { put("replicas", replicas) }
+    }.toString()
+
+  /** The replicas a scale subresource says; it leaves the field out at 0. */
+  fun scaleReplicas(scale: JsonObject): Int = (scale.at("spec", "replicas") as? JsonPrimitive)?.intOrNull ?: 0
 
   /** What `kubectl cordon` and `kubectl uncordon` change: uncordon removes the field. */
   fun cordon(cordon: Boolean): String = buildJsonObject { putJsonObject("spec") { put("unschedulable", if (cordon) JsonPrimitive(true) else JsonNull) } }.toString()

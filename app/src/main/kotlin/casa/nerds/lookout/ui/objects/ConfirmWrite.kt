@@ -87,7 +87,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
     check = null
     runCatching { steps.check(action) }
       .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
-      .onFailure { check = said(context, it); checkFailed = true }
+      .onFailure { e ->
+        // A scale read live from another count than the page's starts again from it, and is checked again.
+        rebased(action, e)?.let { action = it } ?: run { check = said(context, e); checkFailed = true }
+      }
   }
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
@@ -107,6 +110,13 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
         when (val a = action) {
           is WriteAction.Scale -> {
+            // The page read another count than the cluster has now: the stepper counts from the live one.
+            (initial as? WriteAction.Scale)?.from?.takeIf { it != a.from }?.let { shown ->
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+                Text(stringResource(R.string.write_scale_live, a.from, shown), style = MaterialTheme.typography.bodyMedium)
+              }
+            }
             a.autoscaler?.let { hold -> AutoscalerOwns(hold) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
             Stepper(stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
           }
@@ -192,6 +202,8 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               error = said(context, e)
+              // Refused because the count moved since the check: the sheet shows the live count to pick from again.
+              rebased(confirmed, e)?.let { action = it }
             } finally {
               busy = false
             }

@@ -1884,6 +1884,13 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale reads the live count of the scale subresource when the sheet checks
+  it and again when it is sent, and sends a merge patch held to the
+  `metadata.resourceVersion` it read. When the cluster has another count than
+  the page showed (an autoscaler moved it), the sheet says so and counts from
+  the live one; a count that moves between the check and the send is refused
+  ("nothing was sent") and the sheet starts again from the new count. A
+  conflict from the status alone (a pod got ready) is sent again on a new read.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
   set here is undone at its next sync. "Change the autoscaler's range
@@ -1916,7 +1923,12 @@ own tool does:
   eviction. Each Eviction carries the pod's UID as a precondition, so a pod
   that took the name since the plan is never evicted in its place. The node
   stays cordoned afterwards. Once something was sent the sheet closes with
-  its button only. A drain lives as long as its sheet: closing the app or
+  its button only, and the page's action bar says how the drain ended: in
+  the OK color only when every pod is gone; amber when some left and others
+  did not, with how many are left and why (held by a PodDisruptionBudget,
+  refused, still stopping, not evicted); red when none left the node or the
+  run stopped before the cordon, in the API server's words then. A drain
+  before a Talos reboot that stopped there is told the same way. A drain lives as long as its sheet: closing the app or
   turning the phone ends it where it is, and Drain again goes on from
   there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
