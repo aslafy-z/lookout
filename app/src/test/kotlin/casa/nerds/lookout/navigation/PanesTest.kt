@@ -1,6 +1,8 @@
 package casa.nerds.lookout.navigation
 
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.ExecTarget
+import casa.nerds.lookout.data.ShellPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -308,6 +310,18 @@ class PanesTest {
     assertEquals("Settings", shell, stack.shellClosedBy { underDock(false) { openFrom(Tabs, SettingsKey) } })
     assertNull("no shell open", listOf(Tabs, pod).shellClosedBy { openInPanes(Tabs, deployment, docked = false, atRest = false) })
     assertNull("a page over the shell keeps it", stack.shellClosedBy { add(deployment) })
+  }
+
+  @Test
+  fun onlyAShellThatCanStillRunOrANodeShellAsksBeforeClosing() {
+    val open = ShellPlace("kind", ExecTarget("media", "jellyfin-0", "main"))
+    assertTrue("its window is open", shell.asksBeforeClosing(open, "kind"))
+    assertTrue("a debug container beside it", shell.asksBeforeClosing(open.copy(target = open.target.copy(container = "debug-1")), "kind"))
+    assertFalse("its window closed", shell.asksBeforeClosing(null, "kind"))
+    assertFalse("the window of another pod", shell.asksBeforeClosing(open.copy(target = ExecTarget("media", "other-0", "main")), "kind"))
+    assertFalse("the same pod in another cluster", shell.asksBeforeClosing(open, "other"))
+    val node = ShellKey("kube-system", "node-shell-x1", "shell", listOf("sh"), node = "worker-1")
+    assertTrue("a node shell keeps its pod: always", node.asksBeforeClosing(null, "kind"))
   }
 
 }

@@ -442,9 +442,10 @@ row (a snapshot of an earlier run is no read). A shell open beside the list
 is asked about first: the switch would cut it. So is anything else that
 would close it in two panes: a row of the list beside it, a tab (from the
 rail, the bar, or a tile or line of Now), Settings (`shellClosedBy`,
-`ClosingShell`). A node shell asks what becomes of its pod, as its own
-Back does: Delete pod (through the confirmation of any removal), Keep it,
-or Cancel.
+`ClosingShell`), while its session can still run: its shell window is
+open (`asksBeforeClosing`). A node shell always asks, what becomes of its
+pod, as its own Back does: Delete pod (through the confirmation of any
+removal), Keep it, or Cancel.
 
 Only a tab can stand alone on the left: any other list opens on the right
 of the list it came from, and moves left once it opens something.

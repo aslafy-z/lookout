@@ -114,6 +114,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
+import casa.nerds.lookout.navigation.asksBeforeClosing
 import casa.nerds.lookout.navigation.shellClosedBy
 import casa.nerds.lookout.navigation.foldSpan
 import casa.nerds.lookout.navigation.closeFrom
@@ -227,12 +228,12 @@ fun LookoutApp() {
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
   val switchCluster: (StoredCluster) -> Unit = { c ->
-    val shell = backStack.firstOrNull { it is ShellKey } as ShellKey?
+    val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, inUse) }
     if (screen.twoPanes && c.key != inUse && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
   }
   // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
   val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = { change, act ->
-    val shell = if (screen.twoPanes) backStack.shellClosedBy(change) else null
+    val shell = if (screen.twoPanes) backStack.shellClosedBy(change)?.takeIf { it.asksBeforeClosing(app.shell.open.value, inUse) } else null
     if (shell != null) shellExit = ShellExit(shell, null, act) else act()
   }
   // A tab opened from the rail, the bar, or a tile or line of a page beside a shell asks too.

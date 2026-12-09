@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.kube.VeleroFiles
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -136,6 +137,15 @@ fun List<NavKey>.shellClosedBy(change: MutableList<NavKey>.() -> Unit): ShellKey
   val after = toMutableList().apply(change)
   return shells.firstOrNull { it !in after }
 }
+
+/**
+ * Whether closing this shell asks first. A node shell always does: its pod outlives it. A Talos
+ * debug shell too, which no shell window covers. Any other only while its session can still run:
+ * the shell window [open] covers its pod in [cluster], in the container it opened with or a debug
+ * container added beside it.
+ */
+fun ShellKey.asksBeforeClosing(open: ShellPlace?, cluster: String?): Boolean =
+  node != null || talos != null || (open != null && open.cluster == cluster && open.target.namespace == namespace && open.target.pod == pod)
 
 
 /** What the page of [key] is about, when it is a log or a shell: the row of a list that opens that object or machine is the one marked. */
