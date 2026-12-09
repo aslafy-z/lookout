@@ -1006,8 +1006,9 @@ class ClusterData(
         }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
       val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
-      // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
-      if (refused.size == kinds.size) throw results.first().exceptionOrNull()!!
+      // Kinds the cluster does not serve (no Gateway API, say) are skipped. Every kind failing is a failure, unless the credentials
+      // may list none of them (a role for pods only): then the index holds none, each kind named as refused, and the pods still search.
+      if (refused.size == kinds.size) results.mapNotNull { it.exceptionOrNull() }.firstOrNull { it !is ListRefusedException }?.let { throw it }
       MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused)
     }
 
