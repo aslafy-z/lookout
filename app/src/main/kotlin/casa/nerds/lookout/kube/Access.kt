@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.txt
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +37,9 @@ data class Listed(val group: String, val resource: String, val namespaced: Boole
     val ASKED_FIRST = listOf(PODS, EVENTS, NODES, NAMESPACES)
   }
 }
+
+/** A list the credentials may not read: refused across the cluster and in every namespace tried, or a list without namespaces refused. */
+class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(txt(R.string.read_list_refused, what.resource), cause)
 
 /** What the credentials may do in one namespace, as a SelfSubjectRulesReview answers. */
 data class NamespaceRules(
@@ -88,7 +94,8 @@ data class AccessView(
 /**
  * What the credentials of one connection may list, learned once and kept with it. A list the
  * cluster refuses as a whole (403, or a SelfSubjectAccessReview that says so) is read in each of
- * [namespaces] in its place; a list that has no namespaces (nodes) is then left out.
+ * [namespaces] in its place; a list that has no namespaces (nodes), or that no namespace lets
+ * read, is refused ([ListRefusedException]): never an empty list.
  */
 class Access(private val server: String, private val http: OkHttpClient, private val namespaces: suspend () -> List<String>) {
   /** The lists refused across the cluster. */
@@ -99,21 +106,24 @@ class Access(private val server: String, private val http: OkHttpClient, private
 
   /**
    * [read] across the cluster (null), or once per namespace when the cluster refuses that: the
-   * answers by namespace. A namespace that refuses the list is left out, as is all of a list
-   * without namespaces. Any other failure is thrown.
+   * answers by namespace. A namespace that refuses the list is left out. A list without
+   * namespaces, or one no namespace answers, throws [ListRefusedException]; any other failure is
+   * thrown as it came.
    */
   suspend fun <T> perScope(what: Listed, read: suspend (namespace: String?) -> T): Map<String?, T> {
     askOnce()
+    var said: KubeApiException? = null
     if (what !in refused) {
       try {
         return mapOf(null to read(null))
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
         refused += what
+        said = e
       }
     }
-    if (!what.namespaced) return emptyMap()
-    return coroutineScope {
+    if (!what.namespaced) throw ListRefusedException(what, said)
+    val answers: Map<String?, T> = coroutineScope {
       namespaces()
         .map { namespace ->
           async {
@@ -130,6 +140,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
         .filterNotNull()
         .toMap()
     }
+    if (answers.isEmpty()) throw ListRefusedException(what, said)
+    return answers
   }
 
   /** The items of [what] the credentials may read: the whole list, or those of each namespace one after the other. */

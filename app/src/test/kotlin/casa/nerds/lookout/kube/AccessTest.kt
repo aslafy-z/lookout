@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -135,7 +137,8 @@ class AccessTest {
     }
     val kube = client("media")
     assertEquals(1, kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) }.size)
-    assertEquals(emptyList<IndexedObject>(), kube.access.list(Listed("", "secrets")) { kube.listMetadata(ResourceTypes.forKind("Secret")!!, it) })
+    val refused = runCatching { kube.access.list(Listed("", "secrets")) { kube.listMetadata(ResourceTypes.forKind("Secret")!!, it) } }.exceptionOrNull()
+    assertEquals("no namespace may list secrets: refused, not empty", Listed("", "secrets"), (refused as ListRefusedException).what)
     // Whether pods were tried across the cluster first depends on the access review answering in
     // time, which a loaded host does not promise; the secrets are what this test is about.
     val secrets = asked.filter { "secrets" in it }
@@ -145,18 +148,38 @@ class AccessTest {
   }
 
   @Test
-  fun nodesTheCredentialsMayNotListAreLeftOutWithoutAFailure() = runTest {
+  fun nodesTheCredentialsMayNotListAreRefusedNotEmpty() = runTest {
     serve { null }
     val kube = client("media")
-    assertEquals(emptyList<KubeNode>(), kube.access.list(Listed.NODES) { kube.listNodes().items })
+    val e = runCatching { kube.access.list(Listed.NODES) { kube.listNodes().items } }.exceptionOrNull()
+    assertEquals(Listed.NODES, (e as ListRefusedException).what)
+    assertEquals(FailureKind.FORBIDDEN, ReadFailure.of(e).kind)
     assertEquals("no node list is sent, and none per namespace", emptyList<String>(), asked.toList())
   }
 
   @Test
-  fun credentialsWithoutANamespaceReadNothingAndDoNotFail() = runTest {
+  fun aClusterWideListRefusedWithA403IsRefusedNotEmpty() = runTest {
+    // The review cannot tell: the list is tried, and its 403 is what the cluster says.
+    serve(reviewsWork = false) { null }
+    val kube = client("media")
+    val e = runCatching { kube.access.list(Listed.NODES) { kube.listNodes().items } }.exceptionOrNull()
+    assertTrue(e is ListRefusedException)
+    assertEquals(listOf("GET /api/v1/nodes"), asked.map { it.substringBefore('?') })
+  }
+
+  @Test
+  fun aListEveryNamespaceRefusesIsRefusedNotEmpty() = runTest {
+    serve { null }
+    val kube = client("media", "shop")
+    val e = runCatching { kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } }.exceptionOrNull()
+    assertEquals(Listed.PODS, (e as ListRefusedException).what)
+  }
+
+  @Test
+  fun credentialsWithoutANamespaceAreRefusedEveryNamespacedList() = runTest {
     serve { null }
     val kube = client()
-    assertEquals(emptyList<PodSummary>(), kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) })
+    assertTrue(runCatching { kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } }.exceptionOrNull() is ListRefusedException)
     assertEquals(AccessView(everyNamespace = false, namespaces = emptyList(), nodes = false), kube.access.view())
   }
 

@@ -160,12 +160,6 @@ class EventsFeed(
             }
         publish(done = true)
         backoff = 1_000L
-        if (known.isEmpty()) {
-          // Credentials that may read the events of no namespace: nothing to watch, asked again later.
-          delay(NOTHING_TO_WATCH)
-          versions = null
-          continue
-        }
         val kube = client()
         // A watch the server closed ends them all, so every one starts again from where it was.
         known.map { (namespace, version) -> kube.watchEvents(version, namespace).map { namespace to it }.onCompletion { e -> if (e == null) throw WatchClosed() } }.merge().collect { (namespace, event) ->
@@ -218,8 +212,6 @@ class EventsFeed(
   companion object {
     private const val STOP_AFTER = 5_000L
 
-    /** How long the feed waits before it asks again which events it may read, when it may read none. */
-    private const val NOTHING_TO_WATCH = 60_000L
     private const val SAVE_DELAY = 5_000L
     private const val BATCH = 300L
 

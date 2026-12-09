@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NodeMetricsList
 import casa.nerds.lookout.kube.NodeShellPod
@@ -535,8 +536,8 @@ class ClusterData(
   /**
    * What the credentials in use may list: everything, or some namespaces only, with or without
    * the nodes. The lists below are narrowed the same way (`KubeClient.access`): one a cluster
-   * refuses as a whole is read in each namespace the credentials may read, and is empty when
-   * there is none, without a failure.
+   * refuses as a whole is read in each namespace the credentials may read, and fails as refused
+   * ([casa.nerds.lookout.kube.ListRefusedException], [FailureKind.FORBIDDEN]) when there is none.
    */
   val access: Resource<AccessView> = Resource(scope, queue, poll = SLOW_POLL) { kube().access.view() }
 
@@ -549,7 +550,7 @@ class ClusterData(
     val _ = runCatching { events.refresh() }
   }
 
-  /** The nodes, or none when the credentials may not list them. */
+  /** The nodes; refused ([FailureKind.FORBIDDEN]) when the credentials may not list them. */
   val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
 
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
@@ -564,7 +565,21 @@ class ClusterData(
   val shortWorkloads: Resource<List<ReplicaCount>> =
     Resource(scope, queue, poll = WORKLOAD_POLL) {
       val kube = kube()
-      val counts = coroutineScope { Replicas.PLURALS.map { (kind, plural) -> async { kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) } } }.awaitAll() }.flatten().filter { it.short }
+      // A kind the credentials may not list has nothing to add; the others still count.
+      val counts =
+        coroutineScope {
+            Replicas.PLURALS.map { (kind, plural) ->
+              async {
+                try {
+                  kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) }
+                } catch (_: ListRefusedException) {
+                  emptyList()
+                }
+              }
+            }.awaitAll()
+          }
+          .flatten()
+          .filter { it.short }
       val (deployments, others) = counts.partition { it.workload.kind == "Deployment" }
       val read =
         coroutineScope {

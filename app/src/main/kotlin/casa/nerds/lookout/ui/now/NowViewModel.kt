@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
@@ -289,7 +291,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
               var failing = false
-              combine(data.nodes.state, data.pods.state) { n, p -> n.error != null || p.error != null }.distinctUntilChanged().collect { now ->
+              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.distinctUntilChanged().collect { now ->
                 val back = failing && !now
                 failing = now
                 if (back) data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
@@ -365,7 +367,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       failedMeanwhile = false
     }
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e ->
+      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) }.distinctUntilChanged().collect { e ->
         if (e != null && current().saved.isNotEmpty()) failedMeanwhile = true
         update { it.copy(problem = e) }
       }
@@ -419,12 +421,16 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     launch {
-      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { n ->
+      // Nodes the credentials may not list are none for the items, and their tile says so instead of a count.
+      data.nodes.state.mapNotNull { l -> NowRefusals.nodes(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
         nodes = n
-        update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }, nodes = n.size)) }
+        update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }.takeUnless { refused }, nodes = n.size.takeUnless { refused }).refusing(NowTile.NODES, refused)) }
         reassess()
       }
     }
+    launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
+    launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
+    launch { data.access.state.mapNotNull { it.value?.limited }.distinctUntilChanged().collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } } }
     launch {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
@@ -542,7 +548,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           coroutineScope {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
+            if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
             if (ceph) launch { followCeph(data, update) }
+            if (ceph) launch { followRefusal(data.cephClusters.state, NowTile.CEPH, update) }
             if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead).read(NowPart.CERTIFICATES) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items).read(NowPart.DATABASES) } } }
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }
@@ -629,6 +637,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
   }
+
+  /** Marks [tile] refused while [state] is a list the credentials may not read. */
+  private suspend fun followRefusal(state: Flow<Loaded<*>>, tile: NowTile, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) =
+    state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(tile, r)) } }
 
   private suspend fun followCeph(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->

@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -124,6 +125,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     private fun kindOf(chain: List<Throwable>): FailureKind {
       for (c in chain) {
         when (c) {
+          is ListRefusedException -> return FailureKind.FORBIDDEN
           is KubeApiException ->
             return when {
               c.code == 401 -> FailureKind.CREDENTIALS

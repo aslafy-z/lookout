@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -99,6 +100,14 @@ class NowWidgetModelTest {
     assertEquals(0, model.count)
     assertEquals(0, model.failing)
     assertTrue(model.items.isEmpty())
+  }
+
+  @Test
+  fun nothingFoundWhereTheCredentialsMayNotReadEverythingIsNotQuiet() {
+    assertFalse(one(snapshot(emptyList()), emptyMap(), namesHidden = false).limited)
+    val limited = one(snapshot(emptyList(), summary = NowSummary(refused = setOf(NowTile.NODES), limited = true)), emptyMap(), namesHidden = false)
+    assertEquals(0, limited.count)
+    assertTrue(limited.limited)
   }
 
   @Test

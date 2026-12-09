@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
@@ -22,9 +23,13 @@ object HelmReads {
    * No scope at all means the list was refused everywhere.
    */
   private suspend fun stored(kube: KubeClient, storage: HelmStorage, limit: Int? = null): Map<String?, List<HelmStored>> =
-    kube.access.perScope(Listed("", storage.plural)) { namespace ->
-      val query = "?labelSelector=" + java.net.URLEncoder.encode(Helm.SELECTOR, "UTF-8") + "&resourceVersion=0" + (limit?.let { "&limit=$it" } ?: "")
-      kube.get(KubeClient.collection("/api/v1", storage.plural, namespace) + query, HelmStoredList.serializer(), mapOf("Accept" to METADATA)).items
+    try {
+      kube.access.perScope(Listed("", storage.plural)) { namespace ->
+        val query = "?labelSelector=" + java.net.URLEncoder.encode(Helm.SELECTOR, "UTF-8") + "&resourceVersion=0" + (limit?.let { "&limit=$it" } ?: "")
+        kube.get(KubeClient.collection("/api/v1", storage.plural, namespace) + query, HelmStoredList.serializer(), mapOf("Accept" to METADATA)).items
+      }
+    } catch (_: ListRefusedException) {
+      emptyMap()
     }
 
   /** Whether the cluster holds a release, asking for one object of each storage at most. */

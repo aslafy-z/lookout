@@ -17,8 +17,12 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -86,9 +90,20 @@ object NowRefresh {
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
     data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
-    val nodes = data.nodes.fresh(start)
+    // Nodes the credentials may not list leave the pods to look at; their tile says so.
+    val nodesRefused = NowRefusals.refused(data.nodes.state.value)
+    val nodes = if (nodesRefused) emptyList<KubeNode>() else data.nodes.fresh(start)
     val lines = data.pods.fresh(start).map { it.asPod() }
-    val warnings = async { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }
+    val limited = async { runCatching { data.call(Priority.BACKGROUND) { it.access.view() }.limited }.getOrDefault(false) }
+    // Null when the credentials may not read events in any namespace.
+    val warnings =
+      async {
+        try {
+          data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } }
+        } catch (_: ListRefusedException) {
+          null
+        }
+      }
     val whole =
       Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
     val failed = mutableSetOf<IntegrationKind>()
@@ -125,11 +140,12 @@ object NowRefresh {
     val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+    val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
     NowReads(
       nodes = nodes,
       pods = Attention.withDetails(lines, detailed),
       cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
-      warnings = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>()),
+      warnings = warned.orEmpty(),
       claims = data.pendingClaims.state.value.value.orEmpty(),
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
@@ -147,6 +163,8 @@ object NowRefresh {
       velero = velero.await(),
       kopiur = kopiur.await(),
       failed = failed,
+      refused = setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.WARNINGS.takeIf { warned == null }),
+      limited = limited.await(),
     )
   }
 

@@ -33,6 +33,9 @@
     <string name="now_not_read">Cluster not read</string>
     <string name="now_talos_answers">Talos answers: Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
+    <string name="now_quiet_limited">Nothing found in what you may read</string>
+    <string name="now_limited_open">These credentials may not read everything: see the cluster\'s access</string>
+    <string name="now_tile_not_allowed">Not allowed</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
         <item quantity="other">%1$d things need you</item>
@@ -253,6 +256,7 @@
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
     <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_list_refused">%1$s may not be listed with these credentials</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_problem_open">Open the cluster page</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>

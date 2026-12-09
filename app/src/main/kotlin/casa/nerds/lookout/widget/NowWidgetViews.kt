@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.text.resolve
 import java.time.Duration
 import java.time.Instant
@@ -105,7 +106,7 @@ object NowWidgetViews {
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
-    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(R.string.now_quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
+    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(if (model.limited) R.string.now_quiet_limited else R.string.now_quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
     if (size == WidgetSize.LARGE) {
       if (single != null) tiles(res, views, single.summary ?: NowSummary()) else clusterTiles(res, views, model.clusters)
     }
@@ -184,16 +185,19 @@ object NowWidgetViews {
     val alerts = m.firingAlerts
     val tiles =
       listOf(
-        fraction(m.nodesReady, m.nodes) to res.getQuantityString(R.plurals.now_tile_machines, m.nodes ?: 0),
-        fraction(m.podsRunning, m.pods) to res.getQuantityString(R.plurals.now_tile_pods, m.pods ?: 0),
+        allowed(res, m, NowTile.NODES) { fraction(m.nodesReady, m.nodes) } to res.getQuantityString(R.plurals.now_tile_machines, m.nodes ?: 0),
+        allowed(res, m, NowTile.PODS) { fraction(m.podsRunning, m.pods) } to res.getQuantityString(R.plurals.now_tile_pods, m.pods ?: 0),
         if (alerts != null) "$alerts" to res.getQuantityString(R.plurals.now_tile_alerts, alerts)
-        else (m.warningsLastHour?.toString() ?: PENDING) to res.getQuantityString(R.plurals.now_tile_warnings, m.warningsLastHour ?: 0),
+        else allowed(res, m, NowTile.WARNINGS) { m.warningsLastHour?.toString() ?: PENDING } to res.getQuantityString(R.plurals.now_tile_warnings, m.warningsLastHour ?: 0),
       )
     tiles.zip(TILES).forEach { (tile, ids) ->
       views.setTextViewText(ids.first, tile.first)
       views.setTextViewText(ids.second, tile.second)
     }
   }
+
+  /** A tile's value, or that its list may not be read. */
+  private fun allowed(res: Resources, m: NowSummary, tile: NowTile, value: () -> String): String = if (tile in m.refused) res.getString(R.string.now_tile_not_allowed) else value()
 
   private fun RemoteViews.count(id: Int, text: String) {
     setViewVisibility(rowOf(id), View.VISIBLE)

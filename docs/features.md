@@ -1596,9 +1596,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and a watch per namespace) and the object pages show what those
   namespaces hold, with no failure line for the rest. A
   `SelfSubjectRulesReview` per namespace tells which kinds it lets list, so
-  the others are not asked. Kinds without a namespace the credentials cannot
-  list (nodes, namespaces, storage classes) are left out: Machines says once
-  that nodes cannot be listed. The cluster page says in one line, under
+  the others are not asked. A list refused as a whole, a kind without a
+  namespace (nodes, namespaces, storage classes) or one no namespace lets
+  read, is refused, never empty: its read fails as not allowed, as any
+  page that reads it says. Machines says once that nodes cannot be listed.
+  On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
+  says "Not allowed" in place of a count; with limited access an empty Now
+  says "Nothing found in what you may read", never "Nothing needs you", and
+  a line under it opens the cluster page. The widget does the same for its
+  headline and its tiles. The cluster page says in one line, under
   Access, that the access is limited and to which namespaces, with a field
   to add a namespace and Remove on each added one; the list is kept per
   cluster. The section does not show for credentials that can list
