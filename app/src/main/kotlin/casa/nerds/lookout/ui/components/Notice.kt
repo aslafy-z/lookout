@@ -36,9 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -322,13 +322,13 @@ private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
         }
         // What unfolds is there to see: the chevron says the strip opens.
         FoldChevron(open, describe = false)
-        if (besides) TextButton(run.getValue(first!!)) { Text(first.label(n)) }
+        first?.takeIf { besides }?.let { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } }
       }
       if (!open && stacked && first != null) {
         Box(Modifier.padding(start = 44.dp, end = 12.dp, bottom = 4.dp)) { Fixes(n, listOf(first), run, buttons = false) }
       }
       if (open && (n.parts.isNotEmpty() || n.detail != null || shown.isNotEmpty())) {
-        val most = (LocalConfiguration.current.screenHeightDp * UNFOLDED_SHARE).dp
+        val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * UNFOLDED_SHARE).toDp() }
         Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = 44.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           if (n.parts.isNotEmpty()) Parts(n)
           n.detail?.let { TechnicalDetails(it.text()) }
@@ -362,7 +362,7 @@ private fun FoldedReason(n: Notice, now: Instant) {
 /** From this font scale the first fix of a folded strip goes under its words: beside them it would leave the time no room. */
 private const val STACKED_FONT = 1.5f
 
-/** The share of the screen's height the unfolded part of a strip takes at most before it scrolls. */
+/** The share of the window's height the unfolded part of a strip takes at most before it scrolls. */
 private const val UNFOLDED_SHARE = 0.4f
 
 /** A part of a page, in its host's container: the same slots on the host's edge, no box of its own. */

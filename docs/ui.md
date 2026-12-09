@@ -835,16 +835,18 @@ none of them is read from another:
 A failed read becomes a notice in one place, `FailureKind.toNotice()` and
 `ReadFailure.toNotice()`: the way or the server failing (offline, a name
 that does not resolve, refused, no answer, a 5xx, a failure of no known
-kind) is **amber** and passes by itself, with Retry; credentials, a client
-or server certificate, a sign-in or a handshake refused are **red** until a
-person imports a new config or signs in, with Cluster settings, Sign in or
-Talos settings and no Retry; a role that may not read something is **gray**,
-a fact of the credentials rather than a fault, with See access. A page that
-timed out is amber. The title is short and natural ("Connection timed out",
-"Access denied", "Credentials refused"), the body is the kind's sentence
-with its next step, and what the server or the client said is kept whole
-as the technical details. A failure of no known kind keeps its own words as
-the body.
+kind) is **amber** and passes by itself, with Retry, and Cluster settings
+too when nothing answers at the address or the name does not resolve (the
+address may be wrong); credentials, a client or server certificate, a
+sign-in or a handshake refused are **red** until a person imports a new
+config or signs in, with Cluster settings, Sign in or Talos settings and
+no Retry; a role that may not read something is **gray**, a fact of the
+credentials rather than a fault, with See access. A page that timed out is
+amber. The title is short and natural ("Connection timed out", "Access
+denied", "Credentials refused"), the body is the kind's sentence with its
+next step, and what the server or the client said is kept whole as the
+technical details. A failure of no known kind keeps its own words as the
+body.
 
 **The anatomy**, in this order, each slot only when there is something to
 put in it: the icon; the title, with the age beside it for stale content;
@@ -870,7 +872,7 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
   reason, a chevron, and the first fix at its end, or under the words from
   a font scale of 1.5. A tap on the strip unfolds the whole reason, the
   details and every fix under it, in a part that scrolls past 40 % of the
-  screen's height so the content keeps room; the details are outside the
+  window's height so the content keeps room; the details are outside the
   tapped line, so they stay selectable. Stale content is told from the
   first failed refresh and keeps what it shows. The strip slides in and
   out, so the rows under it do not jump when a read fails or passes again.
