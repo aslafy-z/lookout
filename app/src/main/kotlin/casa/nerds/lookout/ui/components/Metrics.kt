@@ -57,6 +57,7 @@ import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Cause
 import androidx.compose.runtime.mutableStateMapOf
+import casa.nerds.lookout.data.problem
 
 /** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
 @Composable
@@ -127,7 +128,8 @@ internal data class PanelNotices(val shared: List<Notice>, val covered: Set<Stri
 internal fun panelNotices(byChart: Map<String, Notice>): PanelNotices {
   val placed = place(byChart.map { (key, notice) -> Report(listOf(PANEL, key), notice) })
   val shared = placed.filter { it.covered.isNotEmpty() }
-  return PanelNotices(shared.map { it.notice }, shared.flatMap { p -> p.covered.map { it.last() } }.toSet())
+  // Told by the panel, a part of the page: inline, whatever the depth it was placed at.
+  return PanelNotices(shared.map { it.notice.copy(scope = Scope.SECTION) }, shared.flatMap { p -> p.covered.map { it.last() } }.toSet())
 }
 
 private const val PANEL = "panel"
@@ -146,8 +148,9 @@ private val LocalWindowPicked = compositionLocalOf { false }
 /**
  * The window to look back over (1 h at first), [charts] for it, then where the numbers come
  * from. The window is a choice about the charts, so it stays with them. When the store does not
- * answer, the panel says so on one line with Retry: the charts with nothing to draw leave, and
- * the ones already drawn stay as they were last read.
+ * answer, the panel says so once, as a notice with Retry: the charts with nothing to draw leave,
+ * and the ones already drawn stay as they were last read. What several charts share (one store,
+ * one failure) the panel tells once too, above them ([panelNotices]).
  */
 @Composable
 private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
@@ -260,9 +263,9 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
   ) { history ->
     val counts = history.bars
     when {
-      counts == null -> MetricsStatus(stringResource(R.string.metrics_restarts_unknown, sinceStart), problem = false)
-      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, window.label), problem = false)
-      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, window.label), problem = false)
+      counts == null -> MetricsStatus(stringResource(R.string.metrics_restarts_unknown, sinceStart))
+      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, window.label))
+      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, window.label))
       else -> {
         Text(stringResource(R.string.metrics_restarts_scale, span(window.step(bars)), window.label), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
         BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, window.label))
@@ -280,25 +283,27 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
   val matcher = Prom.claimMatcher(claims)
   val used = Prom.volumeUsed(namespace, matcher)
   val capacity = Prom.volumeCapacity(namespace, matcher)
+  val key = "volumes|${window.name}|$used"
   val read =
-    rememberMetric("volumes|${window.name}|$used") { prom ->
+    rememberMetric(key) { prom ->
       coroutineScope {
         val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT) }
         val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT) }
         MetricShapes.volumeFills(claims, usedSeries.await(), capacitySeries.await())
       }
     }
+  val covered = toldByPanel(key, read.notice)
   val fills = read.answer
   if (fills == null) {
-    if (!read.hidden) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
+    if (!read.hidden) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status(covered) }
     return
   }
-  fills.forEach { fill ->
+  fills.forEachIndexed { i, fill ->
     val title = stringResource(R.string.metrics_volume, fill.claim)
     val now = fill.now
     ChartCard(title, now?.let(::percent), warn = fill.warn) {
       if (now == null) {
-        MetricsStatus(stringResource(R.string.metrics_volume_none, window.label), problem = false)
+        MetricsStatus(stringResource(R.string.metrics_volume_none, window.label))
       } else {
         val sizes = stringResource(R.string.metrics_volume_sizes, bytes(fill.used ?: 0.0), bytes(fill.capacity ?: 0.0))
         val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
@@ -313,7 +318,8 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
           ceiling = 100.0,
         )
       }
-      read.Status()
+      // One read for every claim: its notice is told once, under the first.
+      read.Status(covered || i > 0)
     }
   }
 }
@@ -348,6 +354,18 @@ internal fun metricLine(answered: Boolean, failed: Boolean, noCluster: Boolean, 
     else -> MetricLine.NONE
   }
 
+/**
+ * Why a chart whose [line] is that is not current, from the read's [error]: the failure in place
+ * of a chart never drawn, dated by [readAt] over one drawn before; none while it reads, is
+ * current, or the panel tells a store that is down. [store] names where the failure comes from.
+ */
+internal fun chartNotice(line: MetricLine, error: ReadFailure?, readAt: Long, store: Source?): Notice? =
+  when (line) {
+    MetricLine.FAILED -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)
+    MetricLine.STALE -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)?.stale(Instant.ofEpochMilli(readAt))
+    else -> null
+  }
+
 /** What one read of the metrics last answered, and the one line that tells its state ([metricLine]). */
 private class MetricState<T : Any>(
   val answer: T?,
@@ -369,12 +387,7 @@ private class MetricState<T : Any>(
 
   /** Why the chart is not current: in place of its chart, or over it when it was drawn before. */
   val notice: Notice?
-    get() =
-      when (line) {
-        MetricLine.FAILED -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)
-        MetricLine.STALE -> error?.toNotice(Scope.SECTION, txt(R.string.metrics_not_read), store)?.stale(Instant.ofEpochMilli(readAt))
-        else -> null
-      }
+    get() = chartNotice(line, error, readAt, store)
 
   /** Reading, or why the metrics cannot be reached; once [answer] is there, only that it may be old. [covered]: the panel tells why. */
   @Composable
@@ -435,28 +448,36 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
 @Composable
 private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
-  // The panel gathers what its charts say, so a problem they share is told once.
-  val panel = LocalPanelReads.current
-  val notice = read.notice
-  if (panel != null) {
-    DisposableEffect(panel, key, notice) {
-      if (notice != null) panel.notices[key] = notice else panel.notices.remove(key)
-      onDispose { panel.notices.remove(key) }
-    }
-  }
+  val covered = toldByPanel(key, read.notice)
   if (read.hidden) return
   ChartCard(title, read.answer?.let(value)) {
     read.answer?.let { chart(it) }
-    read.Status(covered = key in LocalCovered.current)
+    read.Status(covered)
   }
 }
 
+/**
+ * Gives the panel the [notice] of the chart [key], so a problem its charts share is told once,
+ * and says whether the panel tells it for this chart: another chart has the same problem. That
+ * is known here at once, before the panel draws its notice on the next frame.
+ */
 @Composable
-private fun MetricsStatus(text: String, problem: Boolean) {
+private fun toldByPanel(key: String, notice: Notice?): Boolean {
+  val panel = LocalPanelReads.current ?: return false
+  DisposableEffect(panel, key, notice) {
+    if (notice != null) panel.notices[key] = notice else panel.notices.remove(key)
+    onDispose { panel.notices.remove(key) }
+  }
+  val problem = notice?.problem ?: return false
+  return key in LocalCovered.current || panel.notices.any { (k, n) -> k != key && n.problem == problem }
+}
+
+@Composable
+private fun MetricsStatus(text: String) {
   Text(
     text,
     style = MaterialTheme.typography.bodySmall,
-    color = if (problem) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 3,
     overflow = TextOverflow.Ellipsis,
     modifier = Modifier.padding(top = 8.dp),
