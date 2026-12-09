@@ -240,7 +240,8 @@ of the navigation bar stay as Material draws them.
   previous run, older lines or the recent lines a Talos log replays when its
   stream opens or opens again (its first batch, then until they stop coming
   for a second, 10 s at most on a slow link), and none with the system's
-  animations off.
+  animations off. A busy Talos source that never pauses for a second stays
+  untinted for its first 10 s.
 - A card inside a card, a card around one row.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
