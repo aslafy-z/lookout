@@ -67,6 +67,7 @@ import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.DockControls
 import casa.nerds.lookout.navigation.LargeScreenSceneStrategy
+import casa.nerds.lookout.navigation.ListAnchor
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.LocalRestOffers
@@ -243,7 +244,14 @@ fun LookoutApp() {
     Navigation(
       screen,
       current,
-      onTab = { tab -> if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
+      onTab = { tab ->
+        when {
+          // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
+          screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
+          tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
+          else -> open(tab)
+        }
+      },
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
       onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
