@@ -28,15 +28,16 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
     val tail =
       LiveTail(
         scope.backgroundScope,
-        open = { _, since ->
+        open = { _, since, answered ->
           sinces += since
+          if (answers) answered()
           Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow()
         },
         ended = { _, broke -> end ?: TailEnd.Closed.takeIf { closedEnds && broke == null } },
@@ -54,7 +55,7 @@ class LiveTailTest {
     runCurrent()
     f.opens[0].send(line(1, "a"))
     f.opens[0].send(line(2, "b"))
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     f.opens[0].close(IOException("Software caused connection abort"))
     runCurrent()
     assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
@@ -63,7 +64,7 @@ class LiveTailTest {
     // The server sends again from the second of the last line shown.
     f.opens[1].send(line(2, "b"))
     f.opens[1].send(line(3, "c"))
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertEquals(listOf("a", "b", "c"), f.screen.map { it.text })
     assertEquals(TailState.Live, f.tail.states.value["web"])
     assertEquals(1, f.tail.reconnected.value?.away)
@@ -84,7 +85,7 @@ class LiveTailTest {
     f.tail.reopen(all = false)
     assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
     runCurrent()
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertEquals(TailState.Live, f.tail.states.value["web"])
   }
 
@@ -108,7 +109,7 @@ class LiveTailTest {
     val f = Fixture(this, t0)
     f.tail.start(listOf("a", "b"))
     runCurrent()
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     f.tail.stop()
     runCurrent()
     // Closed on purpose: no state turns to a failure, nothing is opened meanwhile.
@@ -119,7 +120,7 @@ class LiveTailTest {
     assertTrue(f.tail.states.value.values.all { it is TailState.Reconnecting })
     runCurrent()
     assertEquals(4, f.opens.size)
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertTrue(f.tail.states.value.values.all { it == TailState.Live })
     assertEquals(0, f.tail.reconnected.value?.away)
   }
@@ -173,7 +174,7 @@ class LiveTailTest {
     f.tail.start(listOf("web"))
     runCurrent()
     f.opens[0].send(line(1, "a"))
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     // The stream hangs on the network that went away: it never fails by itself.
     f.tail.reopen(all = true, force = true)
     runCurrent()
@@ -181,9 +182,24 @@ class LiveTailTest {
     assertEquals(t0.plusSeconds(1), f.sinces[1])
     f.opens[1].send(line(1, "a"))
     f.opens[1].send(line(5, "b"))
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertEquals(listOf("a", "b"), f.screen.map { it.text })
     assertEquals(TailState.Live, f.tail.states.value["web"])
+  }
+
+  @Test
+  fun aStreamWhoseServerDoesNotAnswerIsNotTakenAsBack() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // The network went away: the new connection hangs and never answers.
+    f.answers = false
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    advanceTimeBy(30_000)
+    assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
+    assertNull(f.tail.reconnected.value)
   }
 
   @Test
@@ -221,6 +237,8 @@ class LiveTailTest {
     val live = mapOf("a" to TailState.Live, "b" to TailState.Live)
     assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, null, now))
     assertEquals(TailStatus.Paused(42), tailStatus(live, true, 42, t0, null, now))
+    // Paused and down: the row says down, so a paused log is never taken for a broken one, or the reverse.
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), true, 3, t0, null, now))
     assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(1), 2), now))
     assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(10), 2), now))
     val oneDown = mapOf("a" to TailState.Live, "b" to TailState.Ended(TailEnd.Deleted))

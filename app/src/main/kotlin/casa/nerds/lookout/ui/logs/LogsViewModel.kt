@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -309,7 +311,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     LiveTail(
       viewModelScope,
       open = ::openStream,
-      ended = { pod, _ -> podEnd(pod) },
+      // A stream the network broke says nothing of its pod; one that closed, or that the API server refused, may have ended with it.
+      ended = { pod, broke -> if (broke is IOException && broke !is KubeApiException) null else withTimeoutOrNull(END_CHECK_MS) { podEnd(pod) } },
       describe = app::failure,
       shown = ::shownOf,
       deliver = ::deliver,
@@ -599,14 +602,14 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     return (s.lines + s.held).filter { it.source == source }
   }
 
-  /** The live stream of [pod] from [since] (from now without), its lines parsed off the main thread. */
-  private fun openStream(pod: String, since: Instant?): Flow<LogLine> {
+  /** The live stream of [pod] from [since] (from now without), its lines parsed off the main thread; [answered] when the server took it. */
+  private fun openStream(pod: String, since: Instant?, answered: () -> Unit): Flow<LogLine> {
     val s = _state.value
     val tagged = s.pods.size > 1
     return flow {
       // A followed stream holds its connection open, so it does not take a turn in the queue.
       val c = (data ?: refuse(txt(R.string.error_no_cluster))).kube()
-      emitAll(c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) })
+      emitAll(c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since, answered = answered).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) })
     }.flowOn(Dispatchers.Default)
   }
 
@@ -640,6 +643,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
     const val TAIL = 500
     const val MAX_LINES = 2_000
+
+    /** How long the read that tells whether a pod's stream ended may take before it is opened again anyway. */
+    const val END_CHECK_MS = 5_000L
 
     /** How many lines a history holds on screen: ten pages. */
     const val HISTORY_LINES = 5_000

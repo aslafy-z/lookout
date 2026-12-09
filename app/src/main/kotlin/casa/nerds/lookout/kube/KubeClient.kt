@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import okhttp3.ConnectionPool
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
@@ -253,13 +254,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
    * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
    * second, so lines of that second come again).
    */
-  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
+  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
     launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
+          answered()
           val source = response.body.source()
           while (true) send(source.readUtf8Line() ?: break)
         }
@@ -325,7 +327,12 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun watchEvents(resourceVersion: String?, namespace: String? = null): Flow<WatchEvent<KubeEvent>> =
     watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer())
 
-  private val watchHttp: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
+  /**
+   * For streams that stay open (watches, followed logs): no read timeout, and a ping that fails a
+   * connection the network left without a word, so its streams break and are opened again. Its
+   * connections are its own: one made by the other reads would not be pinged.
+   */
+  private val watchHttp: OkHttpClient = http.newBuilder().connectionPool(ConnectionPool()).readTimeout(0, TimeUnit.SECONDS).pingInterval(STREAM_PING_SECONDS, TimeUnit.SECONDS).build()
 
   private fun request(path: String, headers: Map<String, String> = emptyMap()) =
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
@@ -337,6 +344,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
      * hold the threads every read needs; the screens that open streams cap how many they open.
      */
     private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
+    /** How often an open stream's connection is pinged: one that does not answer fails within twice this. */
+    private const val STREAM_PING_SECONDS = 15L
 
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {

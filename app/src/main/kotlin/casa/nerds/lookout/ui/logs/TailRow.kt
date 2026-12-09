@@ -55,12 +55,17 @@ const val RECONNECTED_MS = 5_000L
 
 /**
  * The row of a live log: what its streams ([states], one per source) do now, [paused] by a
- * person with [held] lines waiting, a reconnect that came through within [RECONNECTED_MS] of
- * [now]. Null when nothing streams (a history, a previous run).
+ * person with [held] lines waiting (while the streams flow), a reconnect that came through
+ * within [RECONNECTED_MS] of [now]. Null when nothing streams (a history, a previous run).
  */
 fun tailStatus(states: Map<String, TailState>, paused: Boolean, held: Int, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant): TailStatus? {
   if (states.isEmpty()) return null
-  if (paused) return TailStatus.Paused(held)
+  val streams = streamStatus(states, lastLineAt, reconnected, now)
+  // Paused says so while the streams flow; a stream that is down says so even then, so the two are never mistaken.
+  return if (paused && (streams is TailStatus.Live || streams is TailStatus.Reconnected)) TailStatus.Paused(held) else streams
+}
+
+private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant): TailStatus {
   val all = states.values
   if (all.all { it == TailState.Live }) {
     return if (reconnected != null && Duration.between(reconnected.at, now).toMillis() < RECONNECTED_MS) TailStatus.Reconnected(reconnected.away) else TailStatus.Live(lastLineAt)

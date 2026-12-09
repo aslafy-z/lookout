@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.batched
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -106,7 +107,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 
 /**
  * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
- * open by itself: a stream that ends or breaks ([ended] is told how) is asked whether its source is over,
+ * open by itself, healthy once its server answers ([open]'s `answered`, or a first line): a stream that
+ * ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
  * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
@@ -115,7 +117,7 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  */
 class LiveTail(
   private val scope: CoroutineScope,
-  private val open: (source: String, since: Instant?) -> Flow<LogLine>,
+  private val open: (source: String, since: Instant?, answered: () -> Unit) -> Flow<LogLine>,
   private val ended: suspend (source: String, broke: Throwable?) -> TailEnd?,
   private val describe: (Throwable) -> ReadFailure,
   private val shown: (source: String) -> List<LogLine>,
@@ -215,10 +217,21 @@ class LiveTail(
           try {
             coroutineScope {
               var caughtUp = 0
-              // A stream open for a moment without breaking is healthy; what came meanwhile is what it missed.
+              // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
+              val answered = CompletableDeferred<Unit>()
+              // A first opening that answers with nothing for a while ends the log's wait for lines.
+              val quiet =
+                if (reopening) null
+                else
+                  launch {
+                    delay(HEALTHY_MS)
+                    _settled.value = true
+                  }
               val settling =
                 launch {
-                  delay(HEALTHY_MS)
+                  answered.await()
+                  delay(SETTLE_MS)
+                  quiet?.cancel()
                   resume.settle().forEach { incoming.send(it) }
                   healthy = true
                   _settled.value = true
@@ -226,13 +239,15 @@ class LiveTail(
                   if (reopening) cameBack(source, caughtUp) else set(source, TailState.Live)
                   reopening = false
                 }
-              open(source, since).collect { line ->
+              open(source, since) { answered.complete(Unit) }.collect { line ->
+                answered.complete(Unit)
                 for (shownLine in resume.take(line)) {
                   if (!healthy) caughtUp++
                   incoming.send(shownLine)
                 }
               }
               settling.cancel()
+              quiet?.cancel()
               resume.settle().forEach { incoming.send(it) }
             }
           } catch (e: CancellationException) {
@@ -290,8 +305,11 @@ class LiveTail(
     /** How many times a broken stream is opened again before it is told as failed: about half a minute. */
     const val ATTEMPTS = 5
 
-    /** How long a stream stays open without breaking before it counts as healthy. */
+    /** How long a first opening may answer nothing before the log stops waiting for lines. */
     const val HEALTHY_MS = 2_000L
+
+    /** How long after its server answered a stream counts as healthy: the lines it missed come meanwhile. */
+    const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
   }

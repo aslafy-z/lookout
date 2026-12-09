@@ -65,7 +65,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private val tail =
     LiveTail(
       viewModelScope,
-      open = { _, _ -> lines() },
+      // A Talos stream starts with its replay: its first line says the machine answered.
+      open = { _, _, _ -> lines() },
       // A stream that closes by itself (an empty demo log) is over; one that breaks is opened again.
       ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
       describe = app::failure,
