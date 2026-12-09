@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -39,6 +41,7 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -253,6 +256,9 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     // The keyboard goes before the leave question opens, so the question opens where it stays.
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val keyboardDown by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
     val ask = {
       if (!draft.untouched) {
         keyboard?.hide()
@@ -331,7 +337,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
       }
     }
-    if (leaving) {
+    if (leaving && keyboardDown) {
       PaneDialog(
         onDismissRequest = { leaving = false },
         title = { Text(stringResource(R.string.yaml_leave_title)) },
