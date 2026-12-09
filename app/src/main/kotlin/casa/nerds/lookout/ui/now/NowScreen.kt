@@ -66,6 +66,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -1293,18 +1297,25 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
 
 /**
  * The tap target and the room of a flat row. The row whose page shows beside the list is marked:
- * the same text at the same place, on the selection color.
+ * the same text at the same place, on the selection color drawn behind it, inside the list's
+ * edges with a container's corners, as a [casa.nerds.lookout.ui.components.ListRow] is.
  */
 @Composable
-private fun Modifier.flatRow(nested: Boolean, onClick: () -> Unit): Modifier =
-  if (LocalRowSelected.current) {
-    padding(horizontal = SELECTED_INSET).clip(Corners.inset).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).padding(start = rowStart(nested) - SELECTED_INSET, top = ROW_TOP, bottom = ROW_BOTTOM)
-  } else {
-    clickable(onClick = onClick).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp)
-  }
+private fun Modifier.flatRow(nested: Boolean, onClick: () -> Unit): Modifier {
+  val row = clickable(onClick = onClick).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp)
+  if (!LocalRowSelected.current) return row
+  val fill = MaterialTheme.colorScheme.primaryContainer
+  return drawBehind {
+    val inset = SELECTED_INSET.toPx()
+    drawRoundRect(fill, topLeft = Offset(inset, 0f), size = Size(size.width - inset * 2, size.height), cornerRadius = CornerRadius(SELECTED_CORNER.toPx()))
+  }.then(row)
+}
 
-/** How far the mark of the selected row stands from the edges of the list. */
-private val SELECTED_INSET = 4.dp
+/** How far the mark of the selected row stands from the edges of the list: its glyph sits 8 dp into it. */
+private val SELECTED_INSET = 12.dp
+
+/** The corner of the mark, a container's. */
+private val SELECTED_CORNER = 12.dp
 
 /**
  * The room over and under the text of a flat row. The list sets its items 10 dp apart, which

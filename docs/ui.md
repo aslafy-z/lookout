@@ -425,7 +425,8 @@ the pane shows the shape of a page (header, headline, rows), and a saved
 snapshot fills both panes as it does a phone.
 
 **The row whose page shows** is marked: the selection color
-(`primaryContainer`) at the inset corner for a flat row, a 2 dp `primary`
+(`primaryContainer`) behind a flat row, inside the list's edges and at a
+container's corner as a `ListRow`, its text where it was; a 2 dp `primary`
 outline for a card. Beside a log or a shell the row of what it reads is
 marked (a pod's card on Now for the log of its pod), and in Events the
 newest event of that object only. Beside the page of a machine its card would say the
