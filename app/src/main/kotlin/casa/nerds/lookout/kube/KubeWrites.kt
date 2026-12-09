@@ -349,7 +349,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     }
     val replicas = WorkloadWrites.scaleReplicas(get(path))
-    throw if (replicas != from) ScaleMovedException(replicas, from) else ObjectChangedException()
+    throw if (replicas != from) ScaleMovedException(replicas, from) else TxtException(txt(R.string.write_scale_kept_moving))
   }
 
   /**

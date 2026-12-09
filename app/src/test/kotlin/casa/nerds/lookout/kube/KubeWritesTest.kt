@@ -81,6 +81,18 @@ class KubeWritesTest {
   }
 
   @Test
+  fun aScaleRefusedEveryTimeWhileTheCountStaysIsGivenUpWithoutAMovedCount() = runTest {
+    repeat(3) { n ->
+      server.enqueue(scale(3, "${7 + n}"))
+      server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","code":409,"message":"the object has been modified"}"""))
+    }
+    server.enqueue(scale(3, "10"))
+    val error = runCatching { writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 4), dryRun = false) }.exceptionOrNull()
+    assertEquals("The workload kept changing while the scale was sent: nothing was sent.", (error as TxtException).en())
+    assertEquals(7, server.requestCount)
+  }
+
+  @Test
   fun aScaleFromZeroReadsTheCountTheScaleLeavesOut() = runTest {
     server.enqueue(scale(null, "7"))
     server.enqueue(MockResponse(body = "{}"))
