@@ -243,15 +243,31 @@ class LargeScreenTest {
 
   @Test
   fun whatThePersonDidToThePanesOutlivesTheProcess() {
-    val panes = PaneState(held = "logs" to ListAnchor.FOLDED, dockFraction = 0.3f, dockStrip = true, dockExpanded = false)
+    val panes = PaneState(held = "logs" to ListAnchor.FOLDED, dockFraction = 0.3f, dockStrip = true, dockExpanded = false, dockLog = "log-a")
     val saved = with(PaneState.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(panes) }!!
     val back = PaneState.Saver.restore(saved)!!
     assertEquals("logs" to ListAnchor.FOLDED, back.held)
     assertEquals(0.3f, back.dockFraction!!, 0.0001f)
     assertTrue(back.dockStrip)
     assertFalse(back.dockExpanded)
+    back.dockShows("log-a")
+    assertTrue("the same log after a restart stays a strip", back.dockStrip)
     val fresh = PaneState.Saver.restore(with(PaneState.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(PaneState()) }!!)!!
     assertNull(fresh.held)
     assertNull("opens at its own height until dragged", fresh.dockFraction)
+  }
+
+  @Test
+  fun anotherLogOpensDocked() {
+    val panes = PaneState()
+    panes.dockShows("log-a")
+    panes.dockStrip = true
+    panes.dockShows("log-a")
+    assertTrue("a resize keeps the strip", panes.dockStrip)
+    panes.dockShows("log-b")
+    assertFalse("log B replaced log A in one change", panes.dockStrip)
+    panes.dockExpanded = true
+    panes.dockShows(null)
+    assertFalse("closed, the next one opens docked", panes.dockExpanded)
   }
 }

@@ -16,13 +16,17 @@ import androidx.navigation3.runtime.NavKey
  * ([dockFraction] of the pane area), strip and whole-window states.
  */
 @Stable
-class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = null, dockStrip: Boolean = false, dockExpanded: Boolean = false) {
+class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = null, dockStrip: Boolean = false, dockExpanded: Boolean = false, dockLog: String? = null) {
   /** The anchor the person chose, and the page (as its key prints) it holds beside. */
   var held by mutableStateOf(held)
   /** The share of the height the person dragged the dock to; null until they do: it opens at [casa.nerds.lookout.navigation.dockFraction]. */
   var dockFraction by mutableStateOf(dockFraction)
   var dockStrip by mutableStateOf(dockStrip)
   var dockExpanded by mutableStateOf(dockExpanded)
+
+  /** The log on top of the stack, as its key prints, that the strip and whole-window states are of. */
+  var dockLog: String? = dockLog
+    private set
 
   /** The width of the list as drawn, in pixels; negative before its first frame. */
   val listWidth = Animatable(-1f)
@@ -63,8 +67,13 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = n
       if (target == null) rest.remove(at) else rest[at] = target
     }
 
-  /** The dock closed: the next one opens docked. */
-  fun dockClosed() {
+  /**
+   * [log] (as its key prints, null for none) is on top of the stack: another log, or none, opens
+   * docked; the same one, after a resize or a restart of the process, stays as it was left.
+   */
+  fun dockShows(log: String?) {
+    if (log == dockLog) return
+    dockLog = log
     dockStrip = false
     dockExpanded = false
   }
@@ -78,11 +87,11 @@ class PaneState(held: Pair<String, ListAnchor>? = null, dockFraction: Float? = n
 
     val Saver: Saver<PaneState, Any> =
       listSaver(
-        save = { listOf(it.held?.first, it.held?.second?.name, it.dockFraction, it.dockStrip, it.dockExpanded) },
+        save = { listOf(it.held?.first, it.held?.second?.name, it.dockFraction, it.dockStrip, it.dockExpanded, it.dockLog) },
         restore = {
           val page = it[0] as String?
           val anchor = (it[1] as String?)?.let(ListAnchor::valueOf)
-          PaneState(if (page != null && anchor != null) page to anchor else null, it[2] as Float?, it[3] as Boolean, it[4] as Boolean)
+          PaneState(if (page != null && anchor != null) page to anchor else null, it[2] as Float?, it[3] as Boolean, it[4] as Boolean, it[5] as String?)
         },
       )
   }
