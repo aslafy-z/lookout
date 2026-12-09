@@ -211,10 +211,10 @@ private data class LargeScene(
           }
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // Past a hinge that hides a band of the screen, the page starts where the screen shows again.
-        val hinge = if (anchor == ListAnchor.FULL && screen.foldAt != null) screen.foldGap else 0.dp
+        // Past a hinge that hides a band of the screen, the page starts where the screen shows again,
+        // and after the handle where it stands in the page's pane: no tab or card lies under it.
         Column(
-          Modifier.weight(1f).fillMaxHeight().padding(start = hinge).semantics {
+          Modifier.weight(1f).fillMaxHeight().padding(start = handleGutter(screen, anchor)).semantics {
             isTraversalGroup = true
             traversalIndex = 2f
           }
@@ -262,8 +262,8 @@ private data class LargeScene(
         else -> ListAnchor.COMPACT
       }
     val tapLabel = stringResource(if (tapTo == ListAnchor.COMPACT) R.string.pane_narrower else R.string.pane_wider)
-    // Centred on the divider; on a fold it sits past it, in the right pane: nothing to grab lies on the crease.
-    val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 + screen.foldGap / 2 else 0.dp
+    // Centred on the divider; on a fold it sits past it and past a hinge, in the gutter the page leaves it: nothing to grab lies on the crease.
+    val shift = if (screen.foldAt != null && anchor == ListAnchor.FULL) HANDLE_WIDTH / 2 + screen.foldGap else 0.dp
     val along: Density.(Dp) -> IntOffset = { half -> IntOffset((state.listWidth.value.coerceAtLeast(0f) + (shift - half).toPx()).toInt().coerceAtLeast(0), 0) }
     Box(Modifier.align(Alignment.CenterStart).offset { along(DIVIDER_BAND / 2) }.width(DIVIDER_BAND).fillMaxHeight().then(dragged))
     val wider = screen.anchorBeside(anchor, wider = true).takeIf { it != anchor }
@@ -401,8 +401,6 @@ private data class LargeScene(
   }
 
   private companion object {
-    /** The handle: a target of 48 dp across the divider. */
-    val HANDLE_WIDTH = 48.dp
     val HANDLE_HEIGHT = 96.dp
 
     /** The band along the divider that drags it. */
@@ -416,6 +414,21 @@ private data class LargeScene(
     const val SLIDE_STIFFNESS = 500f
   }
 }
+
+/** The handle: a target of 48 dp across the divider. */
+internal val HANDLE_WIDTH = 48.dp
+
+/**
+ * How far the page beside the list starts from the divider: past a hinge's gap and the handle
+ * where the handle is not centred on the divider (past a fold, or at the edge of a folded list),
+ * so the handle covers no tab or card of the page.
+ */
+internal fun handleGutter(screen: LargeScreen, anchor: ListAnchor): Dp =
+  when {
+    anchor == ListAnchor.FULL && screen.foldAt != null -> screen.foldGap + HANDLE_WIDTH
+    anchor == ListAnchor.FOLDED -> HANDLE_WIDTH
+    else -> 0.dp
+  }
 
 /** What the strip names: the pod or workload of a log, the machine and service of a Talos log. */
 @Composable

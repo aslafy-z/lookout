@@ -282,4 +282,15 @@ class LargeScreenTest {
     panes.dockShows(null)
     assertFalse("closed, the next one opens docked", panes.dockExpanded)
   }
+
+  @Test
+  fun theHandleTakesAGutterOfThePageWhereItIsNotOnTheDivider() {
+    val fold = LargeScreen.of(841.dp, 701.dp, Fold(vertical = true, at = 420.dp, halfOpened = false))
+    assertEquals("past a fold", 48.dp, handleGutter(fold, ListAnchor.FULL))
+    assertEquals("beside a log, on the divider", 0.dp, handleGutter(fold, ListAnchor.COMPACT))
+    assertEquals("at the edge of a folded list", 48.dp, handleGutter(fold, ListAnchor.FOLDED))
+    val hinge = LargeScreen.of(1000.dp, 800.dp, Fold(vertical = true, at = 480.dp, halfOpened = false, gap = 40.dp))
+    assertEquals("past the hinge, then the handle", 88.dp, handleGutter(hinge, ListAnchor.FULL))
+    assertEquals("a tablet", 0.dp, handleGutter(LargeScreen.of(1280.dp, 800.dp), ListAnchor.FULL))
+  }
 }

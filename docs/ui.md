@@ -387,7 +387,9 @@ and Follow are kept, and so are the strip and the whole window.
 
 **On a fold.** A vertical fold with a phone's width on each side is where
 the panes part: *full* and *half* are that one anchor, and the handle
-sits just past the fold, in the right pane. A hinge that hides a band of
+sits just past the fold, in a gutter of its width the right pane leaves
+it, so it covers no tab or card of the page (`handleGutter`); beside a
+folded list the page leaves it the same gutter at the window's edge. A hinge that hides a band of
 the screen (a `FoldingFeature` that occludes) parts them at its two edges:
 the list ends where it starts, the page starts where it ends. The fold is
 measured from the start of the panes, on the right in a right-to-left
