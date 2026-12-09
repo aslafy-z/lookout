@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -84,6 +83,7 @@ import casa.nerds.lookout.ui.machines.CredentialsMark
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.components.KindColumn
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -302,7 +302,7 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
 private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
   ListRow(
     onClick,
-    leading = { Text(stringResource(R.string.search_talos), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(52.dp)) },
+    leading = { KindColumn(stringResource(R.string.search_talos)) },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     val where = if (filter.isEmpty()) stringResource(R.string.search_talos_where, type.group) else stringResource(R.string.search_talos_where_filtered, type.group, filter)
@@ -448,21 +448,21 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
   append(name.substring(r.last + 1))
 }
 
+/**
+ * An object found, pinned or opened lately: its kind in the first column ([KindColumn]), left out
+ * where the search names the one kind listed, then its name and, under it, its namespace and what
+ * else matched.
+ */
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
-  // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
-  val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
   ListRow(
     onClick,
-    leading = if (showKind) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
+    leading = if (showKind) { { KindColumn(kind) } } else null,
     trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {
     Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
-    val where = listOfNotNull(kind.takeIf { showKind && short == null }, namespace, node, hit?.via).joinToString(" · ")
+    val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
     if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
-
-/** The most letters of a short kind name the kind column holds. */
-private const val KIND_COLUMN = 7
