@@ -239,7 +239,13 @@ sealed interface ObjectUiState {
 }
 
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
-class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey) : ViewModel() {
+/**
+ * The page of [key]. [atRest]: the layout opened it beside a list, not the person, so its reads
+ * wait their turn with what is on screen instead of going ahead of the list's own.
+ */
+class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey, atRest: Boolean = false) : ViewModel() {
+
+  private val priority = if (atRest) Priority.VISIBLE else Priority.USER
 
   private val _state = MutableStateFlow<ObjectUiState>(ObjectUiState.Loading)
   val state: StateFlow<ObjectUiState> = _state.asStateFlow()
@@ -398,7 +404,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
           cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
           this@ObjectViewModel.data = data
-          // Opened or pulled by a person: read ahead of background lists.
+          // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
@@ -409,8 +415,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
-          val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
-          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
+          val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
+          val read = data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the

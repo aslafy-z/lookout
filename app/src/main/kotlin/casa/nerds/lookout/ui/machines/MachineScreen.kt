@@ -114,7 +114,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val app = LocalContext.current.applicationContext as LookoutApplication
   val data = rememberClusterData()
   val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
-  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey) }
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val nodePulling by viewModel.pulling.collectAsStateWithLifecycle()
   val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
@@ -132,7 +133,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
-  val atRest = LocalPane.current.atRest
   LaunchedEffect(detail != null, atRest) { if (detail != null && !atRest) app.recents.opened(nodeKey) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = nodeKey in pins

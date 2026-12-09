@@ -133,7 +133,8 @@ import casa.nerds.lookout.ui.integrations.argoNotice
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
-  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val pulling by viewModel.pulling.collectAsStateWithLifecycle()
   // While the page is on screen it reads the object again now and then, as the shared lists poll.
@@ -163,7 +164,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
-  val atRest = LocalPane.current.atRest
   LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = key in pins
