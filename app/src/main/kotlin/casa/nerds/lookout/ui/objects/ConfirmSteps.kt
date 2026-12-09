@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.kube.ScaleMovedException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 
@@ -19,3 +20,10 @@ internal class ConfirmSteps(private val write: suspend (WriteAction, dryRun: Boo
 /** Whether the sheet may send [action]: its dry run [passed], no request is out ([busy]), and a scale or a range changes something. */
 internal fun canSend(action: WriteAction, passed: Boolean, busy: Boolean): Boolean =
   !busy && passed && !(action is WriteAction.Scale && action.to == action.from) && !(action is WriteAction.AutoscalerRange && action.min == action.fromMin && action.max == action.fromMax)
+
+/**
+ * [action] again from the live count when [e] says the cluster has another one than the page
+ * read: a scale starts again at that count, so the person picks the new one from what runs.
+ */
+internal fun rebased(action: WriteAction, e: Throwable): WriteAction? =
+  if (action is WriteAction.Scale && e is ScaleMovedException) action.copy(from = e.live, to = e.live) else null

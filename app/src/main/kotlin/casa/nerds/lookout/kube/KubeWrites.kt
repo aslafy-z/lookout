@@ -194,6 +194,9 @@ sealed interface WriteAction {
   data class Create(val path: String, override val namespace: String, override val name: String, val kind: String, val obj: JsonObject) : WriteAction
 }
 
+/** A scale refused because the replicas are not the count it was asked from: [live] is the count the cluster has now. */
+class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : TxtException(txt(R.string.write_scale_moved, live, from), cause)
+
 /**
  * A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. An
  * edit also gives [diff], the object as the API server answered it against the object before;
@@ -223,7 +226,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val path = type(action.kind, SCALABLE).path(action.namespace, action.name)
         // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
-        send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
+        scale("$path/scale", action.from, action.to, dryRun)
       }
       is WriteAction.AutoscalerRange -> {
         checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
@@ -328,6 +331,28 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     }
 
   /**
+   * Sets the replicas of the scale subresource at [path] to [to], only while they are [from]:
+   * the count is read live first, and the change is held to the version read, so a count an
+   * autoscaler or another person changed in between is never overwritten. A change refused
+   * only because the status moved (a pod got ready) is sent again on a new read, a few times.
+   */
+  private suspend fun scale(path: String, from: Int, to: Int, dryRun: Boolean): Sent {
+    repeat(SCALE_TRIES) {
+      val live = get(path)
+      val replicas = WorkloadWrites.scaleReplicas(live)
+      if (replicas != from) throw ScaleMovedException(replicas, from)
+      val body = WorkloadWrites.scale(version(live), to)
+      try {
+        return send("PATCH", path, body, MERGE, dryRun)
+      } catch (e: KubeApiException) {
+        if (e.code != CONFLICT) throw e
+      }
+    }
+    val replicas = WorkloadWrites.scaleReplicas(get(path))
+    throw if (replicas != from) ScaleMovedException(replicas, from) else ObjectChangedException()
+  }
+
+  /**
    * Sends [patch], built from [before], the object read right before, and gives the request with
    * the object as the API server answered it against [before] ([diff]). The patch is held to the
    * version of [before]: when the object changed between that read and the patch, [changed] says
@@ -415,5 +440,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val JSON = "application/json"
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
+
+    /** How many times a scale is sent while only the status of its workload moves under it. */
+    private const val SCALE_TRIES = 3
   }
 }

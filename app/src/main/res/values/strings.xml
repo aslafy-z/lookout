@@ -2726,6 +2726,8 @@
     <string name="write_rollout_resume_title">Resume this rollout?</string>
     <string name="write_rollout_pause_effect">Holds the rollout where it is. Running pods stay, and a change to the pod template waits until it is resumed.</string>
     <string name="write_rollout_resume_effect">Lets the rollout go on, with the pod template as it is now.</string>
+    <string name="write_scale_live">%1$d replicas run now; the page showed %2$d.</string>
+    <string name="write_scale_moved">The replicas are %1$d on the cluster now, not %2$d: nothing was sent.</string>
     <string name="write_scale_owned">A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment</string>
     <string name="object_owned_by">Owned by %1$s %2$s. Scale it, restart it or roll it back there.</string>
     <plurals name="now_tile_helm">
