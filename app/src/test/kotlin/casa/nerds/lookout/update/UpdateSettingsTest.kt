@@ -50,6 +50,15 @@ class UpdateSettingsTest {
   }
 
   @Test
+  fun onlyABuildLookoutInstalledItselfCountsAsItsOwnUpdate() {
+    assertTrue(settings(installer = self).selfInstalled)
+    assertFalse(settings(installer = null).selfInstalled)
+    assertFalse(settings(installer = "com.android.shell").selfInstalled)
+    assertFalse(settings(installer = "com.google.android.packageinstaller").selfInstalled)
+    assertFalse(settings(installer = "com.android.vending").selfInstalled)
+  }
+
+  @Test
   fun aLocalBuildGivenATestSourceFollowsEdge() {
     assertTrue(settings(InstalledBuild("dev", 1, Channel.EDGE), installer = "com.android.shell").available)
   }

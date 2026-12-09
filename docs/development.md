@@ -1111,6 +1111,36 @@ apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 
+Android ends Lookout's process to replace it, once the person confirmed the
+install and Play Protect, when present, had its say: Lookout's screen goes
+and the person is left on what was under it, the home screen most often.
+Lookout cannot open itself again. The new build's process starts for
+`MY_PACKAGE_REPLACED` (`UpdatedReceiver`), without a window, and Android
+blocks activity starts from the background on every version Lookout runs
+on (checked on API 34, 35 and 36, each logging `Background activity launch
+blocked` and `BAL_BLOCK`):
+
+- `startActivity` from the receiver: the new process never had an activity,
+  so the grace period after one (`BackgroundLaunchProcessController`) does
+  not apply, and installing the package grants no exemption;
+- a `PendingIntent` sent from the receiver with
+  `setPendingIntentBackgroundActivityStartMode`, or created with
+  `setPendingIntentCreatorBackgroundActivityStartMode` (API 35): both lend
+  only the privileges of an app on screen, and Lookout is not;
+- an activity `PendingIntent` as the install session's status receiver:
+  `PackageInstallerSession` sends it with background activity starts
+  denied, so after the install it is blocked; from API 35, without the
+  creator's opt-in, it does not even open Android's prompt while Lookout is
+  on screen.
+
+So the receiver posts a heads-up notification, "Lookout updated to
+<version>", on a channel of its own ("Installed updates", high importance),
+whose tap opens Lookout. It posts it only when Lookout itself installed the
+new build (`UpdateSettings.selfInstalled`, the installer of record): not
+after adb, a file manager or a store. Opening Lookout removes it.
+Without the notification permission nothing shows; the launcher icon is
+then the way back.
+
 The SHA-256 guards against a broken download, not against a forged release:
 `version.json` and the APK come from the same place. What an update can be is
 bounded by HTTPS to GitHub, write access to this repository, and Android
@@ -1139,6 +1169,15 @@ the toast offers the release. `--rate` (KiB a second) slows the download to
 show its progress, `--cut 0.5` breaks it halfway for a failed download, and
 Update once it is downloaded hands it to Android's installer. Ctrl-C removes
 the file and the reverse; restart the app after.
+
+Android accepts the same APK again over itself, so serving the installed
+build checks the whole round: confirm the install, and the "Lookout updated"
+notification heads up over the home screen a few seconds later (`adb shell
+dumpsys notification | grep casa.nerds.lookout` lists it). An install with
+adb afterwards says nothing: adb is then the installer of record. On a Play
+image, Play Protect may ask to scan an APK it has not seen: "More details",
+then "Install without scanning", goes on without sending it, and asks for
+the screen lock when one is set.
 
 Only adb writes that file: it is in the app's own external files dir, which
 no other app can write from Android 11. On Android 10 an app with the

@@ -407,6 +407,9 @@
     <string name="updates_install">Install</string>
     <string name="updates_notify_ready">Lookout %1$s is ready</string>
     <string name="updates_notify_ready_text">Install it from here or from Lookout.</string>
+    <string name="updates_notify_updated">Lookout updated to %1$s</string>
+    <string name="updates_notify_updated_text">Tap to open Lookout.</string>
+    <string name="updates_channel_updated">Installed updates</string>
     <string name="settings_about">About</string>
     <string name="about_versions">Versions</string>
     <string name="about_copy_all">Copy all</string>
