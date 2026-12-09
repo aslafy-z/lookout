@@ -585,6 +585,36 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   the values that changed would be motion for its own sake (see Never), and
   would say nothing before the answer.
 
+### A live log
+
+A followed log (a pod, the pods of a workload, a Talos service) ends with one
+quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
+`labelSmall` and `textTertiary`, that says what its streams do now:
+
+- **Live**: "Live · last line 3 s ago", the age counting.
+- **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
+  pauses a log: Pause, or a scroll away from the newest line. A stream that
+  breaks, a reconnect or new lines never do. Paused, the streams stay open and
+  their lines wait, shown when the log is followed again.
+- **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
+  runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
+  The streams close while the screen is in the background and open again
+  when it is back, from the last line shown, so nothing is lost or shown
+  twice; one that breaks is opened again after 1, 2, 4, 8, 16 s, and at
+  once when the network comes back or a person taps Follow or Retry.
+- **Failed**: after those attempts, `ReadFailed` with Retry in this row,
+  where the missing lines would be, never over the lines. It leaves as soon
+  as a stream is open again.
+- **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted".
+- **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
+  failed or ended has a glyph on its chip in place of its color.
+
+A history and a previous run have no row: nothing streams. The row is what
+k9s and Grafana do not have: k9s writes "stream closed" as a log line and
+retries quietly, Grafana's live tail shows no stream state at all; a phone
+goes to the background and changes networks, so its log says which of
+paused, flowing and down it is.
+
 ### Tabs
 
 The tabs of a page follow its headline. The selected tab is blue, the

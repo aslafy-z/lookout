@@ -1,0 +1,203 @@
+package casa.nerds.lookout.ui.logs
+
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.text.raw
+import java.io.IOException
+import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveTailTest {
+
+  private val t0 = Instant.parse("2026-12-09T05:51:00Z")
+
+  private fun line(s: Long, text: String) = LogLine(null, text, t0.plusSeconds(s))
+
+  private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
+
+  /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null) {
+    val opens = ArrayList<Channel<LogLine>>()
+    val sinces = ArrayList<Instant?>()
+    val screen = ArrayList<LogLine>()
+    val tail =
+      LiveTail(
+        scope.backgroundScope,
+        open = { _, since ->
+          sinces += since
+          Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow()
+        },
+        ended = { end },
+        describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
+        shown = { screen.toList() },
+        deliver = { screen += it },
+        clock = { start.plusMillis(scope.testScheduler.currentTime) },
+      )
+  }
+
+  @Test
+  fun aBrokenStreamOpensAgainFromItsLastLineWithoutDoublingIt() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    f.opens[0].send(line(2, "b"))
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.opens[0].close(IOException("Software caused connection abort"))
+    runCurrent()
+    assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
+    advanceTimeBy(backoffMs(1) + 1)
+    assertEquals(t0.plusSeconds(2), f.sinces[1])
+    // The server sends again from the second of the last line shown.
+    f.opens[1].send(line(2, "b"))
+    f.opens[1].send(line(3, "c"))
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    assertEquals(listOf("a", "b", "c"), f.screen.map { it.text })
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(1, f.tail.reconnected.value?.away)
+  }
+
+  @Test
+  fun aStreamThatCannotOpenFailsAfterItsAttemptsAndARetryClearsTheFailure() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    repeat(LiveTail.ATTEMPTS + 1) { i ->
+      f.opens[i].close(IOException("refused"))
+      runCurrent()
+      if (i < LiveTail.ATTEMPTS) advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    assertTrue(f.tail.states.value["web"] is TailState.Failed)
+    // A person asks again (Retry, Follow), or the network comes back: the failure goes at once.
+    f.tail.reopen(all = false)
+    assertTrue(f.tail.states.value["web"] is TailState.Reconnecting)
+    runCurrent()
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+  }
+
+  @Test
+  fun aSourceThatIsOverIsNotOpenedAgain() = runTest {
+    val f = Fixture(this, t0, end = TailEnd.Exited(1, t0))
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].close()
+    runCurrent()
+    assertEquals(TailState.Ended(TailEnd.Exited(1, t0)), f.tail.states.value["web"])
+    advanceTimeBy(60_000)
+    assertEquals(1, f.opens.size)
+    f.tail.reopen(all = true)
+    runCurrent()
+    assertEquals(1, f.opens.size)
+  }
+
+  @Test
+  fun streamsClosedInTheBackgroundOpenAgainWhenTheScreenIsBack() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("a", "b"))
+    runCurrent()
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    f.tail.stop()
+    runCurrent()
+    // Closed on purpose: no state turns to a failure, nothing is opened meanwhile.
+    advanceTimeBy(300_000)
+    assertEquals(2, f.opens.size)
+    assertTrue(f.tail.states.value.values.all { it == TailState.Live })
+    f.tail.reopen(all = true)
+    assertTrue(f.tail.states.value.values.all { it is TailState.Reconnecting })
+    runCurrent()
+    assertEquals(4, f.opens.size)
+    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
+    assertTrue(f.tail.states.value.values.all { it == TailState.Live })
+    assertEquals(0, f.tail.reconnected.value?.away)
+  }
+
+  @Test
+  fun aRetryOfABrokenStreamDoesNotWaitForItsBackoff() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    repeat(4) { i ->
+      f.opens[i].close(IOException("refused"))
+      runCurrent()
+      advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    f.opens[4].close(IOException("refused"))
+    runCurrent()
+    val opened = f.opens.size
+    f.tail.reopen(all = false)
+    runCurrent()
+    assertEquals(opened + 1, f.opens.size)
+  }
+
+  @Test
+  fun resumeWithTimesDropsWhatWasShown() {
+    val shown = listOf(line(1, "a"), line(2, "b"), line(2, "c"))
+    val resume = Resume(shown)
+    assertEquals(emptyList<LogLine>(), resume.take(line(1, "a")))
+    assertEquals(emptyList<LogLine>(), resume.take(line(2, "c")))
+    assertEquals(listOf(line(2, "d")), resume.take(line(2, "d")))
+    assertEquals(listOf(line(3, "e")), resume.take(line(3, "e")))
+  }
+
+  @Test
+  fun resumeWithoutTimesDropsTheReplayUpToTheLastLinesShown() {
+    fun plain(t: String) = LogLine(null, t)
+    val resume = Resume(listOf("1", "2", "3", "4").map(::plain))
+    val out = listOf("1", "2", "3", "4", "5", "6").flatMap { resume.take(plain(it)) }
+    assertEquals(listOf("5", "6"), out.map { it.text })
+    // A replay that no longer holds them: more was written while away than it replays. All of it is new.
+    val gap = Resume(listOf("1", "2", "3").map(::plain))
+    val held = listOf("7", "8").flatMap { gap.take(plain(it)) }
+    assertEquals(emptyList<LogLine>(), held)
+    assertEquals(listOf("7", "8"), gap.settle().map { it.text })
+  }
+
+  @Test
+  fun backoffDoubles() {
+    assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L), (1..5).map(::backoffMs))
+  }
+
+  @Test
+  fun theRowSaysHowTheStreamsStand() {
+    val now = t0.plusSeconds(60)
+    assertNull(tailStatus(emptyMap(), paused = false, held = 0, lastLineAt = null, reconnected = null, now = now))
+    val live = mapOf("a" to TailState.Live, "b" to TailState.Live)
+    assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, null, now))
+    assertEquals(TailStatus.Paused(42), tailStatus(live, true, 42, t0, null, now))
+    assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(1), 2), now))
+    assertEquals(TailStatus.Live(t0), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(10), 2), now))
+    val oneDown = mapOf("a" to TailState.Live, "b" to TailState.Ended(TailEnd.Deleted))
+    assertEquals(TailStatus.Pods(1, 2, listOf("b" to TailState.Ended(TailEnd.Deleted))), tailStatus(oneDown, false, 0, t0, null, now))
+    assertEquals(TailStatus.Reconnecting(t0), tailStatus(mapOf("a" to TailState.Reconnecting(t0, 1)), false, 0, t0, null, now))
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), false, 0, t0, null, now))
+    assertEquals(TailStatus.Ended(TailEnd.Exited(1, t0)), tailStatus(mapOf("a" to TailState.Ended(TailEnd.Exited(1, t0))), false, 0, t0, null, now))
+  }
+
+  @Test
+  fun onlyAPersonTurnsFollowingOff() {
+    val following = LogsUiState(follow = true, lines = listOf(line(1, "a")))
+    val got = following.received(listOf(line(2, "b")), 100)
+    assertTrue(got.follow)
+    assertEquals(listOf("a", "b"), got.lines.map { it.text })
+    val paused = following.paused().received(listOf(line(2, "b")), 100)
+    assertEquals(listOf("a"), paused.lines.map { it.text })
+    assertEquals(1, paused.held.size)
+    val again = paused.followed(100)
+    assertTrue(again.follow)
+    assertEquals(listOf("a", "b"), again.lines.map { it.text })
+    assertTrue(again.held.isEmpty())
+  }
+}

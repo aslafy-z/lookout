@@ -1,0 +1,285 @@
+package casa.nerds.lookout.ui.logs
+
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.Wait
+import casa.nerds.lookout.data.batched
+import java.io.IOException
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Why a source of a live log sends no more. */
+sealed interface TailEnd {
+  /** Its container stopped, with [code] at [at] as far as its pod says. */
+  data class Exited(val code: Int?, val at: Instant?) : TailEnd
+
+  /** Its pod is gone. */
+  data object Deleted : TailEnd
+}
+
+/** How one source of a live log stands. */
+sealed interface TailState {
+  /** Its stream is open, or opening for the first time. */
+  data object Live : TailState
+
+  /** Its stream broke at [since] and is being opened again ([attempt] so far). */
+  data class Reconnecting(val since: Instant, val attempt: Int) : TailState
+
+  /** It sends no more, for [end]. */
+  data class Ended(val end: TailEnd) : TailState
+
+  /** It could not be opened again since [since]; [failure] is the last answer. */
+  data class Failed(val since: Instant, val failure: ReadFailure) : TailState
+}
+
+/** A reconnect that came through at [at], with the [away] lines written while the stream was down. */
+data class Reconnected(val at: Instant, val away: Int)
+
+/**
+ * Drops what a stream opened again sends a second time: the lines up to the last one [shown] of
+ * its source. With times (a pod's log, read again from the second of its last line), a line older
+ * than that one goes, and one of the same time goes when it was shown. Without (a Talos service
+ * replaying its last lines), the lines up to where the last ones shown appear go; a replay that
+ * does not hold them has a gap before it and is kept whole ([settle]).
+ */
+class Resume(shown: List<LogLine>) {
+  private val at = shown.lastOrNull()?.instant
+  private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.takeLastWhile { it.instant == at }.toHashSet()
+  private val anchor = if (at == null) shown.takeLast(ANCHOR) else emptyList()
+  private val held = ArrayList<LogLine>()
+  private var through = at == null && anchor.isEmpty()
+
+  /** The lines of [line] to show: none while it may still be a line shown before. */
+  fun take(line: LogLine): List<LogLine> {
+    if (through) return listOf(line)
+    if (at != null) {
+      val time = line.instant ?: return listOf(line)
+      return when {
+        time.isBefore(at) -> emptyList()
+        time == at && line in sameTime -> emptyList()
+        else -> listOf(line)
+      }
+    }
+    held += line
+    if (held.size >= anchor.size && held.subList(held.size - anchor.size, held.size) == anchor) {
+      held.clear()
+      through = true
+      return emptyList()
+    }
+    if (held.size > REPLAY) return settle()
+    return emptyList()
+  }
+
+  /** What is held when the replay is over without the last lines shown: all of it, after a gap. */
+  fun settle(): List<LogLine> {
+    through = true
+    return held.toList().also { held.clear() }
+  }
+
+  companion object {
+    /** How many last lines shown are looked for in a replay. */
+    const val ANCHOR = 3
+
+    /** The most lines a replay holds before it is taken as new lines. */
+    const val REPLAY = 1_000
+  }
+}
+
+/** How long to wait before the [attempt]th opening of a broken stream: 1 s, then twice as long each time. */
+fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
+
+/**
+ * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
+ * open by itself: a stream that ends or breaks is asked whether its source is over ([ended]),
+ * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
+ * source ([shown], [Resume]), so nothing is lost or shown twice. Lines of every source reach
+ * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
+ * went to the background); [reopen] opens again the ones that are not over. While a stream is
+ * down, the page that runs this waits for it ([PageReads], an overdue read).
+ */
+class LiveTail(
+  private val scope: CoroutineScope,
+  private val open: (source: String, since: Instant?) -> Flow<LogLine>,
+  private val ended: suspend (source: String) -> TailEnd?,
+  private val describe: (Throwable) -> ReadFailure,
+  private val shown: (source: String) -> List<LogLine>,
+  private val deliver: suspend (List<LogLine>) -> Unit,
+  private val clock: () -> Instant = Instant::now,
+) {
+  private val _states = MutableStateFlow<Map<String, TailState>>(emptyMap())
+  val states: StateFlow<Map<String, TailState>> = _states.asStateFlow()
+
+  private val _reconnected = MutableStateFlow<Reconnected?>(null)
+
+  /** The last reconnect that came through, for the line that says so a moment. */
+  val reconnected: StateFlow<Reconnected?> = _reconnected.asStateFlow()
+
+  private val _lastLineAt = MutableStateFlow<Instant?>(null)
+
+  /** When the last line of any source came in. */
+  val lastLineAt: StateFlow<Instant?> = _lastLineAt.asStateFlow()
+
+  private val jobs = HashMap<String, Job>()
+  private val incoming = Channel<LogLine>(Channel.UNLIMITED)
+  private var batches: Job? = null
+  private var stoppedAt: Instant? = null
+
+  /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
+  private var away = 0
+
+  /** Opens a stream for each of [sources], following on from the lines shown. */
+  fun start(sources: List<String>) {
+    clear()
+    _states.value = sources.associateWith { TailState.Live }
+    if (batches?.isActive != true) batches = scope.launch { incoming.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
+    sources.forEach { follow(it, reconnect = false) }
+  }
+
+  /** Closes every stream and forgets them: another log is shown. */
+  fun clear() {
+    stop()
+    stoppedAt = null
+    away = 0
+    _states.value = emptyMap()
+    _reconnected.value = null
+  }
+
+  /** Closes every stream and keeps how each stood, to [reopen] them later. */
+  fun stop() {
+    synchronized(jobs) {
+      jobs.values.forEach { it.cancel() }
+      jobs.clear()
+    }
+    if (stoppedAt == null && _states.value.isNotEmpty()) stoppedAt = clock()
+  }
+
+  /**
+   * Opens again the streams that are not over: with [all], every one that is not open now (the
+   * screen came back); else only the broken ones, at once and with their attempts anew (the
+   * network came back, a person asked).
+   */
+  fun reopen(all: Boolean) {
+    val since = stoppedAt
+    stoppedAt = null
+    _states.value.forEach { (source, state) ->
+      val running = synchronized(jobs) { jobs[source]?.isActive == true }
+      val broken = state is TailState.Reconnecting || state is TailState.Failed
+      if (state is TailState.Ended || !(broken || (all && !running))) return@forEach
+      synchronized(jobs) { jobs.remove(source)?.cancel() }
+      val down =
+        when (state) {
+          is TailState.Reconnecting -> state.since
+          is TailState.Failed -> state.since
+          else -> since ?: clock()
+        }
+      set(source, TailState.Reconnecting(down, 0))
+      follow(source, reconnect = true)
+    }
+  }
+
+  private fun set(source: String, state: TailState) = _states.update { if (source in it) it + (source to state) else it }
+
+  private fun follow(source: String, reconnect: Boolean) {
+    val job =
+      scope.launch {
+        var reopening = reconnect
+        var attempt = 0
+        while (true) {
+          val resume = Resume(shown(source))
+          val since = shown(source).lastOrNull { it.instant != null }?.instant
+          var broke: Exception? = null
+          var healthy = false
+          try {
+            coroutineScope {
+              var caughtUp = 0
+              // A stream open for a moment without breaking is healthy; what came meanwhile is what it missed.
+              val settling =
+                launch {
+                  delay(HEALTHY_MS)
+                  resume.settle().forEach { incoming.send(it) }
+                  healthy = true
+                  attempt = 0
+                  if (reopening) cameBack(source, caughtUp) else set(source, TailState.Live)
+                  reopening = false
+                }
+              open(source, since).collect { line ->
+                for (shownLine in resume.take(line)) {
+                  if (!healthy) caughtUp++
+                  incoming.send(shownLine)
+                }
+              }
+              settling.cancel()
+              resume.settle().forEach { incoming.send(it) }
+            }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            broke = e
+          }
+          val end =
+            try {
+              ended(source)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              null
+            }
+          if (end != null) {
+            set(source, TailState.Ended(end))
+            settleReconnect()
+            return@launch
+          }
+          attempt = if (healthy) 1 else attempt + 1
+          val down = (_states.value[source] as? TailState.Reconnecting)?.since ?: clock()
+          if (attempt > ATTEMPTS) {
+            set(source, TailState.Failed(down, describe(broke ?: IOException("The stream ended"))))
+            settleReconnect()
+            return@launch
+          }
+          set(source, TailState.Reconnecting(down, attempt))
+          reopening = true
+          val page = currentCoroutineContext()[PageReads]
+          if (page != null) page.call(Wait.OVERDUE) { delay(backoffMs(attempt)) } else delay(backoffMs(attempt))
+        }
+      }
+    synchronized(jobs) { jobs[source] = job }
+  }
+
+  /** [source] is open again after [caughtUp] lines written while it was down. */
+  private fun cameBack(source: String, caughtUp: Int) {
+    synchronized(this) { away += caughtUp }
+    set(source, TailState.Live)
+    settleReconnect()
+  }
+
+  /** Once no stream is being opened again, the reconnect is over and says how many lines it brought. */
+  private fun settleReconnect() {
+    val states = _states.value.values
+    if (states.any { it is TailState.Reconnecting } || states.none { it is TailState.Live }) return
+    val lines = synchronized(this) { away.also { away = 0 } }
+    _reconnected.value = Reconnected(clock(), lines)
+  }
+
+  companion object {
+    /** How many times a broken stream is opened again before it is told as failed: about half a minute. */
+    const val ATTEMPTS = 5
+
+    /** How long a stream stays open without breaking before it counts as healthy. */
+    const val HEALTHY_MS = 2_000L
+
+    const val BATCH_MS = 150L
+  }
+}

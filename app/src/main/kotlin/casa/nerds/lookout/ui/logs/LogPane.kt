@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -80,7 +82,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
  * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
- * [ReadFailed], and [onRetry] reads it again.
+ * [ReadFailed], and [onRetry] reads it again. A live log ends with [tail], the row that says how
+ * its streams stand; the reader's scroll away from the newest line calls [onPause].
  */
 @Composable
 fun LogPane(
@@ -97,6 +100,8 @@ fun LogPane(
   empty: String? = null,
   reading: String? = null,
   onRetry: (() -> Unit)? = null,
+  onPause: (() -> Unit)? = null,
+  tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
@@ -130,6 +135,11 @@ fun LogPane(
     if (added > 0) list.scrollToItem(list.firstVisibleItemIndex + added, list.firstVisibleItemScrollOffset)
   }
   LaunchedEffect(follow) { if (follow && shown.isNotEmpty()) list.scrollToItem(0) }
+  // Only the reader's own scroll away from the newest line pauses a followed log: never new lines, a stream or a reconnect.
+  val pause by rememberUpdatedState(onPause)
+  if (follow && onPause != null) {
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Stop && list.canScrollBackward) pause?.invoke() } }
+  }
   val more = older?.more
   if (more != null) {
     val nearOldest by remember { derivedStateOf { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - OLDER_AHEAD } } }
@@ -167,11 +177,17 @@ fun LogPane(
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty())) {
         LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
-        LogBody.EMPTY -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        LogBody.EMPTY ->
+          Column {
+            Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            tail?.invoke()
+          }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
+              // Laid out from the bottom, so this comes after the newest line.
+              if (tail != null) item(key = "tail") { tail() }
               itemsIndexed(newestFirst) { _, line -> Line(line, sources, timeWidth) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {

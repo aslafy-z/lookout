@@ -1,5 +1,11 @@
 package casa.nerds.lookout
 
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.Flow
+import android.net.Network
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -120,6 +126,30 @@ class LookoutApplication : Application() {
 
   /** [e], the failure of a read of the cluster in use made outside a shared read (a log, a stream), put in its kind. */
   fun failure(e: Throwable): ReadFailure = clusters.selected.value?.let { data(it).failure(e) } ?: ReadFailure.of(e, online = online())
+
+  /**
+   * Each time a network comes up (and once for the one there when collected): live streams that
+   * broke while there was none are opened again then. Registered while someone collects it.
+   */
+  val networkBack: Flow<Unit> by lazy {
+    callbackFlow {
+        val manager =
+          getSystemService(ConnectivityManager::class.java)
+            ?: run {
+              close()
+              return@callbackFlow
+            }
+        val callback =
+          object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+              trySend(Unit)
+            }
+          }
+        manager.registerDefaultNetworkCallback(callback)
+        awaitClose { manager.unregisterNetworkCallback(callback) }
+      }
+      .shareIn(appScope, SharingStarted.WhileSubscribed())
+  }
 
   /** Whether the phone has a network that reaches the internet, as the system says now. */
   fun online(): Boolean {

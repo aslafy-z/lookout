@@ -590,6 +590,28 @@
 
     <string name="logs_previous">Previous run</string>
     <string name="logs_filter">Filter, regex allowed</string>
+    <string name="tail_live">Live</string>
+    <string name="tail_live_ago">Live · last line %1$s ago</string>
+    <string name="tail_paused">Paused</string>
+    <plurals name="tail_paused_new">
+        <item quantity="one">Paused · %1$d new line</item>
+        <item quantity="other">Paused · %1$d new lines</item>
+    </plurals>
+    <string name="tail_reconnecting">Stream ended at %1$s · reconnecting…</string>
+    <string name="tail_reconnected">Reconnected</string>
+    <plurals name="tail_reconnected_away">
+        <item quantity="one">Reconnected · %1$d line while away</item>
+        <item quantity="other">Reconnected · %1$d lines while away</item>
+    </plurals>
+    <string name="tail_pod_deleted">Pod deleted</string>
+    <string name="tail_exited">Container exited</string>
+    <string name="tail_exited_code">Container exited (code %1$d)</string>
+    <string name="tail_exited_code_at">Container exited (code %1$d) at %2$s</string>
+    <string name="tail_pods_live">%1$d of %2$d pods live · %3$s</string>
+    <string name="tail_pod_reconnecting">%1$s reconnecting</string>
+    <string name="tail_pod_failed">%1$s failed</string>
+    <string name="tail_pod_ended">%1$s ended</string>
+    <string name="tail_pod_deleted_short">%1$s deleted</string>
     <plurals name="logs_errors_only">
         <item quantity="one">Errors only · %1$d</item>
         <item quantity="other">Errors only · %1$d</item>
