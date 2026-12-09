@@ -86,7 +86,7 @@ fun MutableList<NavKey>.underDock(docked: Boolean, change: MutableList<NavKey>.(
 
 /** [target] opens over the top, once: a page already there stays. */
 fun MutableList<NavKey>.openOnTop(target: NavKey) {
-  if (lastOrNull() != target) add(target)
+  if (lastOrNull() != target.opened) push(target)
 }
 
 /**
@@ -96,7 +96,7 @@ fun MutableList<NavKey>.openOnTop(target: NavKey) {
 fun MutableList<NavKey>.openFrom(owner: NavKey, target: NavKey) {
   val at = lastIndexOf(owner)
   if (at >= 0) while (lastIndex > at) removeAt(lastIndex)
-  add(target)
+  push(target)
 }
 
 /**
@@ -112,7 +112,7 @@ fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boole
       owner in this -> openFrom(owner, target)
       atRest && size == 1 && !docks(owner) -> {
         add(owner)
-        add(target)
+        push(target)
       }
       else -> openOnTop(target)
     }

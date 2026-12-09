@@ -88,12 +88,17 @@ import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
 import casa.nerds.lookout.navigation.openInPanes
+import casa.nerds.lookout.navigation.logOwner
+import casa.nerds.lookout.navigation.opened
+import casa.nerds.lookout.navigation.ownerUnder
+import casa.nerds.lookout.navigation.push
 import casa.nerds.lookout.navigation.rememberLargeScreen
 import casa.nerds.lookout.navigation.underDock
 import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -158,6 +163,7 @@ import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.shell.ClosingShell
 import casa.nerds.lookout.ui.shell.ShellScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -168,7 +174,7 @@ fun LookoutApp() {
   val tabs = rememberPagerState { TopLevel.entries.size }
   val scope = rememberCoroutineScope()
   val current = TopLevel.entries[tabs.targetPage]
-  val navigate: (NavKey) -> Unit = { backStack.add(it) }
+  val navigate: (NavKey) -> Unit = { backStack.push(it) }
   // Where the window puts the tabs, the panes and a log; it follows a resize, a turn and a fold.
   val screen = rememberLargeScreen()
   val panes = rememberSaveable(saver = PaneState.Saver) { PaneState() }
@@ -202,6 +208,20 @@ fun LookoutApp() {
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
     tabs.requestScrollToPage(route.tab.ordinal)
+    // A log opens over its pod's page; the page of the pod's workload takes that place once the pod is read.
+    (route.stack.lastOrNull() as? LogsKey)?.let { log ->
+      scope.launch {
+        val pod =
+          try {
+            app.currentData()?.call(Priority.USER) { it.getPod(log.namespace, log.name) }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
+        pod?.let { backStack.ownerUnder(log, logOwner(it)) }
+      }
+    }
   }
   val pendingLink by app.links.pending.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
@@ -339,7 +359,7 @@ fun LookoutApp() {
                 // What opens shows in the panes: a dock that took the window gives it back.
                 panes.dockExpanded = false
                 // A row of a narrowed list on the left changes the page beside it and keeps the list as narrow.
-                if (pane.beside) panes.keepNarrowFor(target)
+                if (pane.beside) panes.keepNarrowFor(target.opened)
                 backStack.openInPanes(owner, target, docked, pane.atRest)
               }
             } else navigate
@@ -399,7 +419,7 @@ fun LookoutApp() {
                   }
               }
             }
-            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
+            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key)) } }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }

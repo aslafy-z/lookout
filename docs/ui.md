@@ -189,10 +189,6 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. A button is 48 dp high in the action bar and
 56 dp at the bottom of a sheet.
-A link in a line of text (the owner links of a log's header) is a tap
-target of its own: it takes taps over 48 dp around it without taking that
-room, over the lines next to it, and the nearer link takes a tap that falls
-between two.
 
 ### Corners
 
@@ -394,8 +390,7 @@ of the panes, the dock is its strip; a filter typed in the dock itself
 keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
-of its own: one row holds what it reads (a tap there opens what the log
-belongs to, from a menu a chevron after the name tells of), Follow, and three controls: the whole window,
+of its own: one row holds what it reads, Follow, and three controls: the whole window,
 one line, Close; under 1100 dp of width the chips, the filter, Copy and
 Share are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
@@ -480,9 +475,12 @@ snapshot fills both panes as it does a phone.
 **The row whose page shows** is marked: the selection color
 (`primaryContainer`) on the box a press lights, the row's whole line (see
 "Lists are flat" below), in a full list and a compact one, its text in
-`onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of what it reads is
-marked (a pod's card on Now for the log of its pod), and in Events the
-newest event of that object only. Beside the page of a machine its card would say the
+`onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of the page under it is
+marked, else the row of what it reads, and in Events the newest event of
+that object only. A log a list opens sits over its owner ("Back goes
+back"), so the owner's row is the one marked: on Now the failing
+workload's card, in Search after a link the workload's row (the pod's
+until the pod is read). Beside the page of a machine its card would say the
 same twice: Machines is flat rows there, as for a large cluster.
 
 **A wide page** does not stretch a phone's, in any window larger than a
@@ -544,10 +542,26 @@ opened.
 
 Back, the arrow of a header and the system gesture alike, returns to the
 page the person came from: the back stack, never a page Lookout picks for
-them. A docked log is the top of that stack ("Large screens"). Logs opened from Now go back to Now, not to the pod's workload. A page
+them. A docked log is the top of that stack ("Large screens"). A page
 that belongs to another gives the way there as a link forward instead: the
-owner banner of an object, the workload and its owner under the header of a
-log. Predictable Back matters more than a shorter path.
+owner banner of an object. Predictable Back matters more than a shorter path.
+
+Logs are the one exception: Back from a log lands on what it belongs to.
+A log opened from a list rather than a page (Logs on an item of Now, a
+link from a notification or a chat) gets that page put under it on the back stack
+(`push`, `navigation/LogOwner.kt`): the Deployment, StatefulSet,
+DaemonSet or Job of a pod (a Deployment through its ReplicaSet), the pod
+itself when it has none or until a link's read of it answers. Every live pod log opener names its owner
+(`OwnedLog`), only a list puts it under the log, so both open together, and that is decided once: what the
+stack does later (a tab, the owner's arrow) never brings the owner back.
+A link opens the log over its pod's page at once; the page of the pod's
+workload takes that place once the pod is read (`ownerUnder`), only while
+the pod's page is still right under the log. A log opened from a
+page (its pod, its workload, a ReplicaSet, a machine) goes back to that
+page, and is never put over a second copy of its owner; a merged log and
+a Talos log open from a page only. In two panes the
+owner is the page beside the list: under a docked log, it shows beside
+the list at once; beside a compact list, Back gives it the right pane.
 
 ### Section titles
 
