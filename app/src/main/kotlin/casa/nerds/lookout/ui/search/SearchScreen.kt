@@ -359,6 +359,7 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
     onClick,
     edge = if (compact) 4.dp else 16.dp,
     gap = if (compact) COMPACT_GAP else 12.dp,
+    inset = if (compact) COMPACT_INSET else 8.dp,
     leading = if (compact) { { Spacer(Modifier.width(GLYPH)) } } else { { KindColumn(talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
@@ -509,6 +510,9 @@ private const val COMPACT_QUERY_LINES = 3
 private val GLYPH = 12.dp
 private val COMPACT_GAP = 8.dp
 
+/** How far a compact row keeps its glyph and its name from its ends: its name keeps 13 letters, as on Now. */
+private val COMPACT_INSET = 4.dp
+
 /** [value] without line breaks: a compact field wraps its query, but it stays one line. */
 private fun oneLine(value: TextFieldValue): TextFieldValue {
   if ('\n' !in value.text) return value
@@ -545,6 +549,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     selected = selected,
     edge = if (compact) 4.dp else 16.dp,
     gap = if (compact) COMPACT_GAP else 12.dp,
+    inset = if (compact) COMPACT_INSET else 8.dp,
     // A compact row starts with its glyph, as a compact row of Now: a problem's, else its room.
     leading =
       if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else Spacer(Modifier.width(GLYPH)) } }
