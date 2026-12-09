@@ -192,6 +192,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
   ListRow(
     onClick = onClick,
     modifier = Modifier.padding(top = 8.dp),
+    edge = listEdge(),
     leading = { HealthGlyph(group.worst.health) },
     trailing = {
       if (compact) {
@@ -231,6 +232,7 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
     Hairline()
     ListRow(
       onClick = onClick,
+      edge = listEdge(),
       leading = { Spacer(Modifier.width(12.dp)) },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(90f)) },
     ) {
@@ -251,6 +253,7 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
   ListRow(
     onClick = onClick,
     selected = selected,
+    edge = listEdge(),
     leading = { HealthGlyph(m.rank.health) },
     trailing = {
       if (why != null && !narrow) {
@@ -271,6 +274,10 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
     }
   }
 }
+
+/** How far the edges of the Machines list are past its rows: its side padding, narrower in a compact pane. */
+@Composable
+private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 
 /** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
 private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)

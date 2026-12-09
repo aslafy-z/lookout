@@ -347,6 +347,7 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
   val locked = type.locked?.let { stringResource(R.string.files_credentials, it.text()) }
   ListRow(
     onClick,
+    edge = if (compact) 4.dp else 16.dp,
     leading = if (compact) null else { { KindColumn(talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
@@ -516,6 +517,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
   ListRow(
     onClick,
     selected = selected,
+    edge = if (compact) 4.dp else 16.dp,
     leading = if (showKind && !compact) { { KindColumn(kind) } } else null,
     trailing =
       problem?.let { problem ->

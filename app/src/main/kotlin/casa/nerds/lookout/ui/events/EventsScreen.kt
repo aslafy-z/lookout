@@ -318,7 +318,7 @@ private fun target(row: EventRow): NavKey? {
 private fun EventCard(row: EventRow, now: Instant, selected: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
   val target = target(row)
   if (LocalPane.current.compact) {
-    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
+    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
       Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
