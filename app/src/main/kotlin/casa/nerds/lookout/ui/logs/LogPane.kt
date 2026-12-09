@@ -137,6 +137,8 @@ fun LogPane(
   val structured = view.structured
   val errors = view.errors
   val shown = view.shown
+  // Taken with the lines shown: the key lambda runs at measure, when a newer view may be out.
+  val keys = view.keys
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
@@ -217,7 +219,7 @@ fun LogPane(
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> view.keys[view.keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
