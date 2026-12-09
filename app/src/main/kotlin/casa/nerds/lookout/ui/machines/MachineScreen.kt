@@ -366,8 +366,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (draining) {
     DrainSheet(key.name) { outcome ->
       draining = false
-      done(outcome?.notice?.resolve(context.resources))
-      drained = outcome?.kind
+      // Closed with nothing sent: the last notice stays as it was, with its color.
+      if (outcome != null) {
+        done(outcome.notice.resolve(context.resources))
+        drained = outcome.kind
+      }
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->

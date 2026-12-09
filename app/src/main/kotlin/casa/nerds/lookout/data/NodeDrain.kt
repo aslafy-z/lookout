@@ -92,7 +92,7 @@ data class DrainOutcome(val kind: Kind, val notice: Txt) {
 /**
  * How the drain ended, [said] the failure that stopped its run when one did. Only a drain with
  * every pod off the node is done; the others say how many pods are left and why, held by a
- * PodDisruptionBudget, refused, still stopping or not evicted.
+ * PodDisruptionBudget, refused, still stopping or not evicted, and what stopped the run.
  */
 fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
   val node = plan?.node.orEmpty()
@@ -109,6 +109,7 @@ fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
       )
       .filter { it.second > 0 }
       .map { (id, n) -> txt(id, n) }
+      .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, raw(it)) }))
       .joined(", ")
   val left = plural(R.plurals.drain_pods_left, steps.count { it != DrainStep.GONE }, steps.count { it != DrainStep.GONE })
   val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }

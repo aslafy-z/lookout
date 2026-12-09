@@ -321,10 +321,33 @@ class NodeDrainTest {
 
   @Test
   fun aDrainRefusedBeforeTheCordonFailedInTheServersWords() = runTest {
+    cordonRefused = true
     val d = drain()
     d.plan()
-    val outcome = d.state.value.outcome(withBare = false, said = "nodes \"n1\" is forbidden")
+    val said = runCatching { d.run(withBare = false, freshProof()) }.exceptionOrNull()?.message
+    assertTrue(evictions(real = true).isEmpty())
+    val outcome = d.state.value.outcome(withBare = false, said = said)
     assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
     assertEquals("Drain of n1 failed: nodes \"n1\" is forbidden", outcome.notice.en())
+  }
+
+  @Test
+  fun aRunStoppedByAFailureAfterTheCordonSaysWhat() = runTest {
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val s = d.state.value.copy(pods = d.state.value.pods + ("u-api" to PodDrain(DrainStep.LEAVING)))
+    val outcome = s.outcome(withBare = false, said = "connection reset")
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 still stopping, stopped by: connection reset. It stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aCordonedNodeWithNothingToEvictIsDrained() = runTest {
+    plan = DrainPlan("n1", cordoned = true, listOf(proxy))
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainOutcome.Kind.DONE, d.state.value.outcome(withBare = false, said = null).kind)
   }
 }

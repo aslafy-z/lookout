@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
@@ -91,6 +92,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   var sending by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
+  var failure by remember { mutableStateOf<String?>(null) }
   val title = stringResource(titleOf(op))
 
   LaunchedEffect(Unit) { if (guarded) verdict = quorum(data, op, machine) }
@@ -107,6 +110,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 
   val go = {
     error = null
+    failure = null
     job =
       scope.launch {
         try {
@@ -136,6 +140,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           throw e
         } catch (e: Exception) {
           error = e.message
+          failure = e.message ?: e::class.simpleName
         } finally {
           sending = false
           job = null
@@ -143,8 +148,13 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       }
   }
   val close = {
-    // Without an answer from the machine, what was done is the drain, told as it ended.
-    val drained = if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, error) else null
+    // Without an answer from the machine, what was done is the drain, told as it ended; a drain
+    // that ended but whose call was not sent is not the change asked for.
+    val drained =
+      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure)?.let { o ->
+        val why = error
+        if (o.kind == DrainOutcome.Kind.DONE && why != null) DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why))) else o
+      } else null
     onDone(result ?: drained?.notice?.resolve(context.resources), drained?.kind)
   }
 

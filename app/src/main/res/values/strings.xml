@@ -1657,6 +1657,8 @@
     <string name="drain_left_refused">%1$d refused</string>
     <string name="drain_left_stopping">%1$d still stopping</string>
     <string name="drain_left_waiting">%1$d not evicted</string>
+    <string name="drain_left_said">stopped by: %1$s</string>
+    <string name="drain_reboot_not_sent">Drained %1$s; it stays cordoned. The reboot was not sent: %2$s</string>
     <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
     <string name="write_run_now">Run now</string>
     <string name="write_run_now_title">Run this CronJob now?</string>
