@@ -301,4 +301,11 @@ class LargeScreenTest {
     assertNull("the navigation bar took what the hinge leaves", dockToFold(area = 1020.dp, fold = 800.dp, gap = 30.dp))
     assertNull("no fold", dockToFold(area = 1200.dp, fold = null, gap = 0.dp))
   }
+
+  @Test
+  fun theFoldASheetKeepsClearOfIsCountedFromTheWindowsEdge() {
+    assertEquals("a bar window", 420.dp to 420.dp, LargeScreen.of(840.dp, 700.dp, Fold(vertical = true, at = 420.dp, halfOpened = false)).foldSpan)
+    assertEquals("beside a rail, past a hinge", 550.dp to 580.dp, LargeScreen.of(1130.dp, 800.dp, Fold(vertical = true, at = 550.dp, halfOpened = true, gap = 30.dp)).foldSpan)
+    assertNull("no fold", LargeScreen.of(1280.dp, 800.dp).foldSpan)
+  }
 }

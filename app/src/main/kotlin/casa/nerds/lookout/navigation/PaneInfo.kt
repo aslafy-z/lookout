@@ -28,8 +28,9 @@ import kotlinx.coroutines.delay
  * [span]: where the pane starts and ends across the window; null on a phone, where a page is the window.
  * [clusterInRail]: the rail names the cluster and holds Settings, so no page does.
  * [overDock]: an open dock takes the foot of the window under the pane, which has less height.
+ * [fold]: where a vertical fold the panes part on starts and ends across the window, as [span]; a sheet keeps to one side.
  */
-data class PaneInfo(val large: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false, val overDock: Boolean = false)
+data class PaneInfo(val large: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false, val overDock: Boolean = false, val fold: Pair<Dp, Dp>? = null)
 
 val LocalPane = compositionLocalOf { PaneInfo() }
 

@@ -33,25 +33,36 @@ internal fun sheetOffset(window: Dp, width: Dp, start: Dp, end: Dp): Dp {
 }
 
 /**
+ * The half of a [window] wide window parted by a vertical fold from [fold]`.first` to
+ * [fold]`.second` that holds the pane from [start] to [end]: a sheet there never crosses the fold.
+ */
+internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<Dp, Dp> =
+  if ((start + end) / 2 < (fold.first + fold.second) / 2) 0.dp to fold.first else fold.second to window
+
+/**
  * Every modal sheet of the app. On a phone it is Material's sheet as it is. In a window with two
  * panes it is 560 dp wide at most and opens over the pane that asked for it, so it stays by the
- * control that opened it.
+ * control that opened it. On a vertical fold it keeps to the half of that pane, at most as wide.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) {
-  val span = LocalPane.current.span
+  val pane = LocalPane.current
+  val span = pane.span
   if (span == null) {
     ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, content = content)
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-  val shift = sheetOffset(window, min(SHEET_MAX_WIDTH, window), span.first, span.second)
-  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = SHEET_MAX_WIDTH, content = content)
+  val (start, end) = pane.fold?.let { foldHalf(window, span.first, span.second, it) } ?: span
+  val width = min(SHEET_MAX_WIDTH, if (pane.fold != null) end - start else window)
+  val shift = if (pane.fold != null) (start + end) / 2 - window / 2 else sheetOffset(window, width, start, end)
+  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, content = content)
 }
 
 /**
  * Where an import was asked for, across the window, so its sheet (shown over the whole app, as a
- * config that comes from another app is) opens over that pane; null on a phone.
+ * config that comes from another app is) opens over that pane, or in its half of a fold; null on
+ * a phone.
  */
 val LocalImportSpan = staticCompositionLocalOf<MutableState<Pair<Dp, Dp>?>?> { null }

@@ -120,6 +120,10 @@ data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WideP
   }
 }
 
+/** Where the vertical fold the panes part on starts and ends across the window, from its start edge; null without one. */
+val LargeScreen.foldSpan: Pair<Dp, Dp>?
+  get() = foldAt?.let { at -> (if (nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp).let { rail -> rail + at to rail + at + foldGap } }
+
 /**
  * The anchor the list goes to by itself: compact beside what wants the width, full otherwise. A
  * log that docks is never beside the list, so in a tall window this is a shell.

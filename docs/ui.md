@@ -480,6 +480,10 @@ sheets side by side, a pane narrower than the sheet has it in the middle
 of the window. The sheets of a config being imported, drawn over the
 whole app, open over the pane that asked for the import (`LocalImportSpan`),
 and in the middle of the window for a config that came from another app.
+A sheet never crosses a fold: with a vertical fold the panes part on, flat
+or in a book, it opens in the half that holds the pane that asked, at most
+as wide as that half (`foldHalf`), the import sheets too; a config from
+another app opens in the right half.
 No screen calls `ModalBottomSheet` itself. The introduction
 keeps a sheet's width, in the middle of the window. A dialog opens over the window.
 

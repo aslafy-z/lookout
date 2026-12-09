@@ -115,6 +115,7 @@ import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
 import casa.nerds.lookout.navigation.closesShell
+import casa.nerds.lookout.navigation.foldSpan
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.machineScreen
@@ -219,7 +220,9 @@ fun LookoutApp() {
   // The pane an import was asked from: its sheet opens over it. In two panes only, as every sheet.
   val importSpan = remember { mutableStateOf<Pair<Dp, Dp>?>(null) }
   val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-  val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: (0.dp to windowWidth) else null)
+  // A config from another app asked from no pane: the middle of the window, or the right half of a fold.
+  val fold = screen.foldSpan
+  val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold)
   // In two panes a switch would close a shell open beside the list: the person says so first.
   var shellAsk by remember { mutableStateOf<StoredCluster?>(null) }
   val switchCluster: (StoredCluster) -> Unit = { c -> if (screen.twoPanes && c.key != inUse && backStack.any { it is ShellKey }) shellAsk = c else app.clusters.select(c) }
@@ -285,7 +288,7 @@ fun LookoutApp() {
       },
       label = { TabLabel(it) },
     ) {
-      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL), LocalClusterSwitch provides switchCluster, LocalImportSpan provides importSpan) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL, fold = screen.foldSpan), LocalClusterSwitch provides switchCluster, LocalImportSpan provides importSpan) {
       Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
         val twoPanes = screen.twoPanes
