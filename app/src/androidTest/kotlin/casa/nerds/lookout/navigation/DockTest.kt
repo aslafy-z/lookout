@@ -2,6 +2,8 @@ package casa.nerds.lookout.navigation
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -65,6 +67,16 @@ class DockTest {
     rule.onAllNodesWithText("Errors only", substring = true).onFirst().assertIsSelected()
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     gone(text(R.string.dock_close))
+  }
+
+  @Test
+  fun aTabGivesTheWindowBackToThePanes() {
+    rule.onNodeWithContentDescription(text(R.string.dock_expand)).performClick()
+    waitFor(text(R.string.dock_restore), byDescription = true)
+    rule.onAllNodes(hasText(text(R.string.tab_events)) and hasClickAction()).onFirst().performClick()
+    // Docked again under the panes, which show the tab.
+    waitFor(text(R.string.dock_expand), byDescription = true)
+    gone(text(R.string.dock_restore))
   }
 
   @Test

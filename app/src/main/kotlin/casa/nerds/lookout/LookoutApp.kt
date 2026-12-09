@@ -187,6 +187,7 @@ fun LookoutApp() {
   // A link opens its page over the tab it belongs to, so Back from it stays in the app.
   val follow: (LinkRoute) -> Unit = { route ->
     clusterSheet = false
+    panes.dockExpanded = false
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
     tabs.requestScrollToPage(route.tab.ordinal)
@@ -248,6 +249,8 @@ fun LookoutApp() {
       screen,
       current,
       onTab = { tab ->
+        // A dock that took the window gives it back: what the tab changes shows.
+        panes.dockExpanded = false
         when {
           // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
           screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
@@ -257,7 +260,10 @@ fun LookoutApp() {
       },
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
-      onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
+      onSettings = {
+        panes.dockExpanded = false
+        backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
+      },
       label = { TabLabel(it) },
     ) {
       CompositionLocalProvider(LocalPane provides PaneInfo(large = screen.nav != NavPlace.PHONE, clusterInRail = screen.nav == NavPlace.RAIL)) {
@@ -285,6 +291,8 @@ fun LookoutApp() {
           return remember(owner, twoPanes, focus, docked, pane.beside, pane.atRest) {
             if (twoPanes) { target ->
               focus.clearFocus()
+              // What opens shows in the panes: a dock that took the window gives it back.
+              panes.dockExpanded = false
               // A row of a narrowed list on the left changes the page beside it and keeps the list as narrow.
               if (pane.beside) panes.keepNarrowFor(target)
               backStack.openInPanes(owner, target, docked, pane.atRest)
