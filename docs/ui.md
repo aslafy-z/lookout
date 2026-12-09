@@ -366,7 +366,9 @@ one line, Close; under 1100 dp of width the chips, the filter, Copy and
 Share are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
-under the last line: Follow is in the header, not over the lines. The
+under the last line: Follow is in the header, not over the lines. Over an
+open dock Now's list leaves its tiles out, so its items keep the height;
+they come back with the strip or once the dock closes. The
 panes above a dock leave the navigation bar to it, which keeps its last
 line above the bar. It opens at 40 % of the height, less where that would
 leave the panes under 560 dp, never under 200 dp (its header and three

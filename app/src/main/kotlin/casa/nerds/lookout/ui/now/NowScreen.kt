@@ -464,15 +464,16 @@ private fun NowContent(
           }
         }
       // The three tiles of every cluster lead the first row; the integrations fill it and the rows after.
+      // Over an open dock the list keeps its height for the items: the tiles come back with the room.
       val beside = integrationTiles.take(perRow - TILES_PER_ROW)
-      item {
+      if (!pane.overDock) item {
         Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           firstTiles()
           beside.forEach { it() }
           repeat(perRow - TILES_PER_ROW - beside.size) { Spacer(Modifier.weight(1f)) }
         }
       }
-      integrationTiles.drop(beside.size).chunked(perRow).forEach { row ->
+      if (!pane.overDock) integrationTiles.drop(beside.size).chunked(perRow).forEach { row ->
         item {
           Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { it() }

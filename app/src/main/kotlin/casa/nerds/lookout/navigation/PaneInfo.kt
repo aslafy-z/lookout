@@ -27,8 +27,9 @@ import kotlinx.coroutines.delay
  * [atRest]: the page was opened by the layout, not by the person: there is nothing to go back to.
  * [span]: where the pane starts and ends across the window; null on a phone, where a page is the window.
  * [clusterInRail]: the rail names the cluster and holds Settings, so no page does.
+ * [overDock]: an open dock takes the foot of the window under the pane, which has less height.
  */
-data class PaneInfo(val large: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false)
+data class PaneInfo(val large: Boolean = false, val beside: Boolean = false, val compact: Boolean = false, val selected: List<String> = emptyList(), val atRest: Boolean = false, val span: Pair<Dp, Dp>? = null, val clusterInRail: Boolean = false, val overDock: Boolean = false)
 
 val LocalPane = compositionLocalOf { PaneInfo() }
 

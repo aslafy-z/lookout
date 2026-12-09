@@ -187,7 +187,7 @@ private data class LargeScene(
       // Where each pane lies across the window, once the list has settled: a sheet opens over the pane that asked.
       val rail = if (screen.nav == NavPlace.RAIL) LargeScreen.RAIL_WIDTH else 0.dp
       val parts = rail + screen.anchors.getValue(anchor)
-      val listPane = LocalPane.current.copy(beside = true, compact = compact, selected = (opened ?: resting)?.let { listOfNotNull(it.toString(), subjectOf(it)?.toString()) }.orEmpty(), span = rail to parts)
+      val listPane = LocalPane.current.copy(beside = true, compact = compact, selected = (opened ?: resting)?.let { listOfNotNull(it.toString(), subjectOf(it)?.toString()) }.orEmpty(), span = rail to parts, overDock = dock != null && !docked && !state.dockStrip)
       val detailPane = LocalPane.current.copy(span = parts to rail + maxWidth)
       Row(Modifier.fillMaxSize()) {
         Box(
