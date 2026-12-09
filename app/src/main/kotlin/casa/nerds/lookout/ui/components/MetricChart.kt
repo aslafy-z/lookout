@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -135,6 +136,15 @@ private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
     if (sample != null) Canvas(Modifier.size(width = 20.dp, height = 8.dp), sample)
     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
+}
+
+/**
+ * A chart on its first read, inside a [ChartCard]: [Reading] in the middle of the room the
+ * chart will take, so the card keeps its size when the chart comes.
+ */
+@Composable
+fun ChartReading(text: String) {
+  Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT), contentAlignment = Alignment.Center) { Reading(text) }
 }
 
 /** Counts over time inside a [ChartCard], one bar each, the latest at the end, over a value axis. */
