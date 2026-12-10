@@ -9,7 +9,7 @@ import org.junit.Test
 /** A rule of `docs/ui.md` that can be read off the sources: [quote] is its sentence on the page, under [section]. */
 enum class UiRule(val section: String, val quote: String) {
   THEME_COLOR("Color", "A screen takes colors from the theme tokens only"),
-  FILL("Color, rule 7", "`errorContainer` is for what Now puts first and for a banner; never for a chip in a row."),
+  FILL("Color, rule 7", "`errorContainer` is for what Now puts first and for a banner; never for a chip or a pill."),
   FONT_SIZE("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
   FONT_WEIGHT("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
   FONT_FAMILY("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
@@ -249,10 +249,7 @@ class UiGuardTest {
      * Breaks in files that open work is changing now. Each one is cleared, fixed or moved to
      * [ALLOWED], once that work is merged.
      */
-    val PENDING =
-      listOf(
-        Kept("ui/components/Common.kt", UiRule.FILL, "errorContainer", "StatusPill of a broken state: #45 kept the palette and took the pill out of the Helm row; whether a broken pill keeps its fill (Argo CD app rows, Ceph pools) waits for its own decision."),
-      )
+    val PENDING = listOf<Kept>()
   }
 
   private fun found(body: String, file: String = "ui/Sample.kt"): List<String> = UiScan(mapOf(file to body)).findings().map { "${it.line} ${it.rule} ${it.what}" }

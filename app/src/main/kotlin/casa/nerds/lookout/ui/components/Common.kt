@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.theme.LookoutColors
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -104,14 +107,7 @@ fun ScrollEdge(list: LazyListState) {
 /** A rounded label with a health shape, such as "Synced" or "Degraded"; without [health], a gray one for a setting ("auto-sync"). */
 @Composable
 fun StatusPill(text: String, health: Health?) {
-  val colors = LookoutTheme.colors
-  val (bg, fg) =
-    when (health) {
-      Health.OK, null -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
-      Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
-      Health.FAIL -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-      Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
-    }
+  val (bg, fg) = pillColors(health, MaterialTheme.colorScheme, LookoutTheme.colors)
   Surface(shape = Corners.pill, color = bg) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
@@ -119,6 +115,18 @@ fun StatusPill(text: String, health: Health?) {
     }
   }
 }
+
+/**
+ * The fill and the label color of a [StatusPill]. A broken one is gray under the first text
+ * color, and its red glyph alone marks it. An amber one keeps its fill.
+ */
+internal fun pillColors(health: Health?, scheme: ColorScheme, colors: LookoutColors): Pair<Color, Color> =
+  when (health) {
+    Health.OK, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
+    Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
+    Health.FAIL -> scheme.surfaceContainerHigh to scheme.onSurface
+    Health.PENDING -> scheme.surfaceContainerHigh to colors.textTertiary
+  }
 
 /** Health of an Argo CD sync or health status, or of a Ceph health string. */
 fun healthOf(status: String?): Health =
