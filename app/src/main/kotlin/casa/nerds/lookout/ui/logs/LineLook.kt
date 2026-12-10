@@ -274,8 +274,11 @@ const val NAME_GAP = 2
 /** What the message keeps at least beside a run's name on a wide row. */
 private const val NAME_LEAVES = 24
 
-/** Whether lines show their full time, where a row holds [FULL_TIME_FROM] characters; else the second, under a rule of the minute. */
-fun fullTime(rowChars: Int): Boolean = rowChars >= FULL_TIME_FROM
+/**
+ * Whether lines show their full time: where a row holds [FULL_TIME_FROM] characters, or where the
+ * lines are [sparse] ([SparseTime]); else the second, under a rule of the minute.
+ */
+fun fullTime(rowChars: Int, sparse: Boolean = false): Boolean = sparse || rowChars >= FULL_TIME_FROM
 
 /**
  * A row of this many characters shows the full time on every line: 62 are left to the message,

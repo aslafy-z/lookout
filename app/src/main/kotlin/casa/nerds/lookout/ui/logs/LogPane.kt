@@ -274,6 +274,42 @@ fun LogPane(
       }
     }
   }
+  // Sparse lines show their full time and no rule (SparseTime), the whole log at once. Decided once the list rests,
+  // from the lines at its top, or the newest ones at the newest line; until then, from the newest ones.
+  var sparse by remember { mutableStateOf<Boolean?>(null) }
+  val firstWay = { l: List<LogLine> -> SparseTime.sparse(l, SparseTime.window(l.size, top = null), was = false) }
+  val showsSparse = sparse ?: remember(shown) { firstWay(shown) }
+  val shownNow by rememberUpdatedState(shown)
+  val keyIndex = remember(keys) { HashMap<Any, Int>(keys.size * 2).also { m -> keys.forEachIndexed { i, k -> m[k] = i } } }
+  val keyIndexNow by rememberUpdatedState(keyIndex)
+  val ruleHeight by rememberUpdatedState(pinnedRuleHeight())
+  LaunchedEffect(list) {
+    snapshotFlow {
+      if (list.isScrollInProgress) return@snapshotFlow null
+      val info = list.layoutInfo
+      val index = keyIndexNow
+      // Away from the newest line, the line at the top (the one the pinned rule names), the same row whichever way the time shows.
+      val top = if (list.canScrollBackward) topRow(info.visibleItemsInfo, (info.viewportEndOffset - ruleHeight).toInt()) { it in index } else null
+      Triple(shownNow, top?.let { index[it.key] }, top?.let { it.index to it.offset })
+    }
+      .filterNotNull()
+      .collect { (lines, topLine, anchor) ->
+        val now = sparse ?: firstWay(lines)
+        sparse = now
+        val next = SparseTime.sparse(lines, SparseTime.window(lines.size, topLine), was = now)
+        if (next == now) return@collect
+        sparse = next
+        // The top line stays where it was: once laid out the other way, the list scrolls by how far it moved.
+        val (row, foot) = anchor ?: return@collect
+        withFrameNanos {}
+        withFrameNanos {}
+        if (keepFoot(list.layoutInfo.visibleItemsInfo, row, foot) == null) {
+          list.scrollToItem(row)
+          withFrameNanos {}
+        }
+        keepFoot(list.layoutInfo.visibleItemsInfo, row, foot)?.let { if (it != 0f) list.scrollBy(it) }
+      }
+  }
   val more = older?.more
   if (more != null) {
     val nearOldest by remember { derivedStateOf { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - OLDER_AHEAD } } }
@@ -285,7 +321,7 @@ fun LogPane(
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
   // A row holds this many characters between the gutters; where it holds enough, every line shows its full time.
   val rowChars = with(LocalDensity.current) { if (charPx > 0f) ((maxWidth - ROW_START * 2).toPx() / charPx).toInt() else 0 }
-  val full = fullTime(rowChars)
+  val full = fullTime(rowChars, showsSparse)
   val frame = remember(charPx, rowChars, full, longestTime) { LineFrame(charPx, rowChars, full, timeColumnChars(full, longestTime)) }
   // A structured log keeps a level's room on every line, so the messages start level with each other.
   val levelChars = (LEVEL_CHARS + 1).takeIf { structured && !raw }

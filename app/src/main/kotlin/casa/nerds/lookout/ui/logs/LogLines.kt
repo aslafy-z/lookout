@@ -132,9 +132,9 @@ internal fun LogRow(
   onRestart: ((String?, String?) -> Unit)?,
   keepTop: (Int) -> Unit = {},
 ) {
-  val rule = !frame.full && look.newMinute && line.time != null && frame.timeChars > 0
+  val rule = ruled(frame, look, line)
   Column(Modifier.fillMaxWidth()) {
-    if (rule) MinuteRule(LineLooks.minuteOf(line.time), null, null)
+    if (rule) line.time?.let { MinuteRule(LineLooks.minuteOf(it), null, null) }
     val marker = line.marker
     if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule, keepTop)
   }
@@ -159,17 +159,13 @@ internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier:
  */
 @Composable
 internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?) {
-  val density = LocalDensity.current
-  // The rule's height: the line whose foot is under it is the one it names, not one it hides.
-  val under = with(density) { (PINNED_ROOM + 1.dp).toPx() + MaterialTheme.typography.labelSmall.lineHeight.toPx() }
+  val under = pinnedRuleHeight()
   val top by
     remember(list, byKey) {
       derivedStateOf {
         if (!list.canScrollForward) return@derivedStateOf null
         val info = list.layoutInfo
-        // Laid out from the bottom: an item's offset is how far its foot is from the bottom of the list.
-        val edge = info.viewportEndOffset - under
-        val hit = info.visibleItemsInfo.lastOrNull { it.offset <= edge } ?: return@derivedStateOf null
+        val hit = topRow(info.visibleItemsInfo, (info.viewportEndOffset - under).toInt()) ?: return@derivedStateOf null
         byKey[hit.key]?.takeIf { it.time != null }
       }
     }
@@ -185,6 +181,10 @@ internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: 
 
 /** The room of the pinned rule besides its text: 8 dp over it, 4 dp under it. */
 private val PINNED_ROOM = 12.dp
+
+/** The height of the pinned rule, in pixels: the line whose foot is under it is the one it names, not one it hides. */
+@Composable
+internal fun pinnedRuleHeight(): Float = with(LocalDensity.current) { (PINNED_ROOM + 1.dp).toPx() + MaterialTheme.typography.labelSmall.lineHeight.toPx() }
 
 /**
  * A line of the log. The bar of its source runs down the gutter, broken before a new run; the
