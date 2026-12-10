@@ -38,10 +38,9 @@ object TabFit {
    * The tabs fit when every room is at least [TIGHT]: the edges keep the gutter and the rooms
    * between labels grow to [WIDEST], or, short of [ROOMY] between labels, every room shrinks
    * alike, the gutter too. Else the row scrolls, with the gutter at its edges, and a room between
-   * labels from [TIGHT] to [WIDEST], nearest Material's, picked so that each edge with a tab past it
-   * cuts a word ([offset]), by what matters most: at rest and scrolled to its end the row keeps
-   * its gutter, and the cut words are of tabs that take a tap; then any place; then only at rest;
-   * else Material's room.
+   * labels from [TIGHT] to [WIDEST], nearest Material's, for which every tab, selected, has a place
+   * ([offset]) by the first [Cut] that gives one: words of tabs that take a tap, any words, any
+   * labels; else for which the row at rest cuts a word; else Material's room.
    */
   fun fit(labels: List<Label>, row: Float): Fit {
     val n = labels.size
@@ -52,12 +51,7 @@ object TabFit {
     val alike = (row - text) / (2 * n)
     if (alike >= TIGHT) return layout(labels, alike, alike, false, row)
     val scrolling = ROOMS.map { layout(labels, EDGE, it, true, row) }
-    fun gutters(fit: Fit, cut: Cut) =
-      cutting(labels, fit, row, 0, cut) == 0f && cutting(labels, fit, row, labels.lastIndex, cut) == fit.max && labels.indices.all { cutting(labels, fit, row, it, cut) != null }
-    return scrolling.firstOrNull { gutters(it, Cut.WORD_OF_ENABLED) }
-      ?: scrolling.firstOrNull { gutters(it, Cut.WORD) }
-      ?: scrolling.firstOrNull { fit -> labels.indices.all { cutting(labels, fit, row, it, Cut.WORD) != null } }
-      ?: scrolling.firstOrNull { fit -> labels.indices.all { i -> Cut.entries.any { cutting(labels, fit, row, i, it) != null } } }
+    return Cut.entries.firstNotNullOfOrNull { cut -> scrolling.firstOrNull { fit -> labels.indices.all { cutting(labels, fit, row, it, cut) != null } } }
       ?: scrolling.firstOrNull { cutting(labels, it, row, 0, Cut.WORD) != null }
       ?: layout(labels, EDGE, ROOMY, true, row)
   }
@@ -80,7 +74,7 @@ object TabFit {
     /** A word of any tab. */
     WORD,
 
-    /** Any label, [GLYPH] in from its ends, where no place cuts a word. */
+    /** Any word of any label, [GLYPH] in from its ends, where no place cuts a word of [WORD]. */
     LABEL,
   }
 
@@ -114,27 +108,31 @@ object TabFit {
     // An edge with no tab past it stands at the row's own end, so the gutter shows there.
     fun cuts(at: Float) = (at <= EVEN || cuts(labels, fit, at, false, cut)) && (at >= fit.max - EVEN || cuts(labels, fit, at + row, true, cut))
     val target = centered(labels, fit, row, i)
-    if (cuts(target)) return target
-    for (step in 1..((high - low) / STEP).toInt() + 1) {
-      for (at in floatArrayOf(target - step * STEP, target + step * STEP)) if (at in low..high && cuts(at)) return at
+    val steps = ((high - low) / STEP).toInt() + 1
+    val places = listOf(target, low, high) + (1..steps).flatMap { listOf(target - it * STEP, target + it * STEP) }
+    // The ends of the row are places too: snapped, so a row at rest stands at 0.
+    return places.filter { it in low..high }.sortedBy { abs(it - target) }.firstOrNull { cuts(it) }?.let {
+      when {
+        it <= EVEN -> 0f
+        it >= fit.max - EVEN -> fit.max
+        else -> it
+      }
     }
-    return listOf(low, high).firstOrNull { cuts(it) }
   }
 
   /**
-   * Whether [edge] cuts as [cut] says: a label with [PEEK] of it on each side, inside a word of at
-   * least [WORD], [GLYPH] in from each of the word's ends; or, for [Cut.LABEL], any label.
+   * Whether [edge] cuts as [cut] says: inside a word, [GLYPH] in from each of its ends, of at least
+   * [WORD], of a label with [PEEK] of it on each side; for [Cut.LABEL], inside any word.
    */
   private fun cuts(labels: List<Label>, fit: Fit, edge: Float, atEnd: Boolean, cut: Cut): Boolean =
     labels.indices.any { i ->
       val from = fit.starts[i]
       val label = labels[i]
       val shown = if (atEnd) edge - from else from + label.width - edge
+      val inWord = { w: ClosedFloatingPointRange<Float> -> edge >= from + w.start + GLYPH && edge <= from + w.endInclusive - GLYPH }
       when (cut) {
-        Cut.LABEL -> shown >= GLYPH && label.width - shown >= GLYPH
-        else ->
-          (label.enabled || cut == Cut.WORD) && shown >= PEEK && label.width - shown >= PEEK &&
-            label.words.any { w -> w.endInclusive - w.start >= WORD && edge >= from + w.start + GLYPH && edge <= from + w.endInclusive - GLYPH }
+        Cut.LABEL -> label.words.any(inWord)
+        else -> (label.enabled || cut == Cut.WORD) && shown >= PEEK && label.width - shown >= PEEK && label.words.any { it.endInclusive - it.start >= WORD && inWord(it) }
       }
     }
 }

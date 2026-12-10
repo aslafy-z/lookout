@@ -43,7 +43,7 @@ class TabFitTest {
   /** The label under [edge]. */
   private fun under(labels: List<TabFit.Label>, fit: TabFit.Fit, edge: Float) = labels.indices.single { starts(fit)[it] <= edge && edge <= starts(fit)[it] + labels[it].width }
 
-  /** With each tab selected in turn: its label is whole in view, and each edge with a label past it cuts a word. */
+  /** With each tab selected in turn: its label is whole in view, and each edge stands at its end of the row or cuts a word. */
   private fun showsItScrolls(labels: List<TabFit.Label>, row: Float) {
     val fit = TabFit.fit(labels, row)
     assertTrue(fit.scrolls)
@@ -134,7 +134,7 @@ class TabFitTest {
 
   @Test
   fun aNarrowRowScrollsAndCutsALabelAtEachEdgeWithMore() {
-    // At 300 dp no room lets every tab cut a word: some places cut a label anywhere, never a gutter.
+    // At 300 dp no room lets every tab cut a word of three glyphs: some edges cut a shorter word, a glyph in.
     val row = 300f
     val fit = TabFit.fit(machineWithMetrics, row)
     assertTrue(fit.scrolls)
@@ -142,10 +142,19 @@ class TabFitTest {
     for (selected in machineWithMetrics.indices) {
       val at = TabFit.offset(machineWithMetrics, fit, row, selected)
       assertTrue(starts[selected] >= at && starts[selected] + machineWithMetrics[selected].width <= at + row)
-      fun inLabel(edge: Float) = machineWithMetrics.indices.any { edge >= starts[it] + TabFit.GLYPH && edge <= starts[it] + machineWithMetrics[it].width - TabFit.GLYPH }
+      fun inLabel(edge: Float) = machineWithMetrics.indices.any { i -> machineWithMetrics[i].words.any { edge >= starts[i] + it.start + TabFit.GLYPH && edge <= starts[i] + it.endInclusive - TabFit.GLYPH } }
       assertTrue("start with tab $selected", at == 0f || inLabel(at))
       assertTrue("end with tab $selected", at == fit.max || inLabel(at + row))
     }
+    assertEquals(0f, TabFit.offset(machineWithMetrics, fit, row, 0), 0f)
+    assertEquals(fit.max, TabFit.offset(machineWithMetrics, fit, row, machineWithMetrics.lastIndex), 0f)
+  }
+
+  @Test
+  fun anEndOfTheRowNearestTheCenterWins() {
+    // Pods, selected on the machine at font 2.0, centers a little past the start, where the row at rest already cuts.
+    val fit = TabFit.fit(machineLarge, device)
+    assertEquals(0f, TabFit.offset(machineLarge, fit, device, 1), 0f)
   }
 
   @Test
