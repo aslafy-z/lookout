@@ -464,11 +464,12 @@ anything, the list names the page that shows beside it (`OfferRest`) and
 marks its row:
 
 - Now: the first item that needs a look;
-- Machines: the machine that most needs a look, whatever group it is in;
-  with a talosconfig, named once the Talos API of every machine answered
-  or failed, as the first named would keep its place; from the Talos API
+- Machines: the machine that most needs a look, whatever group it is in,
+  named once the pods answered or failed and, with a talosconfig, once
+  the Talos API of every machine answered or failed (12 s at most after
+  the nodes), as the first named would keep its place; from the Talos API
   alone (the nodes not read or refused), the one silent or in trouble
-  first;
+  first, once its roster answered;
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
   busiest namespace, its chip marked; with a query, the first found.

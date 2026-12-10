@@ -106,7 +106,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     val alone = s.aloneShown
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
-    OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos) { s.restRows() }
+    OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos, s.talosKnown, s.talosWaited, s.podsByMachine != null, s.problem != null) { s.restRows() }
     val side = if (pane.compact) 4.dp else 16.dp
     val fixes = clusterFixes(navigate, vm::refresh)
     // Machines read before stay, dated by the list that failed, while it cannot be read again.

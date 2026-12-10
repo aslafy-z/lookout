@@ -122,15 +122,26 @@ class FleetUiStateTest {
     assertFalse(unknown.restSettled)
   }
 
+  /** What the pane beside the list shows after each of [states], from nothing, as `OfferRest` decides it. */
+  private fun pane(vararg states: FleetUiState.Ready): List<androidx.navigation3.runtime.NavKey?> {
+    var shown: androidx.navigation3.runtime.NavKey? = null
+    return states.map { s -> casa.nerds.lookout.navigation.restNext(shown, s.restRows(), s.restSettled, "demo").also { shown = it } }
+  }
+
   @Test
-  fun aPickFollowsTheWorstOnceTheTalosApiTold() {
-    // What the pane beside shows across the reads: the first named keeps its place only while it is a row.
-    val nodes = FleetUiState.Ready("demo", "demo", talos = true, talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
-    var shown = casa.nerds.lookout.navigation.restPick(null, nodes.restRows())
-    assertNull(shown)
-    val told = nodes.withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(error = raw("silent")) }
-    shown = casa.nerds.lookout.navigation.restPick(shown, told.restRows())
-    assertEquals(MachineKey("10.7.0.12", "cp-2"), shown)
+  fun thePaneBesideNeverShowsTheClusterBeforeAMachine() {
+    val reading = FleetUiState.Ready("demo", "demo")
+    val known = reading.copy(talos = true, talosKnown = true)
+    val nodes = known.withRows(talosNodes)
+    val pods = nodes.copy(podsByMachine = emptyMap()).withRows(talosNodes)
+    val one = pods.withTalos("cp-1") { it.copy(version = "v1.11.5") }
+    val both = one.withTalos("cp-2") { it.copy(error = raw("silent")) }
+    assertEquals(listOf(null, null, null, null, null, MachineKey("10.7.0.12", "cp-2")), pane(reading, known, nodes, pods, one, both))
+    // The deadline names one from what is known, a machine and not the cluster's page.
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(pods, one.copy(talosWaited = true)).last())
+    // A pod list that fails still lets the nodes name one.
+    val failed = nodes.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(version = "v1.11.5") }
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(nodes, failed).last())
   }
 
   @Test

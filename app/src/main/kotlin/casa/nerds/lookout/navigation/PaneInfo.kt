@@ -76,8 +76,7 @@ fun OfferRest(of: String?, settled: Boolean, vararg keys: Any?, rows: () -> List
   if (of != cluster) return
   val built = remember(*keys) { rows() }
   val shown = offers.shown(cluster)
-  val picked = remember(shown, built) { restPick(shown, built) }
-  val next = picked ?: if (settled) cluster?.let(::ClusterKey) else shown
+  val next = remember(shown, built, settled, cluster) { restNext(shown, built, settled, cluster) }
   LaunchedEffect(offers, cluster, next) {
     if (next == shown) return@LaunchedEffect
     if (shown != null) delay(REST_SETTLE_MS)
@@ -93,6 +92,13 @@ fun restPick(shown: NavKey?, rows: List<NavKey>): NavKey? {
   val open = rows.filterNot(::readsSecret)
   return shown?.takeIf { it in open } ?: open.firstOrNull()
 }
+
+/**
+ * What the pane beside a list shows at rest, [shown] now: the row [restPick] names; with none,
+ * the page of [cluster] once the list [settled], else [shown] while the list reads.
+ */
+fun restNext(shown: NavKey?, rows: List<NavKey>, settled: Boolean, cluster: String?): NavKey? =
+  restPick(shown, rows) ?: if (settled) cluster?.let(::ClusterKey) else shown
 
 /** How long a page at rest stays after its list stopped naming it. */
 private const val REST_SETTLE_MS = 1_500L

@@ -274,7 +274,9 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
-            update { it.copy(talos = talos, talosKnown = true) }
+            // Nodes already unread or refused turn the list to the Talos API alone: it reads its roster from the start.
+            val aloneNow = talos && (data.nodes.state.value.let { it.value == null && it.error != null } || data.access.state.value.value?.nodes == false)
+            update { it.copy(talos = talos, talosKnown = true, aloneReading = aloneNow || (talos && it.aloneReading), alone = it.alone.takeIf { talos }) }
             if (talos) {
               followTalos(data, followed, ::update)
               followAlone(data, followed, ::update)
@@ -338,7 +340,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
           update { it.copy(aloneReading = true) }
           if (data.talosRoster !in followed) followed += data.talosRoster
           val started = mutableSetOf<String>()
-          data.talosRoster.state.onEach { l -> if (l.value != null || l.error != null) update { it.copy(aloneReading = false) } }.mapNotNull { it.value }.distinctUntilChanged().collect { roster ->
+          data.talosRoster.state.onEach { l -> if (l.value != null || l.error != null) update { if (it.aloneReading) it.copy(aloneReading = false) else it } }.mapNotNull { it.value }.distinctUntilChanged().collect { roster ->
             update { it.withRoster(roster) }
             roster.filter { started.add(it.address) }.forEach { m ->
               val node = data.talosNode(m.address)
@@ -416,8 +418,8 @@ private fun withAloneFindings(s: FleetUiState.Ready, alone: List<TalosAlone>): F
   return s.copy(alone = alone.map { a -> byMachine[a.name].orEmpty().let { if (it == a.findings) a else a.copy(findings = it) } }, findings = byMachine[null].orEmpty())
 }
 
-/** The kinds of failure where the Talos API is silent, as a machine's row says it; in the others it answered and refused. */
 /** How long after the nodes answered the page beside the list waits for the Talos API of every machine: one call's timeout and a margin. */
 internal const val TALOS_WAIT_MS = 12_000L
 
+/** The kinds of failure where the Talos API is silent, as a machine's row says it; in the others it answered and refused. */
 private val SILENT = setOf(FailureKind.OFFLINE, FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.SERVER, FailureKind.OTHER)
