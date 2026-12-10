@@ -193,7 +193,7 @@ def walk(theme):
     shot("crash-logs", theme)
     link("object/deployment/media/immich-machine-learning", "Deployment", "Rollout")
     shot("workload", theme)
-    tap("Restart", "Confirm with screen lock", "(dry run)")
+    tap("Restart", "Confirm with screen lock", "accepts this change (dry run)")
     shot("restart", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     link("object/horizontalpodautoscaler/media/immich-server", "At max 2 of 2")

@@ -267,8 +267,9 @@ def record(theme, road, pin):
     shots["error"] = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # The log of a Now item opens over its workload's page, where Back lands; else Back is on Now, and Open leads there.
-    screen = wait(until=lambda s: any(text.startswith(("Owned by Argo CD app", "Open")) for text, _ in s))
-    if any(text.startswith("Owned by Argo CD app") for text, _ in screen):
+    banner = ("Owned by Argo CD app", "Open Argo CD app")
+    screen = wait(until=lambda s: any(text.startswith(banner) or text == "Open" for text, _ in s))
+    if any(text.startswith(banner) for text, _ in screen):
         shots["on_open"] = None
         wait("Rollout failed")
     else:

@@ -89,8 +89,8 @@ def wait(*wanted, until=None, timeout=60, package=PACKAGE):
 
 def box(screen, text):
     """The bounds of the text of the screen that is [text], else of the first that starts with it."""
-    exact = [bounds for found, bounds in screen if found == text]
-    return exact[0] if exact else next(bounds for found, bounds in screen if found.startswith(text))
+    same = [bounds for found, bounds in screen if found == text]
+    return same[0] if same else next(bounds for found, bounds in screen if found.startswith(text))
 
 
 def middle(bounds):
@@ -98,7 +98,7 @@ def middle(bounds):
 
 
 def tap(text, *then, until=None):
-    """Taps the first text that starts with [text], read on screen just before, then waits for what follows; gives where it tapped and the screen after."""
+    """Taps the text that is [text], else the first that starts with it, read on screen just before, then waits for what follows; gives where it tapped and the screen after."""
     at = middle(box(wait(text), text))
     adb("shell", "input", "tap", str(at[0]), str(at[1]))
     return at, wait(*then, until=until)
