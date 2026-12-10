@@ -17,11 +17,10 @@ package `casa.nerds.lookout`).
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`
   (`KubeTls.client`), and its Talos client its own view of
-  `Dispatchers.IO` for the calls that block a thread (`Grpc.blocking`).
-  Kubernetes streams block threads of a view all clusters share
-  (`KubeClient.STREAMS`, 256), which only the pages on show open. An API
-  server that takes calls and never answers holds its own cluster's turns
-  until the read timeout (60 s), and another cluster reads meanwhile.
+  `Dispatchers.IO` for the calls that block a thread (`Grpc.blocking`), as
+  its Kubernetes streams do (`KubeClient.streams`). An API server that
+  takes calls and never answers holds its own cluster's turns until the
+  read timeout (60 s), and another cluster reads meanwhile.
 - A change makes stale what it touched (`Resource.stale`: read again now
   where shown, else by the next screen that shows it), in `ClusterData`, so
   every screen that shows it gets it, not only the one that sent it.
