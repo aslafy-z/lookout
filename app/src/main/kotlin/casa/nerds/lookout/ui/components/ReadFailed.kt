@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -50,21 +52,29 @@ fun FailureKind.tone(): FailureTone =
 /**
  * A read that failed, told the same way everywhere: the glyph of its [tone], the [message]
  * (which names the source once), the [cause] in its own words folded under Details, and Retry
- * when asking again may help ([onRetry] on a [FailureTone.DEGRADED] failure).
+ * when asking again may help ([onRetry] on a [FailureTone.DEGRADED] failure). The message and
+ * Retry are centered on each other, so one line sits level with the button; the glyph stays on
+ * the first line of words that wrap. Details goes under both, so unfolding it moves neither.
  */
 @Composable
 fun ReadFailed(message: String, modifier: Modifier = Modifier, tone: FailureTone = FailureTone.DEGRADED, cause: String? = null, onRetry: (() -> Unit)? = null) {
-  Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    HealthGlyph(if (tone == FailureTone.DEGRADED) Health.WARN else Health.FAIL, Modifier.padding(top = 4.dp))
-    Column(Modifier.weight(1f)) {
-      Selectable { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == FailureTone.FAILING) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
-      if (cause != null) Details { Selectable { Text(cause, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+  val line = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+  Column(modifier) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GAP)) {
+      Row(Modifier.weight(1f), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(GAP)) {
+        HealthGlyph(if (tone == FailureTone.DEGRADED) Health.WARN else Health.FAIL, Modifier.padding(top = ((line - GLYPH) / 2).coerceAtLeast(0.dp)), size = GLYPH)
+        Selectable(Modifier.weight(1f)) { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == FailureTone.FAILING) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+      }
+      if (onRetry != null && tone == FailureTone.DEGRADED) {
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp)) { Text(stringResource(R.string.read_retry)) }
+      }
     }
-    if (onRetry != null && tone == FailureTone.DEGRADED) {
-      TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp)) { Text(stringResource(R.string.read_retry)) }
-    }
+    if (cause != null) Details(Modifier.padding(start = GLYPH + GAP)) { Selectable { Text(cause, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
   }
 }
+
+private val GLYPH = 12.dp
+private val GAP = 8.dp
 
 /** [failure] as [ReadFailed]: its sentence ([other] wraps one of no known kind), its tone, and what it said when the sentence is not its own words. */
 @Composable
