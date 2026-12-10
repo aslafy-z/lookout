@@ -103,7 +103,8 @@ The grammar, in the order a screen is checked against it:
    The page of what failed (the cluster page for the way to the API server,
    a machine's page for its Talos API) shows the sentence with the failure
    in its own words folded under Details (`ReadFailed`); a page on
-   `LoadContent` tells it as a notice (see "Notices"). A cause is told
+   `LoadContent`, an object's or a machine's page, Events and Machines tell
+   it as a notice (see "Notices"). A cause is told
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
@@ -808,20 +809,26 @@ editor names them for the person to set.
 - **Empty**: one sentence in the secondary color where the list would be
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
-- **Failed**: a page that reads through `LoadContent` and has nothing to
-  show tells its failed read as an expanded notice where its content would
-  be; a part of a page (a chart, a section, a log, a sheet) tells it with
-  `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence of
-  the kind (`ReadFailure.line()`, which names the source once), the failure
-  in its own words folded under Details, and Retry when asking again may
-  help: amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when who asks is refused or not trusted. A row of a list keeps
-  its one plain sentence (rule 6). The answer of a write, a field that does
-  not validate and a refusal of a gate are not failed reads and keep their
-  own lines. See "Notices" for the tones, the words and the fixes.
+- **Failed**: a page that has nothing to show (one that reads through
+  `LoadContent`, an object's or a machine's page, Events, Machines) tells
+  its failed read as an expanded notice where its content would be, and
+  the Node of a machine page that stands on Talos as an inline one;
+  another part of a page (a chart, a section, a log, a sheet) tells it
+  with `ReadFailed` (`ui/components/ReadFailed.kt`), a glyph, the sentence
+  of the kind (`ReadFailure.line()`, which names the source once), the
+  failure in its own words folded under Details, and Retry when asking
+  again may help: amber (`FailureTone.DEGRADED`) when the way or the
+  server fails, red (`FAILING`) when who asks is refused or not trusted. A
+  row of a list keeps its one plain sentence (rule 6). The answer of a
+  write, a field that does not validate and a refusal of a gate are not
+  failed reads and keep their own lines. See "Notices" for the tones, the
+  words and the fixes.
 - **Stale**: when a refresh fails over content already shown, the content
   stays and a compact notice above it says since when it is old, why, and
-  what helps (see "Notices").
+  what helps (see "Notices"). An object's or a machine's page keeps the
+  object as last read (its actions too, see "Where actions go"); Events
+  date their rows from when the watch stopped following the cluster;
+  Machines from the last list of nodes or pods.
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
 
@@ -1067,6 +1074,20 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
+- **On a stale page** (a read failed after the page was shown) the actions
+  stay enabled. Most are held to the live object when sent, never to the
+  page's old copy: a scale reads the live count and is held to its
+  version, a delete to the object's uid, an edit to the version the page
+  read, a restart sets a time and changes nothing else, a drain reads the
+  node's pods again once it is cordoned and holds each eviction to the
+  pod's uid, and the reboot of a control-plane machine or a restart of its
+  etcd reads etcd again right before the call. A change the cluster moved
+  away from is refused, not sent over it. A drain evicts a pod that landed
+  since its plan only when the sheet would have shown it without a warning
+  (a controller starts it again, no `emptyDir`), after a dry run. Two are
+  sent as the page read them, over what the cluster has now: an
+  autoscaler's new range, and an Argo CD sync to the revision the page
+  read.
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,

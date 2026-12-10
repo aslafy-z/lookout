@@ -63,6 +63,8 @@ sealed interface EventsUiState {
     val query: EventQuery,
     val connected: Boolean,
     val problem: ReadFailure?,
+    /** Since when the rows are not followed because of [problem] (epoch milliseconds). */
+    val problemSince: Long? = null,
     /** Shown from the last visit while the list is read again. */
     val stale: Boolean = false,
     /** When the events shown were read, while they are [stale] (epoch milliseconds). */
@@ -117,6 +119,7 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?) : V
                     query = query,
                     connected = feed.connected,
                     problem = feed.problem,
+                    problemSince = feed.since,
                     stale = feed.stale,
                     asOf = feed.asOf.takeIf { feed.stale },
                     talosPaired = talos.first,

@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
@@ -69,6 +68,11 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
  * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
@@ -104,13 +108,21 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
     OfferRest(s.key, settled = machines != null || s.problem != null || s.noNodeAccess, machines, alone, s.talos) { machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone.orEmpty().map { MachineKey(it.machine.address, it.name) } }
     val side = if (pane.compact) 4.dp else 16.dp
+    val fixes = clusterFixes(navigate, vm::refresh)
+    // Machines read before stay, dated by the list that failed, while it cannot be read again.
+    val staleSince = s.problemSince?.takeIf { machines != null }
+    StaleStrip(staleSince?.let { since -> s.problem?.toNotice()?.stale(Instant.ofEpochMilli(since)) }, fixes)
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
           if (!s.noNodeAccess && !pane.compact) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
-          s.problem?.let { item(key = "problem") { ReadFailed(it, gap, other = R.string.events_failed, onRetry = vm::refresh) } }
+          // Nothing read of that list: a page of nothing tells it whole, one that shows machines (Talos alone, nodes without
+          // pods) tells it as a part.
+          s.problem?.takeIf { staleSince == null }?.let { p ->
+            item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), gap, fixes = fixes) }
+          }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
           if (alone != null) {
             aloneFleet(alone, navigate)

@@ -244,8 +244,15 @@ sealed interface ObjectUiState {
    */
   data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
 
-  data class Ready(val detail: ObjectDetail) : ObjectUiState
+  /** [problem] is why the last read failed while [detail], read at [since], stays on the page. */
+  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null) : ObjectUiState
 }
+
+/**
+ * The page after a read that failed with [failure]: a page that showed the object keeps it, dated
+ * by the read that showed it, and says why it is old; a page with nothing shows the failure.
+ */
+internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
 
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
 /**
@@ -408,6 +415,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     viewModelScope.launch(stronger(why, Wait.WRITE.takeIf { writes > readWrites })?.let(::Waiting) ?: EmptyCoroutineContext) {
       val seen = writes
       readAt = System.currentTimeMillis()
+      val startedAt = readAt
       _state.value =
         try {
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
@@ -441,7 +449,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
-            detail.copy(
+            since = Instant.ofEpochMilli(startedAt),
+            detail = detail.copy(
               // The banner is the link to the owner: no chip repeats it.
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
@@ -451,9 +460,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else ObjectUiState.Failed(app.failure(e))
+          if (e.code == 404) gone() else _state.value.failedWith(app.failure(e))
         } catch (e: Exception) {
-          ObjectUiState.Failed(app.failure(e))
+          _state.value.failedWith(app.failure(e))
         }
       readWrites = maxOf(readWrites, seen)
     }

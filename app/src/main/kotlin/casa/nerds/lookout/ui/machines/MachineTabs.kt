@@ -76,6 +76,7 @@ import casa.nerds.lookout.ui.objects.ValueRows
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.data.ReadFailure
 
 /**
  * The machine now, then its Node. CPU and memory come from the metrics store in use where it
@@ -87,7 +88,7 @@ import casa.nerds.lookout.ui.theme.Mono
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?) {
+fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -100,7 +101,8 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   val live: LazyListScope.() -> Unit = {
     if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
     if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store) }
-    if (top) item(key = "now") { NodeTop(name, usage, Modifier) }
+    // A way to the cluster that fails is told once, by the page's strip.
+    if (top) item(key = "now") { NodeTop(name, usage, Modifier, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true) }
   }
   val facts: LazyListScope.() -> Unit = {
     val page = detail?.page
