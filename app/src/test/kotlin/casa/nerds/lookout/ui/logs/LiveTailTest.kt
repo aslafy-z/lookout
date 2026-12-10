@@ -1168,7 +1168,6 @@ class LiveTailTest {
     assertEquals(1, f.batches.size)
   }
 
-
   /** A slow link: the replay starts after the log stopped waiting for a quiet stream. It waits again until the replay is drawn. */
   @Test
   fun aReplayStartingLateKeepsTheLogWaitingUntilItIsDrawn() = runTest {
@@ -1202,7 +1201,7 @@ class LiveTailTest {
     (1..500).forEach { f.opens[1].send(plain("$it")) }
     advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 50)
     assertEquals((1..500).map { "$it" }, f.screen.map { it.text })
-    assertEquals(0, f.tail.reconnected.value?.away ?: 0)
+    assertEquals(0, f.tail.reconnected.value?.away)
   }
 
 }
