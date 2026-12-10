@@ -418,8 +418,8 @@ keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads, Follow, and three controls: the whole window,
-one line, Close; under 1100 dp of width the chips, the filter, Copy and
-Share are a second row, from 1100 dp the same row. That header row is the
+one line, Close; under 1100 dp of width the chips, the filter, Copy and the
+menu are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
 under the last line: Follow is in the header, not over the lines. Over an
@@ -720,7 +720,7 @@ and its switch keeps its own tap target. A screen never puts a `Switch`
 next to a label itself: a switch that alone takes the tap misses the
 person who taps its words. A setting inside a menu is a
 `DropdownMenuItem` with the `Switch` at its end, and the whole item turns
-it (the log's "Colors from the log").
+it (the log's "Colors from the log" and "Wrap long lines").
 
 ### Sheets
 
@@ -1060,6 +1060,53 @@ retries quietly, Grafana's live tail shows no stream state at all; a phone
 goes to the background and changes networks, so its log says which of
 paused, flowing and down it is.
 
+### Long lines of a log
+
+A log's lines wrap to its width by default. "Wrap long lines",
+a switch in the log's menu, turns that off for every log, kept across
+launches (`LogSettings`): each line then keeps one row, as in a terminal,
+k9s or Android Studio's Logcat, so a phone shows many more lines of a Go,
+JSON or Java log, and their starts line up.
+
+- **One scroll for the lines.** A sideways drag anywhere on the lines moves
+  every message together; a drag up or down scrolls the log, and a drag
+  keeps the direction it starts in. How far they go is what the widest line
+  laid out so far runs past its column (`LineReach`,
+  `ui/logs/LineReach.kt`): the log is never measured whole, so a wider line
+  coming into view goes further. Once scrolled, a hairline marks where the
+  messages are cut. Lines that a filter, errors only or Structured leave,
+  another log, its previous run, a new width (a turn, a fold, a pane
+  resized) or the switch itself bring the lines back to their start.
+- **The columns stay** while the message keeps 24 characters: the time,
+  the tag and the level of a line do not move, so a line read at its end
+  still says when, which pod and how severe; only the message moves, cut at
+  the edge of the log. A structured log keeps a level's five characters on
+  every line, one without a level too, so the messages start level. Narrower (a phone at a large font, times with their
+  day), they move with the message, as in a terminal, so a scroll never
+  shows a handful of characters at a time.
+- **Back stays Back.** The log asks for no part of the screen's edges: a
+  drag that starts on the edge, the right one too, where the messages are
+  cut, is the system's Back. A drag from inside the lines scrolls them.
+- **A tap shows a line whole.** A line about wider than its column (a count
+  of characters, so a line with tabs or wide characters at the edge may
+  not) opens on a tap, wrapped, with all its fields if it is structured; a
+  second tap folds it. A structured line that fits opens its fields as in
+  the wrapped log. A log line is a row of 24 dp, under the 48 dp of a tap
+  target: a dense log is the exception, as its rows are read far more
+  than tapped.
+- **What is not a line does not move**: markers, the last row of a live
+  log, the row of older lines. An error line's fill and the tint of lines
+  that just came span the row whatever the scroll.
+- **Selection** works the same: a long press selects, a selection runs
+  across lines and copies them whole, the part off screen too. Copy, Share
+  and Save to… take the lines whole either way.
+
+Lines cut at the edge with a tap to open each, and no scroll, would hide
+the end of every line behind a tap; the scroll keeps all of it in reach
+and the tap is for the one line that matters. The setting is in the menu,
+not the chip row, which holds what filters the lines, nor Settings, far
+from the line that makes a person want it.
+
 ### Tabs
 
 The tabs of a page follow its headline. The selected tab is blue, the
@@ -1184,8 +1231,8 @@ What stays out of the bar:
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
   every copy button, which sits next to what it copies (the log view's
-  menu, with Share…, Save to… and Colors from the log, sits next to its
-  Copy).
+  menu, with Share…, Save to…, Colors from the log and Wrap long lines,
+  sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its

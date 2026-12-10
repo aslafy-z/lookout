@@ -774,9 +774,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   message of another day carries its date, the buffer going back to the
   boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy and the menu (Share…, Save to…, Colors from the log). Copy, Share
-  and Save to… take the lines on screen, as filtered, each with its time
-  as shown, the pod of merged lines, and the level of a structured line. Share hands a plain text file
+  Copy and the menu (Share…, Save to…, Colors from the log, Wrap long
+  lines). Long lines wrap; with Wrap long lines off, for every log, each
+  line keeps one row, the messages scroll sideways together beside a
+  time and tag that stay while there is room, and a tap shows a long
+  line whole. Copy, Share and
+  Save to… take the lines on screen, as filtered, each with its time as
+  shown, the pod of merged lines, and the level of a structured line. Share hands a plain text file
   (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker

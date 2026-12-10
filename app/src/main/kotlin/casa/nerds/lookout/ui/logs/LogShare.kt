@@ -41,8 +41,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The menu of a log: Share or Save to… for the lines on screen, as a file named from
- * [nameParts], and "Colors from the log", the switch that is remembered for every log
- * ([casa.nerds.lookout.store.LogSettings]). Share and Save write the file to the cache first, so
+ * [nameParts], and two switches remembered for every log, "Colors from the log" and "Wrap
+ * long lines" ([casa.nerds.lookout.store.LogSettings]). Share and Save write the file to the cache first, so
  * the lines are the ones shown at the tap and survive the trip to the picker; it is deleted once
  * the share sheet or the picker returns. [lines] is asked at the tap. [onResult] gets what to
  * say: a confirmation, or a failure with true.
@@ -52,6 +52,7 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Bo
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val colors by app.logSettings.colors.collectAsStateWithLifecycle()
+  val wrap by app.logSettings.wrap.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
   val result by rememberUpdatedState(onResult)
   var open by rememberSaveable { mutableStateOf(false) }
@@ -128,6 +129,16 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Bo
         modifier = Modifier.semantics {
           role = Role.Switch
           toggleableState = ToggleableState(colors)
+        },
+      )
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.logs_wrap)) },
+        // The menu stays open: the switch says the change where the lines are short.
+        onClick = { app.logSettings.setWrap(!wrap) },
+        trailingIcon = { Switch(checked = wrap, onCheckedChange = null) },
+        modifier = Modifier.semantics {
+          role = Role.Switch
+          toggleableState = ToggleableState(wrap)
         },
       )
     }

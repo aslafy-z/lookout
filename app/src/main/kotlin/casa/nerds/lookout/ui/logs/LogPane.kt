@@ -11,6 +11,11 @@ import androidx.compose.runtime.DisposableEffect
 import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.State
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +32,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -155,7 +164,14 @@ fun LogPane(
   // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
   // last result until the next one is there.
   val reader = remember { LogReader() }
-  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly) { value = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly) } }
+  // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
+  var viewFor by remember { mutableStateOf<Any?>(null) }
+  val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
+  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly) {
+    val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly) }
+    viewFor = listOf(filter, raw, errorsOnly, logNow)
+    value = worked
+  }
   val structured = view.structured
   val errors = view.errors
   val shown = view.shown
@@ -172,9 +188,16 @@ fun LogPane(
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
   val arrivals = (arrival ?: NO_ARRIVAL).collectAsStateWithLifecycle()
   val arrived = remember(arrivals, motion) { derivedStateOf { arrivals.value.takeIf { motion } } }
-  // The colors a line's escape codes ask for, or one color for every line: the reader's choice, kept for every log.
   val app = LocalContext.current.applicationContext as LookoutApplication
+  // The colors a line's escape codes ask for, or one color for every line: the reader's choice, kept for every log.
   val colors by app.logSettings.colors.collectAsStateWithLifecycle()
+  // Long lines wrap, or each keeps one row and the messages scroll sideways together: the reader's choice, kept for every log.
+  val wrap by app.logSettings.wrap.collectAsStateWithLifecycle()
+  val reach = remember { LineReach() }
+  // Other lines (once the filters' lines are in, another log, its previous run), or another way to lay them out: back to their start, the reach learnt anew.
+  LaunchedEffect(wrap, viewFor) { reach.reset() }
+  val sideways = rememberScrollableState { reach.scrollBy(it) }
+  val charPx = monoAdvance()
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
@@ -204,6 +227,13 @@ fun LogPane(
   // A phone keeps the message most of the row; the tag is cut in its middle, so a pod and its container's suffix stay.
   val tagWidth = labelWidth.coerceAtMost(if (maxWidth < COMPACT_BELOW) LABEL_MAX_COMPACT else LABEL_MAX)
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
+  // A structured log keeps a level's room on every line, so the messages start level with each other.
+  val levelWidth = timeColumn(LEVEL_CHARS).takeIf { structured && !raw }
+  val messagePx = with(LocalDensity.current) { (messageWidth(maxWidth, timeWidth.takeIf { it > 0.dp }, tagWidth.takeIf { sources != null }) - (levelWidth?.plus(COLUMN_GAP) ?: 0.dp)).coerceAtLeast(0.dp).toPx() }
+  // Remembered, so a batch of lines leaves the rows shown as they are.
+  val noWrap = remember(wrap, messagePx, charPx, levelWidth) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelWidth) }
+  // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
+  LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
   val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
   // A wide dock is one row: what it reads, the chips, the filter and its controls.
@@ -285,7 +315,8 @@ fun LogPane(
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(
               state = list,
-              modifier = Modifier.fillMaxSize().testTag(LOG_LINES),
+              // Unwrapped, a sideways drag anywhere on the lines moves every message; a drag up or down still scrolls the log.
+              modifier = Modifier.fillMaxSize().testTag(LOG_LINES).scrollable(sideways, Orientation.Horizontal, enabled = noWrap != null),
               reverseLayout = true,
               // On a large screen a log shorter than its pane starts at its top, under the filter.
               verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
@@ -295,7 +326,7 @@ fun LogPane(
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, colors) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -406,6 +437,29 @@ private fun timeColumn(chars: Int): Dp {
   return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
 }
 
+/** The width of one character of the lines' Mono type at this font scale. */
+@Composable
+private fun monoAdvance(): Float {
+  val measurer = rememberTextMeasurer()
+  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
+  val density = LocalDensity.current
+  return remember(style, density) { measurer.measure("0".repeat(ADVANCE_SAMPLE), style, softWrap = false).size.width.toFloat() / ADVANCE_SAMPLE }
+}
+
+/** The room above and under the text of a line's row. */
+private val ROW_PADDING = 4.dp
+
+/** How many characters are measured for [monoAdvance], so rounding to a pixel is spread over them. */
+private const val ADVANCE_SAMPLE = 100
+
+/**
+ * How the lines are laid out when they do not wrap: each message on one row, moved by [reach],
+ * in a column [widthPx] wide, [charPx] a character, so a line can tell whether it runs past it;
+ * the time, tag and level stay in place while [pinned], else they move with the message. The
+ * level takes [levelWidth] on every line of a structured log.
+ */
+private class NoWrap(val reach: LineReach, val widthPx: Float, val charPx: Float, val pinned: Boolean, val levelWidth: Dp?)
+
 /** Whether the system's animations are on (an animator duration scale above 0), followed while shown: the setting can change with the screen open. */
 @Composable
 private fun animationsOn(): Boolean {
@@ -435,9 +489,13 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, colors: Boolean) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean) {
   line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
-  var open by remember { mutableStateOf(false) }
+  // Open, a structured line shows all its fields; unwrapped, a line also shows whole, wrapped, until tapped again. Folded again when the lines wrap or stop wrapping.
+  var open by remember(noWrap == null) { mutableStateOf(false) }
+  val sliding = noWrap?.takeIf { !open }
+  val whole = sliding == null
+  val opens = line.fields.isNotEmpty() || noWrap != null && (open || runsPast(line, noWrap.charPx, noWrap.widthPx, levelApart = noWrap.levelWidth != null))
   // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
   // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
   val fade = remember(line) { Animatable(0f) }
@@ -455,40 +513,79 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
   }
   val tint = MaterialTheme.colorScheme.surfaceContainerHighest
   val error = line.isError
+  val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+  val palette = LookoutTheme.colors
+  // Built once per line shown (and theme), never at each recomposition: the codes were read where the line was made.
+  val styled = if (colors && line.styles.isNotEmpty()) remember(line, palette, error) { styledText(line.text, line.styles, palette, washes = !error) } else null
+  val time = @Composable { if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth)) }
+  val tag =
+    @Composable {
+      sources?.label(line)?.let { label ->
+        Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
+      }
+    }
+  val level = @Composable { line.level?.let { Text(it.uppercase().take(LEVEL_CHARS), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) } }
+  val message =
+    @Composable { m: Modifier, leveled: Boolean ->
+      Column(m) {
+        if (leveled && line.level != null || line.text.isNotEmpty()) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (leveled) level()
+            if (styled != null) Text(styled, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
+            else if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
+          }
+        }
+        if (line.fields.isNotEmpty()) {
+          Text(
+            line.fieldText,
+            fontFamily = Mono,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (error) ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (open) Int.MAX_VALUE else if (whole) 2 else 1,
+            softWrap = whole,
+            overflow = if (whole) TextOverflow.Ellipsis else TextOverflow.Clip,
+          )
+        }
+      }
+    }
+  val cut = MaterialTheme.colorScheme.outlineVariant
   Row(
     Modifier.fillMaxWidth()
       .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
       .drawBehind { if (fade.value > 0f) drawRect(tint, alpha = fade.value) }
-      .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
-      .padding(horizontal = 16.dp, vertical = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+      .clickable(enabled = opens, onClickLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)) { open = !open }
+      // Unwrapped, a message runs to the edge of the log, where it is cut.
+      .padding(start = ROW_START, end = if (whole) ROW_START else 0.dp, top = ROW_PADDING, bottom = ROW_PADDING),
+    horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
   ) {
-    if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-    sources?.label(line)?.let { label ->
-      Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
+    // Unwrapped, what moves is laid out on one row and only its part in the column shows, cut by a hairline once scrolled.
+    val moves = { m: Modifier ->
+      sliding?.let { s ->
+        // Drawn past the row's padding, so the hairlines of the rows join into one line.
+        m.drawWithContent {
+          drawContent()
+          if (s.reach.offset > 0f) drawRect(cut, topLeft = Offset(0f, -ROW_PADDING.toPx()), size = Size(1.dp.toPx(), size.height + 2 * ROW_PADDING.toPx()))
+        }.clipToBounds().slides(s.reach, end = ROW_START)
+      } ?: m
     }
-    val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-    val palette = LookoutTheme.colors
-    // Built once per line shown (and theme), never at each recomposition: the codes were read where the line was made.
-    val styled = if (colors && line.styles.isNotEmpty()) remember(line, palette, error) { styledText(line.text, line.styles, palette, washes = !error) } else null
-    Column(Modifier.weight(1f)) {
-      if (line.level != null || line.text.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) }
-          if (styled != null) Text(styled, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink)
-          else if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink)
+    // What moves is laid out left to right, as the lines read, so it opens on their start in any locale.
+    val ltr = @Composable { content: @Composable () -> Unit -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content) }
+    if (sliding != null && !sliding.pinned) {
+      // Too narrow to keep the time and tag in place: they move with the message, as in a terminal.
+      ltr {
+        Row(moves(Modifier.weight(1f)), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+          time()
+          tag()
+          sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } }
+          message(Modifier, sliding.levelWidth == null)
         }
       }
-      if (line.fields.isNotEmpty()) {
-        Text(
-          line.fieldText,
-          fontFamily = Mono,
-          style = MaterialTheme.typography.labelSmall,
-          color = if (error) ink else MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = if (open) Int.MAX_VALUE else 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
+    } else {
+      time()
+      tag()
+      // Kept in place with the time and the tag, so a line scrolled sideways keeps its level.
+      if (sliding != null) sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } } ?: level()
+      if (sliding != null) ltr { message(moves(Modifier.weight(1f)), false) } else message(Modifier.weight(1f), true)
     }
   }
 }
