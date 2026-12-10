@@ -103,6 +103,9 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
 
     /** No pod left the node, or the run stopped before the cordon. */
     FAILED,
+
+    /** The person stopped the run before it ended: before every pod was off the node, or before the reboot it came before. */
+    STOPPED,
   }
 }
 
@@ -113,29 +116,23 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
  * passes once it allows one. The others say how many pods are left and why, held, turned away
  * by a busy API server, refused, still stopping or not evicted, and what stopped the run: in
  * amber when some pods left or every pod left can pass when asked again, in red otherwise.
- * Before a reboot that was [rebootNotSent], each of them also says the machine was not rebooted.
+ * A run the person [stopped] is no failure: it says it was stopped and what is left, in amber,
+ * as the node stays cordoned with the work half done. Before a reboot that was [rebootNotSent],
+ * each of them also says the machine was not rebooted.
  */
-fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false): DrainOutcome {
+fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false, stopped: Boolean = false): DrainOutcome {
   val node = plan?.node.orEmpty()
-  if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
+  if (complete(withBare)) {
+    if (stopped && rebootNotSent) return DrainOutcome(DrainOutcome.Kind.STOPPED, stoppedNotice(R.string.drain_reboot_stopped, listOf(txt(R.string.drain_done_notice, node), txt(R.string.drain_reboot_stopped_next)).joined(". ")))
+    return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
+  }
+  if (stopped) return DrainOutcome(DrainOutcome.Kind.STOPPED, stoppedNotice(R.string.drain_stopped_title, stoppedBody(node, withBare)).notSent(rebootNotSent, R.string.drain_stopped_reboot))
   if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::inSentence) ?: txt(R.string.drain_not_cordoned))).notSent(rebootNotSent, R.string.drain_failed_reboot))
   val targets = plan?.targets(withBare).orEmpty()
   val left = targets.filter { step(it) != DrainStep.GONE }
   if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left, rebootNotSent)
   val steps = targets.map(::step)
-  fun count(vararg of: DrainStep) = steps.count { it in of }
-  val why =
-    listOf(
-        R.string.drain_left_blocked to count(DrainStep.BLOCKED),
-        R.string.drain_left_refused to count(DrainStep.FAILED),
-        R.string.drain_left_busy to count(DrainStep.BUSY),
-        R.string.drain_left_stopping to count(DrainStep.LEAVING),
-        R.string.drain_left_waiting to count(DrainStep.WAITING, DrainStep.EVICTING),
-      )
-      .filter { it.second > 0 }
-      .map { (id, n) -> txt(id, n) }
-      .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, inSentence(it)) }))
-      .joined(", ")
+  val why = (leftBecause(targets) + listOfNotNull(said?.let { txt(R.string.drain_left_said, inSentence(it)) })).joined(", ")
   val pods = plural(R.plurals.drain_pods_left, left.size, left.size)
   val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
   // Pods a budget or a busy API server turned away pass when asked again: nothing failed, and draining again is the way on.
@@ -144,6 +141,36 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
   return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, partial.notSent(rebootNotSent, R.string.drain_partial_reboot))
   else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)).notSent(rebootNotSent, R.string.drain_failed_reboot))
 }
+
+/** Why the [targets] not yet off the node are left, by step: "1 refused", "2 not evicted". */
+private fun DrainState.leftBecause(targets: List<DrainPod>): List<Txt> {
+  val steps = targets.map(::step)
+  fun count(vararg of: DrainStep) = steps.count { it in of }
+  return listOf(
+      R.string.drain_left_blocked to count(DrainStep.BLOCKED),
+      R.string.drain_left_refused to count(DrainStep.FAILED),
+      R.string.drain_left_busy to count(DrainStep.BUSY),
+      R.string.drain_left_stopping to count(DrainStep.LEAVING),
+      R.string.drain_left_waiting to count(DrainStep.WAITING, DrainStep.EVICTING),
+    )
+    .filter { it.second > 0 }
+    .map { (id, n) -> txt(id, n) }
+}
+
+/**
+ * What a drain the person stopped left: the pods still on the node and why, or, stopped before
+ * the cordon was answered, that no pod was evicted and the node may be cordoned (the request
+ * may have reached the API server).
+ */
+private fun DrainState.stoppedBody(node: String, withBare: Boolean): Txt {
+  if (!cordoned) return txt(R.string.drain_stopped_uncordoned, node)
+  val targets = plan?.targets(withBare).orEmpty()
+  val left = targets.count { step(it) != DrainStep.GONE }
+  return txt(R.string.drain_stopped_notice, node, plural(R.plurals.drain_pods_left, left, left), leftBecause(targets).joined(", "))
+}
+
+/** A run the person stopped: not a failure, but the node stays cordoned with the work half done, so amber; nothing to retry from the page. */
+private fun stoppedNotice(@StringRes title: Int, body: Txt): Notice = Notice(Cause.INFO, txt(title), body, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
 
 /** What stopped a run, as it said it, inside a sentence of ours: without its own closing period. */
 private fun inSentence(said: String): Txt = raw(said.trimEnd().removeSuffix("."))

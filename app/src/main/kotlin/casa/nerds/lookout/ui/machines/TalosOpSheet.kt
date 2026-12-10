@@ -98,6 +98,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   var unlocking by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // The person pressed Stop during the last attempt: told as stopped, not as a failure.
+  var stopped by remember { mutableStateOf(false) }
   // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
   var failure by remember { mutableStateOf<String?>(null) }
   val title = stringResource(titleOf(op))
@@ -126,6 +128,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           unlocking = false
           error = null
           failure = null
+          stopped = false
           data.confirmed(proof) { confirmed ->
             if (drain != null && drainFirst) {
               drainStarted = true
@@ -167,7 +170,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     // Without an answer from the machine, what was done is the drain, told as it ended; a drain
     // that ended but whose call was not sent is not the change asked for.
     val drained =
-      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure, rebootNotSent = error != null)?.let { o ->
+      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure, rebootNotSent = error != null || stopped, stopped = stopped)?.let { o ->
         val why = error
         when {
           why == null -> o
@@ -236,6 +239,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       }
       if (sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (stopped && !running) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
       result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
       val quorumOk = !guarded || verdict is QuorumVerdict.Safe || verdict is QuorumVerdict.NoMargin || (verdict is QuorumVerdict.WholeCluster && allDown)
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
@@ -245,8 +249,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
+              stopped = true
               job?.cancel()
-              error = context.getString(R.string.talos_op_stopped)
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {
