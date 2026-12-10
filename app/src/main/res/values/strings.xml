@@ -809,6 +809,7 @@
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>
+    <string name="top_source_at">From %1$s at %2$s</string>
     <string name="top_node_unread">No reading of this machine yet</string>
     <string name="top_of_allocatable">%2$d %% of %1$s allocatable</string>
     <string name="top_pods">Pods</string>

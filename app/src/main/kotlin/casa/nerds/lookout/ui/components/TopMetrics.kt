@@ -121,8 +121,8 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
     }
     val failure = usage?.error
     when {
-      // The page's notice already tells this cause: the numbers keep their last values and say no more.
-      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source, source))
+      // The page's notice already tells this cause: the numbers keep their last values, dated, and say no more.
+      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source_at, source, clockOf(Instant.ofEpochMilli(usage?.fetchedAt ?: 0), rememberNow()).text()))
       failure != null -> TopFailed(failure, now != null, usage?.fetchedAt ?: 0) { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } }
       usage == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       now != null -> SourceLine(stringResource(R.string.top_source, source))
