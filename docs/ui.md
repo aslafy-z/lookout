@@ -1334,10 +1334,10 @@ What stays out of the bar:
   machine name. The line that says where the shell runs (namespace,
   container, cluster, command, or the profile and image of a Talos debug
   shell) has the width of the screen to itself under them, on two lines at
-  most. At a large font a key of the row with a word on it (Esc, Tab, Ctrl,
-  Paste) takes the width its word needs from the keys of one character, and
-  a word that still cannot fit shrinks rather than being cut
-  (`TerminalKeys.widths`).
+  most. A key of the row with a word on it (Esc, Tab, Ctrl, Paste) whose
+  word is wider than its share (a large font, a narrow window) takes the
+  width its word needs and the other keys share the rest; a word that
+  still cannot fit shrinks rather than being cut (`TerminalKeys.widths`).
 - **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
   field over the text it searches, as a filter is: always there on a YAML
   tab, opened by Find in the header of the YAML editor. Its count and its
