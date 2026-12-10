@@ -230,7 +230,7 @@ class ProxyTunnelTest {
     // A socket bound and not listening holds the port: a connection to it is refused, and no
     // other process can listen there while the test runs.
     Socket().use { held ->
-      held.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
+      held.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), 0))
       val port = held.localPort
       val gone = assertThrows(ProxyException::class.java) { get(context("socks5://jo:hunter2@127.0.0.1:$port")) }
       assertTrue(gone.en(), gone.en().startsWith("Proxy 127.0.0.1:$port cannot be reached: "))

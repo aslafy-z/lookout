@@ -260,7 +260,12 @@ class PortForwardsTest {
       (1..5).firstNotNullOfOrNull {
         val free = ServerSocket(0).use { it.localPort }
         val forward = cluster().startNow(forwards, target.copy(port = 80), localPort = free)
-        if (forward.localPort == free) forward else null.also { forwards.stop(forward.id) }
+        if (forward.localPort == free) {
+          forward
+        } else {
+          forwards.stop(forward.id)
+          null
+        }
       } ?: throw AssertionError("No forward on the port it asked for in 5 tries")
     // The port asked for is taken now, by the forward: the system picks another.
     val again = cluster().startNow(forwards, target.copy(port = 80), localPort = asked.localPort)
