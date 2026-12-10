@@ -117,10 +117,9 @@ class ContrastTest {
     check(theme, "onSurface on technical details", s.onSurface, s.surfaceContainerLowest, TEXT)
     // The tonal button of an expanded notice.
     check(theme, "onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, TEXT)
-    // A disabled tab ("Events 0") on the tab row, which is the page: its words still read, yet fainter than any
+    // A disabled tab ("Events 0") on the tab row, the page's surface: its words still read, yet fainter than any
     // text that can be used, and far from the enabled tabs beside it.
     check(theme, "textDisabled on background", c.textDisabled, s.background, DISABLED)
-    check(theme, "textDisabled on surface", c.textDisabled, s.surface, DISABLED)
     assertTrue("$theme: textDisabled reads as disabled, under $TEXT", ratio(c.textDisabled, s.background) < TEXT)
     check(theme, "a disabled tab apart from an enabled one", c.textDisabled, s.onSurfaceVariant, DISABLED)
   }
@@ -164,7 +163,7 @@ class ContrastTest {
     const val TEXT = 4.5
     const val GLYPH = 3.0
 
-    /** A disabled control: WCAG asks nothing of it, its words still read for low vision. */
+    /** A disabled control: WCAG asks nothing of it; held at 2:1 so its words still read. */
     const val DISABLED = 2.0
 
     /** Two lines of one hue are told apart by their lightness. */

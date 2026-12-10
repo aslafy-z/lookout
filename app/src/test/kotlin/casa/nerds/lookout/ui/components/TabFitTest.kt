@@ -5,98 +5,124 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Label widths in dp as a 411 dp emulator draws them (labelLarge), at font 1.0 and 2.0. */
+/** Labels in dp as a 411 dp emulator draws them (labelLarge), at font 1.0 and 2.0. */
 class TabFitTest {
   private val device = 411.4f
 
-  private val machine = listOf(62.9f, 54.1f, 48.8f, 56.8f, 38.9f) // Overview, Pods 24, System, Events 0, YAML
-  private val machineWithMetrics = listOf(62.9f, 54.1f, 48.8f, 49.5f, 56.8f, 38.9f)
-  private val pod = listOf(62.9f, 49.5f, 56.8f, 38.9f) // Overview, Metrics, Events 0, YAML
-  private val machineLarge = listOf(117.3f, 102.1f, 91.3f, 107.4f, 72.4f)
-  private val podLarge = listOf(117.3f, 93.3f, 107.4f, 72.4f)
-
-  /** The room on each side of each label. */
-  private fun rooms(labels: List<Float>, fit: TabFit.Fit) = labels.zip(fit.widths) { l, w -> (w - l) / 2 }
-
-  /** How much of the label under the end of the row shows and hides, with the row at its start; null when the end falls between labels. */
-  private fun cut(labels: List<Float>, fit: TabFit.Fit, row: Float): Pair<Float, Float>? {
+  /** A label of [words], a space apart. */
+  private fun label(vararg words: Float, space: Float = 3.6f): TabFit.Label {
     var x = 0f
-    for ((label, width) in labels.zip(fit.widths)) {
-      val start = x + (width - label) / 2
-      if (row < x + width) return if (row > start && row < start + label) (row - start) to (start + label - row) else null
-      x += width
+    val extents = words.map { w -> (x..x + w).also { x += w + space } }
+    return TabFit.Label(extents.last().endInclusive, extents)
+  }
+
+  private val overview = label(62.9f)
+  private val pods = label(33.6f, 16.9f) // Pods 24
+  private val system = label(48.8f)
+  private val metrics = label(49.5f)
+  private val events = label(45.2f, 8f) // Events 0
+  private val yaml = label(38.9f)
+  private val machine = listOf(overview, pods, system, events, yaml)
+  private val machineWithMetrics = listOf(overview, pods, system, metrics, events, yaml)
+  private val pod = listOf(overview, metrics, events, yaml)
+
+  private val machineLarge = listOf(label(117.3f), label(63f, 31.9f, space = 7.2f), label(91.3f), label(85.2f, 15f, space = 7.2f), label(72.4f))
+  private val podLarge = listOf(label(117.3f), label(93.3f), label(85.2f, 15f, space = 7.2f), label(72.4f))
+
+  private fun starts(fit: TabFit.Fit) = fit.widths.indices.map { i -> fit.widths.take(i).sum() + fit.rooms[i].first }
+
+  /** Whether [edge] cuts a word of a label that keeps [TabFit.PEEK] in view, on the side of [atEnd]. */
+  private fun cuts(labels: List<TabFit.Label>, fit: TabFit.Fit, edge: Float, atEnd: Boolean) =
+    labels.indices.any { i ->
+      val from = starts(fit)[i]
+      val shown = if (atEnd) edge - from else from + labels[i].width - edge
+      shown >= TabFit.PEEK && labels[i].words.any { edge >= from + it.start + TabFit.GLYPH && edge <= from + it.endInclusive - TabFit.GLYPH }
     }
-    return null
+
+  /** With each tab selected in turn: its label is whole in view, and each edge with a label past it cuts a word. */
+  private fun showsItScrolls(labels: List<TabFit.Label>, row: Float) {
+    val fit = TabFit.fit(labels, row)
+    assertTrue(fit.scrolls)
+    val starts = starts(fit)
+    for (selected in labels.indices) {
+      val at = TabFit.offset(labels, fit, row, selected)
+      assertTrue("tab $selected in view", starts[selected] >= at && starts[selected] + labels[selected].width <= at + row)
+      if (starts.first() < at) assertTrue("start cut with tab $selected", cuts(labels, fit, at, atEnd = false))
+      if (starts.last() + labels.last().width > at + row) assertTrue("end cut with tab $selected", cuts(labels, fit, at + row, atEnd = true))
+    }
+    fit.rooms.drop(1).forEach { (before, _) -> assertTrue(before in TabFit.TIGHT..TabFit.WIDEST) }
+    assertEquals(TabFit.EDGE, fit.rooms.first().first, 0.01f)
   }
 
   @Test
-  fun anObjectsTabsShareTheDevicesRow() {
-    val fit = TabFit.fit(pod, device, spread = true)
+  fun anObjectsTabsKeepTheGutterAndSpreadToTheWidestRoom() {
+    val fit = TabFit.fit(pod, device)
+    assertFalse(fit.scrolls)
+    assertEquals(TabFit.EDGE, fit.rooms.first().first, 0.01f)
+    assertEquals(TabFit.EDGE, fit.rooms.last().second, 0.01f)
+    fit.rooms.drop(1).forEach { (before, _) -> assertEquals(TabFit.WIDEST, before, 0.01f) }
+    assertTrue(fit.widths.sum() <= device)
+  }
+
+  @Test
+  fun aMachinesFiveTabsFitWithLessRoomAlike() {
+    val fit = TabFit.fit(machine, device)
     assertFalse(fit.scrolls)
     assertEquals(device, fit.widths.sum(), 0.01f)
-    rooms(pod, fit).forEach { assertEquals(rooms(pod, fit).first(), it, 0.01f) }
-    assertTrue(rooms(pod, fit).first() >= TabFit.ROOMY)
+    fit.rooms.forEach { (before, after) -> assertEquals(before, after, 0.01f); assertTrue(before in TabFit.TIGHT..TabFit.ROOMY) }
   }
 
   @Test
-  fun aMachinesFiveTabsFitWithLessRoom() {
-    val fit = TabFit.fit(machine, device, spread = true)
+  fun aMachinesSixTabsFitAtTheLeastRoom() {
+    val fit = TabFit.fit(machineWithMetrics, device)
     assertFalse(fit.scrolls)
     assertEquals(device, fit.widths.sum(), 0.01f)
-    rooms(machine, fit).forEach { assertTrue(it in TabFit.TIGHT..TabFit.ROOMY) }
+    fit.rooms.forEach { (before, _) -> assertTrue(before >= TabFit.TIGHT) }
   }
 
   @Test
-  fun aMachinesSixTabsScrollAndCutALabelAtTheEnd() {
-    val fit = TabFit.fit(machineWithMetrics, device, spread = true)
-    assertTrue(fit.scrolls)
-    assertTrue(fit.widths.sum() > device)
-    val (shown, hidden) = cut(machineWithMetrics, fit, device)!!
-    assertTrue(shown >= TabFit.PEEK && hidden >= TabFit.PEEK)
+  fun aRowThatFitsNeverMoves() {
+    val fit = TabFit.fit(machine, device)
+    machine.indices.forEach { assertEquals(0f, TabFit.offset(machine, fit, device, it), 0f) }
   }
 
   @Test
-  fun atFontTwoTheRowsScrollAndCutALabelAtTheEnd() {
-    for (labels in listOf(machineLarge, podLarge)) {
-      val fit = TabFit.fit(labels, device, spread = true)
-      assertTrue(fit.scrolls)
-      val (shown, hidden) = cut(labels, fit, device)!!
-      assertTrue(shown >= TabFit.PEEK && hidden >= TabFit.PEEK)
-      rooms(labels, fit).forEach { assertTrue(it in TabFit.TIGHT..TabFit.WIDEST) }
-    }
+  fun atFontTwoTheRowsScrollAndCutAWordAtEachEdgeWithMore() {
+    showsItScrolls(machineLarge, device)
+    showsItScrolls(podLarge, device)
   }
 
   @Test
-  fun aNarrowDeviceScrollsTheMachinesFiveTabs() {
-    val fit = TabFit.fit(machine, 360f, spread = true)
-    assertTrue(fit.scrolls)
-    assertTrue(cut(machine, fit, 360f) != null)
+  fun aNarrowRowScrollsAndCutsAWordAtEachEdgeWithMore() {
+    showsItScrolls(machineWithMetrics, 300f)
   }
 
   @Test
-  fun aWidePaneKeepsMaterialsRoomFromItsStart() {
-    val fit = TabFit.fit(machine, 600f, spread = false)
+  fun aWidePaneKeepsItsTabsFromTheStart() {
+    val fit = TabFit.fit(machine, 840f)
     assertFalse(fit.scrolls)
-    rooms(machine, fit).forEach { assertEquals(TabFit.ROOMY, it, 0.01f) }
-    assertTrue(fit.widths.sum() < 600f)
+    fit.rooms.drop(1).forEach { (before, _) -> assertEquals(TabFit.WIDEST, before, 0.01f) }
+    assertTrue(fit.widths.sum() < 840f)
   }
 
   @Test
   fun twoTabsFitAtFontTwo() {
-    assertFalse(TabFit.fit(listOf(117.3f, 72.4f), device, spread = true).scrolls)
+    assertFalse(TabFit.fit(listOf(label(117.3f), label(72.4f)), device).scrolls)
   }
 
   @Test
-  fun aRowNoRoomCanCutTakesMaterials() {
-    // At any room the end of the row falls between the first label and the second.
-    val labels = listOf(380f, 10f, 10f)
-    val fit = TabFit.fit(labels, device, spread = true)
+  fun aRowNoPlaceCanCutTakesMaterialsRoomAndCentersTheTab() {
+    // Words too short to cut: the edges always fall between them.
+    val labels = List(12) { label(10f) }
+    val fit = TabFit.fit(labels, 100f)
     assertTrue(fit.scrolls)
-    rooms(labels, fit).forEach { assertEquals(TabFit.ROOMY, it, 0.01f) }
+    fit.rooms.drop(1).forEach { (before, _) -> assertEquals(TabFit.ROOMY, before, 0.01f) }
+    val start = starts(fit)[6]
+    assertEquals(start + 5f - 50f, TabFit.offset(labels, fit, 100f, 6), 0.01f)
   }
 
   @Test
   fun noTabsTakeNoRoom() {
-    assertEquals(TabFit.Fit(false, emptyList()), TabFit.fit(emptyList(), device, spread = true))
+    assertEquals(TabFit.Fit(false, emptyList(), emptyList()), TabFit.fit(emptyList(), device))
   }
 }

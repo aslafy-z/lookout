@@ -322,9 +322,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 MachineTab.YAML -> PageTabItem(stringResource(R.string.object_yaml))
               }
             }
-          PageTabRow(items, pager.currentPage, spread = !LocalPane.current.large) { i ->
-            restoring = false
-            tabScope.launch { pager.animateScrollToPage(i) }
+          // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
+          if (items.size > 1) {
+            PageTabRow(items, pager.currentPage) { i ->
+              restoring = false
+              tabScope.launch { pager.animateScrollToPage(i) }
+            }
           }
           // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
           var metricsSeen by rememberSaveable { mutableStateOf(false) }

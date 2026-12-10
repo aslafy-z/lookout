@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 
 /** Colors with a fixed meaning that Material color roles do not cover. */
@@ -106,7 +107,7 @@ private fun lookoutColors(p: Palette) =
     onHealthWarnContainer = p.onHealthWarnContainer,
     machine = p.machine,
     textTertiary = p.textTertiary,
-    textDisabled = lerp(p.background, p.textPrimary, DISABLED),
+    textDisabled = p.textPrimary.copy(alpha = DISABLED).compositeOver(p.background),
     series = p.series,
     // A fact takes no tint: the container gray, the hairline and the second text color.
     noticeNeutral = NoticeColors(p.textSecondary, p.surfaceLow, p.hairline),

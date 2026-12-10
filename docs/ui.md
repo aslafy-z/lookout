@@ -45,7 +45,7 @@ holds every pair, light and dark.
 | Role | Token | Light | Dark | Says |
 |---|---|---|---|---|
 | Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | `#16191C`, `#454C54`, `#59616A` | `#ECEEF0`, `#A3ABB3`, `#8A939C` | What is read first, second, last |
-| Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab (the first text color at 38 %, as Material's dimmed buttons) |
+| Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab, as Material draws a dimmed button (the first text color at 38 % on the page) |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
 | Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
@@ -232,6 +232,9 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 - 8: between two rows of a list that has no hairline, two buttons, two
   chips.
 - 4 and 2: between two lines of the same row or the same card.
+- The one value between them: the room around the labels of a row of
+  tabs, from 8 to 24 dp, which fills the row or cuts a word at its edge
+  ("Tabs").
 
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
@@ -1515,40 +1518,45 @@ shown"), so the filter keeps its width while the lines scroll.
 ### Tabs
 
 The tabs of a page follow its headline, in one row (`PageTabRow`,
-`ui/components/Tabs.kt`) for every page that has tabs: an object's, a
-machine's, a Talos resource's, a Helm release's. Their labels are in the
-Label slot; the selected tab is blue, the others in the secondary color.
+`ui/components/Tabs.kt`) for every page with more than one view: an
+object's, a machine's, a Talos resource's, a Helm release's. Their labels
+are in the Label slot; the selected tab is blue, the others in the
+secondary color.
 
 **Disabled.** A tab that counts its rows ("Events 3", "Pods 12" on a
 machine) is disabled once they are read and there are none: it keeps its
-place, its width and its "0", in `textDisabled` (the first text color at
-38 % on the page, as Material draws a disabled control) unless it is the
-one shown, a tap does nothing, and a screen reader says "disabled"
-(`PageTab.enabled`). It takes no less room than when it counts: the count
-comes after the read, and a tab that shrank then would move every tab
-after it under the thumb. While they are read, and when the read failed
-(the tab then says "Events" and tells the failure), it takes a tap. A
-reader already on the tab when it empties stays there and reads its note;
-a swipe still reaches it.
+place and its "0", in `textDisabled` unless it is the one shown, a tap
+does nothing, and a screen reader says "disabled" (`PageTab.enabled`).
+It takes the room of its label, as any tab. While they are read, and
+when the read failed (the tab then says "Events" and tells the failure),
+it takes a tap. A reader already on the tab when it empties stays there
+and reads its note; a swipe still reaches it.
 
-**Fit, then scroll** (`TabFit`). No tab is hidden or moved to fit:
+**Fit, then scroll** (`TabFit`, `ui/components/TabFit.kt`). No tab is
+hidden or moved to fit:
 
-1. The tabs fit with Material's 16 dp on each side of a label: they share
-   the row of a pane as wide as a device, spread so the room around each
-   label is the same, and keep their own width from the start of a wider
-   pane, where none is stranded.
-2. Else with less room, down to 12 dp, filling the row: below that two
-   labels with counts ("Pods 24", "System") read as one.
-3. Else the row scrolls, and shows it: the room on each side of a label
-   is the one nearest 16 dp, from 12 to 24 dp, that cuts the label of the
-   first tab past the end at rest, at least 16 dp of it shown and 16 dp
-   hidden; nothing fades (see "Never"). The selected tab is scrolled into
-   view.
+1. The first label starts on the 16 dp gutter and the last ends 16 dp
+   from the edge; the room on each side of a label between them grows
+   from Material's 16 dp up to 24 dp, and what is left stays at the end
+   of the row, so a wide pane keeps its tabs from its start.
+2. Short of 16 dp, every room shrinks alike, the gutter too, down to
+   8 dp: two labels then stand 16 dp apart, four spaces of their words.
+3. Short of 8 dp, the row scrolls with the gutter at its edges, and shows
+   that it does: at each edge with a tab past it, a word is cut, at least
+   a glyph of it shown and a glyph hidden, with 16 dp of its label in
+   view. The room between labels is the one nearest 16 dp, from 8 to
+   24 dp, for which every tab, selected, has such a place; else for which
+   the first tab has. The selected tab is scrolled whole into view, at
+   that place nearest to centered, else centered. Where no room cuts a
+   word (one long label), the room is 16 dp and nothing else says it
+   scrolls. Nothing fades ("Never").
 
-At font 1.0 on a device 411 dp wide, an object's four tabs (Overview,
-Metrics, Events, YAML) spread, and a machine's five (Overview, Pods,
-System, Events, YAML) fit at about 15 dp; a machine's six (with Metrics),
-any of them at font 2.0 and a machine's five under about 380 dp scroll.
+When a count comes ("Pods" becomes "Pods 24"), the row is fitted again
+and the selected tab kept in view. At font 1.0 on a device 411 dp wide,
+an object's four tabs (Overview, Metrics, Events, YAML) fit with 24 dp
+between labels, a machine's five (Overview, Pods, System, Events, YAML)
+with about 15 dp and its six (with Metrics) with about 8 dp; at font 2.0
+those five and four scroll.
 
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the

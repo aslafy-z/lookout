@@ -207,8 +207,7 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
   LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
   if (keys.size > 1) {
     val items = labels.mapIndexed { i, label -> PageTabItem(label, keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)) }
-    // In a pane the tabs keep their own width from the start: none is stranded in a wide one.
-    PageTabRow(items, pager.currentPage, spread = !LocalPane.current.large) { i ->
+    PageTabRow(items, pager.currentPage) { i ->
       restoring = false
       scope.launch { pager.animateScrollToPage(i) }
     }
