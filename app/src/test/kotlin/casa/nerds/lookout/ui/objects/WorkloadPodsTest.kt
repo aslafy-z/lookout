@@ -37,4 +37,15 @@ class WorkloadPodsTest {
   fun aCancelledReadStaysCancelled() {
     assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.read { throw kotlinx.coroutines.CancellationException("left the page") } } }
   }
+
+  @Test
+  fun aPageWhosePodsAreAPartTellsARefusalAndReadsAnotherFailureAsNone() {
+    val refused = runBlocking { WorkloadPods.readOrNone { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
+    assertNull(refused.pods)
+    assertEquals(FailureKind.FORBIDDEN, refused.refused?.kind)
+    val failed = runBlocking { WorkloadPods.readOrNone { throw KubeApiException(500, "etcdserver: request timed out") } }
+    assertEquals(emptyList<KubePod>(), failed.pods)
+    assertNull(failed.refused)
+    assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrNone { throw kotlinx.coroutines.CancellationException("left the page") } } }
+  }
 }

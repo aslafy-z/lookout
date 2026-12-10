@@ -218,6 +218,15 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun aNamespaceWhosePodsAreRefusedCountsNone() {
+    val held = mapOf("Deployment" to 2, "ConfigMap" to 1)
+    val page = Namespaces.page(json("namespace-active.json"), null, held, emptyList())
+    // No "0/0 pods ready", no count of objects that leaves the pods out: the Pods section says why.
+    assertEquals(emptyList<Stat>(), page.en().stats)
+    assertEquals(listOf("Deployment", "ConfigMap"), page.en().entries.map { it.title })
+  }
+
+  @Test
   fun aNamespaceBeingDeletedSaysWhatHoldsIt() {
     val page = Namespaces.page(json("namespace-terminating.json"), emptyList(), emptyMap(), emptyList())
     assertTrue(page.needsLook)

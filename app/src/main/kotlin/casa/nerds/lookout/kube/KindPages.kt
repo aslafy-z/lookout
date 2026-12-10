@@ -200,14 +200,14 @@ object KindPages {
     return KindPage(rows = rows, listTitle = txt(R.string.label_taints), entries = taints.map { Entry(it) })
   }
 
-  /** A PersistentVolumeClaim, and the pods of its namespace that mount it. */
-  fun pvc(obj: JsonObject, mountedBy: List<String>): KindPage {
+  /** A PersistentVolumeClaim, and the pods of its namespace that mount it: null when the credentials may not list them. */
+  fun pvc(obj: JsonObject, mountedBy: List<String>?): KindPage {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
     val stats =
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
         obj.at("status", "capacity", "storage")?.text()?.let { stat(it, R.string.stat_capacity) },
-        Stat(raw("${mountedBy.size}"), plural(R.plurals.stat_pods_mount_it, mountedBy.size)),
+        mountedBy?.let { Stat(raw("${it.size}"), plural(R.plurals.stat_pods_mount_it, it.size)) },
       )
     val rows =
       listOfNotNull(
@@ -218,7 +218,7 @@ object KindPages {
         obj.at("spec", "volumeName")?.text()?.let { row(R.string.label_volume, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.map { Entry(it, target = Ref("Pod", ns, it)) })
+    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) })
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */

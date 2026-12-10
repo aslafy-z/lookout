@@ -1652,7 +1652,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   actions that need no pod (Edit, Delete and its sheet, Restart and Scale
   where the kind has them; Logs, Shell and port forwarding need one), and
   says under Pods (Pods covered for a budget), in a gray notice with See access, that these
-  credentials may not list the pods in its namespace.
+  credentials may not list the pods in its namespace. So do the pages
+  whose pods are a part of them: a Namespace (without its figures of pods
+  ready, failing and objects), a PersistentVolumeClaim (under Mounted by,
+  without its count of pods that mount it), a VerticalPodAutoscaler
+  (whose containers then show no requests of running pods), and a
+  Prometheus, PrometheusAgent, Alertmanager or ThanosRuler of the
+  Prometheus operator and a VMAlertmanager.
   On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
   says "Not allowed" in place of a count, and the other lists are still
   looked at. When any list Now reads was refused across the cluster (nodes,
