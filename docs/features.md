@@ -1669,8 +1669,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (whose containers then show no requests of running pods), and a
   Prometheus, PrometheusAgent, Alertmanager or ThanosRuler of the
   Prometheus operator and a VMAlertmanager. A pod list refused for the
-  credentials themselves (a 401, or a 403 for `system:anonymous`) fails
-  the page with that notice, as on a workload's, never as no pods.
+  credentials themselves (a 401, a 403 for `system:anonymous`, a client
+  certificate refused at the handshake) fails the page with that notice,
+  as on a workload's, never as no pods.
   On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
   says "Not allowed" in place of a count, and the other lists are still
   looked at. When any list Now reads was refused across the cluster (nodes,
