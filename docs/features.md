@@ -1150,8 +1150,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   app opens on the object page: its sync state and health are the
   headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
   its actions, and its Overview says why it is not synced or healthy: its
-  conditions in full (ComparisonError, SyncError, InvalidSpecError,
-  OrphanedResourceWarning...), errors first, the health message, every
+  conditions as notices (ComparisonError, SyncError, InvalidSpecError,
+  OrphanedResourceWarning...), errors first, red with their first lines
+  and the whole message under Technical details, warnings amber and whole,
+  the health message, every
   source with the revision last compared (an app with several sources has
   one per source), how the last operation ended, the resources it manages,
   and what the last sync did to each object, hooks included: the failed ones
@@ -1229,7 +1231,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     status. The rest is in the payload of the latest revision (`data.release`:
     gzip of the release as JSON, in base64), read as one Secret when the
     page opens: chart name and version, app version, first and last
-    deployment, description (the reason, in red, for a failed release), the
+    deployment, description (for a failed release, a notice under the
+    headline: "Revision 2 failed", Helm's reason under it), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
     does not. The page has the Overview and YAML tabs of an object page:
@@ -1973,8 +1976,10 @@ place:
     deleted.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
-  (`ProgressDeadlineExceeded` turns the block to Rollout failed, in the
-  failing color), `Available` False, `ReplicaFailure` True.
+  (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the
+  conditions become a notice in it: "No progress within its deadline of 10
+  min", their first lines under it, the whole as its technical details),
+  `Available` False, `ReplicaFailure` True.
 - **Live.** While the block shows and the page is on screen, the workload is
   watched, and for a Deployment the ReplicaSets of its namespace: the block
   changes as the cluster does, events gathered for 300 ms. The rest of the

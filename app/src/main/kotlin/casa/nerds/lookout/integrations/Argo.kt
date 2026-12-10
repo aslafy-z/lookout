@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.page.PageHealth
 import java.time.Duration
 import java.time.Instant
 
@@ -75,9 +76,6 @@ object Argo {
 
   private val FAILED = setOf("Failed", "Error")
 
-  /** The message of [condition] to copy: an error's, which goes into an issue or a search; a warning is read where it shows. */
-  fun conditionCopy(condition: ArgoCondition): String? = condition.message.takeIf { isError(condition) && it.isNotBlank() }
-
   /** The managed resources as lines to copy: kind, namespace, name, sync status, health and its message, tab-separated. */
   fun resourcesText(groups: List<ArgoResourceGroup>): String =
     groups.flatMap { it.resources }.joinToString("\n") { r -> listOf(r.kind, r.namespace.orEmpty(), r.name, r.status.orEmpty(), r.health?.status.orEmpty(), r.health?.message.orEmpty()).joinToString("\t") }
@@ -104,6 +102,18 @@ object Argo {
 
   /** The rank of an app with something under way: [rank] below it is trouble. */
   const val UNDER_WAY = 2
+
+  /**
+   * The glyph of an app's headline from its [rank]: degraded, missing or with an error condition
+   * is broken (the error's notice is red too), the rest of trouble a look, what is under way a ring.
+   */
+  fun pageHealth(app: ArgoApp, now: Instant = Instant.now()): PageHealth? =
+    when (rank(app, now)) {
+      0 -> PageHealth.FAIL
+      1 -> if (ArgoAppState.ERROR in states(app)) PageHealth.FAIL else PageHealth.WARN
+      UNDER_WAY -> PageHealth.PENDING
+      else -> null
+    }
 
   /**
    * A missing app counts as degraded: both mean it does not run as its source says. An app with

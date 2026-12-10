@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.Presentation
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -86,6 +88,22 @@ class RolloutTest {
       "ProgressDeadlineExceeded: ReplicaSet \"web-new\" has timed out progressing.\nMinimumReplicasUnavailable: Deployment does not have minimum availability.",
       r.said?.en(),
     )
+    // Told as a notice in the block: its deadline in Lookout's words, the conditions cut under it and whole in its details.
+    val failure = r.failure!!
+    assertEquals("No progress within its deadline of 10 min", failure.title.en())
+    assertEquals(Tone.CRITICAL, failure.tone)
+    assertEquals(Presentation.INLINE, failure.presentation)
+    assertTrue(failure.excerpt)
+    assertEquals("ProgressDeadlineExceeded: ReplicaSet \"web-new\" has timed out progressing.", failure.body?.en())
+    assertEquals(r.said?.en(), failure.detail?.en())
+  }
+
+  @Test
+  fun onlyAFailedRolloutHasAFailureToTell() {
+    val available = """{"type":"Available","status":"False","reason":"MinimumReplicasUnavailable","message":"Deployment does not have minimum availability."}"""
+    val r = Rollouts.of("Deployment", deployment(updated = 2, available = available), listOf(replicaSet("web-new", 5, 2, 2, 0)))!!
+    assertEquals(RolloutPhase.RUNNING, r.phase)
+    assertNull(r.failure)
   }
 
   @Test

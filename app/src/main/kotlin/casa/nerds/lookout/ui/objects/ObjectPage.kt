@@ -62,17 +62,19 @@ import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
-import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
@@ -138,13 +140,14 @@ fun PageBody(
             if (model.headline != null || model.problem != null) {
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  model.headline?.let { headline ->
-                    if (model.needsLook) Headline(headline.text()) else Text(headline.text(), style = MaterialTheme.typography.headlineSmall)
-                  }
-                  model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                  model.headline?.let { PageHeadline(it.text(), model.glyph) }
+                  // What keeps a page under way is no failure: its words stay gray under the ring.
+                  val color = if (model.glyph == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                  if (model.failure == null) model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = color) }
                 }
               }
             }
+            model.failure?.let { NoticeView(it) }
             links()
           }
           PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
@@ -155,12 +158,19 @@ fun PageBody(
   if (onPull == null) Column(modifier) { body() } else PullToRead(onPull, modifier) { body() }
 }
 
-/** A headline that needs a look: the amber glyph in the height of its first line, the words in the first text color. */
+/**
+ * The headline of a page: the state in a few words, after the glyph of [health] when it is not as
+ * expected, the glyph in the height of its first line. The words keep the first text color.
+ */
 @Composable
-private fun Headline(text: String) {
+internal fun PageHeadline(text: String, health: PageHealth?) {
+  if (health == null) {
+    Text(text, style = MaterialTheme.typography.headlineSmall)
+    return
+  }
   val line = with(LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() }
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(Health.WARN, size = 16.dp) }
+    Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(health.health, size = 16.dp) }
     Text(text, style = MaterialTheme.typography.headlineSmall)
   }
 }

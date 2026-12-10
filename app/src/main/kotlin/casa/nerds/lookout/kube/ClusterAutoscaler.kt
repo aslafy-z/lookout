@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -273,7 +274,7 @@ object ClusterAutoscaler {
       headline = headline,
       problem = problem,
       links = listOfNotNull(deployment?.takeIf { ns != null }?.let { txt(R.string.link_deployment) to Ref("Deployment", ns, it) }),
-      needsLook = !silent && wide.health != "Unhealthy" && backoff.isNotEmpty(),
+      health = PageHealth.WARN.takeIf { !silent && wide.health != "Unhealthy" && backoff.isNotEmpty() },
     )
   }
 

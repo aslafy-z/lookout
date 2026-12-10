@@ -72,9 +72,14 @@ The grammar, in the order a screen is checked against it:
    The glyph colors are brighter than the text colors in light: a shape
    needs 3:1, text 4.5:1.
 4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
-   gray ring; a healthy pill is gray. Green is kept for one thing: what a
-   write answered (the notice above the action bar, the result in a
-   sheet).
+   gray ring, on every list that tells health (the resources of an Argo CD
+   app, the Helm releases and their history, the OSDs of Ceph), so the
+   names stay in one column; a healthy pill is gray, and a pill for a
+   setting (auto-sync) has no glyph. A broken pill is gray too, its words
+   in the first text color: only its red diamond marks it broken. An
+   amber pill keeps its fill until the pills are looked at again as one.
+   Green is kept for one thing: what a write answered (the notice above
+   the action bar, the result in a sheet).
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
@@ -88,32 +93,39 @@ The grammar, in the order a screen is checked against it:
    label and the first text color ("2 failing"); what is degraded or
    pending stays in the second.
 6. **Status text is for a sentence that stands alone**: the problem line
-   under a headline, a read or a write that failed, and the words that
-   say a red row is down ("NotReady 5 d", or "Talos API not answering" on
-   a machine still ready), once a row, in the failing color. Nothing
-   amber is written in amber on a row. A failure in the words of a machine
-   or a network (a dial error, a stack) is told in one place, the page of
-   the thing that failed: a row of a list says it in one plain sentence
-   ("Talos API not answering") and the machine's page has the error line
-   of the read. A failed read is put in its kind once, in the data layer
-   (`ReadFailure`, `data/ReadFailure.kt`: offline, name not resolved,
-   refused, no answer, a certificate, credentials, 403, 5xx), and every
-   screen says the sentence of that kind, with its next step
-   (`ReadFailure.line()`); a failure of no known kind keeps its own words.
-   The page of what failed (the cluster page for the way to the API server,
-   a machine's page for its Talos API) shows the sentence with the failure
-   in its own words folded under Details (`ReadFailed`); a page on
-   `LoadContent`, an object's or a machine's page, Events and Machines tell
-   it as a notice (see "Notices"). A cause is told
-   once a page: when the cluster cannot be read for the way or the
-   credentials, only that place says it, and the other sections keep what
-   they had or say "Not read" in gray.
+   under a headline (gray under the ring of a page under way), a read or a
+   write that failed, and the words that say a red row is down ("NotReady
+   5 d", "failed" on a Helm release, or "Talos API not answering" on a
+   machine still ready), once a row, in the failing color. Nothing amber
+   is written in amber on a row. A failure the cluster tells at length in
+   its own words (why a Helm revision failed, the conditions of a rollout
+   past its deadline, an error of an Argo CD app) is no red paragraph: it
+   is a notice, its title in Lookout's words, the start of what the
+   cluster said under it, the whole of it as the technical details
+   (`saidFailure`, `data/Notice.kt`). Only a short sentence that stands
+   alone stays red. A failure in the words of a machine or a network (a
+   dial error, a stack) is told in one place, the page of the thing that
+   failed: a row of a list says it in one plain sentence ("Talos API not
+   answering") and the machine's page has the error line of the read. A
+   failed read is put in its kind once, in the data layer (`ReadFailure`,
+   `data/ReadFailure.kt`: offline, name not resolved, refused, no answer,
+   a certificate, credentials, 403, 5xx), and every screen says the
+   sentence of that kind, with its next step (`ReadFailure.line()`); a
+   failure of no known kind keeps its own words. The page of what failed
+   (the cluster page for the way to the API server, a machine's page for
+   its Talos API) shows the sentence with the failure in its own words
+   folded under Details (`ReadFailed`); a page on `LoadContent`, an
+   object's or a machine's page, Events and Machines tell it as a notice
+   (see "Notices"). A cause is told once a page: when the cluster cannot
+   be read for the way or the credentials, only that place says it, and
+   the other sections keep what they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner (a failing condition of an Argo CD
-   app); never for a chip in a row. A notice takes a wash of
-   its tone instead (`NoticeColors`): a quarter of the strength of a status
-   fill, under words in the neutral text colors, so it says the status
-   without being the loudest thing on the page.
+   what Now puts first and for a banner; never for a chip or a pill. A
+   notice takes a wash of its tone instead (`NoticeColors`): a quarter of
+   the strength of a status fill, under words in the neutral text colors,
+   so it says the status without being the loudest thing on the page. A
+   condition of an Argo CD app is such a notice, like every other problem
+   (`ArgoConditions`): red for an error, amber for a warning.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -302,12 +314,23 @@ From top to bottom, each part only when the page has it:
    owner, a chevron at its end, one target of at least 48 dp that a screen
    reader names "Open" and the owner. An owner Lookout has no screen for
    (its integration is off) is named without the chevron.
-3. **Headline**: the state of the thing in a few words ("0 of 1
-   containers ready", "Ready", "13 things need you"), in the Title slot.
-   A state that needs a look (a pod stuck terminating) has the amber
-   glyph before it; its words keep the first text color.
+3. **Headline**: the state of the thing in a few words ("0 of 1 containers
+   ready", "Ready", "13 things need you"), in the Title slot. A state that
+   is not as expected has its glyph before it (`PageModel.health`,
+   `page/PageHealth.kt`): the amber triangle for what needs a look (a pod
+   stuck terminating), the red diamond for what is broken (a problem line
+   under it, a Node not ready, an Argo CD app Degraded or with an error
+   condition), the gray ring for what is under way (a pod starting, a
+   rollout, an app Progressing, a claim Pending, an object being deleted
+   until finalizers hold it past 10 min, then amber). A healthy headline
+   has none. A headline with a notice under it that tells its failure (a
+   failed Helm revision) keeps no glyph, so the failure is told once. Its
+   words keep the first text color.
 4. **Problem line**: under the headline, what is wrong, in the failing
-   color, in the cluster's own words.
+   color, in the cluster's own words, when it is a short sentence. Under
+   the ring of a page under way it says what it waits for, in the second
+   text color. A
+   longer failure in the cluster's words is a notice in its place (rule 6).
 5. **Links row**: chips that open the objects around this one, by name.
    The owner is not among them: its banner is the link.
 6. **Tabs**, when the page has more than one view (Overview, Metrics,
@@ -948,16 +971,20 @@ body.
 
 **The anatomy**, in this order, each slot only when there is something to
 put in it: the icon; the title, with the age beside it for stale content;
-the reason; the parts of a partial result, each with its own icon and
-words; "Technical details", folded, in Mono, selectable, with Copy; the
-fixes, verbs in the one accent, the first a tonal button when expanded and
-text buttons elsewhere. Titles and reasons stay in the neutral text colors:
-the color lives in the icon, the wash and the edge.
+the reason, cut to three lines when it is the start of a failure the
+technical details hold whole (`Notice.excerpt`); the parts of a partial
+result, each with its own icon and words; "Technical details", folded, in
+Mono, selectable, with Copy; the fixes, verbs in the one accent, the first
+a tonal button when expanded and text buttons elsewhere. Titles and
+reasons stay in the neutral text colors: the color lives in the icon, the
+wash and the edge.
 
 **The footprint** follows from the scope and the freshness, never from the
 caller (`Notice.presentation`), so no screen puts a full card in a chart:
 
-- **Expanded**, a page with nothing to show and a change in a sheet: a
+- **Expanded**, a page with nothing to show, a change in a sheet, and a
+  failure the cluster tells about the whole page (a failed Helm revision
+  under its headline, an error of an Argo CD app): a
   container with the corners of a card, a wash of the tone (8 % of its
   glyph color over the container gray in light, 12 % in dark,
   `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
@@ -1113,7 +1140,10 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
   pauses a log: Pause, or a scroll away from the newest line. A stream that
   breaks, a reconnect or new lines never do. Paused, the streams stay open and
-  their lines wait, shown when the log is followed again.
+  their lines wait, shown when the log is followed again. A log paused by a
+  scroll follows again once a scroll comes back to rest on the newest line (on
+  a log the filters leave too short to scroll, any drag); one paused with
+  Pause waits for Follow.
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
@@ -1552,7 +1582,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
-| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases carries a status only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
+| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |
