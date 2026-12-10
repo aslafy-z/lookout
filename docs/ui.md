@@ -402,8 +402,8 @@ keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads, Follow, and three controls: the whole window,
-one line, Close; under 1100 dp of width the chips, the filter, Copy and
-Share are a second row, from 1100 dp the same row. That header row is the
+one line, Close; under 1100 dp of width the chips, the filter, Copy and the
+menu are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
 under the last line: Follow is in the header, not over the lines. Over an
@@ -702,7 +702,9 @@ reader reads one switch named by the row's text. A row that also opens a
 page (an integration with its view) opens it on a tap, behind a chevron,
 and its switch keeps its own tap target. A screen never puts a `Switch`
 next to a label itself: a switch that alone takes the tap misses the
-person who taps its words.
+person who taps its words. A setting inside a menu is a
+`DropdownMenuItem` with the `Switch` at its end, and the whole item turns
+it (the log's "Wrap long lines").
 
 ### Sheets
 
@@ -1036,6 +1038,41 @@ retries quietly, Grafana's live tail shows no stream state at all; a phone
 goes to the background and changes networks, so its log says which of
 paused, flowing and down it is.
 
+### Long lines of a log
+
+A log's lines wrap to its width by default. "Wrap long lines",
+a switch in the log's menu, turns that off for every log, kept across
+launches (`LogSettings`): each line then keeps one row, as in a terminal,
+k9s or Android Studio's Logcat, so a phone shows three or four times more
+lines of a Go, JSON or Java log, and their starts line up.
+
+- **One scroll for the lines.** A sideways drag anywhere on the lines moves
+  every message together; a drag up or down scrolls the log, and a drag
+  keeps the direction it starts in. How far they go is what the widest line
+  laid out so far runs past its column (`LineReach`,
+  `ui/logs/LineReach.kt`): the log is never measured whole, so a wider line
+  coming into view goes further. Another filter, errors only, Structured,
+  another log or the switch itself brings the lines back to their start.
+- **The columns stay.** The time and the tag of a line do not move, so a
+  line read at its end still says when and which pod; only the message
+  moves, cut at the edge of the log and where the columns end. A drag from
+  the screen's edge stays the system's Back: the log asks for none of it.
+- **A tap shows a line whole.** A line that runs past the edge opens on a
+  tap, wrapped, with all its fields if it is structured; a second tap folds
+  it. A structured line that fits opens its fields as in the wrapped log.
+- **What is not a line does not move**: markers, the last row of a live
+  log, the row of older lines. An error line's fill and the tint of lines
+  that just came span the row whatever the scroll.
+- **Selection** works the same: a long press selects, a selection runs
+  across lines and copies them whole, the part off screen too. Copy, Share
+  and Save to… take the lines whole either way.
+
+Lines cut at the edge with a tap to open each, and no scroll, would hide
+the end of every line behind a tap; the scroll keeps all of it in reach
+and the tap is for the one line that matters. The setting is in the menu,
+not the chip row, which holds what filters the lines, nor Settings, far
+from the line that makes a person want it.
+
 ### Tabs
 
 The tabs of a page follow its headline. The selected tab is blue, the
@@ -1145,8 +1182,8 @@ What stays out of the bar:
   on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
-  every copy button, which sits next to what it copies (the log view's Share,
-  with Share and Save to…, sits next to its Copy).
+  every copy button, which sits next to what it copies (the log view's
+  menu, with Share…, Save to… and Wrap long lines, sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its
