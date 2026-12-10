@@ -72,6 +72,8 @@ class KopiurPagesTest {
   fun aPageWhoseHeadlineIsThePhaseTellsItOnce() {
     val told = mapOf("Snapshot" to "snapshots", "Restore" to "restores", "Repository" to "repositories", "ClusterRepository" to "clusterrepositories", "RepositoryReplication" to "repositoryreplications", "SnapshotReplication" to "snapshotreplications")
     for ((kind, plural) in told) assertTrue(kind, KopiurPages.of(kind, list(plural).first(), now)!!.phaseTold)
+    // A phase the page has no words for shows as written, since Details leaves it out.
+    assertEquals("Pending", KopiurPages.replication("RepositoryReplication", Json.parseToJsonElement("""{"status":{"phase":"Pending"}}""").jsonObject, now).en().headline)
     for ((kind, plural) in mapOf("SnapshotSchedule" to "snapshotschedules", "SnapshotPolicy" to "snapshotpolicies", "Maintenance" to "maintenances")) assertFalse(kind, KopiurPages.of(kind, list(plural).first(), now)!!.phaseTold)
   }
 

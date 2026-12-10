@@ -859,7 +859,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
-      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true),
+      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && (deleting == null || key.kind == "Pod")),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),

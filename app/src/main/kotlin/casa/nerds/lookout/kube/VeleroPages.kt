@@ -388,6 +388,8 @@ object VeleroPages {
           when {
             invalid -> R.string.velero_schedule_invalid
             paused -> R.string.velero_schedule_paused
+            // Not validated yet: Velero has not taken it.
+            status.text("phase").isNullOrEmpty() || status.text("phase") == "New" -> R.string.velero_phase_new
             trouble != null -> R.string.velero_schedule_needs_look
             else -> R.string.velero_schedule_enabled
           }

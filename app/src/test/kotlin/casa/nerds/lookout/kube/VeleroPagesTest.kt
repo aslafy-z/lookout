@@ -134,6 +134,9 @@ class VeleroPagesTest {
     assertEquals("30 3 * * 0 · Every Sunday at 03:30 UTC", paused.rows.first { it.first == "Cron" }.second)
     val broken = VeleroPages.schedule(named("schedules", "broken"), now = now).en()
     assertEquals("Not valid", broken.headline)
+    // Velero has not validated it yet: it is not enabled yet.
+    val fresh = VeleroPages.schedule(json("""{"metadata":{"name":"new","namespace":"velero"},"spec":{"schedule":"0 2 * * *"}}"""), now = now).en()
+    assertEquals("Waiting to start", fresh.headline)
     assertEquals("invalid schedule: end of range (61) above maximum (59): \"61\"", broken.problem)
   }
 

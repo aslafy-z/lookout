@@ -682,15 +682,14 @@ object KopiurPages {
       txt(R.string.list_kopiur_copies).takeIf { snapshots.isNotEmpty() },
       snapshotEntries(snapshots, now),
       headline =
-        txt(
-          when (phase) {
-            "Replicating" -> R.string.kopiur_phase_replicating
-            "Succeeded" -> R.string.velero_phase_completed
-            "Failed" -> R.string.velero_phase_failed
-            "Suspended" -> R.string.kopiur_suspended_word
-            else -> R.string.velero_phase_new
-          }
-        ),
+        when (phase) {
+          "Replicating" -> txt(R.string.kopiur_phase_replicating)
+          "Succeeded" -> txt(R.string.velero_phase_completed)
+          "Failed" -> txt(R.string.velero_phase_failed)
+          "Suspended" -> txt(R.string.kopiur_suspended_word)
+          null, "" -> txt(R.string.velero_phase_new)
+          else -> raw(phase)
+        },
       phaseTold = true,
       problem = if (phase == "Failed") condition(obj, "Ready")?.text("message")?.let(::raw) ?: txt(R.string.kopiur_replication_failed) else null,
       links = listOfNotNull(source?.let { txt(R.string.link_kopiur_source) to it }, destination?.let { txt(R.string.link_kopiur_destination) to it }),
