@@ -2,6 +2,9 @@ package casa.nerds.lookout.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.glyphColor
+import casa.nerds.lookout.ui.components.pillColors
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,11 +48,13 @@ class ContrastTest {
       )
     for ((surface, bg) in surfaces) for ((text, fg) in texts) check(theme, "$text on $surface", fg, bg, TEXT)
 
-    check(theme, "OK pill label", s.onSurfaceVariant, s.surfaceContainerHigh, TEXT)
+    // Each pill's label and glyph on its fill, as StatusPill draws them.
+    for (health in Health.entries + null) {
+      val (bg, fg) = pillColors(health, s, c)
+      check(theme, "${health ?: "setting"} pill label", fg, bg, TEXT)
+      if (health != null) check(theme, "$health glyph on its pill", health.glyphColor(c), bg, GLYPH)
+    }
     check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
-    check(theme, "WARN pill label", c.onHealthWarnContainer, c.healthWarnContainer, TEXT)
-    check(theme, "FAIL pill label", s.onErrorContainer, s.errorContainer, TEXT)
-    check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
     check(theme, "onError on error", s.onError, s.error, TEXT)
@@ -61,8 +66,6 @@ class ContrastTest {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
     }
 
-    check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)
-    check(theme, "FAIL glyph on its pill", c.glyphFail, s.errorContainer, GLYPH)
     // Glyphs sit on the page and on every container level a card or row uses.
     val under =
       mapOf(
@@ -84,7 +87,6 @@ class ContrastTest {
       check(theme, "usageSoft on $surface", c.usageSoft, bg, GLYPH)
     }
     check(theme, "the two lines of a chart apart", c.usage, c.usageSoft, APART)
-    check(theme, "PENDING glyph on its pill", c.healthPending, s.surfaceContainerHigh, GLYPH)
     // A notice: neutral words, the accent of its fixes and the age on the wash of each tone, its icon on it,
     // and the technical details on their inset block.
     val notices = mapOf("neutral" to c.noticeNeutral, "positive" to c.noticePositive, "caution" to c.noticeCaution, "critical" to c.noticeCritical)

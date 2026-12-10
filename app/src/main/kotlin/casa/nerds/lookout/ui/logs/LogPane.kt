@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.logs
 
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import android.database.ContentObserver
 import android.os.Handler
@@ -99,6 +100,9 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
@@ -139,9 +143,10 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * first lines are in, it shows [LogSkeleton] with [reading], what is being read. A failed read
  * says so with a notice ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends
  * with [tail], the row that says how its streams stand; the reader's scroll away from the newest
- * line calls [onPause]. A tap on the newest marker of a container's restart opens its previous
- * run ([onRestart]); [restartLinks] are those markers when lines wait out of view (a paused log),
- * else they are found among the lines.
+ * line calls [onPause], and their scroll back to it then calls [onFollow] (not after Pause). A
+ * tap on the newest marker of a container's restart opens its previous run ([onRestart]);
+ * [restartLinks] are those markers when lines wait out of view (a paused log), else they are
+ * found among the lines.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -232,11 +237,36 @@ fun LogPane(
     val added = if (at < 0) 0 else shown.lastIndex - at
     if (added > 0) list.scrollToItem(list.firstVisibleItemIndex + added, list.firstVisibleItemScrollOffset)
   }
-  LaunchedEffect(follow) { if (follow && shown.isNotEmpty()) list.scrollToItem(0) }
+  // Why the log is paused: a pause by scrolling ends when the reader scrolls back, one asked with Pause waits for Follow.
+  var cause by rememberSaveable { mutableStateOf<PauseCause?>(null) }
+  LaunchedEffect(follow) {
+    cause = pauseCause(cause, follow)
+    if (follow && shown.isNotEmpty()) list.scrollToItem(0)
+  }
   // Only the reader's own scroll away from the newest line pauses a followed log: never new lines, a stream or a reconnect.
+  // Their scroll back to it, once it rests (the fling after a drag too), follows it again and shows the lines that waited.
   val pause by rememberUpdatedState(onPause)
-  if (follow && onPause != null) {
-    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Stop && list.canScrollBackward) pause?.invoke() } }
+  val resume by rememberUpdatedState(onFollow)
+  val followed by rememberUpdatedState(follow)
+  val followable by rememberUpdatedState(onFollow != null && followEnabled)
+  if (onPause != null) {
+    LaunchedEffect(list) {
+      var settle: Job? = null
+      list.interactionSource.interactions.collect {
+        if (it is DragInteraction.Start) settle?.cancel()
+        if (it !is DragInteraction.Stop) return@collect
+        if (pausesOnDragEnd(followed, awayFromNewest = list.canScrollBackward)) {
+          cause = PauseCause.SCROLLED
+          pause?.invoke()
+        }
+        // One decision a drag: after a frame, so its fling has started and the pause is composed, then once the list rests.
+        settle = launch {
+          withFrameNanos {}
+          snapshotFlow { list.isScrollInProgress }.first { !it }
+          if (followsOnSettle(followed, cause, followable, awayFromNewest = list.canScrollBackward)) resume?.invoke()
+        }
+      }
+    }
   }
   val more = older?.more
   if (more != null) {
@@ -286,7 +316,10 @@ fun LogPane(
     }
   val pauseButton =
     @Composable {
-      if (tools.pause && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), onFollow, on = !follow)
+      if (tools.pause && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), {
+        if (follow) cause = PauseCause.ASKED
+        onFollow()
+      }, on = !follow)
     }
   // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
