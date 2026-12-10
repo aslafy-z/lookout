@@ -5,23 +5,16 @@ import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import okhttp3.OkHttpClient
-import org.junit.After
+import casa.nerds.lookout.testing.FakeServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 class KubeWritesTest {
 
-  private val server = MockWebServer()
+  private val server = FakeServer()
 
-  @Before fun start() = server.start()
-
-  @After fun stop() = server.close()
-
-  private fun writes() = KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient())
+  private fun writes() = KubeWrites(server.url("").toString().trimEnd('/'), server.client)
 
   @Test
   fun restartPatchesThePodTemplateAndCanDryRun() = runTest {
