@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -57,7 +58,7 @@ class PolicyPagesTest {
       page.entries.map { it.title to it.detail },
     )
     assertEquals(listOf("deployment" to Ref("Deployment", "hp-lab", "web")), page.links)
-    assertFalse(Autoscalers.page(hpa, now).needsLook)
+    assertNull(Autoscalers.page(hpa, now).health)
     assertEquals(AutoscalerHold("web", 2, 4), Autoscalers.hold(hpa))
   }
 
@@ -79,7 +80,7 @@ class PolicyPagesTest {
   @Test
   fun anAutoscalerAtItsMaximumPastItsTargetNeedsALook() {
     val page = Autoscalers.page(atMax(), now)
-    assertTrue(page.needsLook)
+    assertEquals(PageHealth.WARN, page.health)
     val en = page.en()
     assertEquals("At max 4 of 4, CPU 92 % of 70 %", en.headline)
     assertNull(en.problem)
@@ -107,7 +108,7 @@ class PolicyPagesTest {
     assertEquals("Scaling 4 → 6", Autoscalers.page(JsonObject(hpa + ("status" to JsonObject(hpa["status"]!!.jsonObject + ("desiredReplicas" to Json.parseToJsonElement("6"))))), now).en().headline)
     val page = Autoscalers.page(hpa, now)
     assertEquals("4 replicas, CPU 92 % of 70 %", page.en().headline)
-    assertFalse(page.needsLook)
+    assertNull(page.health)
   }
 
   @Test
@@ -151,7 +152,7 @@ class PolicyPagesTest {
   fun aBudgetThatKeepsEveryPodBlocksEveryDrain() {
     val pdb = json("pdb-blocked.json")
     val page = Budgets.page(pdb, emptyList())
-    assertTrue(page.needsLook)
+    assertEquals(PageHealth.WARN, page.health)
     val en = page.en()
     assertEquals("No disruption allowed: a drain waits", en.headline)
     assertEquals(listOf(Stat("0", "allowed", warn = true), Stat("2", "healthy"), Stat("2", "kept healthy"), Stat("2", "pods covered")), en.stats)
@@ -180,7 +181,7 @@ class PolicyPagesTest {
   fun aBudgetThatLetsOneGoSaysSoQuietly() {
     val pdb = json("pdb-allowed.json")
     val page = Budgets.page(pdb, pods("pods-api.json"))
-    assertFalse(page.needsLook)
+    assertNull(page.health)
     assertEquals("1 disruption allowed", page.en().headline)
     assertFalse(Budgets.blocks(pdb))
     assertTrue(Budgets.blocks(json("pdb-api.json")))
@@ -200,7 +201,7 @@ class PolicyPagesTest {
   fun aNamespaceCountsItsPodsAndWhatItHoldsAndSumsItsLimits() {
     val held = mapOf("Deployment" to 2, "ReplicaSet" to 2, "ConfigMap" to 1, "HorizontalPodAutoscaler" to 1, "PodDisruptionBudget" to 2, "Service" to 0)
     val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), held, items("limitranges.json"))
-    assertFalse(page.needsLook)
+    assertNull(page.health)
     val en = page.en()
     assertEquals("Active", en.headline)
     assertEquals(listOf(Stat("4/4", "pods ready"), Stat("0", "failing"), Stat("12", "objects")), en.stats)
@@ -229,7 +230,7 @@ class PolicyPagesTest {
   @Test
   fun aNamespaceBeingDeletedSaysWhatHoldsIt() {
     val page = Namespaces.page(json("namespace-terminating.json"), emptyList(), emptyMap(), emptyList())
-    assertTrue(page.needsLook)
+    assertEquals(PageHealth.WARN, page.health)
     assertEquals("Terminating", page.en().headline)
     assertEquals(
       "Some resources are remaining: configmaps. has 1 resource instances; Some content in the namespace has finalizers remaining: example.com/hold in 1 resource instances",

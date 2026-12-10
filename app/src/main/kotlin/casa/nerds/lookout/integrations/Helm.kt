@@ -1,10 +1,14 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.io.ByteArrayInputStream
@@ -142,6 +146,9 @@ object Helm {
 
   const val DEPLOYED = "deployed"
   const val FAILED = "failed"
+  private const val SUPERSEDED = "superseded"
+  private const val UNINSTALLED = "uninstalled"
+  private const val UNINSTALLING = "uninstalling"
   private const val PENDING = "pending-"
 
   /** An install, upgrade or rollback that has not ended after this long has stopped: Helm was interrupted. */
@@ -200,6 +207,23 @@ object Helm {
   /** Since when [release] has been in a pending status for longer than [PENDING_GRACE], or null. */
   fun stuckSince(release: HelmRelease, now: Instant): Instant? =
     release.latest.modifiedAt?.takeIf { isPending(release.latest.status) && Duration.between(it, now) > PENDING_GRACE }
+
+  /**
+   * The state of a revision of [status] when it is not as expected, for the headline of its
+   * release and the glyph of its row: failed is broken, a pending one under way until it is
+   * [stuck], then a look, as one that uninstalls; deployed, superseded and uninstalled are as
+   * expected (null).
+   */
+  fun pageHealth(status: String, stuck: Boolean): PageHealth? =
+    when {
+      status == DEPLOYED || status == SUPERSEDED || status == UNINSTALLED -> null
+      status == FAILED -> PageHealth.FAIL
+      (isPending(status) && stuck) || status == UNINSTALLING -> PageHealth.WARN
+      else -> PageHealth.PENDING
+    }
+
+  /** Why revision [revision] failed, as Helm wrote it in [description]: a notice under the headline of its release. */
+  fun failure(revision: Int, description: String): Notice = saidFailure(txt(R.string.helm_revision_failed, revision), raw(description))
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null

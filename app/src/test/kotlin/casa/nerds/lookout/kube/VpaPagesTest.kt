@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -42,7 +43,7 @@ class VpaPagesTest {
     val en = page.en()
     assertEquals("Applies by recreating pods", en.headline)
     assertNull(en.problem)
-    assertTrue(page.needsLook)
+    assertEquals(PageHealth.WARN, page.health)
     assertEquals(
       listOf(
         "Updates" to "Recreate: evicts pods to give them new requests",
@@ -143,7 +144,7 @@ class VpaPagesTest {
     assertEquals("Gradual", page.headline)
     assertEquals("Gradual", page.rows.first { it.first == "Updates" }.second)
     // A mode not known to apply to running pods is not said to fight.
-    assertFalse(Vpas.page(future, podsOf("Deployment", "api"), hpas)!!.needsLook)
+    assertNull(Vpas.page(future, podsOf("Deployment", "api"), hpas)!!.health)
   }
 
   @Test

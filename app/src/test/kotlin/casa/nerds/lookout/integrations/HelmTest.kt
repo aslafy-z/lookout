@@ -1,8 +1,11 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.Presentation
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -355,5 +358,27 @@ class HelmTest {
     val demo = HelmSummary("demo", "1.0.0", "3.10", "superseded")
     val known = mapOf(Helm.summaryKey(revision(1))!! to demo, Helm.summaryKey(revision(2))!! to demo, "sh.helm.release.v1.gone.v1/x" to demo)
     assertEquals(setOf(Helm.summaryKey(revision(2))!!), Helm.keptSummaries(known, listOf(release(revision(2), revision(3)))).keys)
+  }
+
+  @Test
+  fun aRevisionIsAsExpectedWhenDeployedOrSupersededBrokenWhenFailedAndUnderWayWhilePending() {
+    for (status in listOf("deployed", "superseded", "uninstalled")) assertNull(status, Helm.pageHealth(status, stuck = false))
+    assertEquals(PageHealth.FAIL, Helm.pageHealth("failed", stuck = false))
+    assertEquals(PageHealth.PENDING, Helm.pageHealth("pending-upgrade", stuck = false))
+    assertEquals(PageHealth.WARN, Helm.pageHealth("pending-upgrade", stuck = true))
+    assertEquals(PageHealth.WARN, Helm.pageHealth("uninstalling", stuck = false))
+    assertEquals(PageHealth.PENDING, Helm.pageHealth("unknown", stuck = false))
+  }
+
+  @Test
+  fun aFailedRevisionIsACriticalNoticeWithHelmsWordsWhole() {
+    val description = "Upgrade \"shop\" failed: Deployment.apps \"shop\" is invalid: spec.selector: Invalid value: field is immutable"
+    val n = Helm.failure(2, description)
+    assertEquals(Tone.CRITICAL, n.tone)
+    assertEquals(Presentation.EXPANDED, n.presentation)
+    assertEquals("Revision 2 failed", n.title.en())
+    assertEquals(description, n.body?.en())
+    assertTrue(n.excerpt)
+    assertEquals(description, n.detail?.en())
   }
 }

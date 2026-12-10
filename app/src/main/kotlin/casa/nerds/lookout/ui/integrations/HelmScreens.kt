@@ -69,6 +69,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.machines.Note
@@ -88,13 +89,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The health a release status reads as: only a failure and an operation under way stand out. */
-private fun helmHealth(status: String): Health =
-  when {
-    status == Helm.DEPLOYED -> Health.OK
-    status == Helm.FAILED -> Health.FAIL
-    Helm.isPending(status) || status == "uninstalling" -> Health.WARN
-    else -> Health.PENDING
-  }
+internal fun helmHealth(status: String, stuck: Boolean = false): Health = Helm.pageHealth(status, stuck)?.health ?: Health.OK
 
 /** The releases a filter keeps, the ones that need a look first, and how many of them all do. */
 private class HelmListView(val shown: List<HelmRelease>, val total: Int, val needLook: Int)
@@ -147,13 +142,16 @@ fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 }
 
-/** One release of the list: its name, where it is and its revision with its age, and its status only when it is not deployed. */
+/**
+ * One release of the list: its glyph, its name, then its status when it is not deployed (in the
+ * failing color when it failed), where it is and its revision with its age.
+ */
 @Composable
 private fun ReleaseRow(r: HelmRelease, now: Instant, onClick: () -> Unit) {
   val status = r.latest.status
-  val detail =
+  val where =
     r.latest.modifiedAt?.let { stringResource(R.string.helm_row_detail_age, r.namespace, r.latest.revision, ago(it, now)) } ?: stringResource(R.string.helm_row_detail, r.namespace, r.latest.revision)
-  CephRow(name = r.name, detail = detail, health = helmHealth(status).takeIf { status != Helm.DEPLOYED }, pill = (status to helmHealth(status)).takeIf { status != Helm.DEPLOYED }, onClick = onClick)
+  CephRow(name = r.name, detail = where, state = status.takeIf { it != Helm.DEPLOYED }, bad = status == Helm.FAILED, health = helmHealth(status, Helm.stuckSince(r, now) != null), onClick = onClick)
 }
 
 /**
@@ -205,13 +203,21 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
   // The older revisions wait for the page's own read to end, well or not.
   val settled = payload != null || read.error != null
   LaunchedEffect(data, release.history, settled) { if (settled) data.helmHistory.fill(release) }
-  val problem =
-    when {
-      latest.status == Helm.FAILED -> payload?.description?.let(::raw)
-      stuck != null -> txt(R.string.helm_pending_for, ago(stuck, now))
-      else -> null
-    }
-  val model = PageModel(title = release.name, subtitle = release.namespace, copies = emptyList(), headline = raw(latest.status), problem = problem, yaml = payload?.manifest.orEmpty(), maskedYaml = MASK)
+  // Helm's words on a failed revision are told as a notice; a pending one that stopped says for how long in a line.
+  val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
+  val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }
+  val model =
+    PageModel(
+      title = release.name,
+      subtitle = release.namespace,
+      copies = emptyList(),
+      headline = raw(latest.status),
+      problem = problem,
+      health = Helm.pageHealth(latest.status, stuck != null),
+      failure = failure,
+      yaml = payload?.manifest.orEmpty(),
+      maskedYaml = MASK,
+    )
 
   PageBody(
     model,
@@ -258,7 +264,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       rowList("revision", release.history) { revision ->
         val key = Helm.summaryKey(revision)
         // The line under the headline says how the read of the latest revision goes.
-        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest })
+        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest }, stuck = revision == latest && stuck != null)
       }
 
       if (payload != null) {
@@ -278,18 +284,20 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
 /**
  * One revision of the history: its number, its status, when it was written, and its chart with
  * its version once its [summary] is known, or the [error] that kept its payload from being
- * read. It opens nothing.
+ * read, the whole line in the failing color. A failed revision has its status alone in that
+ * color; a pending one that has [stuck] asks for a look, as its release does. It opens nothing.
  */
 @Composable
-private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?) {
+private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?, stuck: Boolean) {
   val chart = summary?.let { s -> listOfNotNull(s.chart, s.chartVersion).joinToString(" ").ifEmpty { null } }
-  val detail = listOfNotNull(revision.status, chart, error.takeIf { summary == null }).joinToString(" · ")
+  val unread = summary == null && error != null
   CephRow(
     name = revision.revision.toString(),
     note = revision.modifiedAt?.let { ago(it, now) },
-    detail = detail,
-    bad = revision.status == Helm.FAILED || (summary == null && error != null),
-    health = helmHealth(revision.status).takeIf { it == Health.FAIL || it == Health.WARN },
+    detail = if (unread) listOfNotNull(revision.status, error).joinToString(" · ") else chart,
+    state = revision.status.takeIf { !unread },
+    bad = revision.status == Helm.FAILED || unread,
+    health = helmHealth(revision.status, stuck),
   )
 }
 

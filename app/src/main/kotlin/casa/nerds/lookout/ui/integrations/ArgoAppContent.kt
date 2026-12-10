@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.ArgoConditions
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
@@ -47,7 +49,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
-import casa.nerds.lookout.integrations.ArgoCondition
 import casa.nerds.lookout.integrations.ArgoHistory
 import casa.nerds.lookout.integrations.ArgoImage
 import casa.nerds.lookout.integrations.ArgoOperation
@@ -137,7 +138,8 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (a.autoSync || busy) {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), Health.PENDING)
+                // A setting, not a state: no glyph.
+                if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), null)
                 if (busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
               }
             }
@@ -147,7 +149,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         }
       }
       project?.let { p -> item(key = "argo-project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
-      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> ConditionCard(c, now) }
+      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> NoticeView(ArgoConditions.notice(c, now)) }
       if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
       if (images.isNotEmpty()) {
@@ -246,26 +248,6 @@ private fun ProjectRow(name: String, onClick: () -> Unit) {
 @Composable
 private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> String) {
   SectionTitle(title) { CopyButton(copyLabel, text = copy) }
-}
-
-/** One thing Argo CD reports about the app, in full: its message is why the app is not synced or healthy. */
-@Composable
-private fun ConditionCard(c: ArgoCondition, now: Instant) {
-  val error = Argo.isError(c)
-  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    val content = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-      Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          HealthGlyph(if (error) Health.FAIL else Health.WARN)
-          Text(c.type, style = MaterialTheme.typography.labelLarge, color = content, modifier = Modifier.weight(1f))
-          Text(agoPhrase(instant(c.lastTransitionTime), now), style = MaterialTheme.typography.labelSmall, color = content)
-        }
-        Selectable { Text(c.message, style = MaterialTheme.typography.bodySmall, color = content) }
-      }
-      Argo.conditionCopy(c)?.let { message -> CopyButton(c.type) { message } }
-    }
-  }
 }
 
 /** One source: where it is, what of it is deployed, and the revision last compared, which copies whole. */

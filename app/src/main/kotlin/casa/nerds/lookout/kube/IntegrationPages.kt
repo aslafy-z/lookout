@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -564,7 +565,7 @@ object IntegrationPages {
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
         needs.takeIf { it.isNotEmpty() }?.let { n -> row(R.string.label_depends_on, n.joinToString { it.name }) },
       )
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it })
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it }, health = fluxHealth(headline))
   }
 
   /** A Flux HelmRelease: whether it is Ready, the chart version it runs, and where the chart comes from. */
@@ -598,7 +599,7 @@ object IntegrationPages {
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release))
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = fluxHealth(headline))
   }
 
   /**
@@ -627,6 +628,9 @@ object IntegrationPages {
       else -> R.string.state_not_ready to (why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason))
     }
   }
+
+  /** A Flux object that reconciles is under way. */
+  private fun fluxHealth(headline: Int): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling }
 
   private fun fluxSource(ref: JsonElement?, ns: String?): Ref? {
     val name = ref?.at("name")?.text() ?: return null

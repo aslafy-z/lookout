@@ -1035,6 +1035,14 @@
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
     <string name="argo_auto_sync">auto-sync</string>
+    <string name="argo_condition_comparison">Argo CD cannot compare the app with its source</string>
+    <string name="argo_condition_invalid_spec">The app\'s spec is not valid</string>
+    <string name="argo_condition_sync">Argo CD cannot sync the app</string>
+    <string name="argo_condition_deletion">Argo CD cannot delete the app</string>
+    <string name="argo_condition_shared">A resource of the app is managed by another app too</string>
+    <string name="argo_condition_repeated">A resource is listed more than once in the app</string>
+    <string name="argo_condition_orphaned">Resources in the app\'s namespace belong to no app</string>
+    <string name="argo_condition_excluded">Some resources of the app are excluded from Argo CD</string>
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
     <string name="argo_none_match">No applications match.</string>
@@ -2895,6 +2903,7 @@
     <string name="rollout_running">Rolling out</string>
     <string name="rollout_paused">Paused</string>
     <string name="rollout_failed">Rollout failed</string>
+    <string name="rollout_deadline">No progress within its deadline of %1$s</string>
     <string name="rollout_complete">Rollout complete</string>
     <string name="write_rollback_pick">Go back to</string>
     <string name="write_rollback_revision">Revision %1$d</string>
@@ -2942,6 +2951,7 @@
     <string name="helm_not_a_release">%1$s is not a release stored by Helm.</string>
     <string name="helm_unreadable">The release stored in %1$s cannot be read.</string>
     <string name="helm_pending_for">No change for %1$s</string>
+    <string name="helm_revision_failed">Revision %1$d failed</string>
     <string name="helm_stat_revision">revision</string>
     <string name="helm_stat_last_change">last change</string>
     <string name="helm_stat_app_version">app version</string>

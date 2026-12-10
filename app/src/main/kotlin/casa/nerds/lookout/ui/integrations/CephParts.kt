@@ -19,7 +19,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
@@ -68,13 +71,14 @@ internal fun CephSection(title: String, count: String? = null, warn: Boolean = f
 
 /**
  * A row of a flat list: a [name] the cluster gave, a [note] next to it, a line of [detail]
- * under it ([bad] when it says what is wrong), a glyph for [health] and a [pill] only when
+ * under it ([bad] when it says what is wrong; with a [state], only that word starts the line in
+ * the failing color, the rest in the second), a glyph for [health] and a [pill] only when
  * something is wrong. A list of objects of several kinds gives each its [kind], in the kind
  * column in place of the glyph. With [onClick] it opens something and shows a chevron; without,
  * it is data to read and select.
  */
 @Composable
-internal fun CephRow(name: String, note: String? = null, detail: String? = null, bad: Boolean = false, health: Health? = null, pill: Pair<String, Health>? = null, kind: String? = null, onClick: (() -> Unit)? = null) {
+internal fun CephRow(name: String, note: String? = null, detail: String? = null, bad: Boolean = false, state: String? = null, health: Health? = null, pill: Pair<String, Health>? = null, kind: String? = null, onClick: (() -> Unit)? = null) {
   val content =
     @Composable {
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -88,7 +92,14 @@ internal fun CephRow(name: String, note: String? = null, detail: String? = null,
             Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           }
-          if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          if (state != null) {
+            val error = MaterialTheme.colorScheme.error
+            val line = buildAnnotatedString {
+              if (bad) withStyle(SpanStyle(color = error)) { append(state) } else append(state)
+              if (detail != null) append(" · ", detail)
+            }
+            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          } else if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (pill != null) StatusPill(pill.first, pill.second)
         if (onClick != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.page
 
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.text.Txt
@@ -73,17 +74,23 @@ data class PageModel(
   val subtitle: String,
   val copies: List<PageCopy>,
   val headline: Txt? = null,
-  /** What is wrong, in the source's own words, under the headline. */
+  /** What is wrong, in the source's own words, under the headline: a short sentence that stands alone. */
   val problem: Txt? = null,
-  /** The headline needs a look: an amber glyph stands before it. */
-  val needsLook: Boolean = false,
+  /** The state of the headline when it is not as expected; null when it is. */
+  val health: PageHealth? = null,
+  /** A failure in the source's own words, too long for a line: a notice under the headline, in place of [problem]. */
+  val failure: Notice? = null,
   val sections: List<PageSection> = emptyList(),
   val yaml: String,
   /** The YAML with what is hidden masked, shown until a person asks for [yaml]; null when nothing is. */
   val maskedYaml: String? = null,
   /** The events about the object; null where the source has none, and the page then has no Events tab. */
   val events: List<EventRow>? = null,
-)
+) {
+  /** The glyph before the headline: its [health], unless the [failure] under it already tells it. */
+  val glyph: PageHealth?
+    get() = health.takeIf { failure == null }
+}
 
 /** What stands for a value that is hidden until shown. */
 const val MASK = "••••••••"

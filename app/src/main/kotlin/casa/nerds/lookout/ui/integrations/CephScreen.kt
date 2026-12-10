@@ -317,6 +317,9 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
   }
 }
 
+/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the gray dot. */
+internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else Health.OK
+
 /** An OSD: its machine and device class next to its name, why it is down under it. It opens its pod, or its Deployment when it has none. */
 @Composable
 private fun OsdRow(o: CephOsd, namespace: String, navigate: (NavKey) -> Unit) {
@@ -326,7 +329,7 @@ private fun OsdRow(o: CephOsd, namespace: String, navigate: (NavKey) -> Unit) {
     note = listOfNotNull(o.node, o.deviceClass).joinToString(" · ").ifEmpty { null },
     detail = o.why?.text(),
     bad = o.down,
-    health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else null,
+    health = osdHealth(o),
     onClick = target?.let { { navigate(it) } },
   )
 }

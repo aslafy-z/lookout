@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -204,7 +205,7 @@ object KopiurPages {
           policy?.let { txt(R.string.link_kopiur_policy) to Ref("SnapshotPolicy", ns, it, GROUP) },
           lastName?.let { txt(R.string.link_kopiur_last_snapshot) to Ref("Snapshot", ns, it, GROUP) },
         ),
-      needsLook = trouble != null && !trouble.failing,
+      health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
     )
   }
 
@@ -269,7 +270,7 @@ object KopiurPages {
         repositories.map { txt(R.string.link_kopiur_repository) to it } +
           (resolved.mapNotNull { claim -> claim.split('/').takeIf { it.size == 2 } }.map { (n, c) -> txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", n, c) }
             .ifEmpty { claims.map { txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", ns, it) } }),
-      needsLook = !notReady && failed != null,
+      health = PageHealth.WARN.takeIf { !notReady && failed != null },
     )
   }
 
@@ -354,7 +355,7 @@ object KopiurPages {
         ) +
           sources.mapNotNull { it.split('/').takeIf { p -> p.size == 2 } }.map { (n, c) -> txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", n, c) } +
           listOfNotNull(job("Snapshot", obj)?.takeIf { job }?.let { txt(R.string.link_kopiur_job) to it }),
-      needsLook = waiting != null,
+      health = PageHealth.WARN.takeIf { waiting != null },
     )
   }
 
@@ -485,7 +486,7 @@ object KopiurPages {
           repository?.let { txt(R.string.link_kopiur_repository) to it },
           job("Restore", obj)?.takeIf { job }?.let { txt(R.string.link_kopiur_job) to it },
         ),
-      needsLook = trouble != null && !trouble.failing,
+      health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
     )
   }
 
@@ -595,7 +596,7 @@ object KopiurPages {
           secret?.text("name")?.let { txt(R.string.link_secret) to Ref("Secret", secret.text("namespace") ?: ns, it) },
           maintenanceNs?.takeIf { maintained }?.let { m -> txt(R.string.link_kopiur_maintenance) to Ref("Maintenance", m, obj.text("metadata", "name").orEmpty(), GROUP) },
         ),
-      needsLook = trouble?.failing != true && (trouble != null || advisory != null),
+      health = PageHealth.WARN.takeIf { trouble?.failing != true && (trouble != null || advisory != null) },
     )
   }
 

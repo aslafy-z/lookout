@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -56,7 +57,7 @@ class KarpenterTest {
     val limits = Karpenter.nodePool(named(pools, "default"), claims, now).limits
     assertEquals(listOf("cpu", "memory"), limits.map { it.resource })
     assertTrue(limits.all { it.full })
-    assertTrue(Karpenter.nodePool(named(pools, "default"), claims, now).needsLook)
+    assertEquals(PageHealth.WARN, Karpenter.nodePool(named(pools, "default"), claims, now).health)
   }
 
   @Test
@@ -111,7 +112,7 @@ class KarpenterTest {
 
     val drifted = Karpenter.nodeClaim(named(claims, "default-k9w4m"), now)
     assertEquals("Being replaced: Drifted", drifted.en().headline)
-    assertTrue(drifted.needsLook)
+    assertEquals(PageHealth.WARN, drifted.health)
     assertEquals("Drifted", drifted.en().rows.toMap()["Disruption"])
 
     val failed = Karpenter.nodeClaim(named(claims, "default-p5t8z"), now).en()
