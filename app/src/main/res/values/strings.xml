@@ -2911,7 +2911,7 @@
         <item quantity="other">%1$d to look at</item>
     </plurals>
     <string name="widget_never">%1$s. Open Lookout to see why.</string>
-    <string name="widget_never_sign_in">%1$s. Sign in to it in Lookout.</string>
+    <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>

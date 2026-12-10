@@ -13,7 +13,6 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
 import androidx.annotation.LayoutRes
-import androidx.annotation.StringRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
@@ -115,7 +114,7 @@ object NowWidgetViews {
     if (!model.read) {
       val trouble = single?.trouble
       views.setTextViewText(R.id.widget_headline, res.getString(if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
-      if (trouble != null) views.caption(res.getString(neverText(trouble), trouble.toNotice().title.resolve(res)))
+      if (trouble != null) views.caption(if (trouble == FailureKind.SIGN_IN) res.getString(R.string.widget_never_sign_in) else res.getString(R.string.widget_never, trouble.toNotice().title.resolve(res)))
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
@@ -146,12 +145,6 @@ object NowWidgetViews {
   /** The glyph beside the age of content kept from before a read that failed: Now's stale icon in the tone of the cause. */
   @DrawableRes
   internal fun staleGlyph(tone: Tone): Int = if (tone == Tone.CRITICAL) R.drawable.widget_stale_critical else R.drawable.widget_stale_caution
-
-  /** Why the one cluster of a widget was never read, as the caption under "Cluster not read": the title Now gives it, and where to go. */
-  @StringRes
-  private fun neverText(trouble: FailureKind): Int =
-    // Also nobody signed in yet, before any read: the cluster refused nothing.
-    if (trouble == FailureKind.SIGN_IN) R.string.widget_never_sign_in else R.string.widget_never
 
   /** One cluster of several: its count, or why it was not read. */
   private fun clusterLine(res: Resources, c: ClusterReport): String {

@@ -1001,8 +1001,9 @@ read (the strip over what it shows, or the whole notice under "Cluster not
 read" when it showed nothing). When the cluster page shows beside the list
 it tells the failure: the whole notice is left to it, the strip stays,
 since the time of what Now shows is Now's own fact; a cluster nobody is
-signed in to keeps the strip too, and its sign-in card stands for the
-whole notice. Then credentials that may not read everything (a gray
+signed in to keeps the strip to date what Now shows, without reason or
+fix, and its sign-in card says the rest. Now also tells credentials that
+may not read everything (a gray
 note with See access) and a Talos API that still answers (a note that
 opens Machines). The snapshot's time while the first read runs ("As of
 14:02 · refreshing…") is no notice: nothing went wrong.

@@ -46,6 +46,17 @@ class NowNoticesTest {
   }
 
   @Test
+  fun signedOutTheStripOnlyDatesWhatNowShowsAndTheSignInCardSaysTheRest() {
+    val lapsed = ReadFailure(FailureKind.SIGN_IN, txt(R.string.read_sign_in), raw("Unauthorized"))
+    val strip = NowNotices.failure(lapsed, since, signedOut = true)!!
+    assertEquals(Presentation.COMPACT, strip.presentation)
+    assertEquals(emptyList<Fix>(), strip.fixes)
+    assertNull(strip.body)
+    assertNull(strip.detail)
+    assertNull(NowNotices.failure(lapsed, null, signedOut = true))
+  }
+
+  @Test
   fun nothingToTellWithoutAProblem() {
     assertNull(NowNotices.failure(null, since))
   }

@@ -413,9 +413,8 @@ private fun NowContent(
         color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
-      // Why the cluster was not read: over what Now still shows, a strip that dates it, signed out too (the date is
-      // Now's own fact); with nothing read, the whole notice, but for a cluster nobody is signed in to, whose sign-in says it.
-      val failure = NowNotices.failure(s.problem, s.notReadSince)?.takeUnless { signedOut && it.freshness !is Freshness.Stale }
+      // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
+      val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
       // The fixes open this cluster's page, even while the cluster in use switches.
       val fixes = remember(s.key, onRetry, navigate) {
         val page = { navigate(ClusterKey(s.key)) }

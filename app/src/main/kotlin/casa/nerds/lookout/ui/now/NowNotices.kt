@@ -17,11 +17,14 @@ import java.time.Instant
 object NowNotices {
   /**
    * Why the nodes or the pods were not read ([problem]): over what Now still shows, read at
-   * [since], a strip that dates it; with nothing read, the whole notice.
+   * [since], a strip that dates it; with nothing read, the whole notice. When nobody is
+   * [signedOut] in, the sign-in card says why and signs in: the strip only dates the content,
+   * and there is no whole notice.
    */
-  fun failure(problem: ReadFailure?, since: Long?): Notice? {
+  fun failure(problem: ReadFailure?, since: Long?, signedOut: Boolean = false): Notice? {
     val n = problem?.toNotice(Scope.PAGE) ?: return null
-    return since?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n
+    val stale = since?.let { n.stale(Instant.ofEpochMilli(it)) } ?: return n.takeUnless { signedOut }
+    return if (signedOut) stale.copy(body = null, detail = null, fixes = emptyList()) else stale
   }
 
   /** The credentials may not read all Now reads: a fact of them, which the cluster's access lists. */
