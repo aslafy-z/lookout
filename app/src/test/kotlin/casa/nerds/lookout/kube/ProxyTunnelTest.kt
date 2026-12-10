@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.Base64
@@ -226,10 +227,15 @@ class ProxyTunnelTest {
 
   @Test
   fun aProxyThatIsNotThereIsNamed() {
-    val port = ServerSocket(0).use { it.localPort }
-    val gone = assertThrows(ProxyException::class.java) { get(context("socks5://jo:hunter2@127.0.0.1:$port")) }
-    assertTrue(gone.en(), gone.en().startsWith("Proxy 127.0.0.1:$port cannot be reached: "))
-    assertFalse("hunter2" in gone.en())
+    // A socket bound and not listening holds the port: a connection to it is refused, and no
+    // other process can listen there while the test runs.
+    Socket().use { held ->
+      held.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
+      val port = held.localPort
+      val gone = assertThrows(ProxyException::class.java) { get(context("socks5://jo:hunter2@127.0.0.1:$port")) }
+      assertTrue(gone.en(), gone.en().startsWith("Proxy 127.0.0.1:$port cannot be reached: "))
+      assertFalse("hunter2" in gone.en())
+    }
   }
 
   @Test

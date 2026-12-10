@@ -254,12 +254,17 @@ class PortForwardsTest {
 
   @Test
   fun theLocalPortIsTheOneAskedThenTheTargetsThenAnyFreeOne() {
-    val free = ServerSocket(0).use { it.localPort }
-    val asked = cluster().startNow(forwards, target, localPort = free)
-    assertEquals(free, asked.localPort)
-    // The port asked for is taken now: the system picks another.
-    val again = cluster().startNow(forwards, target.copy(port = 80), localPort = free)
-    assertTrue(again.localPort != free && again.localPort >= 1024)
+    // A port found free can be taken by another process before the forward binds it: then the
+    // forward is on another port, and the test asks again for a new free one.
+    val asked =
+      (1..5).firstNotNullOfOrNull {
+        val free = ServerSocket(0).use { it.localPort }
+        val forward = cluster().startNow(forwards, target.copy(port = 80), localPort = free)
+        if (forward.localPort == free) forward else null.also { forwards.stop(forward.id) }
+      } ?: throw AssertionError("No forward on the port it asked for in 5 tries")
+    // The port asked for is taken now, by the forward: the system picks another.
+    val again = cluster().startNow(forwards, target.copy(port = 80), localPort = asked.localPort)
+    assertTrue(again.localPort != asked.localPort && again.localPort >= 1024)
     assertEquals(listOf(asked.id, again.id), running().map { it.id })
   }
 
