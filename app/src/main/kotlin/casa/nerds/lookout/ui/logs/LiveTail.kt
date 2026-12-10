@@ -277,6 +277,12 @@ class LiveTail(
    */
   private val sentAt = HashMap<String, Instant>()
 
+  /** [sentAt] of each source when its stream last stopped ([stoppedAfter]). */
+  private val lastBeforeStop = HashMap<String, Instant>()
+
+  /** How many times the stream of each source stopped ([stops]). */
+  private val stopCounts = HashMap<String, Int>()
+
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
@@ -324,6 +330,8 @@ class LiveTail(
     synchronized(jobs) { jobs.remove(source)?.cancel() }
     sent.remove(source)
     sentAt.remove(source)
+    lastBeforeStop.remove(source)
+    stopCounts.remove(source)
     unopened.remove(source)
     _states.update { it - source }
   }
@@ -336,6 +344,8 @@ class LiveTail(
     incoming.close()
     sent.clear()
     sentAt.clear()
+    lastBeforeStop.clear()
+    stopCounts.clear()
     unopened.clear()
     stoppedAt = null
     away = 0
@@ -513,6 +523,7 @@ class LiveTail(
               null
             }
           if (end != null) {
+            stopped(source)
             _settled.value = true
             set(source, TailState.Ended(end))
             onEnd(source, end)
@@ -521,6 +532,7 @@ class LiveTail(
           }
           // Closed without an error after a quiet while, its source not over: a proxy's idle timeout. Opened again at once, as it stood.
           if (broke == null && healthy && !clock().isBefore(lastLine.plusMillis(QUIET_CLOSE_MS))) continue
+          stopped(source)
           attempt = if (healthy) 1 else attempt + 1
           val down = (_states.value[source] as? TailState.Reconnecting)?.since ?: clock()
           if (attempt > ATTEMPTS) {
@@ -536,6 +548,22 @@ class LiveTail(
         }
       }
     synchronized(jobs) { jobs[source] = job }
+  }
+
+  /**
+   * The time of the last line [source] sent before its stream last stopped on its own (it ended,
+   * broke, or closed other than after a quiet while), null before it ever did: where a container's run ended
+   * when it stopped for a restart. A stream closed here ([stop], a forced reopen) does not count.
+   */
+  fun stoppedAfter(source: String): Instant? = lastBeforeStop[source]
+
+  /** How many times the stream of [source] stopped as [stoppedAfter] counts it: a reader tells whether it stopped since it last looked. */
+  fun stops(source: String): Int = stopCounts[source] ?: 0
+
+  /** The stream of [source] stopped on its own: its last line sent ends what it read ([stoppedAfter]). */
+  private fun stopped(source: String) {
+    sentAt[source]?.let { lastBeforeStop[source] = it }
+    stopCounts[source] = (stopCounts[source] ?: 0) + 1
   }
 
   /** The last lines [source] sent; at its first opening, the ones shown of it. */

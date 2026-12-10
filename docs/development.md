@@ -963,6 +963,22 @@ it and runs every derivation once over a 60-pod cluster instead, so the
 benchmark cannot go stale. A new derivation that grows with the cluster
 gets a case there.
 
+How a log's lines are split is timed apart, over a made-up Talos kernel log
+of 2,035 lines (`KernelCorpus`) and the same messages as a pod's log:
+
+```bash
+./gradlew testDebugUnitTest -Pscale --tests '*LogParseBenchmark'   # table in app/build/reports/log-parse-benchmark.md
+```
+
+Its numbers of 2026-12-10, JVM 17, median of 60 runs, one run each on the
+same laptop: the error words (`ErrorWords`) took 6.4 ms of the 8.8 ms a
+kernel log took to split; a pass over the characters that lets through only
+the lines the regex could match brings them to 0.95 ms, the kernel log to
+4.1 ms and a pod's log from 6.7 to 2.6 ms. The same lines are errors
+(`ErrorWordsTest` checks the pass against the regex alone on 20,000 made-up
+lines). On the device the parse measured 75 to 122 ms ("Numbers of
+2026-12-10: opening a log"); not measured again there.
+
 The budgets are JVM times: 16 ms for what a keystroke costs, 100 ms for
 what a refresh costs, 2 ms for what runs in composition. A phone is slower:
 count 10 times the JVM time for a mid-range one (an assumption, not

@@ -96,7 +96,7 @@ data class LogLine(
   override fun hashCode(): Int = java.util.Objects.hash(time, text, instant, source, container, severe, level, fields, marker)
 
   /** Worked out once, where the line is made: a list asks every line at each pass. */
-  val isError: Boolean = severe || ERROR.containsMatchIn(text)
+  val isError: Boolean = severe || ErrorWords.matches(text)
 
   /** The fields as one line, `key=value key=value`. */
   val fieldText: String = if (fields.isEmpty()) "" else fields.joinToString(" ") { (k, v) -> "$k=$v" }
@@ -107,27 +107,6 @@ data class LogLine(
 
   companion object {
     private val SEQ = java.util.concurrent.atomic.AtomicLong()
-
-    private const val LEVELS = "ERRO?|FTL|FATA|PNC|PANI|DPANIC|CRIT(?:ICAL)?|EMERG(?:ENCY)?|SEVERE"
-
-    /**
-     * What makes a line an error, in one pass: the words error, fatal, panic, exception and
-     * traceback anywhere, in any case; the short level words of console loggers in capitals,
-     * as a level is written, among the first three words (zerolog `ERR`, `FTL`, `PNC`; logrus
-     * `ERRO`, `FATA`, `PANI`; zap `DPANIC`; Python and Monolog `CRITICAL`, Monolog `EMERGENCY`
-     * after its channel; supervisord `CRIT`; java.util.logging `SEVERE`); the `E` and `F` of a
-     * klog header; and a level in square
-     * brackets anywhere, nginx writing `[crit]`, `[alert]` and `[emerg]` in lower case, Apache
-     * after its module (`[ssl:emerg]`). Further in a line, `CRITICAL` is a value (a scanner's severity), and in lower case
-     * these short words are words of a sentence.
-     */
-    private val ERROR =
-      Regex(
-        """\b(?i:error|fatal|panic|exception|traceback)\b""" +
-          """|^(?:\S+\s+){0,2}(?:\w+\.)?(?:$LEVELS)\b""" +
-          """|\[(?:\w+:)?(?:$LEVELS|(?i:crit|alert|emerg))]"""+
-          """|^[EF]\d{4} \d\d:\d\d:\d\d\.\d+\s+\d+ """
-      )
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -430,6 +409,29 @@ internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: St
   return down && revivedFor != revivedFor(status)
 }
 
+/**
+ * Where the marker of a restart goes, between the last lines of the run that ended and the first
+ * of the new one: at the start of the second the new run [started] (the API gives it to the
+ * second), unless the run that ended wrote its last line, [lastOld], within that second (a restart
+ * at once): then at that line, which the marker follows. Without a start, at the end of the second
+ * the old run [finished]; without either, [now].
+ */
+internal fun restartAt(started: Instant?, finished: Instant?, lastOld: Instant?, now: Instant): Instant {
+  if (started == null) return finished?.plusMillis(SECOND_END) ?: now
+  return lastOld?.takeIf { !it.isBefore(started) && it.isBefore(started.plusSeconds(1)) } ?: started
+}
+
+/**
+ * Whether the marker of a restart the count shows waits for the next read of the pods: while the
+ * stream of the run that ended has not stopped since the last read ([stopped]), the line it last
+ * sent is not known to be that run's last ([restartAt]). It waits once ([waited]); a stream that
+ * ended with its container ([ranAgain]) has stopped.
+ */
+internal fun restartWaits(ranAgain: Boolean, stopped: Boolean, waited: Boolean): Boolean = !ranAgain && !stopped && !waited
+
+/** A time the API gives to the second, plus this, is the end of that second: a marker there follows the lines written within it, which carry their nanoseconds. */
+private const val SECOND_END = 999L
+
 /** The start of [status]'s container a stream is opened again for: its time, or one mark for a container that does not tell it. */
 internal fun revivedFor(status: ContainerStatus): String = status.state.running?.startedAt ?: "?"
 
@@ -510,6 +512,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The restarts of each container followed, by stream, as last seen. */
   private val restarts = HashMap<String, Int>()
+
+  /** [LiveTail.stops] of each stream at the last read of the pods. */
+  private val stopsRead = HashMap<String, Int>()
+
+  /** Streams whose restart waits one read of the pods for the stream of the run that ended to stop. */
+  private val restartHeld = HashSet<String>()
 
   /** The pods deleted while the log was followed, left out of the pods read when it is read again. */
   private val deleted = HashSet<String>()
@@ -903,6 +911,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       starts.remove(k)
       waiting.remove(k)
       restarts.remove(k)
+      stopsRead.remove(k)
+      restartHeld.remove(k)
       revived.remove(k)
     }
     if (!deleted.add(stream.pod)) return
@@ -911,16 +921,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.update { it.copy(allPods = it.allPods - stream.pod) }
   }
 
-  /**
-   * [time], a status time the API server gives to the second, as the end of that second: a marker
-   * at it comes after the lines its pod wrote within it, which carry their nanoseconds.
-   */
-  private fun endOfSecond(time: String): Instant? = runCatching { Instant.parse(time).plusMillis(SECOND_END) }.getOrNull()
-
   /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
   private fun watchPods() {
     watchJob?.cancel()
     restarts.clear()
+    stopsRead.clear()
+    restartHeld.clear()
     revived.clear()
     watchJob =
       viewModelScope.launch {
@@ -958,9 +964,19 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         // A restart the count missed (between the load and the first read of the pods): the stream ended with the old container, and a new one runs.
         val revive = reopens(state, status, revived[source])
         val ranAgain = revive && state is TailState.Ended
-        if (status != null && (ranAgain || before != null && count != null && count > before)) {
-          // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
-          val at = startOf(status) ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
+        val stops = tail.stops(source)
+        val stopped = stopsRead.put(source, stops) != stops
+        val restarted = status != null && (ranAgain || before != null && count != null && count > before)
+        // The count can come before the end of the stream of the run that ended: the marker waits one read for it, so it knows that run's last line.
+        // A count that went down is another container of the same name (a pod made again): nothing waits for it.
+        if (count != null && before != null && count < before) restartHeld.remove(source)
+        if (restarted && restartWaits(ranAgain, stopped, source in restartHeld)) {
+          restartHeld += source
+          before?.let { restarts[source] = it }
+        } else if (status != null && restarted) {
+          restartHeld.remove(source)
+          // Between the old container's last lines and the new one's first.
+          val at = restartAt(startOf(status), status.lastState.terminated?.finishedAt?.let(::instant), tail.stoppedAfter(source), Instant.now())
           markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
           // It has a run before now: the clock offers it, and its marker opens it.
           container?.let { ran -> _state.update { if (ran in it.restarted) it else it.copy(restarted = it.restarted + ran) } }
@@ -1141,8 +1157,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     fun waitFor(asked: Boolean): CoroutineContext = if (asked) Waiting(Wait.PERSON) else EmptyCoroutineContext
 
     const val MAX_LINES = LogOpening.MAX_LINES
-
-    private const val SECOND_END = 999L
 
     /** How often the pods of a live log are read again, for the ones that join, leave or restart. */
     const val WATCH_MS = 5_000L

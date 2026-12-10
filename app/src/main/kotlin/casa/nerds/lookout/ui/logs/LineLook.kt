@@ -32,7 +32,7 @@ data class LineLook(
   val tone: LevelTone? = null,
   /** The first line of a run of one source: after another source, a marker, or the first line. */
   val runStart: Boolean = true,
-  /** The first line of its minute: where a minute rule goes when lines show their second only. */
+  /** The first line of its minute, or of its day: where a minute rule goes when lines show their second only. */
   val newMinute: Boolean = false,
   /** The day of the first line with an instant, and of the first line of each other day: where a day rule goes when lines show their full time. */
   val day: LocalDate? = null,
@@ -100,7 +100,7 @@ object LineLooks {
     val blocks = HashMap<Pair<String?, String?>, Instant>()
     return lines.map { line ->
       val minute = line.time?.let(::minuteOf)
-      val newMinute = minute != null && minute != lastMinute
+      var newMinute = minute != null && minute != lastMinute
       if (minute != null) lastMinute = minute
       val instant = line.instant
       var day: LocalDate? = null
@@ -112,6 +112,8 @@ object LineLooks {
         dayFrom = of.atStartOfDay(zone).toInstant().toEpochMilli()
         dayTo = of.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
       }
+      // A new day starts a minute: lines split on their own day each show the same clock minute without one.
+      if (day != null && minute != null) newMinute = true
       if (line.marker != null) {
         lastRun = NONE
         blocks.keys.removeAll { it.first == line.source }
