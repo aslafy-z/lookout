@@ -3,6 +3,7 @@ package casa.nerds.lookout.navigation
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.integrations.Helm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -276,6 +277,11 @@ class PanesTest {
     assertEquals("nothing to show", null, restPick(pod, emptyList()))
     val secret = ObjectKey("Secret", "media", "tls")
     assertEquals("a Secret is never read without a tap", deployment, restPick(null, listOf(secret, deployment)))
+    assertEquals("nor a Helm release, whose page reads its Secret", deployment, restPick(null, listOf(HelmReleaseKey("shop", "web"), deployment)))
+    val found = ObjectKey(Helm.KIND, "shop", "web", Helm.GROUP)
+    assertEquals("a Helm release found by Search opens its page", deployment, restPick(null, listOf(found, deployment)))
+    assertEquals("a release shown is not kept", deployment, restPick(HelmReleaseKey("shop", "web"), listOf(HelmReleaseKey("shop", "web"), deployment)))
+    assertEquals("a custom kind called Release is shown", ObjectKey("Release", "shop", "web", "example.com"), restPick(null, listOf(ObjectKey("Release", "shop", "web", "example.com"))))
   }
 
   @Test
