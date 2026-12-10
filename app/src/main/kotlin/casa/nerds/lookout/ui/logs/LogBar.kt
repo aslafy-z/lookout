@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -110,15 +116,23 @@ fun logSelector(place: LogPlace, pods: Int, containers: Int, alone: Boolean = fa
 /**
  * The tools a log shows beside its filter and errors chip: the [clock] (live, previous run,
  * history) where there is another run or a log store, or while the log is not live; in the menu
- * ([clockInMenu]) from a font scale of [CLOCK_IN_MENU_FROM], so the filter keeps its width; and
- * Pause on a log that follows.
+ * ([clockInMenu]) from a font scale of [CLOCK_IN_MENU_FROM], so the filter keeps its width; Pause
+ * on a log that follows, Follow once it is paused; on one that does not (a previous run, a
+ * history, a file), the square to its [newest] line while the reader is [away] from it. Every log
+ * has "Oldest line" at the end of its menu.
  */
-data class LogTools(val clock: Boolean, val clockInMenu: Boolean, val pause: Boolean)
+data class LogTools(val clock: Boolean, val clockInMenu: Boolean, val pause: Boolean, val newest: Boolean = false)
 
-fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false): LogTools {
+fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false, away: Boolean = false): LogTools {
   val clock = store || previous || !live
-  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows)
+  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows, newest = !follows && away)
 }
+
+/** The count Follow says of the lines that wait: [count] of them, or [count] and [more] once as many wait as a log keeps. */
+data class WaitCount(val count: Int, val more: Boolean)
+
+/** How Follow counts [held] lines waiting, [max] kept at most (the oldest go past it): none without one. */
+fun waitCount(held: Int, max: Int = LogOpening.MAX_LINES): WaitCount? = if (held <= 0) null else WaitCount(minOf(held, max), held >= max)
 
 /** From this font scale the clock joins the menu. */
 const val CLOCK_IN_MENU_FROM = 1.5f
@@ -236,6 +250,29 @@ fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifi
   }
   if (on) FilledIconButton(onClick = onClick, modifier = modifier.then(described), shape = Corners.inset) { icon() }
   else FilledTonalIconButton(onClick = onClick, modifier = modifier.then(described), shape = Corners.inset) { icon() }
+}
+
+/**
+ * Follow, on a live log that is paused: the one loud control of the bar, filled with the accent,
+ * its arrow then the count of the lines that wait ("↓ 42", "↓ 2,000+"), as wide as it is and
+ * [BAR_HEIGHT] high at any font scale, read out as "Follow, 42 new lines". With no line waiting,
+ * the square alone.
+ */
+@Composable
+fun FollowButton(held: Int, onClick: () -> Unit) {
+  val count = waitCount(held) ?: return BarButton(painterResource(R.drawable.ic_follow), stringResource(R.string.logs_follow), onClick, on = true)
+  val words = if (count.more) stringResource(R.string.logs_waiting_many, count.count) else stringResource(R.string.logs_waiting, count.count)
+  val described = pluralStringResource(R.plurals.logs_follow_waiting, count.count, words)
+  Button(
+    onClick = onClick,
+    modifier = Modifier.height(BAR_HEIGHT).widthIn(min = BAR_HEIGHT).semantics { contentDescription = described },
+    // The height is the bar's: no padding over or under the count, which keeps one line at a large font.
+    contentPadding = PaddingValues(horizontal = 12.dp),
+  ) {
+    Icon(painterResource(R.drawable.ic_follow), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
+    Spacer(Modifier.width(8.dp))
+    Text(words, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
+  }
 }
 
 /**

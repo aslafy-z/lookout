@@ -35,8 +35,8 @@ sealed interface TailStatus {
   /** Every stream is open; the last line came at [lastLineAt] (null: none since they opened), and the log holds [lines] or none. */
   data class Live(val lastLineAt: Instant?, val lines: Boolean) : TailStatus
 
-  /** A person paused it; [newLines] came since and wait. */
-  data class Paused(val newLines: Int) : TailStatus
+  /** A person paused it: the lines that come wait, counted on Follow. */
+  data object Paused : TailStatus
 
   /** Every stream is open again, with the [away] lines written meanwhile. */
   data class Reconnected(val away: Int) : TailStatus
@@ -59,15 +59,15 @@ const val RECONNECTED_MS = 5_000L
 
 /**
  * The row of a live log: what its streams ([states], one per source) do now, [paused] by a
- * person with [held] lines waiting (while the streams flow), a reconnect that came through
+ * person (while the streams flow), a reconnect that came through
  * within [RECONNECTED_MS] of [now], whether the log holds [lines] (read before its streams
  * opened, or sent by them). Null when nothing streams (a history, a previous run).
  */
-fun tailStatus(states: Map<String, TailState>, paused: Boolean, held: Int, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant, lines: Boolean): TailStatus? {
+fun tailStatus(states: Map<String, TailState>, paused: Boolean, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant, lines: Boolean): TailStatus? {
   if (states.isEmpty()) return null
   val streams = streamStatus(states, lastLineAt, reconnected, now, lines)
   // Paused says so while the streams flow; a stream that is down says so even then, so the two are never mistaken.
-  return if (paused && (streams is TailStatus.Live || streams is TailStatus.Reconnected)) TailStatus.Paused(held) else streams
+  return if (paused && (streams is TailStatus.Live || streams is TailStatus.Reconnected)) TailStatus.Paused else streams
 }
 
 private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, reconnected: Reconnected?, now: Instant, lines: Boolean): TailStatus {
@@ -99,7 +99,7 @@ fun TailRow(status: TailStatus, onResume: () -> Unit, fixes: Map<Fix, () -> Unit
     is TailStatus.Failed -> NoticeView(if (talos) status.failure.onTalos().toNotice(Scope.SECTION).onTalos() else status.failure.toNotice(Scope.SECTION), modifier, fixes = fixes)
     is TailStatus.Paused ->
       Row(modifier.clickable(onClick = onResume), verticalAlignment = Alignment.CenterVertically) {
-        RowText(if (status.newLines == 0) stringResource(R.string.tail_paused) else pluralStringResource(R.plurals.tail_paused_new, status.newLines, status.newLines))
+        RowText(stringResource(R.string.tail_paused))
       }
     else ->
       Row(modifier, verticalAlignment = Alignment.CenterVertically) {

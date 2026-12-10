@@ -478,19 +478,19 @@ class LiveTailTest {
   @Test
   fun theRowSaysHowTheStreamsStand() {
     val now = t0.plusSeconds(60)
-    assertNull(tailStatus(emptyMap(), paused = false, held = 0, lastLineAt = null, reconnected = null, now = now, lines = true))
+    assertNull(tailStatus(emptyMap(), paused = false, lastLineAt = null, reconnected = null, now = now, lines = true))
     val live = mapOf("a" to TailState.Live, "b" to TailState.Live)
-    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, 0, t0, null, now, lines = true))
-    assertEquals(TailStatus.Paused(42), tailStatus(live, true, 42, t0, null, now, lines = true))
+    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, t0, null, now, lines = true))
+    assertEquals(TailStatus.Paused, tailStatus(live, true, t0, null, now, lines = true))
     // Paused and down: the row says down, so a paused log is never taken for a broken one, or the reverse.
-    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), true, 3, t0, null, now, lines = true))
-    assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(1), 2), now, lines = true))
-    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, 0, t0, Reconnected(now.minusSeconds(10), 2), now, lines = true))
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), true, t0, null, now, lines = true))
+    assertEquals(TailStatus.Reconnected(2), tailStatus(live, false, t0, Reconnected(now.minusSeconds(1), 2), now, lines = true))
+    assertEquals(TailStatus.Live(t0, lines = true), tailStatus(live, false, t0, Reconnected(now.minusSeconds(10), 2), now, lines = true))
     val oneDown = mapOf("a" to TailState.Live, "b" to TailState.Ended(TailEnd.Deleted))
-    assertEquals(TailStatus.Pods(1, 2, listOf("b" to TailState.Ended(TailEnd.Deleted))), tailStatus(oneDown, false, 0, t0, null, now, lines = true))
-    assertEquals(TailStatus.Reconnecting(t0), tailStatus(mapOf("a" to TailState.Reconnecting(t0, 1)), false, 0, t0, null, now, lines = true))
-    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), false, 0, t0, null, now, lines = true))
-    assertEquals(TailStatus.Ended(TailEnd.Exited(1, t0)), tailStatus(mapOf("a" to TailState.Ended(TailEnd.Exited(1, t0))), false, 0, t0, null, now, lines = true))
+    assertEquals(TailStatus.Pods(1, 2, listOf("b" to TailState.Ended(TailEnd.Deleted))), tailStatus(oneDown, false, t0, null, now, lines = true))
+    assertEquals(TailStatus.Reconnecting(t0), tailStatus(mapOf("a" to TailState.Reconnecting(t0, 1)), false, t0, null, now, lines = true))
+    assertEquals(TailStatus.Failed(failure), tailStatus(mapOf("a" to TailState.Failed(t0, failure)), false, t0, null, now, lines = true))
+    assertEquals(TailStatus.Ended(TailEnd.Exited(1, t0)), tailStatus(mapOf("a" to TailState.Ended(TailEnd.Exited(1, t0))), false, t0, null, now, lines = true))
   }
 
   @Test
@@ -498,10 +498,10 @@ class LiveTailTest {
     val live = mapOf("a" to TailState.Live)
     val now = t0.plusSeconds(60)
     // The log was read before its stream opened, and the stream has sent nothing since.
-    val waiting = tailStatus(live, false, 0, lastLineAt = null, reconnected = null, now = now, lines = true) as TailStatus.Live
+    val waiting = tailStatus(live, false, lastLineAt = null, reconnected = null, now = now, lines = true) as TailStatus.Live
     assertEquals(R.string.tail_live_waiting, liveText(waiting))
-    assertEquals(R.string.tail_live, liveText(tailStatus(live, false, 0, lastLineAt = null, reconnected = null, now = now, lines = false) as TailStatus.Live))
-    assertEquals(R.string.tail_live_ago, liveText(tailStatus(live, false, 0, lastLineAt = t0, reconnected = null, now = now, lines = true) as TailStatus.Live))
+    assertEquals(R.string.tail_live, liveText(tailStatus(live, false, lastLineAt = null, reconnected = null, now = now, lines = false) as TailStatus.Live))
+    assertEquals(R.string.tail_live_ago, liveText(tailStatus(live, false, lastLineAt = t0, reconnected = null, now = now, lines = true) as TailStatus.Live))
   }
 
   @Test
