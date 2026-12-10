@@ -1286,7 +1286,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   by a busy API server (a 429 that names no budget), is amber too, with
   how many and why and Retry (Drain again); a busy pod's row has the amber
   glyph, the server's words and its own Retry; before a Talos reboot the
-  notice has no Retry. The line of
+  notice has no Retry. Before a Talos reboot, every drain notice short of
+  done says in its title that the reboot was not sent, and ends on how to
+  reboot after all. The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
