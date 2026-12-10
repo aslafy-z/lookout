@@ -1661,8 +1661,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   refused, an empty Now says "Nothing found in what you may read", never
   "Nothing needs you", and a line under it opens the cluster page. Reads
   made through a service or a kubelet (alert rules, volume fill) are not
-  counted. Until the access was read after the core lists answered, an
-  empty Now says "Checking…"; while the nodes or the pods fail (offline,
+  counted. Until the access was read after the core lists and the events
+  answered (a list that starts their watch counts, with nothing kept from
+  before), an empty Now says "Checking…"; while the nodes or the pods fail (offline,
   say), the headline last saved stays. A read made of several lists
   (Flux, Velero, Kopiur, the scrapes of the monitoring operators, Helm's
   two storages, the workloads short of pods) keeps the lists it may read

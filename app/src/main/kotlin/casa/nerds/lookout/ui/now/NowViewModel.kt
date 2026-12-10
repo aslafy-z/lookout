@@ -434,7 +434,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     launch {
       // A list refused across the cluster is learned when it is first read: what the access said before every list Now
       // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
-      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.asOf != null || it.problem != null }) { it.all { a -> a } }.first { it }
+      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.answered }) { it.all { a -> a } }.first { it }
       val after = System.currentTimeMillis()
       data.access.stale(Priority.BACKGROUND)
       // While the nodes or the pods fail (offline, say), what the access tells is not taken: the saved headline stays.
@@ -445,7 +445,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // The access is looked at again after each read.
-      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
+      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { Triple(it.connected, it.asOf, it.problem) }
       combine(reads) { it.toList() }
         .distinctUntilChanged()
         .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }
