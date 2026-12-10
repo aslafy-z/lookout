@@ -283,7 +283,7 @@ object Argo {
    * app's resources: a ReplicaSet of its Deployment or Rollout, a Job of its CronJob. An image
    * is named as the pod's spec writes it, as the summary does, not as the runtime expands it.
    * A pod that ended (a Job's, an evicted one) tells a digest only for an image no live pod
-   * runs, and an image the manifest pins keeps its own digest whatever a node reports.
+   * runs, even one still pulling it, and an image the manifest pins keeps its own digest whatever a node reports.
    */
   fun images(app: ArgoApp, pods: List<KubePod>): List<ArgoImage> {
     val managed = app.status.resources.mapTo(HashSet()) { Triple(it.namespace.orEmpty(), it.kind, it.name) }
@@ -306,7 +306,7 @@ object Argo {
           }
         }
         .let { all ->
-          val live = all.filter { (i, ended) -> !ended && i.digest != null }.mapTo(HashSet()) { it.first.image }
+          val live = all.filterNot { it.second }.mapTo(HashSet()) { it.first.image }
           all.filterNot { (i, ended) -> ended && i.image in live }.map { it.first }
         }
     val known = ran.filter { it.digest != null }

@@ -463,6 +463,13 @@ class ArgoTest {
       listOf("ghcr.io/acme/worker:2.0", "ghcr.io/restic/restic:0.18.1@${digestOf('d')}", "nginx:1.25@${digestOf('a')}", "postgres:17"),
       Argo.images(running, pods).map { it.reference },
     )
+    // A new pod still pulls the image: the digest an ended pod ran may no longer be the one.
+    val pulling =
+      listOf(
+        pod("db-0", "StatefulSet", "db", "postgres:17", ""),
+        pod("db-1", "StatefulSet", "db", "postgres:17", "docker.io/library/postgres@${digestOf('c')}", phase = "Failed"),
+      )
+    assertEquals(listOf(ArgoImage("postgres:17", null)), Argo.images(running, pulling).filter { it.image == "postgres:17" })
   }
 
   @Test
