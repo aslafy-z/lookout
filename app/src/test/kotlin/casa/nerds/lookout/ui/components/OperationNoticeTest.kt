@@ -30,7 +30,9 @@ class OperationNoticeTest {
     assertEquals(Cause.REJECTED, n.cause)
     assertEquals(Tone.CRITICAL, n.tone)
     assertEquals("Change rejected", n.title.en())
-    assertEquals(policy.message, n.body?.en())
+    // The admission's own sentence, then what became of the change; the server's words whole as the details.
+    assertEquals("at most 5 replicas. Nothing was changed.", n.body?.en())
+    assertEquals(policy.message, n.detail?.en())
     assertEquals(emptyList<Fix>(), n.fixes)
     assertEquals(Presentation.EXPANDED, n.presentation)
     assertEquals("Change rejected by the dry run", notice(policy, dryRun = true).title.en())
@@ -42,7 +44,7 @@ class OperationNoticeTest {
     assertEquals(Cause.DENIED, n.cause)
     assertEquals(Tone.NEUTRAL, n.tone)
     assertEquals(listOf(Fix.SEE_ACCESS), n.fixes)
-    assertEquals("Not allowed", n.title.en())
+    assertEquals("Access denied", n.title.en())
   }
 
   @Test
@@ -173,5 +175,27 @@ class OperationNoticeTest {
     // The send's word wins over the check's: a rejection after a check that could not answer.
     assertEquals(false, nextIsRecheck(rejected, unconfirmed))
     assertEquals(false, nextIsRecheck(null, null))
+  }
+
+  @Test
+  fun aWebhookTurnDownSaysItsReasonAndOneWithoutAReasonSaysNothingChanged() {
+    val webhook = KubeApiException(400, "admission webhook \"validate.kyverno.svc-fail\" denied the request: CPU and memory limits are required")
+    assertEquals("CPU and memory limits are required. Nothing was changed.", notice(webhook).body?.en())
+    assertEquals("The API server turned this change down. Nothing was changed.", notice(KubeApiException(400, "the body of the request was in an unknown format")).body?.en())
+  }
+
+  @Test
+  fun anObjectGoneIsNotARejection() {
+    val n = notice(KubeApiException(404, "deployments.apps \"shop\" not found"), dryRun = true)
+    assertEquals("Not found", n.title.en())
+    assertEquals("It was deleted since this page read it. Nothing was changed.", n.body?.en())
+    assertEquals(Tone.NEUTRAL, n.tone)
+    assertEquals(emptyList<Fix>(), n.fixes)
+  }
+
+  @Test
+  fun aRoleThatMayNotSaysWhatItMayNotDo() {
+    val n = notice(KubeApiException(403, "deployments.apps \"shop\" is forbidden: User \"system:serviceaccount:helm-demo:helm-viewer\" cannot patch resource \"deployments/scale\" in API group \"apps\" in the namespace \"helm-demo\""))
+    assertEquals("These credentials may not patch deployments/scale in helm-demo.", n.body?.en())
   }
 }
