@@ -288,11 +288,9 @@ of the navigation bar stay as Material draws them.
   together, so the log's pace reads as pulses (`Arrivals`,
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
   second (a flood would only flicker), none for a paused log, a history, a
-  previous run, older lines or the recent lines a Talos log replays when its
-  stream opens or opens again (its first batch, then until they stop coming
-  for a second, 10 s at most on a slow link), and none with the system's
-  animations off. A busy Talos source that never pauses for a second stays
-  untinted for its first 10 s.
+  previous run, older lines or the recent lines a Talos log reads when its
+  stream opens or opens again (its first batch), and none with the system's
+  animations off.
 - A card inside a card, a card around one row.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
@@ -1138,8 +1136,8 @@ stream of the new lines asked for at the same time (`LiveTail`). The
 read is drawn in one batch the moment it ends, with what the stream sent
 meanwhile, each line once (`Seam`): the stream of a service starts with its
 last 100 lines, which the read holds too, so a line written between the two
-calls is neither lost nor shown twice. The skeleton stays until then: the
-log never scrolls while its recent lines come in. Lines that come in a
+calls is neither lost nor shown twice. The skeleton stays until then, 10 s
+at most: the log never scrolls while its recent lines come in. Lines that come in a
 burst after are drawn in batches of 150 ms.
 
 A followed log (a pod, the pods of a workload, a Talos service) ends with one

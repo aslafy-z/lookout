@@ -11,6 +11,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -145,9 +146,9 @@ private fun near(a: LogLine, b: LogLine): Boolean {
 }
 
 /**
- * Where the stream of a source's new lines meets the read of its lines before them. The stream is
- * asked first, so the read may end with lines the stream sends too: those written while both
- * opened, or the last lines a service's stream starts with. The stream's first lines are held
+ * Where the stream of a source's new lines meets the read of its lines before them. The read may
+ * end with lines the stream sends too: those written while both opened, or the last lines a
+ * service's stream starts with. The stream's first lines are held
  * while they are, in order, lines of the read; once they are its last ones they are dropped, and
  * at the first line that is not, the ones held that do not repeat its end are new. Lines are told
  * apart as [Resume] does ([sameLine]). [flush] ends the seam with what is held.
@@ -173,6 +174,10 @@ class Seam(private val read: List<LogLine>, private val drifting: Boolean) {
     if (next.any { it + held.size == read.size }) repeated = held.size
     return if (next.all { it + held.size == read.size }) flush() else emptyList()
   }
+
+  /** Whether lines are held: they may yet be the read's last ones. */
+  val holding: Boolean
+    get() = held.isNotEmpty()
 
   /** Ends the seam: the lines held that do not repeat the end of the read, which are new. */
   fun flush(): List<LogLine> {
@@ -412,7 +417,8 @@ class LiveTail(
                 healthy = true
                 _settled.value = true
                 attempt = 0
-                if (reopening) cameBack(source, caughtUp) else set(source, TailState.Live)
+                // Opened again before any line was shown (the screen left during the first read): no reconnect to tell.
+                if (reopening && !resume.opening) cameBack(source, caughtUp) else set(source, TailState.Live)
                 reopening = false
               }
               val read = replay
@@ -436,9 +442,10 @@ class LiveTail(
                 }
                 settling.cancel()
               } else {
-                // The new lines are asked for first, so the read holds every line written before them.
+                // The new lines are asked for before the read, which then holds the lines written before
+                // them, if the machine serves the two in that order.
                 val fresh = Channel<LogLine>(Channel.UNLIMITED)
-                launch {
+                launch(start = CoroutineStart.UNDISPATCHED) {
                   try {
                     open(source, since) {}.collect { fresh.send(it) }
                     fresh.close()
@@ -458,20 +465,29 @@ class LiveTail(
                 val seam = Seam(replayed, drifting)
                 val run = ArrayList(lines)
                 while (true) run += seam.take(fresh.tryReceive().getOrNull() ?: break)
-                send(incoming, source, run, before = if (marked && lines.isNotEmpty()) listOf(LogMarker.line(source, LogMarker.Replayed, clock())) else emptyList(), whole = true)
-                live()
-                // Lines the seam holds are shown once the stream stops repeating the read for a while.
-                val ending =
+                if (run.isNotEmpty()) send(incoming, source, run, before = if (marked && lines.isNotEmpty()) listOf(LogMarker.line(source, LogMarker.Replayed, clock())) else emptyList(), whole = true)
+                // The read is drawn: the log stops waiting. The stream counts as healthy once it stayed open a moment.
+                _settled.value = true
+                val settling =
                   launch {
                     delay(SETTLE_MS)
-                    seam.flush().takeIf { it.isNotEmpty() }?.let { send(incoming, source, it) }
+                    live()
                   }
+                // Lines the seam holds, the stream stopped a while partway through the read's end, are new.
+                var ending: Job? = null
+                fun hold() {
+                  ending?.cancel()
+                  ending = if (!seam.holding) null else launch { delay(SETTLE_MS); seam.flush().takeIf { it.isNotEmpty() }?.let { send(incoming, source, it) } }
+                }
+                hold()
                 for (line in fresh) {
                   lastLine = clock()
                   val shown = seam.take(line)
                   if (shown.isNotEmpty()) send(incoming, source, shown)
+                  hold()
                 }
-                ending.cancel()
+                settling.cancel()
+                ending?.cancel()
                 seam.flush().takeIf { it.isNotEmpty() }?.let { send(incoming, source, it) }
               }
               quiet.cancel()
@@ -588,7 +604,6 @@ class LiveTail(
     const val SETTLE_MS = 1_000L
 
     const val BATCH_MS = 150L
-
 
     /** How long a healthy stream says nothing before a close without an error is taken as an idle timeout, not a break. */
     const val QUIET_CLOSE_MS = 10_000L

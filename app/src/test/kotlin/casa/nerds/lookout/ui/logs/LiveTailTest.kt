@@ -992,8 +992,10 @@ class LiveTailTest {
     with(f) { breakAndReopen() }
     assertTrue(f.tail.states.value["talos"] is TailState.Reconnecting)
     f.read((1..6).map { plain("$it") })
-    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    runCurrent()
     assertEquals((1..6).map { "$it" }, f.screen.map { it.text })
+    // Back once its stream stayed open a moment.
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
     assertEquals(TailState.Live, f.tail.states.value["talos"])
     assertEquals(1, f.tail.reconnected.value?.away)
   }
@@ -1047,9 +1049,11 @@ class LiveTailTest {
     f.tail.reopen(all = true)
     runCurrent()
     f.read((1..500).map { plain("$it") })
-    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
     assertEquals((1..500).map { "$it" }, f.screen.map { it.text })
-    assertEquals(0, f.tail.reconnected.value?.away)
+    // Nothing was shown before: no reconnect to tell.
+    assertNull(f.tail.reconnected.value)
+    assertEquals(TailState.Live, f.tail.states.value["talos"])
   }
 
   /** A read that fails is tried again with its stream; nothing it would have held is lost. */
@@ -1076,6 +1080,51 @@ class LiveTailTest {
     // A stream with nothing in common with the read: every line is new at once.
     val none = Seam(listOf("x", "y").map(::plain), drifting = false)
     assertEquals(listOf("n"), none.take(plain("n")).map { it.text })
+  }
+
+
+  /** A stream whose connection comes up well after the read ended: its overlap is still the read's, and shows once. */
+  @Test
+  fun aStreamLateAfterTheReadStillMeetsIt() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read((1..12).map { plain("$it") })
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    (3..12).forEach { f.opens[0].send(plain("$it")) }
+    f.opens[0].send(plain("13"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..13).map { "$it" }, f.screen.map { it.text })
+  }
+
+  /** A stream that breaks again at each opening, though its read works, ends failed after its attempts. */
+  @Test
+  fun aStreamThatKeepsBreakingFailsThoughItsReadWorks() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    repeat(LiveTail.ATTEMPTS + 1) { i ->
+      f.opens.last().close(IOException("GOAWAY"))
+      f.read(listOf(plain("a")))
+      runCurrent()
+      if (i < LiveTail.ATTEMPTS) advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    assertTrue(f.tail.states.value["talos"] is TailState.Failed)
+    assertEquals(listOf("a"), f.screen.map { it.text })
+  }
+
+  /** An empty log reads nothing: no batch, and the log says it is live with no line. */
+  @Test
+  fun anEmptyReadDrawsNothing() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read(emptyList())
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
+    assertTrue(f.batches.isEmpty())
+    assertNull(f.tail.lastLineAt.value)
+    assertTrue(f.tail.settled.value)
   }
 
 }

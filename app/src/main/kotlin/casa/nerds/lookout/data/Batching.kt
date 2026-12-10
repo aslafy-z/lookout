@@ -1,6 +1,5 @@
 package casa.nerds.lookout.data
 
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -12,26 +11,21 @@ import kotlinx.coroutines.launch
  */
 fun <T> Flow<T>.batched(ms: Long, whole: (T) -> Boolean = { false }): Flow<List<T>> = channelFlow {
   val batch = mutableListOf<T>()
-  var flushing: Job? = null
+  fun take(): List<T> = synchronized(batch) { batch.toList().also { batch.clear() } }
   collect { item ->
-    synchronized(batch) { batch += item }
+    // A batch starts with its first item, though the flush of the one before still waits to send it.
+    val first = synchronized(batch) { batch.isEmpty().also { batch += item } }
     if (whole(item)) {
-      // With what gathered before it; a flush already waiting then finds nothing, or what came after.
-      send(synchronized(batch) { batch.toList().also { batch.clear() } })
-      return@collect
-    }
-    if (flushing?.isActive != true) {
-      flushing =
-        launch {
-          delay(ms)
-          val out = synchronized(batch) { batch.toList().also { batch.clear() } }
-          if (out.isNotEmpty()) send(out)
-        }
+      // With what gathered before it; the flush of that batch then finds nothing, or what came after.
+      send(take())
+    } else if (first) {
+      launch {
+        delay(ms)
+        take().takeIf { it.isNotEmpty() }?.let { send(it) }
+      }
     }
   }
-  flushing?.join()
-  val rest = synchronized(batch) { batch.toList() }
-  if (rest.isNotEmpty()) send(rest)
+  take().takeIf { it.isNotEmpty() }?.let { send(it) }
 }
 
 /**

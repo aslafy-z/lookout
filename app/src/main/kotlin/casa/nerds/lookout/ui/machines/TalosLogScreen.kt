@@ -151,9 +151,9 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private suspend fun deliver(batch: List<LogLine>): Unit =
     withContext(Dispatchers.Default) {
       _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
-      // The replay a stream starts with is the recent lines, not lines arriving.
-      val now = SystemClock.uptimeMillis()
-      arrivals.take(batch, now, _state.value.follow && replay.over(now, tail.settled.value))
+      // The read a stream opens with is the recent lines, not lines arriving.
+      val arrived = replay.over()
+      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow && arrived)
     }
 
   private companion object {
