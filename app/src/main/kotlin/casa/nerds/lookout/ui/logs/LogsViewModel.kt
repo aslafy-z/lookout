@@ -108,7 +108,24 @@ data class LogLine(
   companion object {
     private val SEQ = java.util.concurrent.atomic.AtomicLong()
 
-    private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
+    private const val LEVELS = "ERRO?|FTL|FATA|PNC|PANI|DPANIC|CRIT(?:ICAL)?|EMERG(?:ENCY)?|SEVERE"
+
+    /**
+     * What makes a line an error, in one pass: the words error, fatal, panic, exception and
+     * traceback anywhere, in any case; the short level words of console loggers in capitals,
+     * as a level is written, among the first three words (zerolog `ERR`, `FTL`, `PNC`; logrus
+     * `ERRO`, `FATA`, `PANI`; zap `DPANIC`; Python and Monolog `CRITICAL`, Monolog `EMERGENCY`
+     * after its channel; supervisord `CRIT`; java.util.logging `SEVERE`); and a level in square
+     * brackets anywhere, nginx writing `[crit]`, `[alert]` and `[emerg]` in lower case, Apache
+     * after its module (`[ssl:emerg]`). Further in a line, `CRITICAL` is a value (a scanner's severity), and in lower case
+     * these short words are words of a sentence.
+     */
+    private val ERROR =
+      Regex(
+        """\b(?i:error|fatal|panic|exception|traceback)\b""" +
+          """|^(?:\S+\s+){0,2}(?:\w+\.)?(?:$LEVELS)\b""" +
+          """|\[(?:\w+:)?(?:$LEVELS|(?i:crit|alert|emerg))]"""
+      )
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
 

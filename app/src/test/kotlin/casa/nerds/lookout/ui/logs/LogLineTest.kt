@@ -80,6 +80,59 @@ class LogLineTest {
     assertEquals(null, LogLine.parseService("plain text").time)
   }
 
+  /** The short level words console loggers write: zerolog, logrus, zap, Python, Monolog, supervisord, java.util.logging, nginx. */
+  @Test
+  fun shortErrorLevelsMakeALineAnError() {
+    val errors =
+      listOf(
+        "2026-12-04T10:00:05Z ERR failed to reach the store",
+        "2026-12-04T10:00:05Z FTL cannot start",
+        "2026-12-04T10:00:05Z PNC nil map",
+        "ERRO[0042] failed to pull image",
+        "FATA[0000] cannot read the config",
+        "PANI[0000] nil map",
+        // zap's console encoder, behind the time the API adds.
+        "2026-12-04T10:00:06Z 2026-12-04T10:00:05.123Z\tDPANIC\tserver/run.go:12\tbad state",
+        "CRITICAL:root:disk full",
+        "2026-12-04 10:00:05,123 CRIT Supervisor is running as root",
+        "[2026-12-04 10:00:05] production.EMERGENCY: database down",
+        // zerolog's console writer colors its level by default.
+        "\u001b[90m10:00AM\u001b[0m \u001b[31mERR\u001b[0m failed to reach the store",
+        // java.util.logging writes its level at the start of the second line of a record.
+        "SEVERE: connection lost",
+        "2026/12/04 10:00:05 [emerg] 1#1: unknown directive \"foo\" in /etc/nginx/nginx.conf:3",
+        "2026/12/04 10:00:05 [crit] 7#7: *1 open() failed",
+        "2026/12/04 10:00:05 [alert] 1#1: worker process 7 exited on signal 9",
+        "[Wed Dec 04 10:00:05.123456 2026] [ssl:emerg] [pid 7] AH02572: Failed to configure at least one certificate",
+        "2026-12-04 10:00:05.123 [ERR] mon.a: health check failed",
+      )
+    for (raw in errors) assertTrue(raw, LogLine.parse(raw).isError)
+    assertTrue(LogLine.parseService("10:00:05 ERR lost leader").isError)
+    val fine =
+      listOf(
+        "2026-12-04T10:00:05Z INF ready",
+        "2026-12-04T10:00:05Z WRN slow disk",
+        "WARN[0001] slow disk",
+        "INFO[0001] ready",
+        // The short words are level words in capitals only: in a sentence they are other words.
+        "the err field is empty",
+        "a critical section was entered",
+        "Errored jobs: 0",
+        // A scanner's severity further in the line is a value, not the line's level.
+        "Total: 3 (UNKNOWN: 0, LOW: 1, MEDIUM: 1, HIGH: 1, CRITICAL: 0)",
+        "│ libssl3 │ CVE-2026-0001 │ CRITICAL │ fixed │ 3.0.13 │",
+        "[notice] 1#1: start worker processes",
+        "[Wed Dec 04 10:00:05.123456 2026] [mpm_event:notice] [pid 1] AH00489: resuming normal operations",
+      )
+    for (raw in fine) assertEquals(raw, false, LogLine.parse(raw).isError)
+  }
+
+  @Test
+  fun shortErrorLevelsInAFieldMakeALineAnError() {
+    for (level in listOf("ERR", "erro", "FTL", "fata", "pnc", "crit", "severe")) assertTrue(level, StructuredLog.apply(LogLine(null, "level=$level msg=\"sync failed\"")).isError)
+    assertEquals(false, StructuredLog.apply(LogLine(null, "level=WRN msg=slow")).isError)
+  }
+
   /** A JSON "ts" shorter than a clock (minutes only) keeps what it has instead of throwing. */
   @Test
   fun aShortJsonTsDoesNotThrow() {
