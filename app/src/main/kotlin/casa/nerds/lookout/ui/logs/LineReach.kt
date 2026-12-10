@@ -65,11 +65,12 @@ internal fun messageWidth(pane: Dp, time: Dp?, tag: Dp?): Dp {
 
 /**
  * Whether [line] is about wider than [widthPx], drawn [charPx] a character, its level taking its
- * five letters and a space's room before the message. Wide characters and tabs make it a guess,
- * enough to tell which lines a tap shows whole; a line with fields opens on a tap anyway.
+ * five letters and a space's room before the message, unless [levelApart] (a column of its own,
+ * already out of [widthPx]). Wide characters and tabs make it a guess, enough to tell which lines
+ * a tap shows whole; a line with fields opens on a tap anyway.
  */
-internal fun runsPast(line: LogLine, charPx: Float, widthPx: Float): Boolean {
-  val level = line.level?.let { it.take(LEVEL_CHARS).length + 1 } ?: 0
+internal fun runsPast(line: LogLine, charPx: Float, widthPx: Float, levelApart: Boolean = false): Boolean {
+  val level = if (levelApart) 0 else line.level?.let { it.take(LEVEL_CHARS).length + 1 } ?: 0
   return (level + line.text.length) * charPx > widthPx
 }
 

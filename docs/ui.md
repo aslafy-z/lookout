@@ -1073,7 +1073,8 @@ JSON or Java log, and their starts line up.
 - **The columns stay** while the message keeps 24 characters: the time,
   the tag and the level of a line do not move, so a line read at its end
   still says when, which pod and how severe; only the message moves, cut at
-  the edge of the log. Narrower (a phone at a large font, times with their
+  the edge of the log. A structured log keeps a level's five characters on
+  every line, one without a level too, so the messages start level. Narrower (a phone at a large font, times with their
   day), they move with the message, as in a terminal, so a scroll never
   shows a handful of characters at a time.
 - **Back stays Back.** The log asks for no part of the screen's edges: a

@@ -90,6 +90,9 @@ class LineReachTest {
     val leveled = LogLine("06:01:02", "x".repeat(20), level = "warning")
     assertTrue(runsPast(leveled, charPx = 10f, widthPx = 250f))
     assertFalse(runsPast(leveled, charPx = 10f, widthPx = 260f))
+    // In a column of its own, the level is already out of the width.
+    assertFalse(runsPast(leveled, charPx = 10f, widthPx = 200f, levelApart = true))
+    assertTrue(runsPast(leveled, charPx = 10f, widthPx = 199f, levelApart = true))
   }
 
   @Test

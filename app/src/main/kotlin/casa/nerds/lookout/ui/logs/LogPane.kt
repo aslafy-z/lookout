@@ -495,7 +495,7 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
   var open by remember(noWrap == null) { mutableStateOf(false) }
   val sliding = noWrap?.takeIf { !open }
   val whole = sliding == null
-  val opens = line.fields.isNotEmpty() || noWrap != null && (open || runsPast(line, noWrap.charPx, noWrap.widthPx))
+  val opens = line.fields.isNotEmpty() || noWrap != null && (open || runsPast(line, noWrap.charPx, noWrap.widthPx, levelApart = noWrap.levelWidth != null))
   // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
   // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
   val fade = remember(line) { Animatable(0f) }
@@ -576,7 +576,8 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
         Row(moves(Modifier.weight(1f)), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
           time()
           tag()
-          message(Modifier, true)
+          sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } }
+          message(Modifier, sliding.levelWidth == null)
         }
       }
     } else {
