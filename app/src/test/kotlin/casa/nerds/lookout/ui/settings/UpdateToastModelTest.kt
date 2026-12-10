@@ -41,7 +41,7 @@ class UpdateToastModelTest {
 
   @Test
   fun aFailedDownloadOrInstallComesBackWithUpdateAndWhy() {
-    val offline = UpdateError(UpdateError.Step.DOWNLOAD, "This phone is offline: try again once it is back.")
+    val offline = UpdateError(UpdateError.Step.DOWNLOAD, "This device is offline: try again once it is back.")
     assertEquals(UpdateToastModel.Offer(release, offline.words), of(UpdateState.Available(release), error = offline))
     val refused = UpdateError(UpdateError.Step.INSTALL, "Android did not install edge-140-abc1234: no reason given")
     assertEquals(UpdateToastModel.Offer(release, refused.words), of(UpdateState.Ready(release), error = refused))

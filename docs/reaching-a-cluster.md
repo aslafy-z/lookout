@@ -1,20 +1,20 @@
-# Reaching a cluster from a phone
+# Reaching a cluster from a device
 
-Lookout talks to the cluster from the phone itself: HTTPS to the `server:` of
+Lookout talks to the cluster from the device itself: HTTPS to the `server:` of
 the kubeconfig, and gRPC to the Talos API (port 50000) when a talosconfig is
-paired. It carries no VPN and no tunnel of its own, so the phone's network
+paired. It carries no VPN and no tunnel of its own, so the device's network
 has to reach those addresses, or the proxy the kubeconfig names in
 `proxy-url`. Integrations (metrics, logs, alerts, Argo CD)
 are read through the API server, so they need no path of their own.
 
-This page covers how to give the phone that path, which identity to hand it,
+This page covers how to give the device that path, which identity to hand it,
 and how to move the config onto it.
 
 ## What Lookout reads in a kubeconfig
 
 | Field | Lookout |
 |---|---|
-| `server` | Used as written. The phone must resolve and reach it |
+| `server` | Used as written. The device must resolve and reach it |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
 | `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
@@ -24,17 +24,17 @@ and how to move the config onto it.
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
 | `namespace` of the context | Used for credentials bound to a namespace |
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
-| Any other `exec` | Refused, the cluster says why: a phone cannot run the program. For a program not named kubelogin, it links to [An identity for the phone](#an-identity-for-the-phone) |
+| Any other `exec` | Refused, the cluster says why: a device cannot run the program. For a program not named kubelogin, it links to [An identity for the device](#an-identity-for-the-device) |
 | `auth-provider` | `gcp` is read as `gke-gcloud-auth-plugin`. `oidc` is refused with the way out, the kubelogin `exec` plugin; `azure` too, with `kubelogin convert-kubeconfig`; any other is refused |
-| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone. Embed them with `kubectl config view --minify --flatten`, or scan the codes of `scripts/lookout-qr.sh`, which flattens |
-| `tokenFile` | Refused: the file is not on the phone, and flattening does not copy it. Put the token under `token` |
+| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the device. Embed them with `kubectl config view --minify --flatten`, or scan the codes of `scripts/lookout-qr.sh`, which flattens |
+| `tokenFile` | Refused: the file is not on the device, and flattening does not copy it. Put the token under `token` |
 | `username` and `password` | Refused: Kubernetes no longer takes them |
 | `DATA+OMITTED`, `REDACTED` | Refused: `kubectl config view` without `--flatten` or `--raw` left the data out |
 | `*-data` that is not base64 of PEM | Refused, the context says which: not base64, PEM text not encoded, or base64 of something else (often encoded twice) |
 | `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
 
 Lookout checks the API server's certificate against the host in `server:`,
-so the certificate must name the address the phone uses (a SAN). When it
+so the certificate must name the address the device uses (a SAN). When it
 does not, `tls-server-name` gives a name the certificate does carry
 (kubeadm puts `kubernetes` in it): the connection still goes
 to `server:`, the name is sent as SNI and the certificate is checked against
@@ -62,12 +62,12 @@ operator's proxy. A public API server comes last in both cases.
 
 ### 1. A mesh VPN to the API endpoint
 
-Tailscale or Headscale, plain WireGuard, NetBird: the phone joins the private
+Tailscale or Headscale, plain WireGuard, NetBird: the device joins the private
 network and reaches the API server at a private address. Nothing listens on
 the internet, and the kubeconfig that works on a laptop inside that network
-works on the phone.
+works on the device.
 
-The simplest form routes the cluster's own subnet, so the phone uses the same
+The simplest form routes the cluster's own subnet, so the device uses the same
 address as a machine at home and the certificate already names it. With
 Tailscale, on a Linux machine of that network (with IP forwarding on), then
 approve the route in the admin console; Android takes approved routes without
@@ -78,10 +78,10 @@ sudo tailscale set --advertise-routes=192.168.1.0/24
 ```
 
 `server:` stays what it is (`https://192.168.1.10:6443`). With WireGuard on
-the router, put the cluster's subnet in the `AllowedIPs` of the phone's
+the router, put the cluster's subnet in the `AllowedIPs` of the device's
 tunnel.
 
-When the VPN runs on the control plane itself and the phone uses the VPN's
+When the VPN runs on the control plane itself and the device uses the VPN's
 address or name (`https://cp1.tailnet-name.ts.net:6443`), that address is new
 to the certificate: add it to the API server's SANs, then set it in
 `server:`. On Talos see below; kubeadm has `apiServer.certSANs` in its
@@ -92,21 +92,21 @@ to the certificate: add it to the API server's SANs, then set it in
 The operator can publish the API server on the tailnet under its own name,
 with a publicly trusted certificate for that name (HTTPS must be on for the
 tailnet). The SAN question goes away: `server:` is the proxy's full name,
-without `certificate-authority-data`. The phone runs the Tailscale app, and
+without `certificate-authority-data`. The device runs the Tailscale app, and
 the tailnet policy must let it reach the proxy on TCP 443.
 
 In **auth mode** (`apiServerProxyConfig.mode="true"` in the Helm chart) the
-proxy impersonates the tailnet identity of the device: the phone's Tailscale
+proxy impersonates the tailnet identity of the device: the device's Tailscale
 user is the Kubernetes user, and the kubeconfig holds no secret. Give that
 user rights:
 
 ```bash
-kubectl create clusterrolebinding phone-view \
+kubectl create clusterrolebinding tailnet-view \
   --user="alice@example.com" --clusterrole=view
 ```
 
 `tailscale configure kubeconfig <proxy name>` writes the entry on a computer.
-For the phone, the same as a file:
+For the device, the same as a file:
 
 ```yaml
 apiVersion: v1
@@ -132,11 +132,11 @@ carries the request, and the API server authenticates it. Use a kubeconfig
 with a `token` (the ServiceAccount recipe below) and the proxy's name as
 `server:`. A client certificate does not work here: the proxy does not pass
 it on. This is the mode for EKS, GKE and AKS, whose own kubeconfigs need a
-program the phone cannot run.
+program the device cannot run.
 
 ### 3. A proxy, or a bastion
 
-A cluster behind an HTTP or SOCKS5 proxy the phone can reach is reached with
+A cluster behind an HTTP or SOCKS5 proxy the device can reach is reached with
 the `proxy-url` of its cluster entry, as with kubectl:
 
 ```yaml
@@ -160,9 +160,9 @@ URL without a host, is refused and the cluster says why.
 
 What goes through it: every connection Lookout opens to that API server,
 so lists, watches, logs, shells, port-forwards and the integrations read
-through the API server. The proxy resolves the name in `server:`, the phone
+through the API server. The proxy resolves the name in `server:`, the device
 does not, so a name only the far network knows works. A port-forward still
-listens on the phone's `127.0.0.1`. `tls-server-name` and the CA apply to
+listens on the device's `127.0.0.1`. `tls-server-name` and the CA apply to
 the API server behind the proxy as they do without one. With
 `insecure-skip-tls-verify` the certificate of an `https://` proxy is not
 checked either. The client certificate of the user is never shown to the
@@ -170,7 +170,7 @@ proxy.
 
 What does not go through it: the Talos API (a talosconfig has no such
 field, see [Talos](#talos)) and the OIDC issuer of a kubelogin user, which
-the phone reaches by itself, as kubelogin does. The proxy Android has for
+the device reaches by itself, as kubelogin does. The proxy Android has for
 the network is not used for a cluster that has a `proxy-url`.
 
 The password is a credential. It lives in the kubeconfig, which is stored
@@ -180,13 +180,13 @@ proxy receives it in clear, as it does from kubectl: use those over a
 network you trust, or an `https://` proxy.
 
 Lookout opens no SSH tunnel. A bastion that only speaks SSH is used from a
-machine that runs `ssh -D` and publishes that SOCKS5 port to the phone, or
-replaced by a VPN app on the phone that ends inside that network.
+machine that runs `ssh -D` and publishes that SOCKS5 port to the device, or
+replaced by a VPN app on the device that ends inside that network.
 
 ### 4. A public API server
 
 It works, and it costs the most. A firewall rule by source address does not
-hold for a phone, whose address changes with every network, so the endpoint
+hold for a device, whose address changes with every network, so the endpoint
 ends up open to everyone: any flaw in the API server and any leaked
 credential is then reachable from anywhere, and the server answers a few
 paths (`/version`, `/healthz`) to anyone. The certificate must carry the
@@ -202,7 +202,7 @@ The Talos pages need the Talos API (apid, TCP 50000) of one control plane
 machine, over the same path as the Kubernetes API. Lookout connects to the
 first `endpoints:` entry of the talosconfig and asks that machine to forward
 calls to the others, as `talosctl -n` does, so the workers need no path from
-the phone. A talosconfig without endpoints falls back to the host of the
+the device. A talosconfig without endpoints falls back to the host of the
 kubeconfig's `server:`; list a control plane machine's own address instead
 when that host is a shared virtual IP or a load balancer.
 
@@ -210,13 +210,13 @@ when that host is a shared virtual IP or a load balancer.
 the Kubernetes API: the Talos API is dialled directly, and its certificate
 is checked against the endpoint. That holds for the fallback too, which
 takes the host of `server:` and nothing else. A cluster reached through a
-proxy therefore shows its Talos pages only when the phone also has a direct
+proxy therefore shows its Talos pages only when the device also has a direct
 path to apid.
 
 KubeSpan does not help: it is a WireGuard mesh between the machines of the
-cluster, and a phone cannot join it.
+cluster, and a device cannot join it.
 
-The certificate apid serves must name the endpoint the phone uses, as for
+The certificate apid serves must name the endpoint the device uses, as for
 the API server. Talos adds the machine's interface addresses by itself; any
 other address or name (a VPN name, a public name) goes in the machine
 configuration of the control plane machines:
@@ -241,28 +241,28 @@ Up to Talos 1.13, and in a configuration that still has `cluster.apiServer`,
 it is `cluster.apiServer.certSANs`. A configuration takes one form or the
 other, not both.
 
-A talosconfig is `os:admin` unless made otherwise. For a phone that only
+A talosconfig is `os:admin` unless made otherwise. For a device that only
 reads, issue one with the reader role and a shorter life:
 
 ```bash
-talosctl config new --roles os:reader --crt-ttl 720h phone-talosconfig
+talosctl config new --roles os:reader --crt-ttl 720h lookout-talosconfig
 ```
 
 Reading a file and the debug shell take `os:admin`, and the other Talos
 actions `os:admin` or `os:operator`; Lookout says so when the role refuses a
 call. With `os:admin`, Lookout can show, download and share any file of a
 machine, keys and the machine configuration included, each behind the
-unlock of the phone, every time; with the reader role it lists them and
+unlock of the device, every time; with the reader role it lists them and
 reads none.
 
 ## Clouds
 
 EKS, GKE, AKS, DigitalOcean and Rancher write kubeconfigs that run a
-program of theirs to get a token. A phone cannot run it, so Lookout does
-what the program does, with credentials given once on the phone and kept
+program of theirs to get a token. A device cannot run it, so Lookout does
+what the program does, with credentials given once on the device and kept
 there encrypted (see [Cloud sign-in](features.md)):
 
-| Cloud | Give the phone | Notes |
+| Cloud | Give the device | Notes |
 |---|---|---|
 | EKS | An access key, or IAM Identity Center (start URL, region, account, role), or the laptop's `~/.aws/config` | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key or with the IAM Identity Center role. The profile of `--profile` or `AWS_PROFILE` is read from an imported `~/.aws/config`, see [AWS profiles](#aws-profiles) |
 | GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
@@ -271,28 +271,28 @@ there encrypted (see [Cloud sign-in](features.md)):
 | Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`, or straight to the cluster, see [Rancher's authorized cluster endpoint](#ranchers-authorized-cluster-endpoint). A kubeconfig Rancher generated with its token (the default) needs nothing |
 
 The cloud still decides who gets in: these are the credentials of a person
-or a robot, and the cluster's RBAC applies to them. For a phone that may be
-lost, [An identity for the phone](#an-identity-for-the-phone) is the
+or a robot, and the cluster's RBAC applies to them. For a device that may be
+lost, [An identity for the device](#an-identity-for-the-device) is the
 narrower choice.
 
 ### AWS profiles
 
 A kubeconfig of `aws eks update-kubeconfig` or eksctl often names an AWS
 profile, with `--profile` or `AWS_PROFILE`, whose settings live in
-`~/.aws/config` on the laptop. Bring that file to the phone the way a
+`~/.aws/config` on the laptop. Bring that file to the device the way a
 kubeconfig comes (the QR script's **AWS config** entry or `-w`, a file,
 the clipboard, a share) and the sign-in sheet of the cluster starts from
 the profile. The sheet of a cluster whose profile was not imported has
 **File**, **Paste** and **Scan** for it; a scan closes the sheet and opens
 it again once the file is added.
 
-| The profile | On the phone |
+| The profile | On the device |
 |---|---|
 | `sso_session` and its `[sso-session name]` block, or the legacy `sso_start_url`, `sso_region`, `sso_account_id`, `sso_role_name` | IAM Identity Center filled in: **Get a code** goes straight to the code to approve |
 | `role_arn` with a `source_profile` that uses IAM Identity Center | The same, then the role assumed with the credentials of the permission set |
 | `role_arn` with a `source_profile` that has an access key | The key, then the role assumed with it, when the credentials file was imported too |
 | An access key in `~/.aws/credentials` (or in the config file) | **Check and keep** with that key, when the credentials file was imported; else the form, its role filled in, and a way to import it |
-| `credential_process`, `credential_source`, `web_identity_token_file` | Said in the sheet: a program, the machine's own identity or a token file on the laptop cannot come to a phone. Enter a key or IAM Identity Center values instead |
+| `credential_process`, `credential_source`, `web_identity_token_file` | Said in the sheet: a program, the machine's own identity or a token file on the laptop cannot come to a device. Enter a key or IAM Identity Center values instead |
 | `mfa_serial`, `external_id`, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, without an MFA code or an external ID |
 
 The region of the kubeconfig wins over the profile's `region`. With no
@@ -307,8 +307,8 @@ shared or picked. The script's **AWS config** entry leaves out the keys a
 config file may hold; a config file brought another way keeps them, and
 the import sheet says how many profiles hold one before **Add**. A file
 imported alone replaces only what came from that file. Settings, **AWS
-profiles**, **Remove** deletes them from the phone; the credentials of a
-cluster already signed in stay until its own **Sign out**. The phone never
+profiles**, **Remove** deletes them from the device; the credentials of a
+cluster already signed in stay until its own **Sign out**. The device never
 sees `~/.aws/sso/cache`: each cluster signs in to IAM Identity Center on
 its own.
 
@@ -325,10 +325,10 @@ and what Lookout does instead:
 | `devicecode` (the default) | Runs it: a code to approve in a browser, with the kubeconfig's `--client-id` and `--tenant-id` | Nothing more |
 | `interactive` | The device code, for the same account | That the browser sign-in becomes a code |
 | `ropc` | The device code, for the same account. Lookout never asks for a password | That the password sign-in becomes a code |
-| `azurecli`, `azd` | The device code, for the same account, with kubelogin's own client | That the token of `az login` or `azd auth login` is not on the phone |
+| `azurecli`, `azd` | The device code, for the same account, with kubelogin's own client | That the token of `az login` or `azd auth login` is not on the device |
 | `spn` with a secret | Runs it: the client ID from the kubeconfig, the secret typed once | Nothing more |
-| `spn` with `--client-certificate` | Cannot: the certificate file is on the computer | Add a client secret to the service principal, sign in as a person, or give the phone its own identity, with the link |
-| `msi` | Cannot: the managed identity belongs to an Azure machine | Sign in as a person or a service principal, or give the phone its own identity, with the link |
+| `spn` with `--client-certificate` | Cannot: the certificate file is on the computer | Add a client secret to the service principal, sign in as a person, or give the device its own identity, with the link |
+| `msi` | Cannot: the managed identity belongs to an Azure machine | Sign in as a person or a service principal, or give the device its own identity, with the link |
 | `workloadidentity` | Cannot: the federated token belongs to a pod | The same, with the application's client ID filled in for a secret of its own |
 | `azurepipelines` | Cannot: the service connection belongs to a pipeline job | The same as `msi` |
 | Any other | Offers both ways | That Lookout does not know the mode, then the same as `msi` |
@@ -352,7 +352,7 @@ token with Rancher's `kube-api-auth` service on it.
 | Context | The import sheet says | Lookout |
 |---|---|---|
 | Through Rancher | Through Rancher at `<rancher>` | Sends the token to Rancher, which passes the request on. Works wherever Rancher answers |
-| Straight to the cluster | Straight to the cluster, past Rancher (authorized cluster endpoint) | Sends the same token to the cluster's address, checked against the CA Rancher wrote. Works when Rancher is down, if the phone reaches that address |
+| Straight to the cluster | Straight to the cluster, past Rancher (authorized cluster endpoint) | Sends the same token to the cluster's address, checked against the CA Rancher wrote. Works when Rancher is down, if the device reaches that address |
 
 When a file has both, the sheet says so above the contexts, and each
 context is added as its own cluster, so both can be kept and picked from
@@ -369,9 +369,11 @@ a scoped key on its own API, so Lookout checks such a key on the cluster's
 address through Rancher and does not learn whose it is. Each context of the
 file asks for its key once.
 
-## An identity for the phone
+<a id="an-identity-for-the-phone"></a><!-- the anchor earlier releases of the app link to -->
 
-A phone gets lost. Give it its own identity, with the least it needs, that
+## An identity for the device
+
+A device gets lost. Give it its own identity, with the least it needs, that
 can be revoked without touching anyone else's access. A ServiceAccount does
 that on any cluster, EKS, GKE and AKS included, where it stands in for the
 provider's exec plugin and its credentials.
@@ -379,22 +381,22 @@ provider's exec plugin and its credentials.
 Create the account and let it read:
 
 ```bash
-kubectl -n kube-system create serviceaccount lookout-phone
-kubectl create clusterrolebinding lookout-phone-view \
-  --clusterrole=view --serviceaccount=kube-system:lookout-phone
+kubectl -n kube-system create serviceaccount lookout
+kubectl create clusterrolebinding lookout-view \
+  --clusterrole=view --serviceaccount=kube-system:lookout
 ```
 
 `view` reads most namespaced objects and no Secret. It leaves out what has no
 namespace and the service proxy, so add them for Machines, storage and the
-integrations (drop `services/proxy` to keep the phone away from the
+integrations (drop `services/proxy` to keep the device away from the
 Services, at the cost of metrics, stored logs and alerts):
 
 ```bash
-kubectl create clusterrole lookout-phone-extra --verb=get,list,watch \
+kubectl create clusterrole lookout-extra --verb=get,list,watch \
   --resource=nodes,persistentvolumes,storageclasses.storage.k8s.io,services/proxy
-kubectl create clusterrolebinding lookout-phone-extra \
-  --clusterrole=lookout-phone-extra \
-  --serviceaccount=kube-system:lookout-phone
+kubectl create clusterrolebinding lookout-extra \
+  --clusterrole=lookout-extra \
+  --serviceaccount=kube-system:lookout
 ```
 
 Custom resources (Argo CD, Flux, cert-manager, CloudNativePG) show when
@@ -402,30 +404,30 @@ their project adds its kinds to `view`; when it does not, add a rule for
 them.
 
 Then build the kubeconfig, from a shell whose current context is the
-cluster. Set `SERVER` to the address the phone will use when it differs:
+cluster. Set `SERVER` to the address the device will use when it differs:
 
 ```bash
 SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
 kubectl config view --minify --raw \
   -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' \
   | base64 -d > ca.crt
-TOKEN=$(kubectl -n kube-system create token lookout-phone --duration=720h)
+TOKEN=$(kubectl -n kube-system create token lookout --duration=720h)
 
-kubectl --kubeconfig lookout-phone.yaml config set-cluster lab \
+kubectl --kubeconfig lookout.yaml config set-cluster lab \
   --server="$SERVER" --certificate-authority=ca.crt --embed-certs=true
-kubectl --kubeconfig lookout-phone.yaml config set-credentials lookout-phone \
+kubectl --kubeconfig lookout.yaml config set-credentials lookout \
   --token="$TOKEN"
-kubectl --kubeconfig lookout-phone.yaml config set-context lab \
-  --cluster=lab --user=lookout-phone
-kubectl --kubeconfig lookout-phone.yaml config use-context lab
+kubectl --kubeconfig lookout.yaml config set-context lab \
+  --cluster=lab --user=lookout
+kubectl --kubeconfig lookout.yaml config use-context lab
 ```
 
 Check it before it leaves the computer:
 
 ```bash
-kubectl --kubeconfig lookout-phone.yaml get pods -A
-kubectl --kubeconfig lookout-phone.yaml auth can-i delete pods -A   # no
-kubectl --kubeconfig lookout-phone.yaml auth can-i list secrets -A  # no
+kubectl --kubeconfig lookout.yaml get pods -A
+kubectl --kubeconfig lookout.yaml auth can-i delete pods -A   # no
+kubectl --kubeconfig lookout.yaml auth can-i list secrets -A  # no
 ```
 
 The token ends after the duration asked, and the API server may shorten it
@@ -441,13 +443,13 @@ kubectl apply -f - <<'EOF'
 apiVersion: v1
 kind: Secret
 metadata:
-  name: lookout-phone-token
+  name: lookout-token
   namespace: kube-system
   annotations:
-    kubernetes.io/service-account.name: lookout-phone
+    kubernetes.io/service-account.name: lookout
 type: kubernetes.io/service-account-token
 EOF
-TOKEN=$(kubectl -n kube-system get secret lookout-phone-token \
+TOKEN=$(kubectl -n kube-system get secret lookout-token \
   -o jsonpath='{.data.token}' | base64 -d)
 ```
 
@@ -456,11 +458,11 @@ Deleting that Secret revokes it.
 ### Writes
 
 To restart, scale, edit, open a shell or forward a port, add `edit` in the
-namespaces where the phone may act, not across the cluster:
+namespaces where the device may act, not across the cluster:
 
 ```bash
-kubectl -n media create rolebinding lookout-phone-edit \
-  --clusterrole=edit --serviceaccount=kube-system:lookout-phone
+kubectl -n media create rolebinding lookout-edit \
+  --clusterrole=edit --serviceaccount=kube-system:lookout
 ```
 
 `edit` also reads the Secrets of that namespace. Cordon, uncordon and drain
@@ -468,19 +470,19 @@ need `patch` on `nodes` on top. A shell on a node creates a privileged pod:
 an identity that may do it owns the cluster. Writes on custom resources
 follow the rights their project gives.
 
-Whatever the identity may do, a cluster can be set read-only on the phone
+Whatever the identity may do, a cluster can be set read-only on the device
 (Settings, the cluster's page, **Safety**): Lookout then refuses every write,
 every shell and every port-forward before anything is sent. It guards
 against a slip of the thumb. It does not replace a narrow identity, which
-holds when the phone or the file is in other hands.
+holds when the device or the file is in other hands.
 
-## Getting the config onto the phone
+## Getting the config onto the device
 
 The file must stand alone: certificates and keys embedded, no paths. The
 recipe above gives that. For an existing context:
 
 ```bash
-kubectl config view --minify --flatten --context=<name> > phone.yaml
+kubectl config view --minify --flatten --context=<name> > lookout-context.yaml
 ```
 
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
@@ -490,7 +492,7 @@ cluster's page, the same ways. There are three other ways in:
 - **Paste** takes it from the clipboard, which other apps and keyboards may
   read: prefer the file.
 - **Share or open with.** Lookout is in the share sheet and in "Open with"
-  for text, for YAML and plain text files, and for files the phone gives no
+  for text, for YAML and plain text files, and for files the device gives no
   type, which is what Android makes of most `.yaml` files and of a file
   named `config`. Pictures, documents and the like are never offered to it.
   The file is read once, up to 1 MiB, and kept in memory until you answer;
@@ -540,9 +542,9 @@ The menu only shows when nothing is named. These skip it:
 
 A context is read with `kubectl config view --minify --flatten`: the other
 contexts are left out and certificate files are put inline, since paths
-on the computer mean nothing on the phone. A context that signs in with an
-`exec` plugin (`aws`, `gcloud`) keeps it, and the phone cannot run it: see
-[An identity for the phone](#an-identity-for-the-phone).
+on the computer mean nothing on the device. A context that signs in with an
+`exec` plugin (`aws`, `gcloud`) keeps it, and the device cannot run it: see
+[An identity for the device](#an-identity-for-the-device).
 
 One code holds 2953 bytes at most, and a kubeconfig with client
 certificates does not fit: the one kind writes is about 5600 bytes, 3800
@@ -576,5 +578,5 @@ LOOKOUTQR1:<id>:<part>/<parts>:<data>
 A QR code on a screen or on paper is the credential itself, for anyone who
 photographs it: show it only for the scan, and delete SVG files once scanned.
 
-Lookout keeps its own encrypted copy, so delete the file from the phone and
+Lookout keeps its own encrypted copy, so delete the file from the device and
 empty the clipboard once the cluster shows.

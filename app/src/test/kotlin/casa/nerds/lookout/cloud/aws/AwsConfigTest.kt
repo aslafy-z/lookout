@@ -98,9 +98,9 @@ class AwsConfigTest {
 
   @Test
   fun whatAPhoneCannotDoIsSaid() {
-    assertEquals("Profile vault gets its credentials from a program (credential_process), which a phone cannot run.", why(config.way("vault")))
+    assertEquals("Profile vault gets its credentials from a program (credential_process), which this device cannot run.", why(config.way("vault")))
     assertEquals(
-      "Profile ec2 assumes its role with the credentials of the machine it runs on (credential_source Ec2InstanceMetadata), which a phone does not have.",
+      "Profile ec2 assumes its role with the credentials of the machine it runs on (credential_source Ec2InstanceMetadata), which this device does not have.",
       why(config.way("ec2")),
     )
     assertEquals("Profile mfa asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.", why(config.way("mfa")))

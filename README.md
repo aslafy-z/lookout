@@ -7,7 +7,7 @@
 
 <p align="center">
   Lookout reads a kubeconfig, and a talosconfig if you have one, and shows the
-  cluster from a phone: what is failing right now, the machines, the events,
+  cluster from an Android device: what is failing right now, the machines, the events,
   and any object through search.
 </p>
 
@@ -65,12 +65,12 @@
   <tr>
     <td width="50%" valign="top">
       <b>Nothing to install in the cluster</b><br>
-      No agent, no operator: the phone talks to the Kubernetes API server and
+      No agent, no operator: the device talks to the Kubernetes API server and
       the Talos API.
     </td>
     <td width="50%" valign="top">
       <b>No account, no tracking</b><br>
-      Configs stay on the phone, encrypted. No analytics library is bundled.
+      Configs stay on the device, encrypted. No analytics library is bundled.
     </td>
   </tr>
 </table>
@@ -146,7 +146,7 @@ Every screenshot shows the demo homelab of a local Talos cluster
 
 Lookout is not on an app store. It needs Android 10 or later.
 
-1. On the phone, download
+1. On the device, download
    [`lookout-edge.apk`](https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk)
    from the [edge release](https://github.com/aslafy-z/lookout/releases/tag/edge).
    It is rebuilt on every push to `main`.
@@ -166,7 +166,7 @@ signing and how updates work.
 
 ### First steps
 
-1. Get a kubeconfig onto the phone, as a file or on the clipboard, or show
+1. Get a kubeconfig onto the device, as a file or on the clipboard, or show
    it as QR codes on another screen.
 2. On first start, the introduction offers to add it. Later, use Settings
    (the gear on Now), **Add a kubeconfig**, then **File**, **Paste** or
@@ -183,17 +183,17 @@ signing and how updates work.
 4. Open Now. The cluster pill at the top switches clusters, opens a
    cluster's page and adds another kubeconfig.
 
-The phone must be able to reach the API server (and the Talos API) itself,
+The device must be able to reach the API server (and the Talos API) itself,
 for example over a VPN, or through the kubeconfig's `proxy-url` (HTTP, HTTPS
 or SOCKS5); `tls-server-name` covers a server reached by an address its
 certificate does not name. A kubeconfig that relies on an exec plugin or an
-external credential helper cannot work on a phone; use one with embedded
+external credential helper cannot work on a device; use one with embedded
 certificates or a token. The exceptions are [kubelogin](https://github.com/int128/kubelogin),
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
-given once on the phone, see [OIDC sign-in and Cloud sign-in](docs/features.md).
-[Reaching a cluster from a phone](docs/reaching-a-cluster.md) has the ways
-to give the phone that path, and a read-only identity to hand it.
+given once on the device, see [OIDC sign-in and Cloud sign-in](docs/features.md).
+[Reaching a cluster from a device](docs/reaching-a-cluster.md) has the ways
+to give the device that path, and a read-only identity to hand it.
 
 ## Supported integrations
 
@@ -229,7 +229,7 @@ a generic page.
 |---|---|
 | Client certificate, token | As written in the kubeconfig |
 | [kubelogin](https://github.com/int128/kubelogin) | At the OIDC issuer itself: a device code, else the browser with PKCE |
-| EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the phone; the token is made and renewed on the phone |
+| EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the device; the token is made and renewed on the device |
 | Any other exec plugin or credential helper | Not supported: use embedded certificates or a token |
 
 The API server is reached directly or over a VPN, through the kubeconfig's
@@ -323,7 +323,7 @@ Each line opens on its detail. The full description of every screen is in
   listening sockets or every connection.
 - Files of a machine, read-only: list a directory, read the first 256 KiB of
   a text file, preview an image, download or share any regular file (bytes
-  Lookout cannot check leave the phone only after the device unlock). Keys,
+  Lookout cannot check leave the device only after the unlock). Keys,
   secrets, credentials and the machine configuration are marked, and are
   shown, downloaded or shared only after the device unlock, each time. The
   page of a PersistentVolumeClaim opens the files of its volume the same
@@ -451,7 +451,7 @@ Each line opens on its detail. The full description of every screen is in
   line by line, behind the same unlock. An image without a shell gets a debug
   container on request.
 - Port-forward from a pod, a Service or a workload, as `kubectl
-  port-forward` gives: a port on `127.0.0.1` of the phone, behind the same
+  port-forward` gives: a port on `127.0.0.1` of the device, behind the same
   unlock, opened in the browser when it is a web page. It stays open when
   you leave the app, with a notification that has Open in browser, Copy
   and Stop, and a row on Now.
@@ -492,7 +492,7 @@ Each line opens on its detail. The full description of every screen is in
   Identity Center, a Google account through your OAuth client, an Entra ID
   account or service principal, an API token or key), checked with the
   cloud, stored encrypted and never shown again; the token is made on the
-  phone (SigV4 for EKS) and renewed before it expires. An EKS cluster whose
+  device (SigV4 for EKS) and renewed before it expires. An EKS cluster whose
   kubeconfig names an AWS profile starts from the laptop's `~/.aws/config`,
   imported like a kubeconfig (access keys only with `~/.aws/credentials`,
   when you choose to send it).
@@ -521,7 +521,7 @@ read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
 
-- Configs stay on the phone, encrypted (AES-GCM) with a key held in the
+- Configs stay on the device, encrypted (AES-GCM) with a key held in the
   Android Keystore. So are the last Now and Events states. A config shared
   by another app or scanned from QR codes is shown first and stored only
   once you confirm; the camera is used for a scan only, without Google Play
@@ -533,7 +533,7 @@ read-only demo cluster held in the app to explore before importing one.
   only contacts GitHub, to check for updates when you ask or when automatic
   updates are on.
 - Reads are the default. Every write needs the fingerprint or screen lock,
-  and a phone without a screen lock cannot write.
+  and a device without a screen lock cannot write.
 - With the app lock on, the home-screen widget shows counts and cluster
   names, never the name of an object, unless its setup says otherwise (which
   asks for the unlock).
@@ -545,7 +545,7 @@ read-only demo cluster held in the app to explore before importing one.
   every write, every shell and every port-forward is then refused before
   anything is sent.
 - A port-forward listens on `127.0.0.1` only, never on the network, and
-  keeps nothing of what passes. While it runs, any app on the phone can
+  keeps nothing of what passes. While it runs, any app on the device can
   connect to its port; its notification stays until it is stopped.
 - Secret values stay hidden until **Show**, and are copied as sensitive
   content. Nothing of a shell session is stored: not its commands, not
@@ -580,7 +580,7 @@ sample objects of every integration in every state.
 |---|---|
 | [docs/features.md](docs/features.md) | Every screen and every write, in detail |
 | [docs/development.md](docs/development.md) | Requirements, the local clusters, every task, releases and signing |
-| [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md) | How the phone reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig |
+| [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md) | How the device reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig |
 | [docs/links.md](docs/links.md) | The `lookout://` links, with examples for ntfy and an Alertmanager receiver |
 | [docs/architecture.md](docs/architecture.md) | The code layout and the rules the code follows |
 | [docs/ui.md](docs/ui.md) | The rules of the interface: identity, layout, content |

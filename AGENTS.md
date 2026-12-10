@@ -58,7 +58,7 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   and open descriptors (`/proc/*/fd/*`) are refused. The reads that are kept
   (`ClusterData.talosPath`) never hold what such a file says: a page reads
   it once after the unlock (`ClusterData.talosReveal`) and shows it behind
-  `SecureWindow`. A file leaves the phone through
+  `SecureWindow`. A file leaves the device through
   `ClusterData.talosDownload` and `TalosTransfer.receive` only: a text is
   judged whole on the way and waits for the unlock where credentials show,
   and bytes that cannot be judged wait for it too
