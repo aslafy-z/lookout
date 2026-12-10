@@ -83,9 +83,11 @@ class FleetUiStateTest {
       NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)), conditions = listOf(NodeCondition("Ready", "True", "2026-12-08T09:00:00Z")), nodeInfo = NodeSystemInfo(osImage = "Talos (v1.11.5)")),
     )
 
+  private val talosNodes = Fleet.machines(listOf(talosNode("cp-1", "10.7.0.11"), talosNode("cp-2", "10.7.0.12")), now)
+
   @Test
   fun theMachineAtRestFromTheNodesWaitsForEveryTalosApiThenFollowsTheWorst() {
-    val nodes = FleetUiState.Ready("demo", "demo", talos = true).withRows(Fleet.machines(listOf(talosNode("cp-1", "10.7.0.11"), talosNode("cp-2", "10.7.0.12")), now))
+    val nodes = FleetUiState.Ready("demo", "demo", talos = true, talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
     // The nodes alone would name cp-1, first by name: it would keep its place once cp-2 said a service is down.
     assertEquals(emptyList<MachineKey>(), nodes.restRows())
     assertFalse("the pane beside reads", nodes.restSettled)
@@ -97,17 +99,47 @@ class FleetUiStateTest {
     assertTrue(both.restSettled)
     // A machine whose Talos API failed is told too: it is the one that most needs a look.
     assertEquals(MachineKey("10.7.0.12", "cp-2"), one.withTalos("cp-2") { it.copy(error = raw("silent")) }.restRows().first())
+    // A Talos API that takes too long: the list names one from what it knows.
+    val waited = one.copy(talosWaited = true)
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), waited.restRows().first())
+    assertTrue(waited.restSettled)
     // Without a talosconfig nothing waits for the Talos API: the nodes tell.
-    val plain = FleetUiState.Ready("demo", "demo").withRows(Fleet.machines(listOf(talosNode("cp-1", "10.7.0.11"), talosNode("cp-2", "10.7.0.12")), now))
+    val plain = FleetUiState.Ready("demo", "demo", talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
     assertEquals(listOf(MachineKey(null, "cp-1"), MachineKey(null, "cp-2")), plain.restRows())
     assertTrue(plain.restSettled)
   }
 
   @Test
+  fun theMachineAtRestWaitsForThePodsAndForTalosToBeLookedUp() {
+    val told = FleetUiState.Ready("demo", "demo", talosKnown = true).withRows(talosNodes)
+    // Pods failing on cp-2 would put it first: nothing is named before the pod list answers or fails.
+    assertEquals(emptyList<MachineKey>(), told.restRows())
+    assertFalse(told.restSettled)
+    assertTrue(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).restSettled)
+    // Before the talosconfig is looked up, the rows' pages could be a node's that become a machine's.
+    val unknown = FleetUiState.Ready("demo", "demo", podsByMachine = emptyMap()).withRows(talosNodes)
+    assertEquals(emptyList<MachineKey>(), unknown.restRows())
+    assertFalse(unknown.restSettled)
+  }
+
+  @Test
+  fun aPickFollowsTheWorstOnceTheTalosApiTold() {
+    // What the pane beside shows across the reads: the first named keeps its place only while it is a row.
+    val nodes = FleetUiState.Ready("demo", "demo", talos = true, talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
+    var shown = casa.nerds.lookout.navigation.restPick(null, nodes.restRows())
+    assertNull(shown)
+    val told = nodes.withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(error = raw("silent")) }
+    shown = casa.nerds.lookout.navigation.restPick(shown, told.restRows())
+    assertEquals(MachineKey("10.7.0.12", "cp-2"), shown)
+  }
+
+  @Test
   fun theMachinesFromTheTalosApiAloneAreOfferedWhenTheNodesAreRefused() {
-    // Nodes the credentials may not list read as none: the list shows the machines of the Talos API.
+    // Nodes the credentials may not list read as none: the list shows the machines of the Talos API, once its roster answered.
     val answers = FleetTalos(version = "v1.11.5")
-    val state = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
+    val reading = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, talosKnown = true, aloneReading = true)
+    assertFalse("the cluster's page would give way to a machine", reading.restSettled)
+    val state = reading.copy(aloneReading = false, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
     assertEquals(listOf(MachineKey("10.7.0.12", "cp-2"), MachineKey("10.7.0.11", "cp-1")), state.restRows())
     assertTrue(state.restSettled)
   }
