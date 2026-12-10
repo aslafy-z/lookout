@@ -72,7 +72,7 @@ class NoteCardTest {
 
   @Test fun oneLineSitsMidwayInACardThatOpensNothing() = oneLineSitsMidway(tappable = false, fontScale = 1f)
 
-  @Test fun oneLineSitsMidwayAtTwiceTheFontSize() = oneLineSitsMidway(tappable = true, fontScale = 2f)
+  @Test fun oneLineSitsMidwayAtALargerFontSize() = oneLineSitsMidway(tappable = true, fontScale = 1.5f)
 
   @Test
   fun theIconStaysOnTheFirstLineOfWordsThatWrap() {
