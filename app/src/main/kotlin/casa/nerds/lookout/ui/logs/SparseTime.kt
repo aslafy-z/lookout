@@ -44,6 +44,16 @@ internal object SparseTime {
     if (timed == 0) return was
     return timed < (if (was) LEAVE else ENTER) * minutes
   }
+
+  /**
+   * How [lines] show, given how they showed ([current], null before a log is decided), with [top]
+   * the index of the top line in view, null at the newest line: an undecided log is read from its
+   * newest lines first. Null while those hold no time, so a pane with no line yet decides nothing.
+   */
+  fun way(lines: List<LogLine>, top: Int?, current: Boolean?): Boolean? {
+    val now = current ?: window(lines.size, top = null).takeIf { w -> w.any { lines[it].time != null } }?.let { sparse(lines, it, was = false) } ?: return null
+    return sparse(lines, window(lines.size, top), was = now)
+  }
 }
 
 /** Whether [line] shows under a rule of its minute: the first line of it, where lines show their second. */
@@ -56,7 +66,7 @@ internal fun ruled(frame: LineFrame, look: LineLook, line: LogLine): Boolean = !
 internal fun topRow(items: List<LazyListItemInfo>, edge: Int, counts: (Any) -> Boolean = { true }): LazyListItemInfo? = items.lastOrNull { it.offset <= edge && counts(it.key) }
 
 /**
- * How far to scroll a list laid out from the bottom so the row at [index] has its foot [foot]
- * from the bottom again: a positive scroll moves its rows down. Null while that row is not laid out.
+ * How far to scroll a list laid out from the bottom so the row of [key] has its foot [foot] from
+ * the bottom again: a positive scroll moves its rows down. Null while that row is not laid out.
  */
-internal fun keepFoot(items: List<LazyListItemInfo>, index: Int, foot: Int): Float? = items.firstOrNull { it.index == index }?.let { (it.offset - foot).toFloat() }
+internal fun keepFoot(items: List<LazyListItemInfo>, key: Any, foot: Int): Float? = items.firstOrNull { it.key == key }?.let { (it.offset - foot).toFloat() }

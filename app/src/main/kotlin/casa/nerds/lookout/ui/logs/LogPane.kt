@@ -105,6 +105,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.components.NoticeView
@@ -274,40 +277,48 @@ fun LogPane(
       }
     }
   }
-  // Sparse lines show their full time and no rule (SparseTime), the whole log at once. Decided once the list rests,
-  // from the lines at its top, or the newest ones at the newest line; until then, from the newest ones.
-  var sparse by remember { mutableStateOf<Boolean?>(null) }
-  val firstWay = { l: List<LogLine> -> SparseTime.sparse(l, SparseTime.window(l.size, top = null), was = false) }
-  val showsSparse = sparse ?: remember(shown) { firstWay(shown) }
-  val shownNow by rememberUpdatedState(shown)
-  val keyIndex = remember(keys) { HashMap<Any, Int>(keys.size * 2).also { m -> keys.forEachIndexed { i, k -> m[k] = i } } }
-  val keyIndexNow by rememberUpdatedState(keyIndex)
+  // Sparse lines show their full time and no rule (SparseTime), the whole log at once. Decided anew for each log and
+  // set of filters (viewFor), once the list rests: from the lines at its top, or the newest ones at the newest line.
+  // Until then, from the newest ones.
+  var decided by remember { mutableStateOf<Pair<Any?, Boolean>?>(null) }
+  val showsSparse = decided?.takeIf { it.first == viewFor }?.second ?: remember(shown) { SparseTime.way(shown, top = null, current = null) } ?: false
+  val viewNow by rememberUpdatedState(view)
+  val tailRows by rememberUpdatedState(if (tail != null) 1 else 0)
   val ruleHeight by rememberUpdatedState(pinnedRuleHeight())
   LaunchedEffect(list) {
     snapshotFlow {
       if (list.isScrollInProgress) return@snapshotFlow null
       val info = list.layoutInfo
-      val index = keyIndexNow
+      val v = viewNow
       // Away from the newest line, the line at the top (the one the pinned rule names), the same row whichever way the time shows.
-      val top = if (list.canScrollBackward) topRow(info.visibleItemsInfo, (info.viewportEndOffset - ruleHeight).toInt()) { it in index } else null
-      Triple(shownNow, top?.let { index[it.key] }, top?.let { it.index to it.offset })
+      val top = if (list.canScrollBackward) topRow(info.visibleItemsInfo, (info.viewportEndOffset - ruleHeight).toInt()) { it in v.rows } else null
+      Triple(v to viewFor, top?.let { v.rows[it.key] }, top?.let { it.key to it.offset })
     }
       .filterNotNull()
-      .collect { (lines, topLine, anchor) ->
-        val now = sparse ?: firstWay(lines)
-        sparse = now
-        val next = SparseTime.sparse(lines, SparseTime.window(lines.size, topLine), was = now)
-        if (next == now) return@collect
-        sparse = next
+      .collect { (forView, topLine, anchor) ->
+        val (v, log) = forView
+        val current = decided?.takeIf { it.first == log }?.second
+        val showed = current ?: SparseTime.way(v.shown, top = null, current = null) ?: false
+        val next = SparseTime.way(v.shown, topLine, current) ?: return@collect
+        decided = log to next
+        if (next == showed) return@collect
         // The top line stays where it was: once laid out the other way, the list scrolls by how far it moved.
-        val (row, foot) = anchor ?: return@collect
-        withFrameNanos {}
-        withFrameNanos {}
-        if (keepFoot(list.layoutInfo.visibleItemsInfo, row, foot) == null) {
-          list.scrollToItem(row)
+        val (key, foot) = anchor ?: return@collect
+        try {
           withFrameNanos {}
+          withFrameNanos {}
+          // A reader who scrolls meanwhile has moved on from that line.
+          if (list.isScrollInProgress) return@collect
+          if (keepFoot(list.layoutInfo.visibleItemsInfo, key, foot) == null) {
+            val at = v.rows[key] ?: return@collect
+            list.scrollToItem(tailRows + v.shown.lastIndex - at)
+            withFrameNanos {}
+          }
+          keepFoot(list.layoutInfo.visibleItemsInfo, key, foot)?.let { if (it != 0f) list.scrollBy(it) }
+        } catch (e: CancellationException) {
+          // A drag takes the list from the scroll that puts the line back: the effect goes on.
+          currentCoroutineContext().ensureActive()
         }
-        keepFoot(list.layoutInfo.visibleItemsInfo, row, foot)?.let { if (it != 0f) list.scrollBy(it) }
       }
   }
   val more = older?.more
