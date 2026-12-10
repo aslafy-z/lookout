@@ -24,6 +24,7 @@ import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.internal.tls.OkHostnameVerifier
@@ -62,6 +63,9 @@ object KubeTls {
 
     return base
       .newBuilder()
+      // OkHttp's limits (64 calls, 5 per host name) counted for this connection alone: calls an API server holds
+      // without an answer never hold those of another cluster, even on the same host (behind a Rancher, adb reverse).
+      .dispatcher(Dispatcher())
       .sslSocketFactory(sockets, trustManager)
       .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {

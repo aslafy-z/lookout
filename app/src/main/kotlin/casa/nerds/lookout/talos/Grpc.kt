@@ -12,6 +12,7 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -51,6 +52,14 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
     call(method, request, headers)
 
+  /**
+   * Where the calls of this endpoint block, one thread each: until a unary call answers or times
+   * out, for as long as a stream is open, while a duplex call writes. A view of Dispatchers.IO
+   * of this client's own, beyond its 64 threads: machines that never answer hold no thread the
+   * reads of another cluster need.
+   */
+  private val blocking = Dispatchers.IO.limitedParallelism(BLOCKING_THREADS)
+
   /** A server-streaming call that stays open: each message as it arrives, until cancelled. */
   fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> =
     received(method, streamHttp.newCall(request(method, request, headers)))
@@ -59,11 +68,11 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
    * A bidirectional call, which needs HTTP/2. Nothing is sent before [GrpcDuplex.messages] is
    * collected; what [GrpcDuplex.send] was given before that goes out first, in order.
    */
-  fun duplex(method: String, headers: Map<String, String> = emptyMap()): GrpcDuplex = GrpcDuplex { body -> received(method, streamHttp.newCall(builder(method, headers).post(body).build())) }
+  fun duplex(method: String, headers: Map<String, String> = emptyMap()): GrpcDuplex = GrpcDuplex(blocking) { body -> received(method, streamHttp.newCall(builder(method, headers).post(body).build())) }
 
   /** The messages [call] answers with, each as it arrives; cancelling the collection cancels the call. */
   private fun received(method: String, call: Call): Flow<ByteArray> = callbackFlow {
-    launch(Dispatchers.IO) {
+    launch(blocking) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
@@ -97,7 +106,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     val call = http.newCall(request(method, request, headers))
     if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
     return cancelling(call) {
-      withContext(Dispatchers.IO) {
+      withContext(blocking) {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
           val body = response.body.bytes()
@@ -137,6 +146,9 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   }
 
   companion object {
+    /** How many calls of one endpoint may block a thread at once: streams of every machine and their reads. */
+    private const val BLOCKING_THREADS = 256
+
     internal val GRPC = "application/grpc".toMediaType()
 
     /** How often a stream's connection is pinged: one that does not answer fails within twice this. Over apid's 5 min minimum. */
@@ -172,7 +184,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
  * at once, while the server's come in through [messages]. [open] starts the call with the
  * request body it is given.
  */
-class GrpcDuplex internal constructor(private val open: (RequestBody) -> Flow<ByteArray>) {
+class GrpcDuplex internal constructor(private val writing: CoroutineContext, private val open: (RequestBody) -> Flow<ByteArray>) {
   // What waits to be written. Never full, so a key typed on the main thread does not wait on the network.
   private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
 
@@ -204,7 +216,7 @@ class GrpcDuplex internal constructor(private val open: (RequestBody) -> Flow<By
       }
     coroutineScope {
       val writer =
-        launch(Dispatchers.IO) {
+        launch(writing) {
           try {
             val sink = stream.await()
             for (message in outbox) {

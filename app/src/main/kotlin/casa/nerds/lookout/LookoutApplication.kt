@@ -17,7 +17,7 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
 import casa.nerds.lookout.data.ClusterData
-import casa.nerds.lookout.data.FetchQueue
+import casa.nerds.lookout.data.FetchQueues
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
@@ -107,14 +107,14 @@ class LookoutApplication : Application() {
   lateinit var machinesViews: MachinesViewStore
     private set
 
-  /** Every list call of every cluster waits its turn here. */
-  private val fetches = FetchQueue()
+  /** Every list call waits its turn here, in the queue of its cluster. */
+  private val fetches = FetchQueues()
   private val clusterData = ConcurrentHashMap<String, ClusterData>()
 
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
     }
 
   /**
@@ -384,7 +384,10 @@ class LookoutApplication : Application() {
     // A file that cannot be opened names no context: its Talos pairings are found by its id.
     val gone = (clusters.remove(fileId) + talos.pairs.value.keys.filter { it.startsWith("$fileId/") }).distinct()
     forwards.stopClusters(gone)
-    gone.forEach { clusterData.remove(it)?.close() }
+    gone.forEach {
+      clusterData.remove(it)?.close()
+      fetches.forget(it)
+    }
     recents.forget(gone)
     snoozes.forget(gone)
     integrations.forget(gone)

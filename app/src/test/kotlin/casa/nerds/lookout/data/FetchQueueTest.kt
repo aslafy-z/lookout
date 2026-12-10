@@ -2,10 +2,13 @@ package casa.nerds.lookout.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,5 +62,26 @@ class FetchQueueTest {
     launch { queue.run(queue.ticket(Priority.BACKGROUND)) { started += "after" } }
     runCurrent()
     assertEquals(listOf("next", "after"), started)
+  }
+
+  @Test
+  fun aClusterWhoseCallsHangLeavesAnotherItsTurns() = runTest {
+    val queues = FetchQueues(slots = 3)
+    val started = mutableListOf<String>()
+    // An API server that never answers: every turn of its cluster is held, and one more read waits.
+    repeat(4) { n -> backgroundScope.launch { queues.of("a").run(queues.of("a").ticket(Priority.VISIBLE)) { started += "a$n"; awaitCancellation() } } }
+    runCurrent()
+    launch { queues.of("b").run(queues.of("b").ticket(Priority.VISIBLE)) { started += "b" } }
+    runCurrent()
+    assertEquals(listOf("a0", "a1", "a2", "b"), started)
+  }
+
+  @Test
+  fun aClusterKeepsItsQueueUntilItIsForgotten() {
+    val queues = FetchQueues()
+    val a = queues.of("a")
+    assertSame(a, queues.of("a"))
+    queues.forget("a")
+    assertNotSame(a, queues.of("a"))
   }
 }
