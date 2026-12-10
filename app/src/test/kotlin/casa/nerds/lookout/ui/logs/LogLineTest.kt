@@ -1,6 +1,9 @@
 package casa.nerds.lookout.ui.logs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import java.time.Instant
+import casa.nerds.lookout.integrations.StoredLine
 import org.junit.Assert.assertTrue
 import java.util.TimeZone
 import org.junit.Before
@@ -128,5 +131,18 @@ class LogLineTest {
     assertEquals(true, line.isError)
     // Reading it apart again changes nothing: its text is the message alone.
     assertEquals(true, StructuredLog.apply(line) === line)
+  }
+
+  @Test
+  fun theSameTextOfTwoContainersIsTwoLines() {
+    val at = Instant.parse("2026-12-10T08:00:00Z")
+    assertNotEquals(LogLine("08:00:00", "ready", at, container = "app"), LogLine("08:00:00", "ready", at, container = "proxy"))
+    assertEquals("proxy", LogLine.parse("2026-12-10T08:00:00.1Z ready", container = "proxy").container)
+  }
+
+  @Test
+  fun aStoredLineKeepsItsContainer() {
+    val stored = StoredLine(Instant.parse("2026-12-10T08:00:00Z"), "ready", pod = "web-1", container = "app")
+    assertEquals("app", LogLine.stored(stored, tagged = true).container)
   }
 }

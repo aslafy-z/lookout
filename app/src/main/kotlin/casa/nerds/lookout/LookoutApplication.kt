@@ -38,6 +38,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.OidcSession
@@ -50,6 +51,7 @@ import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
+import casa.nerds.lookout.store.LogSettings
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.store.OidcTokenStore
@@ -184,6 +186,9 @@ class LookoutApplication : Application() {
   /** What the owner set for the shell. */
   val shellSettings by lazy { ShellSettings(this) }
 
+  /** What the owner set for every log. */
+  val logSettings by lazy { LogSettings(this) }
+
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)
 
@@ -195,6 +200,9 @@ class LookoutApplication : Application() {
 
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
   val links = LinkInbox()
+
+  /** The view on screen, which the first screen after an update opens on. */
+  val lastView by lazy { LastView(File(noBackupFilesDir, LastView.FILE), { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }, System::currentTimeMillis, appScope) }
 
   /** The config another app shared or a scan read, which waits for its owner to confirm it, and the scan that runs. */
   val intake = ConfigIntake()

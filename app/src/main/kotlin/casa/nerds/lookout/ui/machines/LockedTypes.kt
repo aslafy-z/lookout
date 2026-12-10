@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import casa.nerds.lookout.navigation.LocalReopened
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -99,8 +100,14 @@ fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Bool
       }
     }
   }
-  // Opening the screen is asking to see it: the unlock comes at once, one time.
-  var asked by rememberSaveable(key) { mutableStateOf(false) }
+  // Opening the screen is asking to see it: the unlock comes at once, one time. A page reopened
+  // after an update waits for a tap: the unlock never comes before the person is back.
+  // Only the read the page opened on, until another is picked (a machine of the fleet): those ask at once.
+  val opening = remember { key }
+  val picked = remember { BooleanArray(1) }
+  if (key != opening) picked[0] = true
+  val reopened = LocalReopened.current && !picked[0]
+  var asked by rememberSaveable(key) { mutableStateOf(reopened) }
   LaunchedEffect(state) {
     if (state.openable && !asked) {
       asked = true

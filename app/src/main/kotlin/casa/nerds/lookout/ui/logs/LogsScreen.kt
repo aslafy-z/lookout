@@ -51,6 +51,7 @@ import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
@@ -73,6 +74,17 @@ private fun roleLabel(role: ContainerRole): Int? =
 
 @Composable
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
+
+/** The mark a chip leads with: a glyph for a source whose streams are down, else its color. */
+@Composable
+private fun SourceMark(state: TailState?, color: Color) {
+  when (state) {
+    is TailState.Failed -> HealthGlyph(Health.WARN)
+    // A container that ended well (a Job's run) is no failure: it keeps its color.
+    is TailState.Ended -> if (endedWell(state.end)) Box(Modifier.size(8.dp).background(color, CircleShape)) else HealthGlyph(Health.FAIL)
+    else -> Box(Modifier.size(8.dp).background(color, CircleShape))
+  }
+}
 
 @Composable
 fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? = null) {
@@ -102,9 +114,15 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val pods = if (state.history) state.shownPods else state.allPods
   val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
   val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
-  val about = listOfNotNull(what, key.namespace, state.container, from).joinToString(" · ")
-  // More pods than are followed: which ones are, and how to read another.
-  val some = if (!state.history && state.allPods.size > state.pods.size) stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size) else null
+  val reading = if (state.all && state.allContainers.size > 1) stringResource(R.string.logs_about_all_containers) else state.container
+  val about = listOfNotNull(what, key.namespace, reading, from).joinToString(" · ")
+  // More pods than are followed: which ones are, why, and how to read another.
+  val some =
+    when {
+      state.history || state.allPods.size <= state.pods.size -> null
+      state.streamCapped -> stringResource(R.string.logs_following_streams, state.pods.size, state.allPods.size, PodLogs.MAX_STREAMS)
+      else -> stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size)
+    }
   // Why there is no live log to go back to.
   val gone = if (state.gone) stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()) else null
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -123,10 +141,21 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     }
     val shownPods = state.shownPods
     val window = state.window.label
+    // A pod's lines are told apart by container, a workload's by pod: the color follows what varies most.
+    val byPod = shownPods.size > 1 && state.onlyPod == null
+    val byContainer = state.byContainer && state.onlyContainer == null
+    val allChip: @Composable () -> Unit = { FilterChip(selected = state.all, onClick = { viewModel.setAll(!state.all) }, label = { Text(stringResource(R.string.logs_all_containers)) }) }
     val containerChip: @Composable (LogContainer) -> Unit = { c ->
+      val read = state.all && c.name in state.allContainers
       FilterChip(
-        selected = c.name == state.container,
+        selected = if (state.all) c.name == state.onlyContainer else c.name == state.container,
         onClick = { viewModel.pickContainer(c.name) },
+        // In a pod's log, read with the others: its color, or a glyph when its stream is down. A workload's log colors its pods, not its containers.
+        leadingIcon =
+          if (!read || tagged(key)) null
+          else {
+            { SourceMark(state.pods.singleOrNull()?.let { pod -> tailStates[LogStream(pod, c.name).key] }, podColor(state.containers.indexOf(c))) }
+          },
         label = {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(c.name, fontFamily = Mono)
@@ -135,9 +164,11 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
         },
       )
     }
-    // Containers get their own line: which one is read matters more than the other filters. In the dock they lead the chips.
+    // Containers get their own line: which ones are read matters more than the other filters. In the dock they lead the chips.
+    val severalContainers = state.allContainers.size > 1
     if (state.containers.size > 1 && !docked) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        if (severalContainers) item(key = "c-all") { allChip() }
         items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
       }
     }
@@ -152,19 +183,29 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       // A history is read back, never followed.
       onFollow = if (state.history) null else viewModel::toggleFollow,
       followEnabled = !state.previous,
-      // The same while the pods are: a line's row then recomposes only when its line changes.
-      sources = remember(shownPods, state.onlyPod) { if (shownPods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(shownPods.indexOf(it)) } else null },
+      // The same while the pods and containers are: a line's row then recomposes only when its line changes.
+      sources =
+        remember(shownPods, byPod, byContainer, state.containers) {
+          if (!byPod && !byContainer) null
+          else
+            LogSources(
+              label = { l -> listOfNotNull(l.source?.takeIf { byPod }?.let(::shortPod), l.container?.takeIf { byContainer }).joinToString("/").ifEmpty { null } },
+              color = { l -> if (byPod) podColor(shownPods.indexOf(l.source)) else podColor(state.containers.indexOfFirst { it.name == l.container }) },
+              pods = byPod,
+              containers = byContainer,
+            )
+        },
       modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
-      exportName = listOf(state.onlyPod ?: key.name, state.container),
+      exportName = listOf(state.onlyPod ?: key.name, state.shownContainer),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       fixes = clusterFixes(navigate, viewModel::retry),
       onPause = viewModel::toggleFollow,
       arrival = viewModel.arrival,
-      tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, fixes = tailFixes, podName = ::shortPod) } },
+      tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, fixes = tailFixes, podName = { source -> streamName(source, tagged(key), state.byContainer) }, containers = state.byContainer) } },
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
-          state.previous -> stringResource(R.string.logs_previous_reading, state.container ?: key.name)
+          state.previous -> stringResource(R.string.logs_previous_reading, state.shownContainer ?: key.name)
           // The step the log is at: the pods it connects to, one by name.
           state.pods.size > 1 -> pluralStringResource(R.plurals.logs_connecting_pods, state.pods.size, state.pods.size)
           else -> stringResource(R.string.logs_connecting, state.pods.singleOrNull() ?: key.name)
@@ -190,7 +231,10 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
           { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
         },
       chips = {
-        if (docked && state.containers.size > 1) items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
+        if (docked && state.containers.size > 1) {
+          if (severalContainers) item(key = "c-all") { allChip() }
+          items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
+        }
         // What is gone has no live log to go back to: its history is the screen, not a choice.
         if (state.store != null && !state.gone) {
           item(key = "history") { FilterChip(selected = state.history, onClick = { viewModel.setHistory(!state.history) }, label = { Text(stringResource(R.string.logs_history)) }) }
@@ -199,7 +243,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
           items(MetricWindow.entries, key = { "window-$it" }) { w -> FilterChip(selected = w == state.window, onClick = { viewModel.setWindow(w) }, label = { Text(w.label) }) }
         } else {
           // Only a container that restarted has a previous run to read.
-          val hasPrevious = state.container in state.restarted
+          val hasPrevious = state.read.any { it in state.restarted }
           item(key = "previous") {
             FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
           }
@@ -209,14 +253,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
             FilterChip(
               selected = state.onlyPod == pod,
               onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
-              leadingIcon = {
-                // A pod whose stream is down says so on its chip, not over the lines of the others.
-                when (tailStates[pod]) {
-                  is TailState.Failed -> HealthGlyph(Health.WARN)
-                  is TailState.Ended -> HealthGlyph(Health.FAIL)
-                  else -> Box(Modifier.size(8.dp).background(podColor(shownPods.indexOf(pod)), CircleShape))
-                }
-              },
+              // A pod whose streams are down says so on its chip, not over the lines of the others.
+              leadingIcon = { SourceMark(podState(tailStates, pod), podColor(shownPods.indexOf(pod))) },
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
           }
@@ -230,4 +268,13 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       },
     )
   }
+}
+
+/** A workload's log tags its lines with their pod; a pod's log is its own. */
+private fun tagged(key: LogsKey) = key.kind != "Pod"
+
+/** A stream named shortly in the last row: its pod, its container, or both, as its lines are tagged. */
+private fun streamName(source: String, tagged: Boolean, byContainer: Boolean): String {
+  val stream = LogStream.of(source)
+  return listOfNotNull(shortPod(stream.pod).takeIf { tagged || !byContainer }, stream.container?.takeIf { byContainer }).joinToString("/")
 }

@@ -130,8 +130,24 @@ Not colors of the interface:
 
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
-- `series` colors tell the pods of a merged log apart and mean nothing
-  else. The terminal has the sixteen colors a shell expects.
+  It shows only as the magenta a log line or the shell asks for.
+- `series` colors tell the pods of a merged log apart, or the containers
+  of a pod's log, and mean nothing else. A colored log's blue, violet and
+  green repeat three of them: the tag of a line, in its own column, tells
+  its pod or container.
+- A log line and the terminal show the sixteen colors a program asks for,
+  from `ansi`: the fail, warn, OK and green hues, the two layer hues, and
+  the grays of text (black and bright black the faint text, white the
+  second, bright white the strongest), each readable on the log, on the
+  tint of a line that just came and on an error line (`ContrastTest`).
+  The bright half repeats the hues of the normal one. The terminal draws
+  black as the hairline gray, since a shell paints it as a background. In
+  a log, 256 and 24-bit colors take the nearest of the sixteen (`Ansi`,
+  `ui/logs/Ansi.kt`); a background is a faint wash (`ansiWash`, 12 % over
+  the log), never a fill, and an error line drops it for its own fill.
+  Bold is the semibold cut, italic and underline are drawn, and dim is the
+  faint text on a run with no color of its own. "Colors from the log", in
+  the log's menu, turns them off for every log.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
@@ -402,8 +418,8 @@ keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads, Follow, and three controls: the whole window,
-one line, Close; under 1100 dp of width the chips, the filter, Copy and
-Share are a second row, from 1100 dp the same row. That header row is the
+one line, Close; under 1100 dp of width the chips, the filter, Copy and the
+menu are a second row, from 1100 dp the same row. That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
 under the last line: Follow is in the header, not over the lines. Over an
@@ -702,7 +718,9 @@ reader reads one switch named by the row's text. A row that also opens a
 page (an integration with its view) opens it on a tap, behind a chevron,
 and its switch keeps its own tap target. A screen never puts a `Switch`
 next to a label itself: a switch that alone takes the tap misses the
-person who taps its words.
+person who taps its words. A setting inside a menu is a
+`DropdownMenuItem` with the `Switch` at its end, and the whole item turns
+it (the log's "Colors from the log" and "Wrap long lines").
 
 ### Sheets
 
@@ -1060,9 +1078,17 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   as soon as a stream is open again.
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
-  ends its skeleton there and shows this row alone).
-- **Several pods**: "14 of 15 pods live · zgmgd ended"; a pod whose stream
-  failed or ended has a glyph on its chip in place of its color.
+  ends its skeleton there and shows this row alone). A container that
+  exited with code 0 (a Job's run) has no glyph: it ended as expected.
+- **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
+  down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
+  stream failed or ended in error has a glyph on its chip in place of its
+  color.
+- **Several containers**: with All containers, each container of each pod
+  is a stream of its own, reconnected and resumed apart, and the row counts
+  them: "5 of 6 containers live · jclkh/app reconnecting". A pod's chip
+  takes the glyph when one of its streams failed or all of them ended; in a
+  pod's log, a container's chip does.
 - **No line yet**: a live log that is open and holds no line at all shows
   only this row, "Live · no lines yet", in place of its skeleton. The row
   never says so over lines.
@@ -1071,11 +1097,14 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   read as quiet.
 
 The row tells the state now; the events that led there sit among the lines
-of a workload's log as markers, in the pod's color, at their time, as stern
+of a workload's log as markers, in the pod's color (a container's in a
+pod's log of all containers), at their time, as stern
 writes them: "+ 7x9k2 joined" when a pod starts streaming (a new pod, a
 rollout, a scale up), "− gfmz7 left · exited (code 1)" when one stops
 (deleted, exited, its stream ended), "↻ 7x9k2 restarted · attempt 6" when
-its container restarts. The pods are read again every 5 s while the log is
+its container restarts. With All containers, a container's stop and
+restart name it ("↻ jclkh/app restarted · attempt 6"); a pod joins and
+leaves once, whatever its containers. The pods are read again every 5 s while the log is
 live; a pod that joins streams from its start, as does one not started yet
 when the log opened. A marker is not a line a pod
 wrote: copy and share leave it out, a text filter hides it, and a screen
@@ -1086,6 +1115,53 @@ k9s and Grafana do not have: k9s writes "stream closed" as a log line and
 retries quietly, Grafana's live tail shows no stream state at all; a phone
 goes to the background and changes networks, so its log says which of
 paused, flowing and down it is.
+
+### Long lines of a log
+
+A log's lines wrap to its width by default. "Wrap long lines",
+a switch in the log's menu, turns that off for every log, kept across
+launches (`LogSettings`): each line then keeps one row, as in a terminal,
+k9s or Android Studio's Logcat, so a phone shows many more lines of a Go,
+JSON or Java log, and their starts line up.
+
+- **One scroll for the lines.** A sideways drag anywhere on the lines moves
+  every message together; a drag up or down scrolls the log, and a drag
+  keeps the direction it starts in. How far they go is what the widest line
+  laid out so far runs past its column (`LineReach`,
+  `ui/logs/LineReach.kt`): the log is never measured whole, so a wider line
+  coming into view goes further. Once scrolled, a hairline marks where the
+  messages are cut. Lines that a filter, errors only or Structured leave,
+  another log, its previous run, a new width (a turn, a fold, a pane
+  resized) or the switch itself bring the lines back to their start.
+- **The columns stay** while the message keeps 24 characters: the time,
+  the tag and the level of a line do not move, so a line read at its end
+  still says when, which pod and how severe; only the message moves, cut at
+  the edge of the log. A structured log keeps a level's five characters on
+  every line, one without a level too, so the messages start level. Narrower (a phone at a large font, times with their
+  day), they move with the message, as in a terminal, so a scroll never
+  shows a handful of characters at a time.
+- **Back stays Back.** The log asks for no part of the screen's edges: a
+  drag that starts on the edge, the right one too, where the messages are
+  cut, is the system's Back. A drag from inside the lines scrolls them.
+- **A tap shows a line whole.** A line about wider than its column (a count
+  of characters, so a line with tabs or wide characters at the edge may
+  not) opens on a tap, wrapped, with all its fields if it is structured; a
+  second tap folds it. A structured line that fits opens its fields as in
+  the wrapped log. A log line is a row of 24 dp, under the 48 dp of a tap
+  target: a dense log is the exception, as its rows are read far more
+  than tapped.
+- **What is not a line does not move**: markers, the last row of a live
+  log, the row of older lines. An error line's fill and the tint of lines
+  that just came span the row whatever the scroll.
+- **Selection** works the same: a long press selects, a selection runs
+  across lines and copies them whole, the part off screen too. Copy, Share
+  and Save to… take the lines whole either way.
+
+Lines cut at the edge with a tap to open each, and no scroll, would hide
+the end of every line behind a tap; the scroll keeps all of it in reach
+and the tap is for the one line that matters. The setting is in the menu,
+not the chip row, which holds what filters the lines, nor Settings, far
+from the line that makes a person want it.
 
 ### Tabs
 
@@ -1214,8 +1290,9 @@ What stays out of the bar:
   on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
-  every copy button, which sits next to what it copies (the log view's Share,
-  with Share and Save to…, sits next to its Copy).
+  every copy button, which sits next to what it copies (the log view's
+  menu, with Share…, Save to…, Colors from the log and Wrap long lines,
+  sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its

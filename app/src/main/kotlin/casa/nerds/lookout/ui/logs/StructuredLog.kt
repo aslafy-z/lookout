@@ -38,10 +38,16 @@ object StructuredLog {
   fun ofFields(message: String, fields: List<Pair<String, String>>): Structured =
     Structured(LEVEL.firstNotNullOfOrNull { key -> fields.firstOrNull { it.first == key }?.second }, message, fields.filter { it.first !in SKIP })
 
-  /** [line] read apart when it is structured: message as text, level and fields beside it. */
+  /**
+   * [line] read apart when it is structured: message as text, level and fields beside it. The
+   * styles of the line as written do not fit its message: the message takes those of the codes
+   * a JSON string held (escaped as `\u001b`), and the level and the fields lose theirs.
+   */
   fun apply(line: LogLine): LogLine {
     val s = parse(line.text) ?: return line
-    return line.copy(text = s.message.orEmpty(), level = s.level, fields = s.fields, severe = line.severe || s.severe)
+    val message = Ansi.parse(s.message.orEmpty())
+    val level = s.level?.let(Ansi::strip)
+    return line.copy(text = message.text, styles = message.runs, level = level, fields = s.fields.map { (k, v) -> k to Ansi.strip(v) }, severe = line.severe || s.copy(level = level).severe)
   }
 
   private fun fromJson(t: String): Structured? {

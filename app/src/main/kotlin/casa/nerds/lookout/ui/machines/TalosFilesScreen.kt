@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.navigation.LocalReopened
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.talos.FileActions
 import casa.nerds.lookout.talos.FileContent
@@ -91,7 +92,9 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   var revealed by remember(path) { mutableStateOf<TalosPath.File?>(null) }
   var revealing by remember(path) { mutableStateOf(false) }
   var revealFailure by remember(path) { mutableStateOf<ReadFailure?>(null) }
-  var askedOnce by rememberSaveable(path) { mutableStateOf(false) }
+  // A page reopened after an update waits for Preview: the unlock never comes before the person is back.
+  val reopened = LocalReopened.current
+  var askedOnce by rememberSaveable(path) { mutableStateOf(reopened) }
   val unlockable = remember(locked != null) { canUnlock(context) }
   val file = (found as? TalosPath.File)?.let { FileTarget(it.path, it.size, it.content.type, locked?.why) }
   val reveal: () -> Unit = {

@@ -59,7 +59,7 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     // Gone since the page read it: a fact, not a turn-down.
     api != null && api.code == NOT_FOUND ->
       if (name != null && ownMissing(api.message.orEmpty(), name, resource)) Notice(Cause.INFO, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_body), said, scope = Scope.OPERATION)
-      else Notice(Cause.INFO, txt(R.string.notice_op_gone), said, scope = Scope.OPERATION)
+      else Notice(Cause.INFO, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_said, api.message.orEmpty()), said, scope = Scope.OPERATION)
     // A service behind the API server's proxy (Alertmanager) turning it down speaks for itself.
     api != null && rejected(api.code) && api.byService -> Notice(Cause.REJECTED, txt(R.string.notice_op_rejected), said, scope = Scope.OPERATION)
     api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)

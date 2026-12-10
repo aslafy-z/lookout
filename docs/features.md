@@ -774,29 +774,65 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   message of another day carries its date, the buffer going back to the
   boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy and Share. Copy, Share and Save to… take the lines on screen, as
-  filtered, each with its time as shown, the pod of merged lines, and the
-  level of a structured line. Share hands a plain text file
+  Copy and the menu (Share…, Save to…, Colors from the log, Wrap long
+  lines). Long lines wrap; with Wrap long lines off, for every log, each
+  line keeps one row, the messages scroll sideways together beside a
+  time and tag that stay while there is room, and a tap shows a long
+  line whole. Copy, Share and
+  Save to… take the lines on screen, as filtered, each with its time as
+  shown, the pod of merged lines, and the level of a structured line. Share hands a plain text file
   (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the phone until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
-  lines until tapped. Pods: current or previous run, and a workload's pods
+  lines until tapped. A line written with escape codes (a colored console
+  logger) shows the colors and styles of its SGR codes in the theme's sixteen
+  ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
+  moves, erasing, titles and a link's address are dropped (a link keeps its
+  text), and so are a stray `\r` and other control characters. A code that
+  lost its escape byte on the way (`[32m`) is read in a line that also
+  holds a bare reset `[0m`. The filter, Errors only, Copy, Share, the times
+  read in a line and the resume after a reconnect all use the text without
+  codes. "Colors from the log" in the menu turns the colors off, for every
+  log, and is remembered. Pods: current or previous run, and a workload's pods
   merged by time, each tagged and filterable. A workload's pods are listed
-  by its label selector, and at most 20 of them are read and followed, the
+  by its label selector (a ReplicaSet's by its own pods, a Job's finished
+  pods included), and at most 20 of them are read and followed, the
   failing ones first, then those that restarted or are not ready, the
   newest first within each; a line under the title says "Following 20 of
   N pods", and the chip of a pod not followed swaps it in for the last
-  one and shows it alone. Containers: every container
-  of the pod has a chip, init containers, sidecars and debug containers
-  included, each marked by what it is (init, sidecar, debug); the previous
-  run of an init container that restarted reads like any other. The log
-  opens on the container that needs a look: an init container that fails
-  (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
-  the init container the pod waits on, else the one that restarted most,
-  else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. Back from a log
+  one and shows it alone. A CronJob's Logs opens its latest Job's.
+  Containers: every container of the pod has a chip, init containers,
+  sidecars and debug containers included, each marked by what it is (init,
+  sidecar, debug). With several, an **All containers** chip leads them:
+  every container streams at once, each on its own stream, interleaved by
+  time, and each line is tagged with its container (and its pod in a
+  workload's log, `jclkh/app`), colored by container in a pod's log and by
+  pod in a workload's. The container chips then filter, as pod chips do: a
+  tap shows one container's lines, a second tap all of them again. All
+  containers reads the regular containers, the sidecars and the init
+  containers that had run when the log was read (one that ended well is
+  read, not followed: it has no more to write); debug containers stay out
+  (each is one person's session in one pod), and a tap on one reads it
+  alone. With All containers off, a
+  tap on a chip reads that container instead. A log opens on All
+  containers when the pod has several, except on the container that needs
+  a look: an init container that fails (Init:CrashLoopBackOff, Init:Error),
+  else any container that fails, else the init container the pod waits on;
+  or on the container the pod names in `kubectl.kubernetes.io/default-container`,
+  which `kubectl logs` reads and a service mesh such as Istio sets, so a
+  proxy's access log does not bury the application's. At most 30 streams
+  are followed, a stream being one container of one pod: 24 pods of 2
+  containers follow 15 pods, and the line under the title says so
+  ("Following 15 of 24 pods, failing and newest first, 30 containers at
+  most"). Previous run reads the run before of every container read that
+  restarted (the previous run of an init container reads like any other),
+  History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
+  as above. Logs on a failing pod or workload of Now, and on the page of a
+  workload with a failing pod, opens that pod on the container that needs
+  a look, else on the one that restarted most, on its previous run, else
+  as above. Logs on a container row opens on that container. Back from a log
   opened from Now or a link lands on what it belongs to: the pod's workload
   (a pod of none, itself). When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
@@ -1793,7 +1829,22 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Android asks to confirm every install. Android then closes Lookout; from
   Android 17 it opens it again by itself. Before, it leaves the person where
   they were before Lookout, so a heads-up notification, "Lookout updated to
-  <version>", opens it again on a tap; it goes once Lookout is opened. A newer release also shows a toast over every screen but Settings, with
+  <version>", opens it again on a tap; it goes once Lookout is opened.
+  Either way, the first screen of the new build is the view the person
+  left: the cluster, the tab, the pages opened over it, the list width
+  held and the docked log as they were, behind the app lock when it is on.
+  That holds for any install over Lookout (an update from the app, a file,
+  adb), within an hour of leaving the view; a later start, or one without
+  an install since, opens on the tabs as before. The view keeps its pages
+  up to the last one the new build still has; a page whose object is gone
+  says so as it does at any other time. A shell, a Velero file (a request
+  written to the cluster), a Secret and a Helm release (read from its
+  Secret) never reopen without a tap: the view stops on the page under
+  them. A Talos file or resource type that needs
+  the device unlock reopens locked, its unlock waiting for a tap on
+  Preview or Show. Views come back, not dialogs, sheets,
+  filters, scroll positions or what was typed and not sent (a YAML edit, a
+  confirmation), and nothing revealed comes back revealed. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,

@@ -39,6 +39,13 @@ data class LookoutColors(
   val noticePositive: NoticeColors,
   val noticeCaution: NoticeColors,
   val noticeCritical: NoticeColors,
+  /**
+   * The sixteen ANSI colors a log line asks for with escape codes ([ansiColors]): black, red,
+   * green, yellow, blue, magenta, cyan, white, then their bright half.
+   */
+  val ansi: List<Color>,
+  /** The backgrounds of the same sixteen: a faint wash of each over the log, under text of any of them. */
+  val ansiWash: List<Color>,
 )
 
 /**
@@ -51,6 +58,25 @@ data class NoticeColors(val glyph: Color, val wash: Color, val edge: Color)
 /** A notice tinted by [glyph]: 8 % of it in light, 12 % in dark, over the container gray; the edge is 22 % over the wash. */
 private fun noticeColors(p: Palette, glyph: Color) =
   lerp(p.surfaceLow, glyph, if (p.dark) 0.12f else 0.08f).let { wash -> NoticeColors(glyph, wash, lerp(wash, glyph, 0.22f)) }
+
+/**
+ * The ANSI colors of a log from the theme, readable on the log in light and dark: the hues are
+ * the ones the app already gives a meaning (red the fail color, yellow the warn color, cyan the
+ * OK color, green the green of the series), blue and magenta its two layer hues, and the bright
+ * half repeats them. Black and bright black, which a terminal on a dark page shows as a dim gray,
+ * are the faintest text; white is the second text, bright white the strongest. The terminal
+ * takes them too, black aside.
+ */
+private fun ansiColors(p: Palette): List<Color> {
+  val hues = listOf(p.healthFail, p.series[GREEN_SERIES], p.healthWarn, p.kube, p.machine, p.healthOk)
+  return listOf(p.textTertiary) + hues + p.textSecondary + listOf(p.textTertiary) + hues + p.textPrimary
+}
+
+/** Where the palettes keep their green among the series colors. */
+private const val GREEN_SERIES = 4
+
+/** How much of an ANSI background shows over the log: faint, so text of any of the sixteen stays readable on it. */
+private const val ANSI_WASH = 0.12f
 
 private fun lookoutColors(p: Palette) =
   LookoutColors(
@@ -75,6 +101,8 @@ private fun lookoutColors(p: Palette) =
     noticePositive = noticeColors(p, p.healthOk),
     noticeCaution = noticeColors(p, p.glyphWarn),
     noticeCritical = noticeColors(p, p.glyphFail),
+    ansi = ansiColors(p),
+    ansiWash = ansiColors(p).map { lerp(p.surfaceLowest, it, ANSI_WASH) },
   )
 
 /**
