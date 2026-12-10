@@ -8,6 +8,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -31,15 +40,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Share or Save to… for the lines on screen, as a file named from [nameParts]. Both write the
- * file to the cache first, so the lines are the ones shown at the tap and survive the trip to
- * the picker; it is deleted once the share sheet or the picker returns. [lines] is asked at the
- * tap. [onResult] gets what to say: a confirmation, or a failure with true.
+ * The menu of a log: Share or Save to… for the lines on screen, as a file named from
+ * [nameParts], and "Colors from the log", the switch that is remembered for every log
+ * ([casa.nerds.lookout.store.LogSettings]). Share and Save write the file to the cache first, so
+ * the lines are the ones shown at the tap and survive the trip to the picker; it is deleted once
+ * the share sheet or the picker returns. [lines] is asked at the tap. [onResult] gets what to
+ * say: a confirmation, or a failure with true.
  */
 @Composable
-fun LogShareMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Boolean) -> Unit) {
+fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Boolean) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
+  val colors by app.logSettings.colors.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
   val result by rememberUpdatedState(onResult)
   var open by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +103,7 @@ fun LogShareMenu(nameParts: List<String?>, lines: () -> String, onResult: (Strin
   }
 
   Box {
-    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.logs_export)) }
+    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.logs_menu)) }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
       DropdownMenuItem(
         text = { Text(stringResource(R.string.logs_share)) },
@@ -105,6 +117,17 @@ fun LogShareMenu(nameParts: List<String?>, lines: () -> String, onResult: (Strin
         onClick = {
           open = false
           export { file -> save.launch(file.name) }
+        },
+      )
+      HorizontalDivider()
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.logs_colors)) },
+        // The menu stays open: on a log with no colors the switch is all that shows the change.
+        onClick = { app.logSettings.setColors(!colors) },
+        trailingIcon = { Switch(checked = colors, onCheckedChange = null) },
+        modifier = Modifier.semantics {
+          role = Role.Switch
+          toggleableState = ToggleableState(colors)
         },
       )
     }

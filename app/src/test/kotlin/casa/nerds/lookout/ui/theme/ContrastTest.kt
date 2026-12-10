@@ -96,6 +96,17 @@ class ContrastTest {
       check(theme, "$tone notice icon on the page", n.glyph, s.background, GLYPH)
       check(theme, "$tone notice icon on a card", n.glyph, s.surfaceContainer, GLYPH)
     }
+    // The colors a log line asks for with escape codes: on the log, on the tint of a line that just came, on an error line,
+    // and the text of the line and every one of them on each background a code can ask for.
+    assertEquals("$theme: sixteen ANSI colors", 16, c.ansi.size)
+    assertEquals("$theme: sixteen ANSI backgrounds", 16, c.ansiWash.size)
+    val logInks = c.ansi.mapIndexed { i, color -> "ANSI $i" to color } + listOf("onSurface" to s.onSurface, "onErrorContainer" to s.onErrorContainer)
+    for ((surface, bg) in mapOf("the log" to s.surfaceContainerLowest, "an arrival tint" to s.surfaceContainerHighest, "an error line" to s.errorContainer)) {
+      c.ansi.forEachIndexed { i, fg -> check(theme, "ANSI $i on $surface", fg, bg, TEXT) }
+    }
+    c.ansiWash.forEachIndexed { w, wash ->
+      for ((text, fg) in logInks) if (text != "onErrorContainer") check(theme, "$text on ANSI background $w", fg, wash, TEXT)
+    }
     check(theme, "onSurface on technical details", s.onSurface, s.surfaceContainerLowest, TEXT)
     // The tonal button of an expanded notice.
     check(theme, "onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, TEXT)
@@ -123,7 +134,15 @@ class ContrastTest {
   }
 
   @Test
-  fun darkPairsAreReadable() = check("dark", DarkScheme, DarkColors)
+  fun anAnsiBackgroundIsAWash() {
+    for ((theme, c, s) in listOf(Triple("light", LightColors, LightScheme), Triple("dark", DarkColors, DarkScheme))) {
+      // Faint, as a notice's wash is: a code never outshouts the fill of what Lookout flags.
+      for (wash in c.ansiWash) assertTrue("$theme: an ANSI background is faint", ratio(wash, s.surfaceContainerLowest) < 1.35)
+    }
+  }
+
+  @Test
+  fun darkPairsAreReadable()= check("dark", DarkScheme, DarkColors)
 
   @Test
   fun lightPairsAreReadable() = check("light", LightScheme, LightColors)

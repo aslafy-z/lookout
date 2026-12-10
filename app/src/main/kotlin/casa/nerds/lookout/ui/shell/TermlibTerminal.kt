@@ -170,19 +170,9 @@ internal class TermlibTerminal : Terminal {
 internal fun clipboardText(context: Context): String? =
   context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.takeIf { it.isNotEmpty() }
 
-/** Where the palettes keep their green among the series colors. */
-private const val GREEN_SERIES = 4
-
 /**
- * The 16 ANSI colors from the theme, so program output stays readable in light and dark: black
- * and white are the faintest and the plainest text, the hues are the ones the app already gives
- * a meaning (green is the green of the series colors), and the bright half repeats them with the
- * strongest text as bright white.
+ * The theme's 16 ANSI colors ([LookoutColors.ansi]), the ones a log shows, but for black: a shell
+ * paints it as a background too, so it is the hairline gray, not the faint text.
  */
-private fun ansiPalette(scheme: ColorScheme, colors: LookoutColors): IntArray {
-  val green = colors.series.getOrElse(GREEN_SERIES) { colors.healthOk }
-  val hues = listOf(scheme.error, green, colors.healthWarn, scheme.primary, scheme.tertiary, colors.healthOk)
-  val normal = listOf(scheme.outlineVariant) + hues + scheme.onSurfaceVariant
-  val bright = listOf(scheme.outline) + hues + scheme.onSurface
-  return (normal + bright).map { it.toArgb() }.toIntArray()
-}
+private fun ansiPalette(scheme: ColorScheme, colors: LookoutColors): IntArray =
+  colors.ansi.mapIndexed { i, color -> if (i == 0) scheme.outlineVariant else color }.map { it.toArgb() }.toIntArray()

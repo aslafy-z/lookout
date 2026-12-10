@@ -92,7 +92,7 @@ fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
 @Composable
 private fun VeleroLog(file: VeleroFile, fetched: VeleroFetched, modifier: Modifier, head: (@Composable () -> Unit)? = null) {
   var filter by rememberSaveable { mutableStateOf("") }
-  val lines by produceState(emptyList<LogLine>(), fetched) { value = withContext(Dispatchers.Default) { fetched.text.lineSequence().filter { it.isNotBlank() }.map { LogLine(null, it) }.toList() } }
+  val lines by produceState(emptyList<LogLine>(), fetched) { value = withContext(Dispatchers.Default) { fetched.text.lineSequence().filter { it.isNotBlank() }.map(LogLine::plain).toList() } }
   Column(modifier) {
     if (fetched.cut) Text(stringResource(R.string.velero_file_cut), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     LogPane(

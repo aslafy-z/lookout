@@ -129,9 +129,24 @@ Not colors of the interface:
 
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
+  It shows only as the magenta a log line or the shell asks for.
 - `series` colors tell the pods of a merged log apart, or the containers
-  of a pod's log, and mean nothing else. The terminal has the sixteen
-  colors a shell expects.
+  of a pod's log, and mean nothing else. A colored log's blue, violet and
+  green repeat three of them: the tag of a line, in its own column, tells
+  its pod or container.
+- A log line and the terminal show the sixteen colors a program asks for,
+  from `ansi`: the fail, warn, OK and green hues, the two layer hues, and
+  the grays of text (black and bright black the faint text, white the
+  second, bright white the strongest), each readable on the log, on the
+  tint of a line that just came and on an error line (`ContrastTest`).
+  The bright half repeats the hues of the normal one. The terminal draws
+  black as the hairline gray, since a shell paints it as a background. In
+  a log, 256 and 24-bit colors take the nearest of the sixteen (`Ansi`,
+  `ui/logs/Ansi.kt`); a background is a faint wash (`ansiWash`, 12 % over
+  the log), never a fill, and an error line drops it for its own fill.
+  Bold is the semibold cut, italic and underline are drawn, and dim is the
+  faint text on a run with no color of its own. "Colors from the log", in
+  the log's menu, turns them off for every log.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
@@ -702,7 +717,9 @@ reader reads one switch named by the row's text. A row that also opens a
 page (an integration with its view) opens it on a tap, behind a chevron,
 and its switch keeps its own tap target. A screen never puts a `Switch`
 next to a label itself: a switch that alone takes the tap misses the
-person who taps its words.
+person who taps its words. A setting inside a menu is a
+`DropdownMenuItem` with the `Switch` at its end, and the whole item turns
+it (the log's "Colors from the log").
 
 ### Sheets
 
@@ -1145,8 +1162,9 @@ What stays out of the bar:
   on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
-  every copy button, which sits next to what it copies (the log view's Share,
-  with Share and Save to…, sits next to its Copy).
+  every copy button, which sits next to what it copies (the log view's
+  menu, with Share…, Save to… and Colors from the log, sits next to its
+  Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its
