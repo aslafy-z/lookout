@@ -384,8 +384,10 @@ class LiveTail(
                 val replayed = resume.replayed
                 val lines = resume.settle()
                 if (lines.isEmpty()) return
-                if (!healthy) caughtUp += lines.size else if (reopened) cameLate(lines.size)
+                // Lines that open the log were never shown: none of them was written while away.
+                if (!resume.opening) if (!healthy) caughtUp += lines.size else if (reopened) cameLate(lines.size)
                 send(incoming, source, lines, before = if (replayed) listOf(LogMarker.line(source, LogMarker.Replayed, clock())) else emptyList())
+                if (resume.opening) _settled.value = true
               }
               val settling =
                 launch {
@@ -413,7 +415,11 @@ class LiveTail(
                   } else {
                     // The replay is over once its lines stop coming for a gap, or a while after its first line, however busy the source.
                     val (gap, most) = if (resume.opening) OPENING_GAP_MS to OPENING_HOLD_MS else SETTLE_MS to REPLAY_HOLD_MS
-                    if (hold == null) hold = launch { delay(most); pause?.cancel(); release() }
+                    if (hold == null) {
+                      // Lines are on their way: the log waits for them, though it stopped waiting for a stream quiet so far.
+                      if (resume.opening) _settled.value = false
+                      hold = launch { delay(most); pause?.cancel(); release() }
+                    }
                     pause?.cancel()
                     pause = launch { delay(gap); release(); hold?.cancel() }
                   }

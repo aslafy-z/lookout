@@ -1098,8 +1098,8 @@ newest end, then follows (`LogOpening`, `ui/logs/LogOpening.kt`): a pod's
 last 500 lines, fewer each when several pods or containers share the 2,000 a
 log keeps, read apart before its streams open; a Talos service's last 500
 lines and the kernel's whole buffer, which their streams replay first, held
-off screen until the replay is over (500 lines came, or none for 0.5 s, 10 s
-at most) and drawn in one batch. The skeleton stays until then: the log
+off screen until the replay is over (a service's 500 lines came, or none
+came for 0.5 s, 10 s at most) and drawn in one batch. The skeleton stays until then: the log
 never scrolls while its recent lines come in. Lines that come in a burst
 after are drawn in batches of 150 ms.
 

@@ -28,7 +28,7 @@ class LogOpeningTest {
   }
 
   @Test
-  fun aPodLogOpensOnABoundedReadThenFollowsFromItsLastLine() = runBlocking {
+  fun aPodLogReadIsBoundedAndItsStreamFollowsFromATime() = runBlocking {
     val server = FakeServer()
     server.dispatcher = { MockResponse.Builder().body("2026-12-10T10:00:01Z a\n").build() }
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)

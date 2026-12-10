@@ -1168,4 +1168,41 @@ class LiveTailTest {
     assertEquals(1, f.batches.size)
   }
 
+
+  /** A slow link: the replay starts after the log stopped waiting for a quiet stream. It waits again until the replay is drawn. */
+  @Test
+  fun aReplayStartingLateKeepsTheLogWaitingUntilItIsDrawn() = runTest {
+    val f = Fixture(this, t0, timed = false)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    advanceTimeBy(LiveTail.HEALTHY_MS + LiveTail.SETTLE_MS + 500)
+    assertTrue(f.tail.settled.value)
+    repeat(10) {
+      f.opens[0].send(plain("k$it"))
+      advanceTimeBy(100)
+    }
+    assertFalse("a log with its replay held waits for it", f.tail.settled.value)
+    advanceTimeBy(LiveTail.OPENING_GAP_MS + LiveTail.BATCH_MS + 50)
+    assertEquals(listOf((0 until 10).map { "k$it" }), f.batches.map { batch -> batch.map { it.text } })
+    assertTrue(f.tail.settled.value)
+  }
+
+  /** The screen left while the replay that opens the log was held: back, its lines open the log, none written while away. */
+  @Test
+  fun anOpeningReplayHeldWhenTheScreenLeftIsNotLinesWhileAway() = runTest {
+    val f = Fixture(this, t0, timed = false, replayLines = 500)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..200).forEach { f.opens[0].send(plain("$it")) }
+    runCurrent()
+    f.tail.stop()
+    runCurrent()
+    f.tail.reopen(all = true)
+    runCurrent()
+    (1..500).forEach { f.opens[1].send(plain("$it")) }
+    advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 50)
+    assertEquals((1..500).map { "$it" }, f.screen.map { it.text })
+    assertEquals(0, f.tail.reconnected.value?.away ?: 0)
+  }
+
 }
