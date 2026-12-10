@@ -79,7 +79,7 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
     BoxWithConstraints(Modifier.padding(horizontal = 2.dp)) {
       val density = LocalDensity.current
       // A word wider than its share of the row (a large font, a narrow window) widens its key before it is cut.
-      val needed = remember(labels, style, density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() + with(density) { KEY_GAP.roundToPx() } } }
+      val needed = remember(labels, style, density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() + with(density) { (KEY_GAP / 2).roundToPx() * 2 } } }
       val widths =
         remember(labels, needed, density, maxWidth) {
           val total = with(density) { maxWidth.roundToPx() }
@@ -170,7 +170,7 @@ private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Bo
     val style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
     BasicText(label, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * LEAST_LABEL, maxFontSize = style.fontSize))
     if (hint != null) {
-      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * HINT_SHARE) }, color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
+      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = style.fontSize * HINT_SHARE), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
     }
   }
 }
