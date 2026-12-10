@@ -94,13 +94,6 @@ fun restPick(shown: NavKey?, rows: List<NavKey>): NavKey? {
   return shown?.takeIf { it in open } ?: open.firstOrNull()
 }
 
-/**
- * Whether the page of [key] reads a Secret as it opens: a core Secret, and a Helm release, whose
- * page reads the Secret that stores it, however it was reached. Such a page waits for a tap.
- */
-fun readsSecret(key: NavKey): Boolean =
-  key is HelmReleaseKey || key is ObjectKey && ((key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key) is HelmReleaseKey)
-
 /** How long a page at rest stays after its list stopped naming it. */
 private const val REST_SETTLE_MS = 1_500L
 

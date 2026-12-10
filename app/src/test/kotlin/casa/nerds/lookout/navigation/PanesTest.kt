@@ -279,8 +279,9 @@ class PanesTest {
     assertEquals("a Secret is never read without a tap", deployment, restPick(null, listOf(secret, deployment)))
     assertEquals("nor a Helm release, whose page reads its Secret", deployment, restPick(null, listOf(HelmReleaseKey("shop", "web"), deployment)))
     val found = ObjectKey(Helm.KIND, "shop", "web", Helm.GROUP)
-    assertEquals("a Helm release found by Search opens its page", deployment, restPick(null, listOf(found, deployment)))
+    assertEquals("nor one found by Search, which opens the same page", deployment, restPick(null, listOf(found, deployment)))
     assertEquals("a release shown is not kept", deployment, restPick(HelmReleaseKey("shop", "web"), listOf(HelmReleaseKey("shop", "web"), deployment)))
+    assertFalse("the list of releases reads their labels only", readsSecret(ObjectKey(Helm.KIND, null, "web", Helm.GROUP)))
     assertEquals("a custom kind called Release is shown", ObjectKey("Release", "shop", "web", "example.com"), restPick(null, listOf(ObjectKey("Release", "shop", "web", "example.com"))))
   }
 
