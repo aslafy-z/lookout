@@ -48,4 +48,11 @@ class WorkloadPodsTest {
     assertNull(failed.refused)
     assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrNone { throw kotlinx.coroutines.CancellationException("left the page") } } }
   }
+
+  @Test
+  fun aPageWhosePodsAreAPartFailsWhenTheClusterRefusesTheCredentials() {
+    // Credentials refused, or none reached the API server: the page tells that, as a workload's does, not a namespace without pods.
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(401, "Unauthorized") } } }
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } } }
+  }
 }
