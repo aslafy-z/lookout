@@ -13,6 +13,8 @@ class LogView(
   val structured: Boolean,
   /** The key of the row of each line of [shown]: its id, which stays as lines come; a line there again gets one of its own. */
   val keys: List<Any> = keys(shown),
+  /** How each line of [shown] is drawn, with the lines around it. */
+  val looks: List<LineLook> = List(shown.size) { LineLook() },
 ) {
   companion object {
     val EMPTY = LogView(emptyList(), emptyList(), 0, false)
@@ -31,13 +33,18 @@ class LogView(
 /**
  * Works out the [LogView] of a log off the main thread. A line is read apart once and kept while
  * it stays in the log, so a followed log costs its new lines only, however long it is. One
- * reader serves one pane; its calls run one at a time.
+ * reader serves one pane; its calls run one at a time. Its lines run by source as [runKey] tells
+ * them apart ([LineLooks]).
  */
 class LogReader {
   private var read = IdentityHashMap<LogLine, LogLine>()
 
+  /** What each line shows of itself ([LineLooks]), for [lookFilter]. */
+  private var looked = IdentityHashMap<LogLine, LineLook>()
+  private var lookFilter = ""
+
   @Synchronized
-  fun view(lines: List<LogLine>, filter: String, raw: Boolean, errorsOnly: Boolean): LogView {
+  fun view(lines: List<LogLine>, filter: String, raw: Boolean, errorsOnly: Boolean, runKey: ((LogLine) -> Any?)? = null): LogView {
     val kept = IdentityHashMap<LogLine, LogLine>(lines.size * 2)
     for (line in lines) kept[line] = read[line] ?: StructuredLog.apply(line)
     read = kept
@@ -47,7 +54,13 @@ class LogReader {
     val matching = LogLine.filter(readable, filter)
     val errors = matching.count { it.isError }
     val shown = if (errorsOnly) matching.filter { it.isError } else matching
-    return LogView(lines, shown, errors, structured)
+    // What a line shows of itself is kept while the filter is the same.
+    if (filter != lookFilter) looked = IdentityHashMap()
+    lookFilter = filter
+    val looks = LineLooks.of(shown, filter, runKey, looked)
+    // Only the lines still in the log are kept.
+    if (looked.size > shown.size * 2) looked = IdentityHashMap<LogLine, LineLook>().also { kept -> shown.forEach { l -> looked[l]?.let { kept[l] = it } } }
+    return LogView(lines, shown, errors, structured, looks = looks)
   }
 
   private companion object {

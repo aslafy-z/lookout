@@ -234,8 +234,8 @@ class UiGuardTest {
       listOf(
         Kept("ui/now/NowScreen.kt", UiRule.FILL, "errorContainer", "The failing card is \"what Now puts first\" (Color, rule 7): a group, a card and its header.", count = 3),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.FILL, "errorContainer", "\"`healthOkContainer` and `errorContainer` mark the added and the removed lines in the diff of a change\" (Color)."),
-        Kept("ui/logs/LogPane.kt", UiRule.FILL, "errorContainer", "\"an error line drops it for its own fill\" (Color, the colors of a log)."),
         Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "if (s.bold) FontWeight.SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color).", count = 2),
+        Kept("ui/logs/LogLines.kt", UiRule.FONT_WEIGHT, "LevelTone.ERROR -> SpanStyle(color = p.healthFail, fontWeight = FontWeight.SemiBold)", "\"an error red in the semibold cut\" (Color, the level words of a log).", count = 2),
         Kept("ui/objects/YamlEditor.kt", UiRule.FILL, "errorContainer", "\"What is wrong with the text shows in one line above the row\": the editor's banner, and the line it names.", count = 2),
         Kept("ui/shell/TerminalKeysRow.kt", UiRule.FONT_SIZE, "HINT_SHARE", "\"a key of the terminal's row shows its second meaning at three quarters of its label's slot\" (Type)."),
         Kept("ui/objects/ObjectScreen.kt", UiRule.FONT_SIZE, "maxFontSize = value.fontSize", "\"a tile shrinks a value that does not fit\" (Type); it starts from its slot."),

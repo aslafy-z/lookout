@@ -43,8 +43,14 @@ internal class Palette(
   val onHealthWarnContainer: Color,
   val healthFailContainer: Color,
   val onHealthFailContainer: Color,
-  /** Tells series apart (pods in merged logs, containers in a pod's log) without borrowing a health meaning. */
+  /**
+   * Tells series apart (pods in merged logs, containers in a pod's log) without borrowing a
+   * health meaning, in an order that keeps the first ones furthest apart: blue, olive, magenta,
+   * teal-green, violet, plum.
+   */
   val series: List<Color>,
+  /** The green a log line or the shell asks for (ANSI green). */
+  val ansiGreen: Color,
 )
 
 internal val DarkPalette =
@@ -80,7 +86,8 @@ internal val DarkPalette =
     onHealthWarnContainer = Color(0xFFFFE0A3),
     healthFailContainer = Color(0xFF3A2018),
     onHealthFailContainer = Color(0xFFFFD6C5),
-    series = listOf(Color(0xFF8AB4FF), Color(0xFFB69CFF), Color(0xFFE6C79C), Color(0xFFF2A0C8), Color(0xFFA8D88A), Color(0xFFC8CED4)),
+    series = listOf(Color(0xFF8AB4FF), Color(0xFFD8D860), Color(0xFFF878B0), Color(0xFF90E0A0), Color(0xFFC0A0FF), Color(0xFFF0C0F8)),
+    ansiGreen = Color(0xFFA8D88A),
   )
 
 internal val LightPalette =
@@ -116,5 +123,7 @@ internal val LightPalette =
     onHealthWarnContainer = Color(0xFF523400),
     healthFailContainer = Color(0xFFFFDACB),
     onHealthFailContainer = Color(0xFF5C1A00),
-    series = listOf(Color(0xFF1F52C0), Color(0xFF5F3DC4), Color(0xFF7D5A1E), Color(0xFFA62B6E), Color(0xFF33691E), Color(0xFF4F5760)),
+    // Olive and teal-green a step darker than drawn in the study, for 4.5:1 on an error line's wash.
+    series = listOf(Color(0xFF1F52C0), Color(0xFF5A6800), Color(0xFFB0186A), Color(0xFF006C54), Color(0xFF7A3DC4), Color(0xFF8A5070)),
+    ansiGreen = Color(0xFF33691E),
   )

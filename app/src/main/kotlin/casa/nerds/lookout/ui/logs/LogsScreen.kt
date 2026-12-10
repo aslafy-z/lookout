@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.kube.ContainerRole
+
 import kotlinx.coroutines.delay
 import java.time.Instant
 import androidx.compose.runtime.produceState
@@ -170,6 +172,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
               color = { l -> if (byPod) podColor(shownPods.indexOf(l.source)) else podColor(state.containers.indexOfFirst { it.name == l.container }) },
               pods = byPod,
               containers = byContainer,
+              sidecar = { l -> state.containers.firstOrNull { it.name == l.container }?.role == ContainerRole.SIDECAR || l.container in MESH_PROXIES },
             )
         },
       modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
@@ -215,6 +218,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     )
   }
 }
+
+/** The proxies a service mesh adds to each pod as a regular container: sidecars, though Kubernetes does not mark them so. */
+private val MESH_PROXIES = setOf("istio-proxy", "linkerd-proxy")
 
 /** The share of a pane's title row the selector may take: the name keeps the rest. */
 private const val PANE_PICKER_SHARE = 0.6f
