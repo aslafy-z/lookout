@@ -933,7 +933,9 @@ editor names them for the person to set.
   (the sentence centered on Retry, the glyph on its first line, Details
   under both so that unfolding it moves neither):
   amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when who asks is refused or not trusted. A row of a list
+  (`FAILING`) when the credentials are refused or not trusted, and gray
+  with See access when a role may not read it (a fact of the credentials,
+  not a fault). A row of a list
   keeps its one plain sentence (rule 6). The answer of a write, a field
   that does not validate and a refusal of a gate are not failed reads and
   keep their own lines. See "Notices" for the tones, the words and the
