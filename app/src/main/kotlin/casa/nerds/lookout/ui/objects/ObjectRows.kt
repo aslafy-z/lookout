@@ -191,12 +191,20 @@ internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
 
 /**
  * An address of a Service: ready or not, the pod behind it and the address under it. A tap opens
- * the pod; an address without one is data to select, told once.
+ * the pod; an address without one is data to select, told once, on one line in the middle of the
+ * row.
  */
 @Composable
 internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> Unit) {
   val target = e.pod?.let { ObjectKey("Pod", namespace, it) }
-  ListRow(onClick = { target?.let(navigate) }, enabled = target != null, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) }) {
+  ListRow(
+    onClick = { target?.let(navigate) },
+    enabled = target != null,
+    modifier = Modifier.bleed(),
+    edge = BLEED,
+    verticalAlignment = if (target != null) Alignment.Top else Alignment.CenterVertically,
+    leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) },
+  ) {
     if (target != null) NameLine(e.pod.orEmpty()) { OpensChevron() }
     else Selectable { Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     if (e.pod != null) Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

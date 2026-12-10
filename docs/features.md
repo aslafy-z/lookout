@@ -1354,7 +1354,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster in use, which then shows the section. The "Talos resources,
   every machine" chip of Search and Machines, and the Talos lines of
   Machines, show only once a talosconfig is paired. That page has three parts:
-  - the state, on a card in the machine color: "Paired" or "Not paired",
+  - the state, on a plain card: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
     with or without a talosconfig) and, not paired, what a talosconfig adds.
