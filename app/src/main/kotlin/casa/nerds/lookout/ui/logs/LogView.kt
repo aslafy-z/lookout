@@ -16,6 +16,9 @@ class LogView(
   /** How each line of [shown] is drawn, with the lines around it. */
   val looks: List<LineLook> = List(shown.size) { LineLook() },
 ) {
+  /** The index in [shown] of the line of each row key, worked out with the view, off the main thread. */
+  val rows: Map<Any, Int> = HashMap<Any, Int>(keys.size * 2).also { m -> keys.forEachIndexed { i, k -> m[k] = i } }
+
   companion object {
     val EMPTY = LogView(emptyList(), emptyList(), 0, false)
 
