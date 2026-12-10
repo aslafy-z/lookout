@@ -265,8 +265,8 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
   }
 }
 
-/** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
-data class ClaimVolume(val name: String?, val users: List<VolumeUser>)
+/** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it: null when the credentials may not list them. */
+data class ClaimVolume(val name: String?, val users: List<VolumeUser>?)
 
 sealed interface ObjectUiState {
   data object Loading : ObjectUiState
@@ -581,7 +581,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val storageClass = if (name.isNullOrEmpty()) null else runCatching { client.raw("/apis/storage.k8s.io/v1/storageclasses/" + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull()
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
-    val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
+    val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
     // A NodePool lists its NodeClaims; a node made by Karpenter links its NodeClaim, found among those of its NodePool.
     val claimList =
       async {
@@ -747,7 +747,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val users = read?.pods.orEmpty().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
         users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
         page = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
-        volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users))
+        volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
         headline = page.stats.first().value
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
       }

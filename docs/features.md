@@ -1655,7 +1655,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   credentials may not list the pods in its namespace. So do the pages
   whose pods are a part of them: a Namespace (without its figures of pods
   ready, failing and objects), a PersistentVolumeClaim (under Mounted by,
-  without its count of pods that mount it), a VerticalPodAutoscaler
+  without its count of pods that mount it; its Files says why it cannot
+  find the machine that holds them), a VerticalPodAutoscaler
   (whose containers then show no requests of running pods), and a
   Prometheus, PrometheusAgent, Alertmanager or ThanosRuler of the
   Prometheus operator and a VMAlertmanager.
