@@ -134,21 +134,20 @@ fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
 
 /**
  * The turn-down of a drain whose [left] pods are all held by PodDisruptionBudgets: which ones,
- * that nothing broke, and when draining again passes, with the API server's words as the
- * details. A budget the plan did not name (made since) is not named.
+ * and when draining again passes, with the API server's words as the details. A budget is named
+ * by its namespace and name (budgets are namespaced); one no pod's plan names (made since the
+ * plan) is not named.
  */
 private fun DrainState.held(node: String, left: List<DrainPod>): DrainOutcome {
-  val names = left.flatMap { it.blockedBy }.distinct()
-  val one = names.singleOrNull()?.takeIf { left.all { p -> p.blockedBy.isNotEmpty() } }
-  val count = plural(R.plurals.drain_pods_on, left.size, left.size)
+  val named = left.flatMap { p -> p.budgets.map { Ref("PodDisruptionBudget", p.namespace, it, "policy") } }.distinct()
+  val budget = named.singleOrNull()?.takeIf { left.all { p -> p.budgets.isNotEmpty() } }
+  val count = plural(R.plurals.drain_pods_held, left.size, left.size)
   val body =
     when {
-      one != null -> txt(R.string.drain_held_body_one, node, count, one)
-      names.isEmpty() -> txt(R.string.drain_held_body_unnamed, node, count)
-      else -> txt(R.string.drain_held_body_many, node, count, names.joinToString())
+      budget != null -> txt(R.string.drain_held_body_one, node, count, budget.name)
+      named.isEmpty() -> txt(R.string.drain_held_body_unnamed, node, count)
+      else -> txt(R.string.drain_held_body_many, node, count, named.joinToString { it.name })
     }
-  // The namespace of a budget is its pods'.
-  val budget = one?.let { Ref("PodDisruptionBudget", left.first().namespace, it, "policy") }
   val notice =
     Notice(
       Cause.REJECTED,

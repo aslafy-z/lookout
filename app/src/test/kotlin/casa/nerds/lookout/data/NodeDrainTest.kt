@@ -373,7 +373,7 @@ class NodeDrainTest {
     assertEquals(Tone.CAUTION, n.tone)
     assertEquals(Recovery.RETRY, n.recovery)
     assertEquals("Drain held by a PodDisruptionBudget", n.title.en())
-    assertEquals("n1 stays cordoned with 1 pod on it: PodDisruptionBudget api-pdb allows no disruption now. Nothing broke. Drain again once it allows one, when more replicas are ready or the budget is looser.", n.body?.en())
+    assertEquals("n1 stays cordoned; 1 pod could not be evicted: PodDisruptionBudget api-pdb allows no disruption now. Drain again once it allows a disruption, when more replicas are ready or the budget is looser.", n.body?.en())
     assertEquals("Cannot evict pod as it would violate the pod's disruption budget.", n.detail?.en())
     // Drain again, or open the one budget that holds it.
     assertEquals(listOf(Fix.RETRY, Fix.OPEN), n.fixes)
@@ -391,9 +391,51 @@ class NodeDrainTest {
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
     // web-1 is held by a budget the plan did not see: no name to give, nothing to open.
-    assertEquals("n1 stays cordoned with 2 pods on it: their PodDisruptionBudgets allow no disruption now (api-pdb). Nothing broke. Drain again once they allow one, when more replicas are ready or the budgets are looser.", outcome.notice.body?.en())
+    assertEquals("n1 stays cordoned; 2 pods could not be evicted: their PodDisruptionBudgets allow no disruption now (among them api-pdb). Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.", outcome.notice.body?.en())
     assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
     assertNull(outcome.budget)
+  }
+
+  @Test
+  fun aBudgetThatAllowedOneDisruptionIsNamedOnceItHoldsTheNext() = runTest {
+    // web-pdb allowed one eviction at plan time: it is not in blockedBy, yet it is what holds web-2 after web-1 went.
+    val web2 = DrainPod("shop", "web-2", "u-web2", "ReplicaSet web", DrainFate.EVICT, budgets = listOf("web-pdb"))
+    plan = DrainPlan("n1", cordoned = false, listOf(web.copy(budgets = listOf("web-pdb")), web2))
+    refuse["u-web2"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
+    assertEquals(Ref("PodDisruptionBudget", "shop", "web-pdb", "policy"), outcome.budget)
+  }
+
+  @Test
+  fun budgetsOfOneNameInTwoNamespacesAreTwo() = runTest {
+    val shop = DrainPod("shop", "a", "u-a", "ReplicaSet a", DrainFate.EVICT, blockedBy = listOf("pdb"))
+    val blog = DrainPod("blog", "b", "u-b", "ReplicaSet b", DrainFate.EVICT, blockedBy = listOf("pdb"))
+    plan = DrainPlan("n1", cordoned = false, listOf(shop, blog))
+    refuse["u-a"] = 429
+    refuse["u-b"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
+    // Neither is opened for the other.
+    assertNull(outcome.budget)
+    assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
+  }
+
+  @Test
+  fun heldPodsWithAFailureThatStoppedTheRunOrPodsStillStoppingAreNotATurnDown() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainOutcome.Kind.PARTIAL, d.state.value.outcome(withBare = false, said = "connection reset").kind)
+    val stopping = d.state.value.copy(pods = d.state.value.pods + ("u-web" to PodDrain(DrainStep.LEAVING)))
+    assertEquals(DrainOutcome.Kind.PARTIAL, stopping.outcome(withBare = false, said = null).kind)
   }
 
   @Test

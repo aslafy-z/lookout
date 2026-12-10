@@ -142,7 +142,9 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
-          DrainBlock(state, withBare, { withBare = it }, started, running) { uid ->
+          // Once the drain ended held, its notice under the plan says why and retries: the rows keep their budget line.
+          val heldTold = started && !running && !stopped && state.outcome(withBare, error).kind == DrainOutcome.Kind.HELD
+          DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->
             drain.retry(uid)
             if (!running) go()
           }
@@ -200,10 +202,11 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
 /**
  * The plan of a drain and, once [started], how far each pod is: the cordon, the pods to evict,
  * the ones without a controller with the choice [withBare] to evict them too, and the ones left
- * on the node. [onRetry] asks again for a pod the API server held or refused.
+ * on the node. [onRetry] asks again for a pod the API server held or refused. With [heldTold],
+ * a notice says what holds the drain: a held pod's row keeps its budget, not the server's words.
  */
 @Composable
-fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Unit, started: Boolean, running: Boolean, onRetry: (String) -> Unit) {
+fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Unit, started: Boolean, running: Boolean, heldTold: Boolean = false, onRetry: (String) -> Unit) {
   val plan = state.plan
   if (plan == null) {
     Reading(stringResource(R.string.drain_reading))
@@ -227,12 +230,12 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
     Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall)
     if (evict.isEmpty()) Text(stringResource(R.string.drain_evict_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    evict.forEach { PodRow(it, state, started, running, onRetry) }
+    evict.forEach { PodRow(it, state, started, running, heldTold, onRetry) }
     if (bare.isNotEmpty()) {
       Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
-      bare.forEach { if (withBare) PodRow(it, state, started, running, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+      bare.forEach { if (withBare) PodRow(it, state, started, running, heldTold, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
       Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
@@ -258,7 +261,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
 
 /** One pod of a drain: its name, what owns it, what is lost with it, what holds it, and how far its eviction is. */
 @Composable
-private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: Boolean, onRetry: (String) -> Unit) {
+private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: Boolean, heldTold: Boolean, onRetry: (String) -> Unit) {
   val check = state.checks[pod.uid]
   val progress = state.pods[pod.uid]
   val step = progress?.step ?: DrainStep.WAITING
@@ -279,12 +282,14 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       // What held it at the time of the plan says nothing of a pod that has left.
-      // A budget that holds a pod is a reason, not a fault: the glyph carries the warning.
-      if (pod.blockedBy.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, pod.blockedBy.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
+      // selects it may be the one (one that allowed a disruption may have given it to another pod).
+      val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
+      if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
         if (check != null && !check.ok) Text(stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else {
+      } else if (!(heldTold && step == DrainStep.BLOCKED)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
             when (step) {

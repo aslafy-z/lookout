@@ -1248,12 +1248,15 @@ it a list of `PageAction` and never lays out action buttons itself.
   of what was asked (a drain with pods left, some refused), a red one when
   it failed. A drain whose pods left on the node are all held by a
   PodDisruptionBudget was turned down, not failed: an amber "Drain held by a
-  PodDisruptionBudget" with the rejected icon, which budget, that nothing
-  broke and when draining again passes, the API server's words under
-  Technical details, Retry (Drain again) and Open the budget when one budget
-  holds them all. Its sheet tells it the same way, with Retry for the held
-  pods, and a held pod's lines stay in the secondary color: its glyph
-  carries the warning. The line of
+  PodDisruptionBudget" with the rejected icon, how many pods could not be
+  evicted, which budget (by namespace and name, any that selects the pod)
+  and when draining again passes, the API server's words under Technical
+  details, Retry (Drain again) and Open the budget when one budget holds
+  them all; before a Talos reboot it says the reboot was not sent and has
+  no Retry. Its sheet ends on the same notice, with Retry for the held
+  pods; a held pod's row keeps its budget line, in the secondary color (its
+  glyph carries the warning), and leaves the server's words and its own
+  Retry to the notice. The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
