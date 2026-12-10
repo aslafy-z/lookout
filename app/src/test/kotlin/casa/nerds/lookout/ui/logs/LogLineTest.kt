@@ -15,6 +15,41 @@ class LogLineTest {
   @Before fun utc() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
 
   @Test
+  fun aZapLineWithoutTheApiTimestampKeepsItsStartAndItsTime() {
+    val day = java.time.LocalDate.of(2026, 12, 4)
+    // zap's console encoder: the time, the level, the logger and the message, a tab between each.
+    val l = LogLine.parse("2026-12-04T10:00:05.123Z\tINFO\tcontroller\tstarted worker 3", zone = java.time.ZoneOffset.UTC, today = day)
+    assertEquals("10:00:05", l.time)
+    assertEquals(Instant.parse("2026-12-04T10:00:05.123Z"), l.instant)
+    assertEquals("INFO\tcontroller\tstarted worker 3", l.text)
+    // A line with no space at all, and zap's offset without a colon.
+    val offset = LogLine.parse("2026-12-04T11:00:05.123+0100\tWARN\tcontroller\tslow", zone = java.time.ZoneOffset.UTC, today = day)
+    assertEquals("10:00:05", offset.time)
+    assertEquals(Instant.parse("2026-12-04T10:00:05.123Z"), offset.instant)
+    assertEquals("WARN\tcontroller\tslow", offset.text)
+  }
+
+  @Test
+  fun aZapLineReadApartTellsItsLevel() {
+    val day = java.time.LocalDate.of(2026, 12, 4)
+    val info = StructuredLog.apply(LogLine.parse("2026-12-04T10:00:05.123Z\tINFO\tcontroller\tstarted worker 3", zone = java.time.ZoneOffset.UTC, today = day))
+    assertEquals("INFO", info.level)
+    assertEquals("controller\tstarted worker 3", info.text)
+    assertEquals(false, info.severe)
+    val failed = StructuredLog.apply(LogLine.parse("2026-12-04T10:00:05.123Z\tDPANIC\tcontroller\tlost the lease", zone = java.time.ZoneOffset.UTC, today = day))
+    assertEquals("DPANIC", failed.level)
+    assertTrue(failed.severe)
+    // After the API's timestamp, zap's own goes too: the time column has the API's.
+    val api = LogLine.parse("2026-12-04T10:00:05.200000000Z 2026-12-04T10:00:05.123Z\tWARN\tcontroller\tslow", zone = java.time.ZoneOffset.UTC, today = day)
+    assertEquals("2026-12-04T10:00:05.123Z\tWARN\tcontroller\tslow", api.text)
+    val apart = StructuredLog.apply(api)
+    assertEquals("WARN", apart.level)
+    assertEquals("controller\tslow", apart.text)
+    // A tab in a plain line is no level.
+    assertEquals("INFORMATION\tsomething", StructuredLog.apply(LogLine.parse("INFORMATION\tsomething")).text)
+  }
+
+  @Test
   fun parsesTheTimestampTheApiAdds() {
     val l = LogLine.parse("2026-12-04T17:46:54.271705141Z started", "web-1", java.time.ZoneOffset.UTC, java.time.LocalDate.of(2026, 12, 4))
     assertEquals("17:46:54", l.time)

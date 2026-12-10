@@ -379,7 +379,7 @@ Each line opens on its detail. The full description of every screen is in
   on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time, every container of
   each with All containers) and Talos services, with follow, filter,
-  structured JSON or logfmt lines, and the colors of colored loggers in the
+  structured JSON, logfmt and zap console lines, and the colors of colored loggers in the
   theme's own. A log links to its workload and to the Argo CD app, Flux
   object or Helm release that owns it, as an object's page does from its
   owner banner.

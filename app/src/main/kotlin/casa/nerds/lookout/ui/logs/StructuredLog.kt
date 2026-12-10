@@ -20,7 +20,7 @@ data class Structured(val level: String?, val message: String?, val fields: List
   }
 }
 
-/** Reads JSON and logfmt log lines, the two structured formats most services write. */
+/** Reads JSON and logfmt log lines, the two structured formats most services write, and the level of zap's console lines. */
 object StructuredLog {
   private val json = Json { isLenient = true }
   private val LEVEL = listOf("level", "lvl", "severity", "levelname", "log.level", "loglevel")
@@ -28,9 +28,16 @@ object StructuredLog {
   // The time column already shows when the line was written.
   private val TIME = setOf("ts", "time", "timestamp", "@timestamp", "t", "date")
   private val SKIP = LEVEL.toSet() + MESSAGE + TIME
+  /**
+   * A line of zap's console encoder, the time it starts with already in the time column: its
+   * level, then the logger, the caller and the message, a tab between each. Its own time stays
+   * at its start after the API's.
+   */
+  private val CONSOLE = Regex("""^(?:\d{4}-\d\d-\d\dT[^\t ]+\t)?(?i:(debug|info|warn|error|dpanic|panic|fatal))\t(.*)$""")
   private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
 
   fun parse(text: String): Structured? {
+    CONSOLE.matchEntire(text)?.let { m -> return Structured(m.groupValues[1], m.groupValues[2], emptyList()) }
     val t = text.trim()
     return if (t.startsWith("{") && t.endsWith("}")) fromJson(t) else fromLogfmt(t)
   }
