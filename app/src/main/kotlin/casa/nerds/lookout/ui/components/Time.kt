@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import casa.nerds.lookout.R
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.produceState
@@ -70,6 +71,30 @@ fun clockOf(then: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault(), 
 }
 
 private const val WEEK = 7L
+
+/**
+ * A day in the words of [clockOf], without its clock: "today", "yesterday", "Tue" within the
+ * week, "3 Dec" within the year, "3 Dec 2025" before it. A day ahead of [today] is told by its date.
+ */
+fun dayOf(day: LocalDate, today: LocalDate, locale: Locale = Locale.getDefault()): Txt {
+  fun f(pattern: String) = DateTimeFormatter.ofPattern(pattern, locale).format(day)
+  return when {
+    day == today -> txt(R.string.day_today)
+    day == today.minusDays(1) -> txt(R.string.day_yesterday)
+    day.isBefore(today) && day.isAfter(today.minusDays(WEEK)) -> raw(f("EEE"))
+    day.year == today.year -> raw(f("d MMM"))
+    else -> raw(f("d MMM yyyy"))
+  }
+}
+
+/** Today on the device's clock, read again each minute while the caller is composed: it changes at midnight only. */
+@Composable
+fun rememberToday(zone: ZoneId = ZoneId.systemDefault()): LocalDate = produceState(LocalDate.now(zone), zone) {
+  while (true) {
+    delay(60_000)
+    value = LocalDate.now(zone)
+  }
+}.value
 
 private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 

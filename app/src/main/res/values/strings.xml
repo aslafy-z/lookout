@@ -311,6 +311,8 @@
     <string name="notice_action_failed">Failed</string>
     <string name="notice_action_partial">Partly done</string>
     <string name="clock_yesterday">yesterday %1$s</string>
+    <string name="day_today">today</string>
+    <string name="day_yesterday">yesterday</string>
     <string name="read_offline">This device is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>

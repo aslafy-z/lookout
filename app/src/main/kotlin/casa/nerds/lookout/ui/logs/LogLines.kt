@@ -65,7 +65,10 @@ import android.content.ClipData
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
+import casa.nerds.lookout.ui.components.dayOf
 import casa.nerds.lookout.ui.components.drawFailGlyph
+import casa.nerds.lookout.ui.components.text
+import java.time.LocalDate
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.collectLatest
@@ -74,8 +77,9 @@ import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * The room of a log's lines at this width and font: [charPx] a Mono character, [rowChars]
- * characters a row. With [full], every line shows its full time; else its second (`:03`) under
- * a rule of its minute. [timeChars] is the time column, 0 when no line has a time.
+ * characters a row. With [full], every line shows its clock (`08:14:03`) under a rule of its day
+ * where the day changes; else its second (`:03`) under a rule of its minute. [timeChars] is the
+ * time column, 0 when no line has a time.
  */
 internal class LineFrame(val charPx: Float, val rowChars: Int, val full: Boolean, val timeChars: Int) {
   /** The characters before a message: the time and a space. */
@@ -86,12 +90,12 @@ internal class LineFrame(val charPx: Float, val rowChars: Int, val full: Boolean
     when {
       timeChars == 0 -> ""
       line.time == null -> " ".repeat(timeChars)
-      full -> line.time.padEnd(timeChars)
+      full -> clockPart(line.time).padEnd(timeChars)
       else -> ":" + line.time.takeLast(2)
     }
 }
 
-/** The time column's characters: the longest of [longest] with the full time, else a second. */
+/** The time column's characters: the longest clock, [longest], with the full time, else a second. */
 internal fun timeColumnChars(full: Boolean, longest: Int): Int = if (longest == 0) 0 else if (full) longest else SECOND_CHARS
 
 /** `:03`: a line's second, which its minute rule completes. */
@@ -116,8 +120,9 @@ private val DASH_GAP = 4.dp
 
 /**
  * One row of the log: a marker, or a line, under the rule of its minute when it is the first of
- * it and lines show their second. [opened] holds what the reader unfolded or folded, by line, so
- * it stays as lines come and rows scroll out of view.
+ * it and lines show their second, or of its day when it is the first of it and lines show their
+ * full time ([dayRuled], against [today]). [opened] holds what the reader unfolded or folded, by
+ * line, so it stays as lines come and rows scroll out of view.
  */
 @Composable
 internal fun LogRow(
@@ -130,17 +135,20 @@ internal fun LogRow(
   colors: Boolean,
   opened: SnapshotStateMap<Long, Boolean>,
   onRestart: ((String?, String?) -> Unit)?,
+  today: LocalDate,
   keepTop: (Int) -> Unit = {},
 ) {
   val rule = ruled(frame, look, line)
+  val dayRule = dayRuled(frame, look, today)
   Column(Modifier.fillMaxWidth()) {
     if (rule) line.time?.let { MinuteRule(LineLooks.minuteOf(it), null, null) }
+    if (dayRule) look.day?.let { MinuteRule(dayOf(it, today).text(), null, null) }
     val marker = line.marker
-    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule, keepTop)
+    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule || dayRule, keepTop)
   }
 }
 
-/** A rule that names the minute of the lines under it, and the source of the top line when it is pinned over them. */
+/** A rule that names the minute or the day of the lines under it, and the source of the top line when it is pinned over them. */
 @Composable
 internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier: Modifier = Modifier) {
   NotSelectable {
@@ -153,12 +161,13 @@ internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier:
 }
 
 /**
- * The rule of the top line's minute and source, pinned over the lines while older ones are above
- * them: the minute and who wrote the top line stay on screen. [byKey] finds the line of a row of
- * the list by its key, which stays right while a batch of lines and the layout are out of step.
+ * The rule of the top line's minute or day, [name] (none when null), and its source, pinned over
+ * the lines while older ones are above them: when and who wrote the top line stay on screen.
+ * [byKey] finds the line of a row of the list by its key, which stays right while a batch of
+ * lines and the layout are out of step.
  */
 @Composable
-internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?) {
+internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?, name: @Composable (LogLine) -> String?) {
   val under = pinnedRuleHeight()
   val top by
     remember(list, byKey) {
@@ -170,10 +179,11 @@ internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: 
       }
     }
   val line = top ?: return
+  val named = name(line) ?: return
   val label = sources?.label?.invoke(line)
   val color = if (label != null) sources.color(line) else null
   Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-    MinuteRule(LineLooks.minuteOf(line.time!!), label, color, Modifier.padding(bottom = 4.dp))
+    MinuteRule(named, label, color, Modifier.padding(bottom = 4.dp))
     // Where the lines are cut under it, so a row sliced there reads as cut on purpose.
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
   }

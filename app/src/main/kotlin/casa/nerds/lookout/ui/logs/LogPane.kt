@@ -97,6 +97,9 @@ import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.DockActions
+import casa.nerds.lookout.ui.components.dayOf
+import casa.nerds.lookout.ui.components.rememberToday
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -213,6 +216,9 @@ fun LogPane(
   val newestFirst = shown.asReversed()
   val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
   val longestTime = remember(shown) { timeChars(shown) }
+  // The day rules and the pinned rule name days against today, which changes at midnight.
+  val zone = remember { java.time.ZoneId.systemDefault() }
+  val today = rememberToday(zone)
   // With animations off (the system's "Remove animations"), arrivals get no tint.
   val motion = animationsOn()
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
@@ -460,7 +466,7 @@ fun LogPane(
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, keepTop) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, today, keepTop) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -475,8 +481,11 @@ fun LogPane(
             }
           }
           }
-          // Lines that show their second keep the minute of the top one, and its source, pinned over them.
-          if (!frame.full && frame.timeChars > 0) PinnedRule(list, remember(keys, shown) { keys.indices.associate { keys[it] to shown[it] } }, sources)
+          // Lines that show their second keep the minute of the top one, and its source, pinned over them; lines that show their full time keep its day when it is not today.
+          if (frame.timeChars > 0)
+            PinnedRule(list, remember(keys, shown) { keys.indices.associate { keys[it] to shown[it] } }, sources) { line ->
+              if (frame.full) pinnedDay(line, zone, today)?.let { dayOf(it, today).text() } else line.time?.let(LineLooks::minuteOf)
+            }
           }
       }
     }
@@ -555,8 +564,8 @@ private val SKELETON_WIDTHS = listOf(0.9f, 0.55f, 0.75f, 0.4f, 0.85f, 0.65f, 0.3
 /** The test tag of a log's lines, which a test scrolls. */
 const val LOG_LINES = "log_lines"
 
-/** The longest time of [lines], in characters: a clock, or a clock with its day. */
-internal fun timeChars(lines: List<LogLine>): Int = lines.maxOfOrNull { it.time?.length ?: 0 } ?: 0
+/** The longest clock of [lines], in characters: a line's day is told by a rule over it, not in the column. */
+internal fun timeChars(lines: List<LogLine>): Int = lines.maxOfOrNull { it.time?.let(::clockPart)?.length ?: 0 } ?: 0
 
 /** The width of one character of the lines' Mono type at this font scale. */
 @Composable

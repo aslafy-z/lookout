@@ -49,9 +49,10 @@ class LogBodyTest {
   }
 
   @Test
-  fun theTimeColumnFitsTheLongestTime() {
+  fun theTimeColumnFitsTheLongestClock() {
     assertEquals(0, timeChars(emptyList()))
     assertEquals(8, timeChars(listOf(LogLine("04:30:28", "a"), LogLine(null, "b"))))
-    assertEquals(14, timeChars(listOf(LogLine("04:30:28", "a"), LogLine("12-08 23:59:01", "b"))))
+    // The day of a line is told by a rule, not in the column.
+    assertEquals(8, timeChars(listOf(LogLine("04:30:28", "a"), LogLine("12-08 23:59:01", "b"))))
   }
 }

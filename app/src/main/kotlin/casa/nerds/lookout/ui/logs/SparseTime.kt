@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Whether a log's lines are sparse, so every line shows its full time and no minute rule: a
@@ -55,6 +57,15 @@ internal object SparseTime {
     return sparse(lines, window(lines.size, top), was = now)
   }
 }
+
+/**
+ * Whether a line shows under a rule of its day: where lines show their full time, the first line
+ * of each day, and the first line of the log when its day is not [today].
+ */
+internal fun dayRuled(frame: LineFrame, look: LineLook, today: LocalDate): Boolean = frame.full && frame.timeChars > 0 && look.day != null && (!look.firstDay || look.day != today)
+
+/** The day the pinned rule names over lines that show their full time: the top [line]'s, when it is not [today]. */
+internal fun pinnedDay(line: LogLine, zone: ZoneId, today: LocalDate): LocalDate? = line.instant?.atZone(zone)?.toLocalDate()?.takeIf { it != today }
 
 /** Whether [line] shows under a rule of its minute: the first line of it, where lines show their second. */
 internal fun ruled(frame: LineFrame, look: LineLook, line: LogLine): Boolean = !frame.full && look.newMinute && line.time != null && frame.timeChars > 0
