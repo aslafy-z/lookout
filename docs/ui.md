@@ -725,9 +725,9 @@ person who taps its words.
   gone since the page read it (a 404) is a gray note, "Not found" (another
   object the change needs is named in the server's words); a role that may
   not make it (a 403 that names a verb and a resource) is "Access denied"
-  in gray, while another 403 (a policy, a quota) is a turn-down, naming
-  what it may not do ("These credentials may not patch deployments/scale
-  in shop"); a send with no answer, or a link that broke with the request
+  in gray, naming what it may not do ("These credentials may not patch
+  deployments/scale in shop"), while another 403 (a policy, a quota) is a
+  turn-down; a send with no answer, or a link that broke with the request
   on its way, is "Change not confirmed", red, because it may or may not
   have been applied; a check with no answer is "Not checked", amber; a
   request that never left (no such name, nothing at the address) says
