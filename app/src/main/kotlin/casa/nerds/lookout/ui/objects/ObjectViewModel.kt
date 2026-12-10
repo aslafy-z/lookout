@@ -10,10 +10,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.MetadataIndex
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
@@ -675,6 +675,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (selected != null && ns != null) {
           pods = ObjectLists.pods(selected)
           pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        }
+        // The Services in front of the pods are found by the labels of the template: they show with the pods refused too.
+        if ((selected != null || read?.refused != null) && ns != null) {
           podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           servicesAt = links.size
         }
@@ -740,7 +743,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
               // An empty selector picks every pod of the namespace.
               val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
-              val read = workloadPods.await() ?: if (everyPod) runCatching { WorkloadPods.read { client.listPods(ns).items } }.getOrNull() else null
+              val read = workloadPods.await() ?: if (everyPod) WorkloadPods.read { client.listPods(ns).items } else null
               podsRefused = read?.refused
               Budgets.page(raw, read?.pods.orEmpty())
             }

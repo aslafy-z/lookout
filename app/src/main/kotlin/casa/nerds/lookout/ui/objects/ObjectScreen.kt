@@ -616,7 +616,8 @@ private fun LazyListScope.kindOverview(
   }
   // Credentials that may read the workload but not its pods: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    item(key = "pods") { SectionTitle(stringResource(R.string.object_pods_unread)) }
+    // A budget lists the pods it covers under their own title.
+    item(key = "pods") { SectionTitle(stringResource(if (d.key.kind == "PodDisruptionBudget") R.string.list_pods_covered else R.string.object_pods_unread)) }
     item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, d.key.namespace.orEmpty())), fixes = clusterFixes(navigate, null)) }
   }
   d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->

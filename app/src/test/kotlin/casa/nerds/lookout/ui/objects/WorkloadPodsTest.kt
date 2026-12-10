@@ -32,4 +32,9 @@ class WorkloadPodsTest {
     // No credentials reached the API server: the page tells that, not a role.
     assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.read { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\"") } } }
   }
+
+  @Test
+  fun aCancelledReadStaysCancelled() {
+    assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.read { throw kotlinx.coroutines.CancellationException("left the page") } } }
+  }
 }
