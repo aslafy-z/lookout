@@ -101,7 +101,7 @@ object NowWidgetViews {
     if (savedAt == null) views.setViewVisibility(R.id.widget_age, View.GONE)
     else {
       // Content kept from before a read that failed carries the stale glyph of Now's strip, in the tone of the cause.
-      val title = single?.notice?.title?.resolve(res)
+      val title = single?.status?.resolve(res)
       views.setTextViewText(R.id.widget_age, if (title != null) res.getString(R.string.widget_as_of_trouble, asOf(savedAt), title) else res.getString(R.string.widget_as_of, asOf(savedAt)))
       val stale = model.clusters.filter { it.savedAt != null }.mapNotNull { it.notice?.tone }.maxOrNull()
       views.setTextViewCompoundDrawablesRelative(R.id.widget_age, stale?.let(::staleGlyph) ?: 0, 0, 0, 0)
@@ -109,11 +109,11 @@ object NowWidgetViews {
     // Several clusters say each one's count, or why it was not read, under the headline.
     if (single == null) {
       views.setViewVisibility(R.id.widget_per_cluster, View.VISIBLE)
-      views.setTextViewText(R.id.widget_per_cluster, model.clusters.joinToString(" · ") { clusterLine(res, it) })
+      views.setTextViewText(R.id.widget_per_cluster, model.clusters.joinToString(" · ") { it.line.resolve(res) })
     }
     if (!model.read) {
-      val trouble = single?.trouble
-      views.setTextViewText(R.id.widget_headline, res.getString(if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
+      val trouble = single?.trouble?.takeUnless { single.checking }
+      views.setTextViewText(R.id.widget_headline, res.getString(if (single?.checking == true) R.string.now_checking else if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
       if (trouble != null) views.caption(if (trouble == FailureKind.SIGN_IN) res.getString(R.string.widget_never_sign_in) else res.getString(R.string.widget_never, trouble.toNotice().title.resolve(res)))
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
@@ -146,18 +146,12 @@ object NowWidgetViews {
   @DrawableRes
   internal fun staleGlyph(tone: Tone): Int = if (tone == Tone.CRITICAL) R.drawable.widget_stale_critical else R.drawable.widget_stale_caution
 
-  /** One cluster of several: its count, or why it was not read. */
-  private fun clusterLine(res: Resources, c: ClusterReport): String {
-    c.notice?.let { return res.getString(R.string.widget_cluster_trouble, c.cluster, it.title.resolve(res)) }
-    return if (c.savedAt == null) res.getString(R.string.widget_cluster_not_read, c.cluster) else res.getString(R.string.widget_cluster_count, c.cluster, c.count)
-  }
-
   /** One tile per cluster, the first three: what needs a person there, under its name. */
   private fun clusterTiles(res: Resources, views: RemoteViews, clusters: List<ClusterReport>) {
     TILES.zip(TILE_BOXES).forEachIndexed { i, (ids, box) ->
       val c = clusters.getOrNull(i) ?: return@forEachIndexed views.setViewVisibility(box, View.INVISIBLE)
       views.setTextViewText(ids.first, if (c.savedAt == null) PENDING else "${c.count}")
-      views.setTextViewText(ids.second, if (c.trouble == null) c.cluster else clusterLine(res, c))
+      views.setTextViewText(ids.second, if (c.status == null) c.cluster else c.line.resolve(res))
     }
   }
 

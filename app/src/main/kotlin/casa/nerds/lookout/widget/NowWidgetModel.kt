@@ -40,7 +40,8 @@ data class WidgetItem(val severity: Severity, val name: Txt, val where: String, 
  * One cluster on the widget: what Now last saved for it at [savedAt] (null: never read), [count]
  * items that need a person, [failing] of them failing, those [items] worst first (empty when the
  * names are hidden), and the [trouble] of the last background read when it failed: the rest is
- * then its last good state. [link] opens Now on it.
+ * then its last good state. [checking]: a background read of it is under way while the widget is
+ * drawn for the others. [link] opens Now on it.
  */
 data class ClusterReport(
   val cluster: String,
@@ -51,10 +52,21 @@ data class ClusterReport(
   val items: List<WidgetItem>,
   val summary: NowSummary?,
   val trouble: FailureKind? = null,
+  val checking: Boolean = false,
 ) {
   /** Why the cluster was not read, as Now tells it over the content it keeps: its title, and its tone, never quieter than a caution. */
   val notice: Notice?
     get() = trouble?.toNotice()?.let { n -> savedAt?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n }
+
+  /** What the widget says after the age of what it shows: that it is being read again, or why the last read failed. */
+  val status: Txt?
+    get() = if (checking) txt(R.string.now_checking) else notice?.title
+
+  /** This cluster on the line of a widget that reports on several: its count, or that it is being read, or why it was not read. */
+  val line: Txt
+    get() =
+      status?.let { txt(R.string.widget_cluster_trouble, cluster, it) }
+        ?: if (savedAt == null) txt(R.string.widget_cluster_not_read, cluster) else txt(R.string.widget_cluster_count, cluster, count)
 }
 
 /** What a widget shows. */
@@ -120,10 +132,11 @@ object NowWidgetModels {
     trouble: FailureKind? = null,
     tagged: Boolean = false,
     name: String = cluster.context,
+    checking: Boolean = false,
   ): ClusterReport {
     val named = linkName(cluster, stored)
     val link = Links.text(LinkTarget.Now, named)
-    snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble)
+    snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero, kopiur) }
     val shown =
@@ -135,7 +148,7 @@ object NowWidgetModels {
       }
     val tag = name.takeIf { tagged }
     val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, named), tag) }
-    return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble)
+    return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking)
   }
 
   /** The widget of [reports]. One of several clusters opens Now on the cluster in use. */

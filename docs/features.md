@@ -331,6 +331,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   to see why."). It is asked less often after each failure (up
   to every 4 h); a lapsed sign-in and refused credentials are asked at the
   longest wait, as only the person can end them, in the app.
+  Each cluster is drawn as soon as its own read ends: one that is slow to
+  answer (a read gives up after 60 s) shows "Checking…" after its name, or
+  after the age, while the others already show what they read.
   Several clusters (all of them, or a chosen few, in the setup) make one
   report: the headline counts every item, a line gives each cluster's
   count (or why it was not read), and the items are mixed worst first,
