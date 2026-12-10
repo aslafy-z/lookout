@@ -30,6 +30,7 @@ import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.kube.Top
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
 
 /** Where the metrics of a page come from: a metrics store draws charts over time, metrics-server alone gives usage now. */
 enum class MetricsSource {
@@ -113,8 +114,8 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
     }
     val failure = usage?.error
     when {
-      // The page's notice already tells this cause: the numbers keep their last values and say no more.
-      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source, source))
+      // The page's notice already tells this cause: the numbers keep their last values, dated, and say no more.
+      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source_at, source, clockOf(Instant.ofEpochMilli(usage?.fetchedAt ?: 0), rememberNow()).text()))
       failure != null -> ReadFailed(failure, other = R.string.metrics_unreachable, onRetry = { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } })
       usage == null -> ReadFailed(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), tone = FailureTone.FAILING)
       now != null -> SourceLine(stringResource(R.string.top_source, source))
