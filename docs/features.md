@@ -794,7 +794,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   container ran before), the Log options menu (Copy the lines shown,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured) and
   Pause. In a pane of a large screen the pods and containers end the title
-  row; in the dock everything shares its header row. Long lines wrap; with Wrap long lines off, for every log, each
+  row; in the dock they share its header row, or two rows under it when
+  the dock is narrow. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
   time and tag that stay while there is room, and a tap shows a long
   line whole. Copy, Share and
