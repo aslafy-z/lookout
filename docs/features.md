@@ -854,8 +854,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   sequence of one machine. They come from one `Events` stream per machine
   (the first 12 machines; a line says so beyond), open only while the tab
   shows and the chip is on: each starts with the last 200 events the machine
-  kept, and one that breaks says why on a line and is opened again after the
-  last event it gave. An event carries no time: it is read from its id. The
+  kept, and one that breaks is told in Events' notice of the machines that
+  do not answer and is opened again after the last event it gave. An event carries no time: it is read from its id. The
   newest 500 of each machine are held, in memory only.
 - **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it

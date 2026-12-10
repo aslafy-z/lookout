@@ -121,13 +121,27 @@ class TalosEventsFeedTest {
     fun expired() = ReadFailure.of(GrpcException(16, "authentication handshake failed"))
     val role = ReadFailure.of(GrpcException(7, "not authorized"))
     val n = talosEventsNotice(mapOf("cp1" to expired(), "cp2" to expired(), "w1" to role), machines = 6)!!
-    assertEquals("Talos events of 3 of 6 machines not read", n.title.en())
+    assertEquals("No Talos events from 3 of 6 machines", n.title.en())
     assertEquals(listOf("cp1, cp2", "w1"), n.parts.map { it.title.en() })
     assertEquals(listOf(Tone.CRITICAL, Tone.NEUTRAL), n.parts.map { it.tone })
     assertEquals(Tone.CRITICAL, n.loudest)
     assertEquals(Glyph.PARTIAL, n.glyph)
     assertEquals(listOf(Fix.TALOS_SETTINGS), n.fixes)
     assertEquals(null, talosEventsNotice(emptyMap(), 6))
+  }
+
+  @Test
+  fun aMachineThatIsDownWhileOthersAnswerOffersNoTalosSettings() {
+    fun down() = ReadFailure.of(java.net.ConnectException("failed to connect to /10.0.0.5 (port 50000) after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)"))
+    val expired = ReadFailure.of(GrpcException(16, "authentication handshake failed"))
+    // One machine down among six: the talosconfig's address is not the cause.
+    val one = talosEventsNotice(mapOf("w1" to down()), machines = 6)!!
+    assertEquals(FailureKind.REFUSED, down().kind)
+    assertEquals(false, Fix.TALOS_SETTINGS in one.fixes)
+    // Every followed machine refuses: the address may be.
+    assertEquals(listOf(Fix.TALOS_SETTINGS), talosEventsNotice(mapOf("w1" to down(), "w2" to down()), machines = 2)!!.fixes.filter { it == Fix.TALOS_SETTINGS })
+    // The loudest part leads.
+    assertEquals(listOf("cp1", "a1"), talosEventsNotice(mapOf("a1" to down(), "cp1" to expired), machines = 6)!!.parts.map { it.title.en() })
   }
 
   @Test

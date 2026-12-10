@@ -131,15 +131,21 @@ class TalosEventsFeed(
  */
 fun talosEventsNotice(problems: Map<String, ReadFailure>, machines: Int): Notice? {
   if (problems.isEmpty()) return null
+  // A machine down while others answer says nothing of the talosconfig's address.
+  val othersAnswer = problems.size < machines
   val parts =
     problems.entries
       .groupBy({ (_, f) -> f.kind to f.sentence }, { it.key })
-      .map { (key, names) -> key to names.sorted() }
-      .sortedBy { (_, names) -> names.first() }
       .map { (key, names) ->
         val (kind, sentence) = key
-        kind.toNotice().onTalos().copy(title = Txt.Raw(names.joinToString(", ")), body = sentence, scope = Scope.ROW)
+        val part = kind.toNotice().onTalos().copy(title = Txt.Raw(names.sorted().joinToString(", ")), body = sentence, scope = Scope.ROW)
+        if (othersAnswer && kind in DOWN) part.copy(fixes = part.fixes - Fix.TALOS_SETTINGS) else part
       }
+      // The loudest part and its fix lead.
+      .sortedWith(compareByDescending<Notice> { it.tone }.thenBy { (it.title as Txt.Raw).value })
   val fixes = parts.flatMap { it.fixes }.distinct()
   return Notice(Cause.FAILED, plural(R.plurals.events_talos_partial, machines, problems.size, machines), tone = Tone.NEUTRAL, recovery = if (Fix.RETRY in fixes) Recovery.AUTOMATIC else Recovery.PERSON, scope = Scope.SECTION, fixes = fixes, parts = parts)
 }
+
+/** Failures of a machine that does not answer at its address. */
+private val DOWN = setOf(FailureKind.REFUSED, FailureKind.NO_NAME)

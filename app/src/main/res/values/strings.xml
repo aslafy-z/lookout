@@ -303,8 +303,8 @@
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
     <plurals name="events_talos_partial">
-        <item quantity="one">Talos events of %1$d of %2$d machine not read</item>
-        <item quantity="other">Talos events of %1$d of %2$d machines not read</item>
+        <item quantity="one">No Talos events from %1$d of %2$d machine</item>
+        <item quantity="other">No Talos events from %1$d of %2$d machines</item>
     </plurals>
     <string name="notice_action_failed">Failed</string>
     <string name="notice_action_partial">Partly done</string>
