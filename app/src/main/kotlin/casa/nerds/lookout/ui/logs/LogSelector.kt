@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +43,7 @@ import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.rememberSheetState
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -74,7 +74,7 @@ internal fun SourceMark(state: TailState?, color: Color) {
 }
 
 @Composable
-private fun Dot(color: Color) = Box(Modifier.size(8.dp).background(color, CircleShape))
+private fun Dot(color: Color) = Box(Modifier.size(8.dp).background(color, Corners.pill))
 
 /**
  * What a log reads, for its selector: the pods [shown] (followed, or found in a [history]) of
