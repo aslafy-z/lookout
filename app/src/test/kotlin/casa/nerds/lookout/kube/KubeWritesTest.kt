@@ -1,11 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
-import casa.nerds.lookout.testing.FakeServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

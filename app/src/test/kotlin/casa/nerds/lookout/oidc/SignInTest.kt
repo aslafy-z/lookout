@@ -1,7 +1,7 @@
 package casa.nerds.lookout.oidc
 
-import casa.nerds.lookout.text.en
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -84,13 +84,15 @@ class SignInTest {
 
   /**
    * What a browser does with the address of [SignInState.Browser]: the issuer sends it to the
-   * redirect with a code. The request is written the moment the socket connects and the answer
-   * is read without a timeout: the loopback listener is the code under test, in this process.
+   * redirect with a code, on the loopback address the listener binds. The request is written the
+   * moment the socket connects, so the listener's own read timeout never runs out; the answer is
+   * awaited for a minute, a bound for a listener that hangs rather than for a slow machine.
    */
   private fun browse(url: String, code: String = "c1"): String {
     val query = url.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
     val port = query["redirect_uri"]!!.substringAfterLast(':').toInt()
-    Socket(InetAddress.getLoopbackAddress(), port).use { socket ->
+    Socket(InetAddress.getByName("127.0.0.1"), port).use { socket ->
+      socket.soTimeout = 60_000
       socket.getOutputStream().apply {
         write("GET /?code=$code&state=${java.net.URLEncoder.encode(query["state"], "UTF-8")} HTTP/1.1\r\nHost: localhost:$port\r\n\r\n".toByteArray())
         flush()
