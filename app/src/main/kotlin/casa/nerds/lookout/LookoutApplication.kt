@@ -21,7 +21,7 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
-import casa.nerds.lookout.data.refused
+import casa.nerds.lookout.data.answering
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -321,9 +321,9 @@ class LookoutApplication : Application() {
               // the cluster's page would go on saying why it could not be read. Once each time that comes true, so a
               // discovery that fails again while they answer is not repeated at every poll.
               launch {
-                val failing = combine(data.nodes.last, data.pods.last) { n, p -> listOf(n, p).any { it.error != null && !it.refused } }
+                val answer = combine(data.nodes.last, data.pods.last) { n, p -> answering(n, p) }
                 val failed = integrations.known.map { it.cluster == cluster.key && it.problem != null }
-                combine(failing, failed) { f, d -> !f && d }.distinctUntilChanged().filter { it }.collect {
+                combine(answer, failed) { a, d -> a && d }.distinctUntilChanged().filter { it }.collect {
                   val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
                 }
               }
