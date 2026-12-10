@@ -126,7 +126,7 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
  * Its controls are one set placed by the window ([LogPlace]): on a phone a bar at the foot of
  * the screen holds the [selector] (the pods and containers to read, given by the screen) over the
- * tools (the filter, the errors chip, the clock of [time], the Log options menu and Pause), over
+ * tools (the filter, the errors chip, the clock of [time], Pause and the Log options menu), over
  * the gesture bar and the keyboard; in a pane the tools stay at the foot and the screen puts its
  * selector in its title row; in the dock everything shares its header row from 1000 dp, and the
  * selector and tools are rows under it below that. The lines get
@@ -255,7 +255,7 @@ fun LogPane(
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   val place = if (dock != null) LogPlace.DOCK else if (LocalPane.current.large) LogPlace.PANE else LogPlace.PHONE
   val following = onFollow != null && followEnabled
-  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale)
+  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW)
   // With room, the errors chip says what it counts.
   val long = maxWidth >= COMPACT_BELOW
   val field =
@@ -279,7 +279,7 @@ fun LogPane(
     }
   val pauseButton =
     @Composable {
-      if (following && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), onFollow, on = !follow)
+      if (tools.pause && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), onFollow, on = !follow)
     }
   // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
@@ -297,6 +297,17 @@ fun LogPane(
   val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
   // A wide dock holds every control on its header row.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
+  // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
+  val notice =
+    @Composable {
+      exported?.let { (text, failed) ->
+        LaunchedEffect(exported) {
+          delay(NOTICE_MS)
+          exported = null
+        }
+        Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+      }
+    }
   Column(Modifier.fillMaxSize()) {
     if (dock != null && head != null) {
       // The dock is the foot of the window already: its header row, which it is dragged by, holds the controls.
@@ -316,6 +327,7 @@ fun LogPane(
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
         }
       }
+      notice()
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
@@ -366,15 +378,8 @@ fun LogPane(
           }
       }
     }
-    // What the last share or save answered, for a few seconds over the bar.
-    exported?.let { (text, failed) ->
-      LaunchedEffect(exported) {
-        delay(NOTICE_MS)
-        exported = null
-      }
-      Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-    }
     if (place != LogPlace.DOCK) {
+      notice()
       LogBarFrame {
         // While the filter is typed in, the keyboard takes the room: the tools stay, the pods and containers wait.
         if (place == LogPlace.PHONE && !(typing && WindowInsets.isImeVisible)) selector?.invoke(Modifier.fillMaxWidth())

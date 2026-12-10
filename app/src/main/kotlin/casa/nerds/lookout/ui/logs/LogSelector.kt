@@ -82,7 +82,7 @@ private fun Dot(color: Color) = Box(Modifier.size(8.dp).background(color, Circle
  * with the [choice] among them (null for All containers) and those [read], whether it is a pod's
  * own log ([podLog]: its containers take the colors), and how each stream stands ([states]).
  */
-class LogPicks(
+data class LogPicks(
   val shown: List<String>,
   val all: List<String>,
   val only: String?,
@@ -116,8 +116,9 @@ fun SourcePicker(selector: LogSelector, sources: LogPicks, modifier: Modifier = 
   else
     SubcomposeLayout(modifier) { constraints ->
       val chips = subcompose("chips") { PickerRow(selector, sources, openPods, menu) }.single().measure(Constraints())
-      // Measured as if a chip were filled, with its check: a tap on one never turns the row into the menu.
-      val row = if (chips.width + CHECK_ROOM.roundToPx() <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources, openPods, menu) }.single().measure(constraints.copy(minWidth = 0))
+      // Whether they fit is decided on the chips at rest (all read, each with its mark) and room for a check, so a tap on one never turns the row into the menu.
+      val rest = subcompose("rest") { PickerRow(selector, sources.copy(choice = null, read = sources.allContainers.toSet()), {}, menu) }.single().measure(Constraints())
+      val row = if (rest.width + CHECK_ROOM.roundToPx() <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources, openPods, menu) }.single().measure(constraints.copy(minWidth = 0))
       layout(row.width.coerceIn(constraints.minWidth, constraints.maxWidth), row.height) { row.placeRelative(0, 0) }
     }
   if (pods) PodsSheet(sources) { pods = false }
@@ -141,6 +142,8 @@ private fun PickerRow(selector: LogSelector, s: LogPicks, openPods: () -> Unit, 
             onClick = { s.onContainer(if (selected && several) null else c.name) },
             // In a pod's log, read with the others: its color, or a glyph when its stream is down; with one shown alone, the glyph only. A workload's log colors its pods.
             mark = containerMark(s, c, several),
+            // "Not checked" would say hidden while all of them show.
+            state = if (!several) null else stringResource(if (s.choice == null) R.string.logs_container_shown else if (selected) R.string.logs_container_alone else R.string.logs_container_hidden),
             label = { ContainerLabel(c) },
           )
         }

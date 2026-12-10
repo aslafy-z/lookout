@@ -50,7 +50,7 @@ import casa.nerds.lookout.ui.theme.Corners
  * Where a log's controls go, by the window it is drawn in: on a phone every control is in one
  * bar at the foot of the screen, under the thumb; in a pane of a large screen the pods and
  * containers end the title row and the tools stay at the foot; in the dock, the foot of the
- * window already, they share its one header row.
+ * window already, they share its header row, or two rows under it when the dock is narrow.
  */
 enum class LogPlace {
   PHONE,
@@ -115,13 +115,16 @@ fun logSelector(place: LogPlace, pods: Int, containers: Int, alone: Boolean = fa
  */
 data class LogTools(val clock: Boolean, val clockInMenu: Boolean, val pause: Boolean)
 
-fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float): LogTools {
+fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false): LogTools {
   val clock = store || previous || !live
-  return LogTools(clock = clock, clockInMenu = clock && fontScale >= CLOCK_IN_MENU_FROM, pause = follows)
+  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows)
 }
 
 /** From this font scale the clock joins the menu. */
 const val CLOCK_IN_MENU_FROM = 1.5f
+
+/** Below this width of a row of tools ([logTools]'s narrow) the clock joins the menu too: the filter keeps about 100 dp beside the errors chip, Pause and the menu. */
+val CLOCK_IN_MENU_BELOW = 392.dp
 
 /** Which run of a log is read. */
 enum class LogRun {
@@ -173,7 +176,8 @@ fun LogBarFrame(content: @Composable ColumnScope.() -> Unit) {
  * nothing; filled once it does, led by a check, so "on" never rests on the fill alone; [BAR_HEIGHT]
  * high, as every control of the bar. One that [opens] a list or a menu ends with the chevron of
  * what unfolds and is read out as a drop-down named [opens], with [state] for what it holds;
- * any other is a filter, checked or not. [mark] leads a chip at rest (a pod's color, its glyph).
+ * any other is a filter, checked or not, with [state] in words where checked alone would mislead.
+ * [mark] leads a chip at rest (a pod's color, its glyph).
  */
 @Composable
 fun BarChip(
@@ -192,11 +196,13 @@ fun BarChip(
     label = label,
     // Set outside the chip's own semantics, so it names a drop-down rather than a check box.
     modifier = modifier.height(BAR_HEIGHT).then(
-      if (opens == null) Modifier
+      if (opens == null && state == null) Modifier
       else
         Modifier.semantics {
-          role = Role.DropdownList
-          contentDescription = opens
+          if (opens != null) {
+            role = Role.DropdownList
+            contentDescription = opens
+          }
           if (state != null) stateDescription = state
         }
     ),
@@ -205,6 +211,9 @@ fun BarChip(
     trailingIcon = if (opens != null) { { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(CHIP_ICON).rotate(90f)) } } else null,
   )
 }
+
+/** The most errors the short label counts: past it, "999+", so the chip keeps its width. */
+private const val ERRORS_SHORT_MAX = 999
 
 /** The size of an icon in a chip, as in a row or a button. */
 private val CHIP_ICON = 20.dp
@@ -244,9 +253,9 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
     enabled = count > 0 || on,
     modifier = Modifier.semantics { contentDescription = described },
     label = {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(painterResource(R.drawable.ic_notice_failed), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
-        Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else count.toString(), maxLines = 1, softWrap = false)
+        Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else if (count > ERRORS_SHORT_MAX) stringResource(R.string.logs_errors_many, ERRORS_SHORT_MAX) else count.toString(), maxLines = 1, softWrap = false)
       }
     },
   )

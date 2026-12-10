@@ -63,6 +63,12 @@ class LogBarTest {
   }
 
   @Test
+  fun onANarrowPhoneTheClockJoinsTheMenu() {
+    // The filter keeps its room beside the errors chip, Pause and the menu.
+    assertTrue(logTools(store = true, previous = false, live = true, follows = true, fontScale = 1f, narrow = true).clockInMenu)
+  }
+
+  @Test
   fun pauseShowsOnlyOnALogThatFollows() {
     assertTrue(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f).pause)
     assertFalse(logTools(store = false, previous = false, live = true, follows = false, fontScale = 1f).pause)
