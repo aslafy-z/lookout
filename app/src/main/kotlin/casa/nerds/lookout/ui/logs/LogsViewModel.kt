@@ -254,8 +254,8 @@ data class LogLine(
       if (filter.isBlank()) return lines
       val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
       fun matches(text: String) = if (regex != null) regex.containsMatchIn(text) else text.contains(filter, ignoreCase = true)
-      // A line read apart shows its level beside its text: a filter finds it there too.
-      return lines.filter { matches(it.fullText) || it.level?.let(::matches) == true }
+      // A line read apart shows its level before its text: a filter reads them as one, as the line is shown.
+      return lines.filter { matches(if (it.level == null) it.fullText else "${it.level} ${it.fullText}") }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */

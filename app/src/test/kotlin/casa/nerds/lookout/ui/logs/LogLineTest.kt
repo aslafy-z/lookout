@@ -47,6 +47,7 @@ class LogLineTest {
     // After the API's timestamp, zap's own goes too: the time column has the API's.
     val api = LogLine.parse("2026-12-04T10:00:05.200000000Z 2026-12-04T10:00:05.123Z\tWARN\tcontroller\tslow", zone = java.time.ZoneOffset.UTC, today = day)
     assertEquals("2026-12-04T10:00:05.123Z\tWARN\tcontroller\tslow", api.text)
+    assertEquals(Instant.parse("2026-12-04T10:00:05.200Z"), api.instant)
     val apart = StructuredLog.apply(api)
     assertEquals("WARN", apart.level)
     assertEquals("controller\tslow", apart.text)
@@ -54,7 +55,7 @@ class LogLineTest {
     val e = "\u001b"
     val colored = StructuredLog.apply(LogLine.parse("2026-12-04T10:00:05.123Z\t$e[34mINFO$e[0m\tcontroller\t$e[32mready$e[0m", zone = java.time.ZoneOffset.UTC, today = day))
     assertEquals("controller\tready", colored.text)
-    assertEquals(listOf(11 to 16), colored.styles.map { it.start to it.end })
+    assertEquals(listOf(Triple(11, 16, 2)), colored.styles.map { Triple(it.start, it.end, it.style.fg) })
     // A tab in a plain line is no level.
     assertEquals("INFORMATION\tsomething", StructuredLog.apply(LogLine.parse("INFORMATION\tsomething")).text)
   }

@@ -14,7 +14,6 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,7 +30,7 @@ class LoopbackRedirectTest {
   @Test
   fun skipsATakenPortOnLoopback() {
     ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { taken ->
-      LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertNotEquals("http://localhost:${taken.localPort}", it.uri) }
+      LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertTrue(it.uri.substringAfterLast(':').toInt() !in setOf(0, taken.localPort)) }
       assertThrows(IOException::class.java) { LoopbackRedirect.open(listOf(taken.localPort), "app:/back") }
     }
   }

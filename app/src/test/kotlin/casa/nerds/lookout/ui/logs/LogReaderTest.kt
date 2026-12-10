@@ -83,5 +83,7 @@ class LogReaderTest {
     val view = LogReader().view(lines, filter = "warn", raw = false, errorsOnly = false)
     assertTrue(view.structured)
     assertEquals(listOf("controller\tslow", "late"), view.shown.map { it.text })
+    // A regex across the level and the message, as the line reads.
+    assertEquals(listOf("controller\tslow"), LogReader().view(lines, filter = "warn.*slow", raw = false, errorsOnly = false).shown.map { it.text })
   }
 }
