@@ -55,6 +55,7 @@ import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.DrainBlock
 import casa.nerds.lookout.ui.objects.Tick
@@ -94,6 +95,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val running = job?.isActive == true
   var drainStarted by remember { mutableStateOf(false) }
   var sending by remember { mutableStateOf(false) }
+  var unlocking by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
@@ -112,17 +114,22 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     }
   }
 
-  val go = {
-    error = null
-    failure = null
+  // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
+  // turned down leaves them, and how the last attempt ended, as they were.
+  val go = { again: List<String> ->
     job =
       scope.launch {
         try {
           // One unlock covers one attempt, the drain and the call together: another attempt asks again.
-          data.confirmed(requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")) { confirmed ->
+          unlocking = true
+          val proof = requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")
+          unlocking = false
+          error = null
+          failure = null
+          data.confirmed(proof) { confirmed ->
             if (drain != null && drainFirst) {
               drainStarted = true
-              drain.run(withBare, confirmed)
+              drain.run(withBare, confirmed, again)
               if (!drain.state.value.complete(withBare)) {
                 error = context.getString(R.string.talos_op_drain_incomplete)
                 return@confirmed
@@ -142,10 +149,14 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
         } catch (e: CancellationException) {
           throw e
+        } catch (e: UnlockException) {
+          // After a drain, the sheet still tells how it ended and that the call was not sent.
+          if (!drainStarted) error = e.message
         } catch (e: Exception) {
           error = e.message
           failure = e.message ?: e::class.simpleName
         } finally {
+          unlocking = false
           sending = false
           job = null
         }
@@ -202,8 +213,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             if (drainFirst) {
               Text(stringResource(R.string.talos_op_drain_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               DrainBlock(drainState, withBare, { withBare = it }, started = drainStarted, running = running) { uid ->
-                drain.retry(uid)
-                if (!running) go()
+                // A drain under way takes it up without another unlock; an attempt waiting for its unlock takes nothing yet.
+                if (!running) go(listOf(uid)) else if (!unlocking) drain.retry(uid)
               }
             } else {
               Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -242,7 +253,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
         }
         else -> {
-          Button(enabled = !running && quorumOk && drainOk, onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+          Button(enabled = !running && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(if (drainStarted) R.string.drain_continue else unlockOf(op)))
           }
           TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }

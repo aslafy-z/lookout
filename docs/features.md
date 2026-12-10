@@ -2014,33 +2014,40 @@ own tool does:
   that has finished is evicted like the others. The cordon and every
   eviction (`POST .../pods/<name>/eviction`, the dry run asked for in the
   query and in the Eviction's `deleteOptions`) pass a server-side dry run,
-  which already tells which evictions a budget holds. After one screen lock
-  the node is cordoned and the pods are evicted one after the other, each
-  with its own line: evicting, stopping, gone once a re-read of the node no
-  longer finds it (every 2 s), held with the API server's words on a 429,
-  or failed. A held or failed pod has Retry; Stop sends no further
-  eviction. Once the node is cordoned its pods are read again, and a pod
-  scheduled there since the plan was read is checked by a dry run, added and
-  evicted too, as `kubectl drain` lists the pods after its cordon; only a pod
-  a controller starts again and without an `emptyDir` is added, the ones the
-  sheet would have warned about stay. A read that fails or is stopped is
-  tried again by the next run. Each Eviction carries the
-  pod's UID as a precondition, so a pod that took the name since the plan
-  is never evicted in its place. The node
-  stays cordoned afterwards. Once something was sent the sheet closes with
-  its button only, and the page's action bar says how the drain ended: in
-  the OK color only when every pod is gone; as a turn-down when every pod
-  left is held by a PodDisruptionBudget (amber, "Drain held by a
-  PodDisruptionBudget": how many pods could not be evicted, which budget,
-  and to drain again once it allows a disruption, with Retry and the
-  budget's page); amber when
-  some left and others did not, with how many are left and why (held,
-  refused, still stopping, not evicted); red when none left the node for
-  another reason or the run stopped before the cordon, in the API server's
-  words then. A drain
-  before a Talos reboot that stopped there is told the same way. A drain lives as long as its sheet: closing the app or
-  turning the phone ends it where it is, and Drain again goes on from
-  there.
+  which already tells which evictions a budget holds; one a busy API server
+  turned away (a 429 that names no budget) is told apart and does not stop
+  the drain. After one screen lock the node is cordoned and the pods are
+  evicted one after the other, each with its own line: evicting, stopping,
+  gone once a re-read of the node no longer finds it (every 2 s), held with
+  the API server's words on a 429 that names a PodDisruptionBudget as its
+  cause, turned away by a busy API server on a 429 that names none (API
+  Priority and Fairness: "the API server is busy, try again", in amber,
+  never told as a budget), or failed. A held, turned away or failed pod has
+  Retry: during a run the run takes it up; otherwise it asks for the screen
+  lock, and a lock turned down leaves the pod as it was, with what held it,
+  in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Stop sends no further eviction. Once the node is cordoned its pods are
+  read again, and a pod scheduled there since the plan was read is checked
+  by a dry run, added and evicted too, as `kubectl drain` lists the pods
+  after its cordon; only a pod a controller starts again and without an
+  `emptyDir` is added, the ones the sheet would have warned about stay. A
+  read that fails or is stopped is tried again by the next run. Each
+  Eviction carries the pod's UID as a precondition, so a pod that took the
+  name since the plan is never evicted in its place. The node stays cordoned
+  afterwards. Once something was sent the sheet closes with its button only,
+  and the page's action bar says how the drain ended: in the OK color only
+  when every pod is gone; as a turn-down when every pod left is held by a
+  PodDisruptionBudget (amber, "Drain held by a PodDisruptionBudget": how
+  many pods could not be evicted, which budget, and to drain again once it
+  allows a disruption, with Retry and the budget's page); amber when some
+  left and others did not, or when every pod left was turned away by a
+  budget or a busy API server, with how many are left and why (held, turned
+  away by a busy API server, refused, still stopping, not evicted); red when
+  none left the node for another reason or the run stopped before the
+  cordon, in the API server's words then. A drain before a Talos reboot that
+  stopped there is told the same way. A drain lives as long as its sheet:
+  closing the app or turning the phone ends it where it is, and Drain again
+  goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
@@ -2079,7 +2086,9 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. For an Argo CD Application with the
+  reclaim policy; credentials that may not list the pods of its namespace
+  get the volume line all the same, and a gray notice saying these
+  credentials may not list the pods in that namespace. For an Argo CD Application with the
   `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
   or `/foreground` form), the sheet says first, in red, that Argo CD will
   also delete the resources the app deployed, counted from its status with

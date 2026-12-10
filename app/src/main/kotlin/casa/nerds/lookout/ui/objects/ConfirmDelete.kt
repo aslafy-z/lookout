@@ -39,6 +39,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Sent
@@ -209,6 +212,8 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
       when {
         scope != null -> {
           Deletes.summary(action.kind, action.group, scope).forEach { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
+          // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
+          scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
           // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
           if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
             Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

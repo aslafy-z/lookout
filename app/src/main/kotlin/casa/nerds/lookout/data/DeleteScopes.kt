@@ -3,10 +3,12 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -31,8 +33,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
           call(Priority.USER) { kube ->
             val volume = ((kube.raw(path)["spec"] as? JsonObject)?.get("volumeName") as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
             val policy = volume?.let { runCatching { ((kube.raw("/api/v1/persistentvolumes/$it")["spec"] as? JsonObject)?.get("persistentVolumeReclaimPolicy") as? JsonPrimitive)?.contentOrNull }.getOrNull() }
-            val users = kube.listPods(namespace).items.filter { p -> p.metadata.deletionTimestamp == null && p.spec.volumes.any { it.persistentVolumeClaim?.claimName == name } }.map { it.metadata.name }
-            Triple(volume, policy, users)
+            ClaimScope(volume, policy, claimUsers(name) { kube.listPods(namespace).items })
           }
         }
         .getOrNull()
@@ -63,7 +64,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
   val namespace = kind == "Namespace" && builtIn
   val unlisted = countable(namespace, deleteUnlisted(pods.state.value, metadata.state.value))
-  val (volume, policy, users) = claim.await() ?: Triple(null, null, null)
+  val read = claim.await()
   val (customKind, count) = custom.await() ?: (null to null)
   DeleteScope(
     owned = index?.let { Deletes.owned(it, uid) }.orEmpty(),
@@ -71,15 +72,36 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     custom = count?.first,
     customKind = customKind,
     customExact = count?.second ?: true,
-    mountedBy = users,
-    volume = volume,
-    reclaimPolicy = policy,
+    mountedBy = read?.users?.pods,
+    mountedByRefused = read?.users?.refused,
+    volume = read?.volume,
+    reclaimPolicy = read?.policy,
     argoResources = argo.await()?.second,
     argoCascade = argo.await()?.first ?: false,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
     unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
   )
 }
+
+/** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, and the pods that mount it. */
+private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers)
+
+/** The names of the pods that mount a claim and are not being deleted, or why they are not known: [refused] when the credentials may not list them. */
+internal data class ClaimUsers(val pods: List<String>?, val refused: ReadFailure?)
+
+/**
+ * The pods of [list] that mount the claim [claim] and are not being deleted, or the refusal of the list: the sheet
+ * still tells the claim's volume and says the pods are not known. Any other failure fails it.
+ */
+internal suspend fun claimUsers(claim: String, list: suspend () -> List<KubePod>): ClaimUsers =
+  try {
+    ClaimUsers(list().filter { p -> p.metadata.deletionTimestamp == null && p.spec.volumes.any { it.persistentVolumeClaim?.claimName == claim } }.map { it.metadata.name }, null)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    val failure = ReadFailure.of(e)
+    if (failure.kind == FailureKind.FORBIDDEN) ClaimUsers(null, failure) else throw e
+  }
 
 /** The kinds objects own (a workload's pods, ReplicaSets, Jobs): what a delete other than a Namespace's can take with it. */
 private val OWNED_KINDS = setOf("Pod", "ReplicaSet", "Job")

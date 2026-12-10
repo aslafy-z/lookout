@@ -426,9 +426,11 @@ class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms
 /**
  * [proxied]: the request went through the API server's proxy, to a service or a pod behind it.
  * [byService]: the answer is that service's own, not a Status of the API server (which refuses
- * the proxy itself to credentials without `services/proxy`, say).
+ * the proxy itself to credentials without `services/proxy`, say). [budget]: the Status names a
+ * PodDisruptionBudget as its cause, as an eviction it holds answers (429); a 429 without one is
+ * the API server turning requests away while busy (API Priority and Fairness).
  */
-class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied) : IOException(message) {
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
@@ -439,7 +441,8 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
           ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
       val message = status?.message ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
       val proxied = "/proxy" in response.request.url.encodedPath
-      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status")
+      val budget = status?.kind == "Status" && status.details?.causes.orEmpty().any { it.reason == DISRUPTION_BUDGET }
+      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status", budget = budget)
     }
   }
 }
@@ -452,7 +455,15 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 
 @Serializable private data class Bookmark(val metadata: ListMeta = ListMeta())
 
-@Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null)
+@Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null, val details: StatusDetails? = null)
+
+@Serializable private data class StatusDetails(val causes: List<StatusCause> = emptyList())
+
+/** One cause of a Status; its `reason` is a CauseType (`DisruptionBudget` for an eviction a budget holds). */
+@Serializable private data class StatusCause(val reason: String? = null)
+
+/** The cause the API server gives an eviction a PodDisruptionBudget holds (`policyv1.DisruptionBudgetCause`). */
+private const val DISRUPTION_BUDGET = "DisruptionBudget"
 
 /** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
 @Serializable private data class ServiceError(val error: String? = null)

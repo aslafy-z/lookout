@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -35,6 +36,8 @@ data class DeleteScope(
   val customKind: String? = null,
   val customExact: Boolean = true,
   val mountedBy: List<String>? = null,
+  /** Why [mountedBy] is not known: the credentials may not list the pods of the claim's namespace. */
+  val mountedByRefused: ReadFailure? = null,
   val volume: String? = null,
   val reclaimPolicy: String? = null,
   val argoResources: List<KindCount>? = null,

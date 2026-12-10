@@ -1593,7 +1593,7 @@
     <string name="talos_op_drain_first">Drain the node first</string>
     <string name="talos_op_drain_note">The reboot is sent once the evicted pods are gone. The node stays cordoned: uncordon it once the machine is back.</string>
     <string name="talos_op_no_drain">Without it, what runs on the machine stops when the machine does, whatever the PodDisruptionBudgets say.</string>
-    <string name="talos_op_drain_incomplete">The drain is not complete, so the reboot was not sent. Retry the pods that were held or failed, or close and reboot without the drain.</string>
+    <string name="talos_op_drain_incomplete">The drain is not complete, so the reboot was not sent. Retry the pods that were held, turned away or failed, or close and reboot without the drain.</string>
     <string name="talos_op_stop_note">Stop sends no further eviction and no reboot. The node stays cordoned.</string>
     <string name="talos_op_stopped">Stopped: no reboot was sent. The node stays cordoned; what was evicted is not brought back.</string>
     <string name="talos_op_sending">Sending the call to the machine…</string>
@@ -1728,12 +1728,14 @@
     <string name="drain_pod_budget">Held by PodDisruptionBudget %1$s: it allows no disruption now</string>
     <string name="drain_pod_check_held">Dry run: held (429). %1$s</string>
     <string name="drain_pod_check_refused">Dry run: refused. %1$s</string>
+    <string name="drain_pod_check_busy">Dry run: turned away, the API server is busy. %1$s</string>
     <string name="drain_checking">Checking with a server-side dry run… %1$d of %2$d evictions</string>
     <string name="drain_check_ok">The API server accepts the cordon and all %1$d evictions (dry run).</string>
     <string name="drain_check_ok_cordoned">The API server accepts all %1$d evictions (dry run).</string>
     <string name="drain_check_cordon_only">The API server accepts the cordon (dry run). No pods to evict.</string>
     <string name="drain_check_nothing">Already cordoned, no pods to evict: nothing to do.</string>
     <string name="drain_check_mixed">Dry run: the API server accepts %1$d of %2$d evictions; %3$d held by a PodDisruptionBudget, %4$d refused.</string>
+    <string name="drain_check_busy">Dry run: the API server is busy and turned %1$d of %2$d evictions away (429); the drain asks them again.</string>
     <string name="drain_check_cordon_refused">The API server refuses the cordon (dry run): nothing can be drained.</string>
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
@@ -1749,9 +1751,10 @@
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
+    <string name="drain_step_busy">Turned away, the API server is busy: %1$s</string>
     <string name="drain_complete">Drained. The node stays cordoned.</string>
     <string name="drain_stopped">Stopped. The node stays cordoned; what was evicted is not brought back.</string>
-    <string name="drain_incomplete">Not everything is gone: retry the pods that were held or failed. The node stays cordoned.</string>
+    <string name="drain_incomplete">Not everything is gone: retry the pods that were held, turned away or failed. The node stays cordoned.</string>
     <string name="drain_done_notice">Drained %1$s; it stays cordoned</string>
     <string name="drain_partial_notice">Drain of %1$s not finished, %2$s: %3$s. It stays cordoned</string>
     <string name="drain_failed_notice">Drain of %1$s failed, %2$s: %3$s. It stays cordoned</string>
@@ -1776,6 +1779,7 @@
     </plurals>
     <string name="drain_left_blocked">%1$d held by a PodDisruptionBudget</string>
     <string name="drain_left_refused">%1$d refused</string>
+    <string name="drain_left_busy">%1$d turned away by a busy API server</string>
     <string name="drain_left_stopping">%1$d still stopping</string>
     <string name="drain_left_waiting">%1$d not evicted</string>
     <string name="drain_left_said">stopped by: %1$s</string>
