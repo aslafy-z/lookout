@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
@@ -90,6 +91,8 @@ sealed interface FleetUiState {
     val talosByMachine: Map<String, FleetTalos> = emptyMap(),
     /** The machines from the Talos API alone, while the node list cannot be read and a talosconfig is paired; null otherwise. */
     val alone: List<TalosAlone>? = null,
+    /** The node list failed with nothing read: there is no row to wait for. */
+    val nodesUnread: Boolean = false,
     /** Whether [talos] was looked up: until then the rows cannot tell a Talos machine's page from a node's. */
     val talosKnown: Boolean = false,
     /** The list turned to the Talos API alone and its roster has not answered or failed yet. */
@@ -138,7 +141,7 @@ sealed interface FleetUiState {
 
     /** Whether the list read enough to name the page beside it, or else to give the pane to the cluster's page. */
     val restSettled: Boolean
-      get() = talosKnown && !aloneReading && (machines != null || problem != null || noNodeAccess) && (aloneShown?.all { it.told } ?: nodesTold)
+      get() = talosKnown && !aloneReading && (machines != null || nodesUnread || noNodeAccess) && (aloneShown?.all { it.told } ?: nodesTold)
 
     /**
      * The pages of the machines the list offers at rest beside it, the one that most needs a look
@@ -250,7 +253,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
-            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context, cluster.key)
+            // The talosconfig may have been paired or removed since: it is looked up again before a page is named beside the list.
+            var current = last?.takeIf { it.first == cluster.key }?.second?.copy(talosKnown = false) ?: FleetUiState.Ready(cluster.context, cluster.key)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
@@ -298,7 +302,9 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) to NowRefusals.problemSince(n, p) }.distinctUntilChanged().collect { (e, since) -> update { it.copy(problem = e, problemSince = since.takeIf { e != null }) } }
+      combine(data.nodes.state, data.pods.state) { n, p -> Triple(NowRefusals.problem(n, p), NowRefusals.problemSince(n, p), n.value == null && n.error != null && !n.refused) }
+        .distinctUntilChanged()
+        .collect { (e, since, unread) -> update { it.copy(problem = e, problemSince = since.takeIf { e != null }, nodesUnread = unread) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
@@ -340,7 +346,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
           update { it.copy(aloneReading = true) }
           if (data.talosRoster !in followed) followed += data.talosRoster
           val started = mutableSetOf<String>()
-          data.talosRoster.state.onEach { l -> if (l.value != null || l.error != null) update { if (it.aloneReading) it.copy(aloneReading = false) else it } }.mapNotNull { it.value }.distinctUntilChanged().collect { roster ->
+          data.talosRoster.state.onEach { l -> if (!l.refreshing && (l.value != null || l.error != null)) update { if (it.aloneReading) it.copy(aloneReading = false) else it } }.mapNotNull { it.value }.distinctUntilChanged().collect { roster ->
             update { it.withRoster(roster) }
             roster.filter { started.add(it.address) }.forEach { m ->
               val node = data.talosNode(m.address)

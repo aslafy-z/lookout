@@ -142,6 +142,11 @@ class FleetUiStateTest {
     // A pod list that fails still lets the nodes name one.
     val failed = nodes.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(version = "v1.11.5") }
     assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(nodes, failed).last())
+    // The pod list failing before the nodes answered: the list still waits for them.
+    val podsFailed = known.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")))
+    assertEquals(listOf(null, MachineKey("10.7.0.11", "cp-1")), pane(podsFailed, failed))
+    // The nodes failing: nothing to name, the cluster's page says why.
+    assertEquals(casa.nerds.lookout.navigation.ClusterKey("demo"), pane(podsFailed.copy(talos = false, nodesUnread = true)).last())
   }
 
   @Test
