@@ -264,7 +264,7 @@ object Ansi {
   /**
    * The slot nearest to a 24-bit color: a gray by its lightness (the faint, the plain and the
    * strongest text), a hue by its sector of the color wheel (orange reads as yellow, the warn
-   * color), bright from a light tone. Null out of range.
+   * color; pink as magenta, not the fail red), bright from a light tone. Null out of range.
    */
   internal fun rgb(r: Int, g: Int, b: Int): Int? {
     if (r !in 0..255 || g !in 0..255 || b !in 0..255) return null
@@ -281,7 +281,7 @@ object Ansi {
       }
     val slot =
       when {
-        hue < 15f || hue >= 330f -> 1
+        hue < 15f || hue >= 345f -> 1
         hue < 70f -> 3
         hue < 160f -> 2
         hue < 200f -> 6

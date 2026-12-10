@@ -104,6 +104,8 @@ class AnsiTest {
     assertEquals(2, Ansi.parse("$e[38;2;40;200;60mx").runs.single().style.fg)
     assertEquals(4, Ansi.parse("$e[38;2;40;80;230mx").runs.single().style.fg)
     assertEquals(8, Ansi.parse("$e[38;2;100;100;100mx").runs.single().style.fg)
+    // Pink is a magenta, not the fail red.
+    assertEquals(13, Ansi.parse("$e[38;2;255;105;180mx").runs.single().style.fg)
     // The colon form, with and without the color space id, and a background.
     assertEquals(2, Ansi.parse("$e[38:2::40:200:60mx").runs.single().style.fg)
     assertEquals(2, Ansi.parse("$e[38:2:40:200:60mx").runs.single().style.fg)
