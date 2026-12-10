@@ -614,6 +614,11 @@ private fun LazyListScope.kindOverview(
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
     rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
+  // Credentials that may read the workload but not its pods: the section says so where the pods would be.
+  d.podsRefused?.let { refused ->
+    item(key = "pods") { SectionTitle(stringResource(R.string.object_pods_unread)) }
+    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, d.key.namespace.orEmpty())), fixes = clusterFixes(navigate, null)) }
+  }
   d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->
     // The endpoints of a Service that are not ready; its slices hold the table of all of them.
     val open = "endpoints" in unfolded
