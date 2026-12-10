@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.CopyButton
@@ -102,6 +101,11 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.txt
 
 /**
  * How the lines of several sources are tagged: [label] names a line's pod, container or both,
@@ -112,9 +116,13 @@ class LogSources(val label: (LogLine) -> String?, val color: @Composable (LogLin
 
 /**
  * What is past the oldest line of a log read a page at a time: [more] asks for the next page
- * and is null when there is none to ask for, [note] says why or that it is being read.
+ * and is null when there is none to ask for, [note] says why or that it is being read. A page
+ * that could not be read is [failed], and [retry] asks for it again.
  */
-class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
+class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?, val failed: ReadFailure? = null, val retry: (() -> Unit)? = null)
+
+/** The failure of a page of older lines, told at the log's older edge: with no line to keep, the log's room tells it. */
+internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean): ReadFailure? = error.takeIf { older == Older.FAILED && hasLines }
 
 /**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
@@ -125,8 +133,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with
- * [ReadFailed], and [onRetry] reads it again. A live log ends with [tail], the row that says how
+ * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with a notice
+ * ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends with [tail], the row that says how
  * its streams stand; the reader's scroll away from the newest line calls [onPause].
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
@@ -147,7 +155,7 @@ fun LogPane(
   followEnabled: Boolean = true,
   empty: String? = null,
   reading: String? = null,
-  onRetry: (() -> Unit)? = null,
+  fixes: Map<Fix, () -> Unit> = emptyMap(),
   onPause: (() -> Unit)? = null,
   arrival: StateFlow<Arrival?>? = null,
   tail: (@Composable () -> Unit)? = null,
@@ -299,8 +307,8 @@ fun LogPane(
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
-        LogBody.FAILED -> error?.let { ReadFailed(it, Modifier.padding(16.dp), onRetry = onRetry) }
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
+        LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
         LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -308,6 +316,7 @@ fun LogPane(
         LogBody.HIDDEN ->
           Column {
             Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
             tail?.invoke()
           }
         LogBody.LINES ->
@@ -324,7 +333,8 @@ fun LogPane(
               contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.large) 8.dp else 72.dp),
             ) {
               // Laid out from the bottom, so this comes after the newest line.
-              if (tail != null) item(key = "tail") { tail() }
+              // The row says how the streams stand; a selection of lines runs past it.
+              if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors) }
               // Laid out from the bottom, so this comes above the oldest line.
@@ -334,15 +344,12 @@ fun LogPane(
                     // Older lines come in at this edge: the spinner is where they will show.
                     if (older.loading) Reading(stringResource(R.string.logs_older_reading))
                     older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                    older.failed?.let { NotSelectable { OlderFailed(it, fixes, older.retry) } }
                   }
                 }
               }
             }
           }
-      }
-      // A failure after lines arrived (a dropped stream) stays readable above them.
-      if (error != null && shown.isNotEmpty()) {
-        ReadFailed(error, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp), onRetry = onRetry)
       }
       if (following && dock == null) {
         ExtendedFloatingActionButton(
@@ -388,14 +395,21 @@ internal enum class LogBody {
  * (the first ones, or older ones the filter needs), the empty answer, lines all [hidden] by the
  * filters, or the lines.
  */
-internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false): LogBody =
+internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false, olderFailed: Boolean = false): LogBody =
   when {
     !empty -> LogBody.LINES
-    failed -> LogBody.FAILED
+    // A page of older lines that failed is told at the older edge, or under "no line matches": the lines stay.
+    failed && !olderFailed -> LogBody.FAILED
     reading -> LogBody.READING
     hidden -> LogBody.HIDDEN
     else -> LogBody.EMPTY
   }
+
+/** A page of older lines that could not be read: its [retry] asks for that page again, the screen's other [fixes] mend its cause. */
+@Composable
+private fun OlderFailed(failure: ReadFailure, fixes: Map<Fix, () -> Unit>, retry: (() -> Unit)?, modifier: Modifier = Modifier) {
+  NoticeView(failure.toNotice(Scope.SECTION).copy(title = txt(R.string.logs_older_failed)), modifier, fixes = (fixes - Fix.RETRY) + retry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
+}
 
 /**
  * A log on its first read: [reading] with its spinner, then a screen of still placeholder lines

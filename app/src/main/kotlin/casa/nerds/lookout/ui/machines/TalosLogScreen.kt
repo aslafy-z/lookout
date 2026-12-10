@@ -43,6 +43,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.clusterFixes
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
@@ -150,7 +152,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
 }
 
 @Composable
-fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
+fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? = null) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val vm: TalosLogViewModel = viewModel(key = key.toString()) { TalosLogViewModel(app, key) }
   val state by vm.state.collectAsStateWithLifecycle()
@@ -176,6 +178,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
     // In the dock the title shares the row of the dock's controls.
     val docked = LocalDock.current?.expanded == false
     if (!docked) ScreenHeader(title, key.machine, onBack)
+    val tailFixes = clusterFixes(navigate, vm::reconnect)
     LogPane(
       lines = state.lines,
       filter = state.filter,
@@ -186,7 +189,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       onFollow = vm::toggleFollow,
       onPause = vm::toggleFollow,
       arrival = vm.arrival,
-      tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, onRetry = vm::reconnect) } },
+      tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, fixes = tailFixes, talos = true) } },
       modifier = Modifier.weight(1f),
       // Kernel messages have no service: the file says what they are, as talosctl names them.
       exportName = listOf(key.machine, key.service ?: "dmesg"),

@@ -4,7 +4,6 @@ import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
@@ -90,7 +89,6 @@ import casa.nerds.lookout.talos.TalosEvents
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.line
@@ -104,6 +102,12 @@ import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.talosEventsNotice
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Cause
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,7 +164,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
-            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
@@ -289,7 +293,7 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, fixes: Map<Fix, () -> Unit>, navigate: (NavKey) -> Unit) {
   // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
   val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
   val now = Instant.now()
@@ -307,7 +311,8 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
     // Flat rows meet at their hairline; a phone's cards keep a gap.
     verticalArrangement = Arrangement.spacedBy(if (LocalPane.current.large && !LocalPane.current.compact) 0.dp else 4.dp),
   ) {
-    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
+    // The Talos streams have no Retry of their own: each tries again by itself.
+    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos, fixes - Fix.RETRY) } }
     if (!state.query.isEmpty) {
       item(key = "narrowed") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -420,17 +425,13 @@ private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit, t
   }
 }
 
-/** Why the Talos events of a machine do not come, one line per machine, and which machines are followed when not all are. */
+/** Why the Talos events of followed machines do not come, one partial notice with a part per failure, and which machines are followed when not all are. */
 @Composable
-private fun TalosNotes(talos: TalosEventsState) {
+private fun TalosNotes(talos: TalosEventsState, fixes: Map<Fix, () -> Unit>) {
   if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
-  Selectable(Modifier.padding(4.dp)) {
-    Column {
-      talos.problems.toSortedMap().forEach { (machine, why) -> ReadFailed(stringResource(R.string.events_talos_problem, machine, why.text())) }
-      if (talos.followed < talos.machines) {
-        Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-      }
-    }
+  Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    talosEventsNotice(talos.problems, talos.followed)?.let { NoticeView(it, fixes = fixes) }
+    if (talos.followed < talos.machines) NoticeView(Notice(Cause.INFO, txt(R.string.events_talos_capped, talos.followed, talos.machines), scope = Scope.SECTION))
   }
 }
 

@@ -1,6 +1,12 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LogBodyTest {
@@ -28,6 +34,18 @@ class LogBodyTest {
   fun aFailureWithNoLineSaysWhy() {
     assertEquals(LogBody.FAILED, logBody(failed = true, reading = true, empty = true))
     assertEquals(LogBody.FAILED, logBody(failed = true, reading = false, empty = true))
+  }
+
+  @Test
+  fun aPageOfOlderLinesThatFailedIsToldAtTheOlderEdgeOnly() {
+    val refused = ReadFailure(FailureKind.REFUSED, txt(R.string.read_refused), raw("connection refused"))
+    assertEquals(refused, olderFailure(refused, Older.FAILED, hasLines = true))
+    // No line to keep: the log's room tells it.
+    assertNull(olderFailure(refused, Older.FAILED, hasLines = false))
+    // Another failure is not one of older lines.
+    assertNull(olderFailure(refused, Older.MORE, hasLines = true))
+    // Lines the filters hide all: the room keeps them and tells the older page there, not as the log's failure.
+    assertEquals(LogBody.HIDDEN, logBody(failed = true, reading = false, empty = true, hidden = true, olderFailed = true))
   }
 
   @Test

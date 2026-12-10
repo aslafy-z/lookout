@@ -55,6 +55,8 @@ import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.clusterFixes
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -85,7 +87,7 @@ private fun SourceMark(state: TailState?, color: Color) {
 }
 
 @Composable
-fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
+fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? = null) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key, page) }
@@ -170,6 +172,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
         items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
       }
     }
+    val tailFixes = clusterFixes(navigate, viewModel::reconnect)
     LogPane(
       lines = state.fromPod,
       filter = state.filter,
@@ -195,10 +198,10 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       modifier = Modifier.weight(1f).padding(top = if (docked) 0.dp else 8.dp),
       exportName = listOf(state.onlyPod ?: key.name, state.shownContainer),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
-      onRetry = viewModel::retry,
+      fixes = clusterFixes(navigate, viewModel::retry),
       onPause = viewModel::toggleFollow,
       arrival = viewModel.arrival,
-      tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, onRetry = viewModel::reconnect, podName = { source -> streamName(source, tagged(key), state.byContainer) }, containers = state.byContainer) } },
+      tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, fixes = tailFixes, podName = { source -> streamName(source, tagged(key), state.byContainer) }, containers = state.byContainer) } },
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
@@ -219,6 +222,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
                 else -> null
               },
             more = if (state.older == Older.MORE || state.older == Older.LOADING) viewModel::loadOlder else null,
+            failed = olderFailure(state.error, state.older, state.lines.isNotEmpty()),
+            retry = viewModel::retryOlder,
           ),
       head =
         if (!docked) null

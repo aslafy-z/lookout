@@ -20,11 +20,15 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.onTalos
 
 /** What a live log's last row says of its streams. */
 sealed interface TailStatus {
@@ -83,15 +87,16 @@ private fun streamStatus(states: Map<String, TailState>, lastLineAt: Instant?, r
  * The last row of a live log, after its newest line: one quiet line that says whether lines
  * still come (and when the last did), that the log is paused (a tap resumes), that a stream is
  * being opened again or brought what it missed, that a source is over, or, for a stream that
- * could not be opened again, the failure with Retry where the missing lines would be. [podName]
- * names a source of a merged log shortly; with [containers] its sources are containers, a pod's
- * or those of several pods, and the row counts them so.
+ * could not be opened again, the failure with its [fixes] (Retry opens it again) where the missing
+ * lines would be; a [talos] stream's failure is told as the talosconfig's. [podName] names a
+ * source of a merged log shortly; with [containers] its sources are containers, a pod's or those
+ * of several pods, and the row counts them so.
  */
 @Composable
-fun TailRow(status: TailStatus, onResume: () -> Unit, onRetry: () -> Unit, podName: (String) -> String = { it }, containers: Boolean = false) {
+fun TailRow(status: TailStatus, onResume: () -> Unit, fixes: Map<Fix, () -> Unit>, talos: Boolean = false, podName: (String) -> String = { it }, containers: Boolean = false) {
   val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp)
   when (status) {
-    is TailStatus.Failed -> ReadFailed(status.failure, modifier, onRetry = onRetry)
+    is TailStatus.Failed -> NoticeView(if (talos) status.failure.onTalos().toNotice(Scope.SECTION).onTalos() else status.failure.toNotice(Scope.SECTION), modifier, fixes = fixes)
     is TailStatus.Paused ->
       Row(modifier.clickable(onClick = onResume), verticalAlignment = Alignment.CenterVertically) {
         RowText(if (status.newLines == 0) stringResource(R.string.tail_paused) else pluralStringResource(R.plurals.tail_paused_new, status.newLines, status.newLines))
