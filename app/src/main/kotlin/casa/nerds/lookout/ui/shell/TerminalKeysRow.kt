@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,9 +80,9 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
     BoxWithConstraints(Modifier.padding(horizontal = 2.dp)) {
       val density = LocalDensity.current
       // A word wider than its share of the row (a large font, a narrow window) widens its key before it is cut.
-      val needed = remember(labels, style, density) { labels.map { ceil(measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat()) + with(density) { KEY_GAP.roundToPx() * 2 } } }
+      val needed = remember(labels, style, density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() + with(density) { KEY_GAP.roundToPx() * 2 } } }
       val widths =
-        remember(needed, maxWidth) {
+        remember(labels, needed, density, maxWidth) {
           val total = with(density) { maxWidth.roundToPx() }
           // Whole pixels that add up to the row, so the last key is not squeezed by rounding.
           val ends = TerminalKeys.widths(total.toFloat(), labels.map { if (it.length > 1) WIDE else 1f }, needed).runningReduce(Float::plus).map { it.roundToInt() }

@@ -32,7 +32,8 @@ class CollapsingHeader {
       // Scrolling up first hides the header, then scrolls the content.
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (available.y >= 0) return Offset.Zero
-        val next = (offset + available.y).coerceAtLeast(-height.toFloat())
+        // An offset past a header that shrank since stays: a scroll up never moves it down.
+        val next = (offset + available.y).coerceAtLeast(minOf(offset, -height.toFloat()))
         val used = next - offset
         offset = next
         return Offset(0f, used)
@@ -40,7 +41,8 @@ class CollapsingHeader {
 
       // Scrolling down shows it again once the content is back at its top.
       override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (available.y <= 0) return Offset.Zero
+        // A header with no room to show takes none of a pull.
+        if (available.y <= 0 || height == 0) return Offset.Zero
         val next = (offset + available.y).coerceAtMost(0f)
         val used = next - offset
         offset = next
