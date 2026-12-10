@@ -185,6 +185,8 @@ data class ContainerStatus(
   val ready: Boolean = false,
   val restartCount: Int = 0,
   val image: String = "",
+  /** The image as the runtime pulled it: `repo@sha256:…` for one pulled from a registry. */
+  val imageID: String = "",
   val state: ContainerState = ContainerState(),
   val lastState: ContainerState = ContainerState(),
 ) {

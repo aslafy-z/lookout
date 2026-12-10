@@ -341,4 +341,108 @@ class ArgoTest {
     assertEquals(null, web("oci://ghcr.io/acme/charts/web"))
     assertEquals(null, web("https://forge.example/"))
   }
+
+  @Test
+  fun onlyAnErrorConditionCopiesItsMessage() {
+    val (error, warning) = Argo.conditions(unreadable)
+    assertEquals("ComparisonError", error.type)
+    assertEquals(error.message, Argo.conditionCopy(error))
+    // A warning (SharedResourceWarning, OrphanedResourceWarning) is read on the page, not pasted elsewhere.
+    assertEquals(null, Argo.conditionCopy(warning))
+    assertEquals(null, Argo.conditionCopy(Argo.conditions(shop)[1]))
+  }
+
+  @Test
+  fun theLastOperationCopiesItsMessageOnlyWhenItFailed() {
+    assertEquals("one or more objects failed to apply", Argo.operationCopy(shop.status.operationState!!))
+    assertEquals("ComparisonError", Argo.operationCopy(ArgoOperation(phase = "Error", message = "ComparisonError")))
+    assertEquals(null, Argo.operationCopy(ArgoOperation(phase = "Succeeded", message = "successfully synced (all tasks run)")))
+    assertEquals(null, Argo.operationCopy(ArgoOperation(phase = "Failed", message = " ")))
+  }
+
+  @Test
+  fun theSyncResultsCopyOnlyWhenSomeFailed() {
+    val failed = Argo.syncResults(shop.status.operationState)
+    assertEquals(Argo.resultsText(failed), Argo.resultsCopy(failed))
+    assertEquals(null, Argo.resultsCopy(failed.filterNot(Argo::failed)))
+  }
+
+  @Test
+  fun anImageCopiesPinnedToItsDigest() {
+    val digest = "sha256:" + "e7".repeat(32)
+    assertEquals("ghcr.io/acme/web:1.4.2@$digest", ArgoImage("ghcr.io/acme/web:1.4.2", digest).reference)
+    assertEquals("ghcr.io/acme/web:1.4.2", ArgoImage("ghcr.io/acme/web:1.4.2", null).reference)
+    // An image the manifest already pins keeps its own digest.
+    assertEquals("ghcr.io/acme/web@$digest", ArgoImage("ghcr.io/acme/web@$digest", digest).reference)
+  }
+
+  @Test
+  fun theDigestIsTheRepositoryDigestOfTheImageID() {
+    val digest = "sha256:" + "e7".repeat(32)
+    assertEquals(digest, Argo.digest("ghcr.io/acme/web@$digest"))
+    assertEquals(digest, Argo.digest("docker-pullable://nginx@$digest"))
+    // An image built on the node has only the ID of its config, which no registry serves.
+    assertEquals(null, Argo.digest(digest))
+    assertEquals(null, Argo.digest("docker://$digest"))
+    assertEquals(null, Argo.digest(""))
+  }
+
+  private fun digestOf(c: Char) = "sha256:" + c.toString().repeat(64)
+
+  private fun pod(name: String, owner: String, ownerName: String, image: String, imageID: String, namespace: String = "shop", ran: String = image) =
+    json.decodeFromString(
+      casa.nerds.lookout.kube.KubePod.serializer(),
+      """{"metadata":{"name":"$name","namespace":"$namespace","ownerReferences":[{"kind":"$owner","name":"$ownerName"}]},
+      "spec":{"containers":[{"name":"main","image":"$image"}]},
+      "status":{"containerStatuses":[{"name":"main","image":"$ran","imageID":"$imageID"}]}}""",
+    )
+
+  private val running =
+    app(
+      """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"destination":{"server":"https://kubernetes.default.svc","namespace":"shop"}},
+      "status":{"summary":{"images":["nginx:1.25","ghcr.io/acme/worker:2.0","postgres:17"]},"resources":[
+        {"group":"apps","kind":"Deployment","namespace":"shop","name":"web"},
+        {"group":"apps","kind":"Deployment","namespace":"shop","name":"worker"},
+        {"group":"apps","kind":"StatefulSet","namespace":"shop","name":"db"},
+        {"group":"batch","kind":"CronJob","namespace":"shop","name":"backup"},
+        {"kind":"Service","namespace":"edge","name":"web"},
+        {"kind":"ConfigMap","namespace":"shop","name":"web-config"}]}}"""
+    )
+
+  @Test
+  fun theImagesOfAnAppCarryTheDigestsItsPodsRun() {
+    val pods =
+      listOf(
+        // The runtime names the image in full; the manifest's name is the one shown and copied.
+        pod("web-6f4cf88dd8-hlnsb", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}", ran = "docker.io/library/nginx:1.25"),
+        pod("web-6f4cf88dd8-v9lgj", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}"),
+        // A rollout under way: the tag moved, the new pod runs another digest.
+        pod("web-7d669cd878-gfmz7", "ReplicaSet", "web-7d669cd878", "nginx:1.25", "docker.io/library/nginx@${digestOf('b')}"),
+        pod("db-0", "StatefulSet", "db", "postgres:17", "docker.io/library/postgres@${digestOf('c')}"),
+        pod("backup-29944351-hb2dr", "Job", "backup-29944351", "ghcr.io/restic/restic:0.18.1", "ghcr.io/restic/restic@${digestOf('d')}"),
+        // Not the app's: another app's pod on the same image, a pod that has not pulled yet.
+        pod("webhook-5c97c8978b-8gmqh", "ReplicaSet", "webhook-5c97c8978b", "nginx:1.25", "docker.io/library/nginx@${digestOf('e')}"),
+        pod("db-1", "StatefulSet", "db", "postgres:17", ""),
+      )
+    assertEquals(
+      listOf(
+        "ghcr.io/acme/worker:2.0",
+        "ghcr.io/restic/restic:0.18.1@${digestOf('d')}",
+        "nginx:1.25@${digestOf('a')}",
+        "nginx:1.25@${digestOf('b')}",
+        "postgres:17@${digestOf('c')}",
+      ),
+      Argo.images(running, pods).map { it.reference },
+    )
+    assertEquals(listOf("ghcr.io/acme/worker:2.0", "nginx:1.25", "postgres:17"), Argo.images(running, emptyList()).map { it.reference })
+  }
+
+  @Test
+  fun podsAreReadWhereTheAppRunsWorkloadsOnThisCluster() {
+    assertEquals(listOf("shop"), Argo.podNamespaces(running))
+    val remote = running.copy(spec = running.spec.copy(destination = ArgoDestination(server = "https://edge.example:6443", namespace = "shop")))
+    assertEquals(emptyList<String>(), Argo.podNamespaces(remote))
+    val named = running.copy(spec = running.spec.copy(destination = ArgoDestination(name = "in-cluster", namespace = "shop")))
+    assertEquals(listOf("shop"), Argo.podNamespaces(named))
+  }
 }

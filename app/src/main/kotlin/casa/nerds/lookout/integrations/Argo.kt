@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.KubePod
 import java.time.Duration
 import java.time.Instant
 
@@ -30,6 +31,13 @@ data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<
 /** One source of an app with the revision the live state was last compared with, when known. */
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
+/** An image an app runs, as its manifest names it, with the [digest] a pod of the app runs it at when one is known. */
+data class ArgoImage(val image: String, val digest: String?) {
+  /** What a person pastes: the image pinned to its digest (`repo/name:tag@sha256:…`), or as written when no pod tells one or the manifest pins it already. */
+  val reference: String
+    get() = if (digest == null || '@' in image) image else "$image@$digest"
+}
+
 /** The managed resources of one kind, the troubled first; [troubled] counts those. */
 data class ArgoResourceGroup(val group: String, val kind: String, val resources: List<ArgoResource>, val troubled: Int)
 
@@ -58,6 +66,17 @@ object Argo {
   /** The sync results as lines to copy: kind, namespace, name, status, hook type, hook phase and message, tab-separated. */
   fun resultsText(results: List<ArgoSyncResource>): String =
     results.joinToString("\n") { r -> listOf(r.kind, r.namespace.orEmpty(), r.name, r.status.orEmpty(), r.hookType.orEmpty(), r.hookPhase.orEmpty(), r.message.orEmpty()).joinToString("\t") }
+
+  /** The sync results to copy, only when the sync failed on some: a list of what went well is nothing to paste. */
+  fun resultsCopy(results: List<ArgoSyncResource>): String? = if (results.any(::failed)) resultsText(results) else null
+
+  /** The message of the last operation to copy, only when it failed: "successfully synced" is nothing to paste. */
+  fun operationCopy(operation: ArgoOperation): String? = operation.message?.takeIf { operation.phase in FAILED && it.isNotBlank() }
+
+  private val FAILED = setOf("Failed", "Error")
+
+  /** The message of [condition] to copy: an error's, which goes into an issue or a search; a warning is read where it shows. */
+  fun conditionCopy(condition: ArgoCondition): String? = condition.message.takeIf { isError(condition) && it.isNotBlank() }
 
   /** The managed resources as lines to copy: kind, namespace, name, sync status, health and its message, tab-separated. */
   fun resourcesText(groups: List<ArgoResourceGroup>): String =
@@ -256,6 +275,62 @@ object Argo {
       .groupBy { it.group to it.kind }
       .map { (key, rows) -> ArgoResourceGroup(key.first, key.second, rows.sortedWith(compareBy<ArgoResource> { rank(it) }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }), rows.count { rank(it) < FINE }) }
       .sortedWith(compareBy<ArgoResourceGroup> { g -> g.resources.minOf { rank(it) } }.thenBy { it.kind }.thenBy { it.group })
+
+  /**
+   * The images [app] runs, by name then digest: each image its [pods] run with the digest they
+   * run it at (two while a rollout of a moved tag is under way), and each image of the app's
+   * summary no pod runs, without one. A pod is the app's when it, or what owns it, is one of the
+   * app's resources: a ReplicaSet of its Deployment or Rollout, a Job of its CronJob. An image
+   * is named as the pod's spec writes it, as the summary does, not as the runtime expands it.
+   */
+  fun images(app: ArgoApp, pods: List<KubePod>): List<ArgoImage> {
+    val managed = app.status.resources.mapTo(HashSet()) { Triple(it.namespace.orEmpty(), it.kind, it.name) }
+    fun owns(namespace: String, kind: String, name: String) = Triple(namespace, kind, name) in managed
+    val ran =
+      pods
+        .filter { pod ->
+          val namespace = pod.metadata.namespace.orEmpty()
+          owns(namespace, "Pod", pod.metadata.name) ||
+            pod.metadata.ownerReferences.any { o ->
+              val parent = o.name.substringBeforeLast('-', "")
+              owns(namespace, o.kind, o.name) || (o.kind == "ReplicaSet" && (owns(namespace, "Deployment", parent) || owns(namespace, "Rollout", parent))) || (o.kind == "Job" && owns(namespace, "CronJob", parent))
+            }
+        }
+        .flatMap { pod ->
+          val written = (pod.spec.initContainers + pod.spec.containers).associate { it.name to it.image }
+          (pod.status.initContainerStatuses + pod.status.containerStatuses).mapNotNull { s -> (written[s.name] ?: s.image).takeIf { it.isNotEmpty() }?.let { ArgoImage(it, digest(s.imageID)) } }
+        }
+    val pinned = ran.filter { it.digest != null }
+    val named = pinned.mapTo(HashSet()) { it.image }
+    val bare = (app.status.summary.images + ran.map { it.image }).filter { it !in named }.map { ArgoImage(it, null) }
+    return (pinned + bare).distinct().sortedWith(compareBy<ArgoImage> { it.image }.thenBy { it.digest.orEmpty() })
+  }
+
+  /**
+   * The namespaces whose pods tell the digests of [app]'s images: those of its workloads, when
+   * it deploys to the cluster that holds it (`in-cluster`). An app that deploys to another
+   * cluster runs no pod here, and one of this cluster's could share a name with one of its.
+   */
+  fun podNamespaces(app: ArgoApp): List<String> {
+    val to = app.spec.destination
+    val here = to == null || to.server == IN_CLUSTER_SERVER || to.name == IN_CLUSTER || (to.server == null && to.name == null)
+    if (!here) return emptyList()
+    return app.status.resources.filter { it.kind in WORKLOADS }.mapNotNull { it.namespace?.ifEmpty { null } }.distinct().sorted()
+  }
+
+  private const val IN_CLUSTER = "in-cluster"
+  private const val IN_CLUSTER_SERVER = "https://kubernetes.default.svc"
+
+  /** The kinds whose objects run pods, themselves or through a ReplicaSet or a Job. */
+  private val WORKLOADS = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Rollout")
+
+  /**
+   * The repository digest in a container's [imageID] (`repo@sha256:…`); null for the bare ID
+   * of an image built on the node (`sha256:…`), which no registry serves.
+   */
+  fun digest(imageID: String): String? = imageID.substringAfterLast('@', "").takeIf { DIGEST.matches(it) }
+
+  private val DIGEST = Regex("[a-z0-9]+(?:[.+_-][a-z0-9]+)*:[0-9a-fA-F]{32,}")
 
   /** The history, the latest sync first. */
   fun history(app: ArgoApp): List<ArgoHistory> = app.status.history.sortedByDescending { it.id }
