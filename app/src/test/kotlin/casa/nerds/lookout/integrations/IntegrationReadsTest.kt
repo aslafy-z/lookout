@@ -5,25 +5,20 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.ui.now.NowRefusals
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
-import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
-import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 /** The reads of integration kinds at the versions Lookout knows, against an API server that answers [answers] by path and 404 to the rest. */
 class IntegrationReadsTest {
 
-  private val server = MockWebServer()
+  private val server = FakeServer()
 
   private val asked = CopyOnWriteArrayList<String>()
 
@@ -32,24 +27,19 @@ class IntegrationReadsTest {
   /** The paths the API server refuses (403). */
   private val refused = mutableSetOf<String>()
 
-  @Before
-  fun start() {
-    server.dispatcher =
-      object : Dispatcher() {
-        override fun dispatch(request: RecordedRequest): MockResponse {
-          val target = request.target
-          if (target.startsWith("/apis/authorization.k8s.io/")) return MockResponse(body = """{"status":{"allowed":true}}""")
-          asked += target
-          if (target.substringBefore('?') in refused) return MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
-          return answers[target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404,"message":"the server could not find the requested resource"}""")
-        }
+  init {
+    server.dispatcher = { request ->
+      val target = request.target
+      if (target.startsWith("/apis/authorization.k8s.io/")) MockResponse(body = """{"status":{"allowed":true}}""")
+      else {
+        asked += target
+        if (target.substringBefore('?') in refused) MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
+        else answers[target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404,"message":"the server could not find the requested resource"}""")
       }
-    server.start()
+    }
   }
 
-  @After fun stop() = server.close()
-
-  private fun kube() = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient())
+  private fun kube() = KubeClient(server.url("").toString().trimEnd('/'), server.client)
 
   private fun versions(vararg served: Pair<String, String>): VersionOf = { group, kind -> KnownVersions.pick(group, kind, served.filter { it.first == "$group/$kind" }.map { it.second }) }
 

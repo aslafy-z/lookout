@@ -3,32 +3,25 @@ package casa.nerds.lookout.cloud
 import casa.nerds.lookout.cloud.aws.AwsSso
 import casa.nerds.lookout.cloud.aws.EksToken
 import casa.nerds.lookout.cloud.aws.Sts
+import casa.nerds.lookout.testing.FakeServer
 import java.util.Base64
-import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 class CloudMinterTest {
-  private val server = MockWebServer()
+  private val server = FakeServer()
 
-  @Before fun start() = server.start()
-
-  @After fun stop() = server.close()
-
-  private fun take() = server.takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("no request reached the server")
+  private fun take() = server.takeRequest()
 
   private val base
     get() = server.url("").toString().trimEnd('/')
 
-  private fun clients(http: OkHttpClient = OkHttpClient()) =
+  private fun clients(http: OkHttpClient = server.client) =
     CloudClients(http, sts = Sts(http) { base }, stsEndpoint = { base }, sso = AwsSso(http, { base }, { base }), digitalOcean = DigitalOceanApi(http, base))
 
   private val eks = CloudPlugin.Eks("my-cluster", "us-west-2")

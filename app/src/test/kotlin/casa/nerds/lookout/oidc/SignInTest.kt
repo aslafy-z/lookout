@@ -1,7 +1,10 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -10,18 +13,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 class SignInTest {
-  private val server = MockWebServer()
+  private val server = FakeServer("http://issuer.test")
   private var stored: OidcTokens? = null
   private val store =
     object : TokenStore {
@@ -32,17 +30,13 @@ class SignInTest {
       }
     }
 
-  @Before fun start() = server.start()
-
-  @After fun stop() = server.close()
-
   private val base
     get() = server.url("").toString().trimEnd('/')
 
   private fun freePort() = ServerSocket(0).use { it.localPort }
 
   private fun signIn(config: OidcConfig): SignIn {
-    val issuer = OidcIssuer(config, OkHttpClient())
+    val issuer = OidcIssuer(config, server.client)
     return SignIn(OidcSession(config, issuer, store), issuer, "lookout-test:/back")
   }
 
@@ -88,13 +82,24 @@ class SignInTest {
     assertNull(stored)
   }
 
-  /** What a browser does with the address of [SignInState.Browser]: the issuer sends it to the redirect with a code. */
+  /**
+   * What a browser does with the address of [SignInState.Browser]: the issuer sends it to the
+   * redirect with a code, on the loopback address the listener binds. The request is written the
+   * moment the socket connects, so the listener's own read timeout never runs out; the answer is
+   * awaited for a minute, a bound for a listener that hangs rather than for a slow machine.
+   */
   private fun browse(url: String, code: String = "c1"): String {
     val query = url.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-    val client = OkHttpClient.Builder().followRedirects(false).build()
-    return client.newCall(Request.Builder().url("${query["redirect_uri"]}/?code=$code&state=${query["state"]}").build()).execute().use { response ->
-      assertEquals(302, response.code)
-      response.header("Location").orEmpty()
+    val port = query["redirect_uri"]!!.substringAfterLast(':').toInt()
+    Socket(InetAddress.getByName("127.0.0.1"), port).use { socket ->
+      socket.soTimeout = 60_000
+      socket.getOutputStream().apply {
+        write("GET /?code=$code&state=${java.net.URLEncoder.encode(query["state"], "UTF-8")} HTTP/1.1\r\nHost: localhost:$port\r\n\r\n".toByteArray())
+        flush()
+      }
+      val head = socket.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
+      assertEquals("HTTP/1.1 302 Found", head.first())
+      return head.firstOrNull { it.startsWith("Location: ") }?.removePrefix("Location: ").orEmpty()
     }
   }
 
