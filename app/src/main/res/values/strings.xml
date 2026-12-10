@@ -275,6 +275,7 @@
     <string name="notice_op_nothing_changed">Nothing was changed.</string>
     <string name="notice_op_gone">Not found</string>
     <string name="notice_op_gone_body">It was deleted since this page read it. Nothing was changed.</string>
+    <string name="notice_op_gone_said">The API server answered “%1$s”. Nothing was changed.</string>
     <string name="notice_op_rejected">Change rejected</string>
     <string name="notice_op_rejected_check">Change rejected by the dry run</string>
     <string name="notice_op_failed">Change failed</string>

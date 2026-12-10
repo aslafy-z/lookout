@@ -189,8 +189,8 @@ class OperationNoticeTest {
     val n = operationNotice(KubeApiException(404, "deployments.apps \"shop\" not found"), ReadFailure.of(KubeApiException(404, "deployments.apps \"shop\" not found")), dryRun = true, name = "shop", resource = "deployments")
     assertEquals("Not found", n.title.en())
     assertEquals("It was deleted since this page read it. Nothing was changed.", n.body?.en())
-    // Another object the change needs (a pruned revision of a rollback) is named in the server's words.
-    assertEquals("replicasets.apps \"shop-7d87f6cd77\" not found", notice(KubeApiException(404, "replicasets.apps \"shop-7d87f6cd77\" not found"), name = "shop").body?.en())
+    // Another object the change needs (a pruned revision of a rollback) is named in the server's words, quoted.
+    assertEquals("The API server answered “replicasets.apps \"shop-7d87f6cd77\" not found”. Nothing was changed.", notice(KubeApiException(404, "replicasets.apps \"shop-7d87f6cd77\" not found"), name = "shop").body?.en())
     assertEquals(Tone.NEUTRAL, n.tone)
     assertEquals(emptyList<Fix>(), n.fixes)
   }
@@ -234,9 +234,9 @@ class OperationNoticeTest {
   @Test
   fun aMissingObjectOfAnotherKindWithTheSameNameIsNotThePages() {
     val claim = KubeApiException(404, "persistentvolumeclaims \"data\" not found")
-    assertEquals("persistentvolumeclaims \"data\" not found", operationNotice(claim, ReadFailure.of(claim), dryRun = false, name = "data", resource = "replicationsources").body?.en())
+    assertEquals("The API server answered “persistentvolumeclaims \"data\" not found”. Nothing was changed.", operationNotice(claim, ReadFailure.of(claim), dryRun = false, name = "data", resource = "replicationsources").body?.en())
     // A change that names a kind only cannot tell its own object from another of that name: the server's words.
-    assertEquals("persistentvolumeclaims \"data\" not found", operationNotice(claim, ReadFailure.of(claim), dryRun = false, name = "data").body?.en())
+    assertEquals("The API server answered “persistentvolumeclaims \"data\" not found”. Nothing was changed.", operationNotice(claim, ReadFailure.of(claim), dryRun = false, name = "data").body?.en())
     val own = KubeApiException(404, "replicationsources.kopiur.io \"data\" not found")
     assertEquals("It was deleted since this page read it. Nothing was changed.", operationNotice(own, ReadFailure.of(own), dryRun = false, name = "data", resource = "replicationsources").body?.en())
   }
