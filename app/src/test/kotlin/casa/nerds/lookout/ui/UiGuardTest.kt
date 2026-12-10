@@ -54,24 +54,28 @@ class UiScan(private val sources: Map<String, String>) {
     LETTER_SPACING.findAll(code).filter { it.groupValues[1].toDouble() != 0.0 }.forEach { add(it.range.first, UiRule.LETTER_SPACING, it.value) }
     if (file != BUTTONS) each(MATERIAL_BUTTON, UiRule.MATERIAL_BUTTON) { it.groupValues[1] }
     if (file != ROWS) {
-      val menuItems = calls(code, MENU_ITEM).map { (start, args) -> start..(start + "DropdownMenuItem(".length + args.length) }
+      val menuItems = calls(code, MENU_ITEM).map { (at, args) -> at..(at + args.length) }
       SWITCH.findAll(code).filter { m -> menuItems.none { m.range.first in it } }.forEach { add(it.range.first, UiRule.BARE_SWITCH, it.value) }
     }
-    for ((start, args) in calls(code, GAP_CALLS)) {
-      DP.findAll(topLevel(args)).filter { it.groupValues[1].toDouble() !in SCALE }.forEach { add(start, UiRule.SPACING, it.value) }
+    // A gap named once in the file (`private val GAP = 2.dp`) is held to the scale where a call uses it.
+    val named = NAMED_DP.findAll(code).associate { it.groupValues[1] to it.groupValues[2].toDouble() }
+    for ((at, args) in calls(code, GAP_CALLS)) {
+      val values = topLevel(args)
+      DP.findAll(values).filter { it.groupValues[1].toDouble() !in SCALE }.forEach { add(at + it.range.first, UiRule.SPACING, it.value) }
+      NAME.findAll(values).filter { named[it.value]?.let { dp -> dp !in SCALE } == true }.forEach { add(at + it.range.first, UiRule.SPACING, "${it.value} = ${named[it.value]}.dp") }
     }
     // A Spacer that sets its size keeps the room of something else (an icon, a button), not a gap.
-    for ((start, args) in calls(code, SPACER)) {
-      SPACER_GAP.findAll(args).filter { it.groupValues[2].toDouble() !in SCALE }.forEach { add(start, UiRule.SPACING, it.value) }
+    for ((at, args) in calls(code, SPACER)) {
+      SPACER_GAP.findAll(args).filter { it.groupValues[2].toDouble() !in SCALE }.forEach { add(at + it.range.first, UiRule.SPACING, it.value) }
     }
     val iconSizes = if (file == NOTICE) ICON_SIZES + NOTICE_ICON else ICON_SIZES
-    for ((start, args) in calls(code, ICON)) {
-      ICON_SIZE.findAll(args).filter { it.groupValues[1].toDouble() !in iconSizes }.forEach { add(start, UiRule.ICON_SIZE, it.value) }
+    for ((at, args) in calls(code, ICON)) {
+      ICON_SIZE.findAll(args).filter { it.groupValues[1].toDouble() !in iconSizes }.forEach { add(at + it.range.first, UiRule.ICON_SIZE, it.value) }
     }
     return found.sortedBy { it.line }
   }
 
-  /** Where each call of one of [names] starts, with the text between its parentheses. */
+  /** For each call of one of [names], where the text between its parentheses starts, and that text. */
   private fun calls(code: String, names: Regex): List<Pair<Int, String>> =
     names.findAll(code).mapNotNull { m ->
       val open = m.range.last
@@ -79,7 +83,7 @@ class UiScan(private val sources: Map<String, String>) {
       for (i in open until code.length) {
         when (code[i]) {
           '(' -> depth++
-          ')' -> if (--depth == 0) return@mapNotNull m.range.first to code.substring(open + 1, i)
+          ')' -> if (--depth == 0) return@mapNotNull open + 1 to code.substring(open + 1, i)
         }
       }
       null
@@ -115,19 +119,21 @@ class UiScan(private val sources: Map<String, String>) {
     private val NAMED_COLOR = Regex("""\bColor\.(Black|White|Red|Green|Blue|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b""")
     private val FILL = Regex("""\b(errorContainer|healthFailContainer)\b""")
     private val FONT_SIZE = Regex("""\bfontSize\s*=(?!=)""")
-    private val SP = Regex("""(?<![\w.])(?<!letterSpacing\s{0,4}=\s{0,4})\d+(\.\d+)?\.sp\b""")
+    private val SP = Regex("""(?<![\w.])(?<!letterSpacing\s{0,4}=\s{0,4}[-(]{0,2})\d+(\.\d+)?\.sp\b""")
     private val FONT_WEIGHT = Regex("""\bfontWeight\s*=(?!=)|\bFontWeight\.\w+""")
     private val FONT_FAMILY = Regex("""\bFontFamily\.\w+|\b(Inter|InterDisplay)\b""")
     private val RADIUS = Regex("""\b(RoundedCornerShape|AbsoluteRoundedCornerShape|CutCornerShape)\(|\bCircleShape\b""")
     private val NEVER = Regex("""\bBrush\.\w*[Gg]radient\b|\.(shadow|blur)\(|\b(shadowElevation|tonalElevation)\s*=\s*(?!0\.dp)""")
     private val LETTER_SPACING = Regex("""\bletterSpacing\s*=\s*\(?-?(\d+(?:\.\d+)?)\)?\.(?:sp|em)\b""")
-    private val MATERIAL_BUTTON = Regex("""\bandroidx\.compose\.material3\.(Button|FilledTonalButton|OutlinedButton|TextButton|ElevatedButton)\b(?!Defaults|Colors)""")
+    private val MATERIAL_BUTTON = Regex("""\bandroidx\.compose\.material3\.(Button|FilledTonalButton|OutlinedButton|TextButton|ElevatedButton)\b""")
     private val SWITCH = Regex("""\bSwitch\(""")
     private val MENU_ITEM = Regex("""\bDropdownMenuItem\(""")
     private val GAP_CALLS = Regex("""\b(padding|PaddingValues|spacedBy)\(""")
     private val SPACER = Regex("""\bSpacer\(""")
     private val SPACER_GAP = Regex("""\b(width|height)\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
     private val ICON = Regex("""\bIcon\(""")
+    private val NAMED_DP = Regex("""\bval\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d+(?:\.\d+)?)\.dp\b""")
+    private val NAME = Regex("""\b[A-Z][A-Z0-9_]*\b""")
     private val DP = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\.dp\b""")
     private val ICON_SIZE = Regex("""\bsize\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
 
@@ -191,25 +197,25 @@ class UiScan(private val sources: Map<String, String>) {
 }
 
 class UiGuardTest {
-  /** A break of a rule kept on purpose: in [file], for [rule], on a line that holds [on]. */
-  private data class Kept(val file: String, val rule: UiRule, val on: String, val why: String)
+  /** A break of a rule kept on purpose: in [file], for [rule], on lines that hold [on], [count] of them, no more. */
+  private data class Kept(val file: String, val rule: UiRule, val on: String, val why: String, val count: Int = 1)
 
   private companion object {
     /** What the page allows in its own words, or what its rules do not reach. */
     val ALLOWED =
       listOf(
-        Kept("ui/now/NowScreen.kt", UiRule.FILL, "errorContainer", "The failing card is \"what Now puts first\" (Color, rule 7)."),
+        Kept("ui/now/NowScreen.kt", UiRule.FILL, "errorContainer", "The failing card is \"what Now puts first\" (Color, rule 7): a group, a card and its header.", count = 3),
         Kept("ui/integrations/ArgoAppContent.kt", UiRule.FILL, "errorContainer", "\"a banner (a failing condition of an Argo CD app)\" (Color, rule 7)."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.FILL, "errorContainer", "\"`healthOkContainer` and `errorContainer` mark the added and the removed lines in the diff of a change\" (Color)."),
         Kept("ui/logs/LogPane.kt", UiRule.FILL, "errorContainer", "\"an error line drops it for its own fill\" (Color, the colors of a log)."),
-        Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color)."),
-        Kept("ui/objects/YamlEditor.kt", UiRule.FILL, "errorContainer", "\"What is wrong with the text shows in one line above the row\": the editor's banner, and the line it names."),
-        Kept("ui/objects/YamlEditor.kt", UiRule.FONT_SIZE, ".sp", "\"The terminal and the YAML editor set their own size because the person changes it\" (Type)."),
+        Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "if (s.bold) FontWeight.SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color).", count = 2),
+        Kept("ui/objects/YamlEditor.kt", UiRule.FILL, "errorContainer", "\"What is wrong with the text shows in one line above the row\": the editor's banner, and the line it names.", count = 2),
+        Kept("ui/shell/TerminalKeysRow.kt", UiRule.FONT_SIZE, "HINT_SHARE", "\"a key of the terminal's row shows its second meaning at three quarters of its label\" (Type)."),
         Kept("ui/objects/ObjectScreen.kt", UiRule.FONT_SIZE, "maxFontSize = value.fontSize", "\"a tile shrinks a value that does not fit\" (Type); it starts from its slot."),
         Kept("LookoutApp.kt", UiRule.FONT_SIZE, "minFontSize", "\"a tab of the navigation bar shrinks its label to stay on one line\" (Type); it starts from its slot."),
         Kept("navigation/LargeScreenShell.kt", UiRule.FONT_SIZE, "RAIL_NAME_LEAST", "The cluster on the rail is \"smaller down to 11 sp, then cut in its middle\" (Large screens)."),
-        Kept("ui/intake/ScanScreen.kt", UiRule.THEME_COLOR, "Color.", "The boxes of the codes lie on the camera's picture, which no theme token knows."),
-        Kept("ui/lock/LockScreen.kt", UiRule.RADIUS, "CircleShape", "The launcher icon is clipped as a launcher clips it: the mark, not a control or a container."),
+        Kept("ui/intake/ScanScreen.kt", UiRule.THEME_COLOR, "Color.", "The boxes of the codes lie on the camera's picture, which no theme token knows.", count = 3),
+        Kept("ui/lock/LockScreen.kt", UiRule.RADIUS, "CircleShape", "The launcher icon is clipped as a launcher clips it: the mark, not a control or a container.", count = 2),
       )
 
     /**
@@ -219,9 +225,10 @@ class UiGuardTest {
     val PENDING =
       listOf(
         Kept("ui/components/Common.kt", UiRule.FILL, "errorContainer", "StatusPill of a broken state: the colors of pills wait for the color direction (#45)."),
-        Kept("ui/logs/LogsScreen.kt", UiRule.RADIUS, "CircleShape", "The dot of a pod's color on its chip; ui/logs/ waits for the log header rebuild."),
+        Kept("ui/logs/LogsScreen.kt", UiRule.RADIUS, "CircleShape", "The dot of a pod's color on its chip; ui/logs/ waits for the log header rebuild.", count = 3),
+        Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "line.level", "The level of a line, bodySmall made semibold; ui/logs/ waits for the log header rebuild.", count = 2),
         Kept("ui/logs/LogPane.kt", UiRule.SPACING, "72.dp", "Room under the newest line for Follow; ui/logs/ waits for the log header rebuild."),
-        Kept("ui/logs/LogPane.kt", UiRule.SPACING, "6.dp", "The rows of LogSkeleton, 20 dp like a log line; ui/logs/ waits for the log header rebuild."),
+        Kept("ui/logs/LogPane.kt", UiRule.SPACING, "vertical = 6.dp", "The rows of LogSkeleton, 20 dp like a log line; ui/logs/ waits for the log header rebuild."),
       )
   }
 
@@ -238,6 +245,8 @@ class UiGuardTest {
     assertEquals(listOf("1 SPACING 6.dp"), found("Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {}"))
     assertEquals(listOf("1 SPACING 3.dp"), found("Box(Modifier.padding(start = 16.dp, top = 3.dp))"))
     assertEquals(listOf("2 SPACING width(10.dp)"), found("Column {\n  Spacer(Modifier.width(10.dp))\n}"))
+    assertEquals(listOf("3 SPACING 6.dp"), found("Row(\n  Modifier.padding(\n    top = 6.dp,\n  ),\n) {}"))
+    assertEquals(listOf("2 SPACING KEY_GAP = 1.0.dp"), found("private val KEY_GAP = 1.dp\nBox(Modifier.padding(horizontal = KEY_GAP))"))
     assertEquals(listOf("1 SPACING height(32.dp)"), found("Spacer(Modifier.height(32.dp))"))
     assertEquals(listOf("1 SPACING 32.dp"), found("LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 32.dp)) {}"))
     assertEquals(listOf("1 RADIUS RoundedCornerShape(", "1 RADIUS CircleShape"), found("val a = RoundedCornerShape(4.dp); val b = CircleShape"))
@@ -247,6 +256,7 @@ class UiGuardTest {
     assertEquals(listOf("1 ICON_SIZE size(16.dp)"), found("Icon(painterResource(R.drawable.ic_chevron), null, modifier = Modifier.size(16.dp))"))
     assertEquals(listOf("1 NEVER .shadow("), found("Box(Modifier.shadow(4.dp))"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = 0.1.em"), found("val s = labelSmall.copy(letterSpacing = 0.1.em)"))
+    assertEquals(listOf("1 LETTER_SPACING letterSpacing = -0.5.sp"), found("val s = labelSmall.copy(letterSpacing = -0.5.sp)"))
   }
 
   @Test
@@ -263,6 +273,7 @@ class UiGuardTest {
     // The room of an icon, and the values of a call inside a padding, are not gaps.
     assertEquals(emptyList<String>(), found("leadingIcon = { if (on) Icon(check, null, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) }"))
     assertEquals(emptyList<String>(), found("Spacer(Modifier.size(40.dp))"))
+    assertEquals(emptyList<String>(), found("private val KEY_GAP = 2.dp\nBox(Modifier.padding(horizontal = KEY_GAP / 2))"))
     assertEquals(emptyList<String>(), found("Box(Modifier.padding(top = ((line - 10.dp) / 2).coerceAtLeast(0.dp)))"))
     // "A setting inside a menu is a `DropdownMenuItem` with the `Switch` at its end."
     assertEquals(emptyList<String>(), found("DropdownMenuItem(\n  text = { Text(label) },\n  trailingIcon = { Switch(checked = on, onCheckedChange = null) },\n  onClick = flip,\n)"))
@@ -299,7 +310,8 @@ class UiGuardTest {
     fun keptBy(f: UiFinding) = kept.firstOrNull { it.file == f.file && it.rule == f.rule && lines.getValue(f.file)[f.line - 1].contains(it.on) }
     val broken = all.filter { keptBy(it) == null }
     assertTrue("These break the rules of docs/ui.md. Follow the rule, or list the break in ALLOWED or PENDING with its reason:\n" + broken.joinToString("\n"), broken.isEmpty())
-    val unused = kept.filter { k -> all.none { keptBy(it) == k } }
-    assertTrue("These exceptions no longer match a line, remove them:\n" + unused.joinToString("\n"), unused.isEmpty())
+    val covered = all.groupingBy { keptBy(it) }.eachCount()
+    val off = kept.filter { covered[it] != it.count }.map { "$it covers ${covered[it] ?: 0}" }
+    assertTrue("These exceptions do not cover the number of breaks they say; fix the count or remove them:\n" + off.joinToString("\n"), off.isEmpty())
   }
 }
