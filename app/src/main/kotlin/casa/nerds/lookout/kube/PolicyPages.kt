@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -120,7 +121,7 @@ object Autoscalers {
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of)) }
     val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
-    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, needsLook = state.atMaxOver)
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.atMaxOver })
   }
 
   /**
@@ -270,7 +271,7 @@ object Budgets {
         val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
         Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
       }
-    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, needsLook = blocked)
+    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, health = PageHealth.WARN.takeIf { blocked })
   }
 }
 
@@ -328,7 +329,7 @@ object Namespaces {
       entries,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
       problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
-      needsLook = terminating,
+      health = PageHealth.WARN.takeIf { terminating },
     )
   }
 

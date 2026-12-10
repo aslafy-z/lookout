@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
 enum class Health(@StringRes val label: Int) {
@@ -23,6 +24,15 @@ enum class Health(@StringRes val label: Int) {
   FAIL(R.string.health_fail),
   PENDING(R.string.health_pending),
 }
+
+/** The glyph of a state that is not as expected, as a page's headline carries it. */
+val PageHealth.health: Health
+  get() =
+    when (this) {
+      PageHealth.WARN -> Health.WARN
+      PageHealth.FAIL -> Health.FAIL
+      PageHealth.PENDING -> Health.PENDING
+    }
 
 /**
  * A state drawn as a shape first, color second, so it reads without color vision. Only the

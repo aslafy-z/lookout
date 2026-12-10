@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -90,7 +91,8 @@ object CephPools {
     val failure = conditions.firstOrNull { it.text("type") == "Failure" && it.text("status") == "True" } ?: conditions.lastOrNull { !it.text("message").isNullOrEmpty() }
     val said = failure?.let { c -> listOfNotNull(c.text("reason")?.takeIf { it.isNotEmpty() }, c.text("message")?.takeIf { it.isNotEmpty() }).joinToString(": ") }
     val problem = if (!troubled) null else (status.text("message")?.takeIf { it.isNotBlank() } ?: said?.takeIf { it.isNotEmpty() })?.let(::raw)
-    return KindPage(rows = rows, headline = phase?.let(::raw), problem = problem)
+    // A phase on its way (Progressing) asks for a look, as the pill of its row says; Failure is broken through its problem.
+    return KindPage(rows = rows, headline = phase?.let(::raw), problem = problem, health = PageHealth.WARN.takeIf { troubled && phase != "Failure" })
   }
 
   /** How a pool keeps its data: "3 replicas", or "Erasure coding 2+1" for two data chunks and one coding chunk. */

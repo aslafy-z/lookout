@@ -119,7 +119,8 @@ data class Source(val id: String, val name: Txt = Txt.Raw(id))
 /**
  * One piece of feedback. [title] is short ("Connection timed out"), [body] the explanation and
  * its next step, [detail] what the server or the client said, kept whole. [parts] are the
- * children of a partial result, each with its own cause.
+ * children of a partial result, each with its own cause. An [excerpt] body is cut to a few
+ * lines: it starts what the [detail] holds whole, a failure in the cluster's own words.
  */
 data class Notice(
   val cause: Cause,
@@ -133,6 +134,7 @@ data class Notice(
   val source: Source? = null,
   val fixes: List<Fix> = emptyList(),
   val parts: List<Notice> = emptyList(),
+  val excerpt: Boolean = false,
 ) {
   /** The tone a notice is drawn in: a partial result takes the loudest of its parts. */
   val loudest: Tone
@@ -177,6 +179,14 @@ data class Notice(
   /** The same cause over content read at [since] that stays on screen: never quieter than a caution. */
   fun stale(since: Instant): Notice = copy(freshness = Freshness.Stale(since), tone = maxOf(tone, Tone.CAUTION))
 }
+
+/**
+ * A failure the cluster told in its own words, [said], too long for a line: [title] says it in
+ * Lookout's words, [body] (the start of [said] unless given) is cut to a few lines under it, and
+ * [said] stays whole as the technical details. A person has to act on it; nothing reads it away.
+ */
+fun saidFailure(title: Txt, said: Txt, body: Txt = said, tone: Tone = Tone.CRITICAL, cause: Cause = Cause.FAILED, scope: Scope = Scope.PAGE): Notice =
+  Notice(cause, title, body, said, tone = tone, recovery = Recovery.PERSON, scope = scope, excerpt = true)
 
 fun defaultTone(cause: Cause): Tone =
   when (cause) {

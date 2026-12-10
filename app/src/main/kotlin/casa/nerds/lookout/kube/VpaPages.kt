@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
@@ -247,7 +248,7 @@ object Vpas {
       headline = headline,
       problem = problem,
       links = listOfNotNull(target?.let { raw(it.kind.lowercase()) to it }),
-      needsLook = fights.isNotEmpty(),
+      health = PageHealth.WARN.takeIf { fights.isNotEmpty() },
     )
   }
 

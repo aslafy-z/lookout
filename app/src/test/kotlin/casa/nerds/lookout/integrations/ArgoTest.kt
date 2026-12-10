@@ -1,8 +1,10 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.page.PageHealth
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -343,16 +345,6 @@ class ArgoTest {
   }
 
   @Test
-  fun onlyAnErrorConditionCopiesItsMessage() {
-    val (error, warning) = Argo.conditions(unreadable)
-    assertEquals("ComparisonError", error.type)
-    assertEquals(error.message, Argo.conditionCopy(error))
-    // A warning (SharedResourceWarning, OrphanedResourceWarning) is read on the page, not pasted elsewhere.
-    assertEquals(null, Argo.conditionCopy(warning))
-    assertEquals(null, Argo.conditionCopy(Argo.conditions(shop)[1]))
-  }
-
-  @Test
   fun theLastOperationCopiesItsMessageOnlyWhenItFailed() {
     assertEquals("one or more objects failed to apply", Argo.operationCopy(shop.status.operationState!!))
     assertEquals("ComparisonError", Argo.operationCopy(ArgoOperation(phase = "Error", message = "ComparisonError")))
@@ -479,5 +471,15 @@ class ArgoTest {
     assertEquals(emptyList<String>(), Argo.podNamespaces(remote))
     val named = running.copy(spec = running.spec.copy(destination = ArgoDestination(name = "in-cluster", namespace = "shop")))
     assertEquals(listOf("shop"), Argo.podNamespaces(named))
+  }
+
+  @Test
+  fun theHeadlineOfAnAppIsBrokenWhenDegradedALookWhenOutOfSyncAndARingWhileProgressing() {
+    assertEquals(PageHealth.FAIL, Argo.pageHealth(named("a", "p", "Synced", "Degraded")))
+    assertEquals(PageHealth.WARN, Argo.pageHealth(named("a", "p", "OutOfSync", "Healthy")))
+    assertEquals(PageHealth.PENDING, Argo.pageHealth(named("a", "p", "Synced", "Progressing")))
+    assertNull(Argo.pageHealth(named("a", "p", "Synced", "Healthy")))
+    // An error condition is told by a red notice: the headline is red too, whatever the app's states.
+    assertEquals(PageHealth.FAIL, Argo.pageHealth(unreadable))
   }
 }

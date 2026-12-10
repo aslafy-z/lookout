@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -152,7 +153,7 @@ object Karpenter {
       problem = blocked ?: full.takeIf { it.isNotEmpty() }?.let { txt(R.string.kp_at_limit, it.joinToString { q -> "${q.resource} ${q.used}/${q.hard}" }) },
       links = listOfNotNull(classRef?.let { txt(R.string.link_node_class) to it }),
       limits = limits,
-      needsLook = blocked == null && full.isNotEmpty(),
+      health = PageHealth.WARN.takeIf { blocked == null && full.isNotEmpty() },
     )
   }
 
@@ -355,7 +356,7 @@ object Karpenter {
           "Registered" -> txt(R.string.kp_not_registered, ObjectFacts.age(Duration.between(state.since ?: now, now)), state.message ?: "")
           else -> txt(R.string.kp_not_initialized, ObjectFacts.age(Duration.between(state.since ?: now, now)), state.message ?: "")
         }
-    return KindPage(stats, rows, headline = state.said, problem = problem, links = links, needsLook = state.word == R.string.kp_state_disrupting)
+    return KindPage(stats, rows, headline = state.said, problem = problem, links = links, health = PageHealth.WARN.takeIf { state.word == R.string.kp_state_disrupting })
   }
 
   /** CPU, memory and pods of a resource list, in a line. */
