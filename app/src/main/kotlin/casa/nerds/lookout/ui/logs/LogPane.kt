@@ -307,7 +307,7 @@ fun LogPane(
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
@@ -316,6 +316,7 @@ fun LogPane(
         LogBody.HIDDEN ->
           Column {
             Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
             tail?.invoke()
           }
         LogBody.LINES ->
@@ -343,14 +344,7 @@ fun LogPane(
                     // Older lines come in at this edge: the spinner is where they will show.
                     if (older.loading) Reading(stringResource(R.string.logs_older_reading))
                     older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                    older.failed?.let { failure ->
-                      NotSelectable {
-                        NoticeView(
-                          failure.toNotice(Scope.SECTION).copy(title = txt(R.string.logs_older_failed)),
-                          fixes = older.retry?.let { mapOf(Fix.RETRY to it) }.orEmpty(),
-                        )
-                      }
-                    }
+                    older.failed?.let { NotSelectable { OlderFailed(it, fixes, older.retry) } }
                   }
                 }
               }
@@ -401,14 +395,21 @@ internal enum class LogBody {
  * (the first ones, or older ones the filter needs), the empty answer, lines all [hidden] by the
  * filters, or the lines.
  */
-internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false): LogBody =
+internal fun logBody(failed: Boolean, reading: Boolean, empty: Boolean, hidden: Boolean = false, olderFailed: Boolean = false): LogBody =
   when {
     !empty -> LogBody.LINES
-    failed -> LogBody.FAILED
+    // A page of older lines that failed is told at the older edge, or under "no line matches": the lines stay.
+    failed && !olderFailed -> LogBody.FAILED
     reading -> LogBody.READING
     hidden -> LogBody.HIDDEN
     else -> LogBody.EMPTY
   }
+
+/** A page of older lines that could not be read: its [retry] asks for that page again, the screen's other [fixes] mend its cause. */
+@Composable
+private fun OlderFailed(failure: ReadFailure, fixes: Map<Fix, () -> Unit>, retry: (() -> Unit)?, modifier: Modifier = Modifier) {
+  NoticeView(failure.toNotice(Scope.SECTION).copy(title = txt(R.string.logs_older_failed)), modifier, fixes = (fixes - Fix.RETRY) + retry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
+}
 
 /**
  * A log on its first read: [reading] with its spinner, then a screen of still placeholder lines

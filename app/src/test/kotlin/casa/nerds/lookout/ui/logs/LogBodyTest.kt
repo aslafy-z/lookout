@@ -44,6 +44,8 @@ class LogBodyTest {
     assertNull(olderFailure(refused, Older.FAILED, hasLines = false))
     // Another failure is not one of older lines.
     assertNull(olderFailure(refused, Older.MORE, hasLines = true))
+    // Lines the filters hide all: the room keeps them and tells the older page there, not as the log's failure.
+    assertEquals(LogBody.HIDDEN, logBody(failed = true, reading = false, empty = true, hidden = true, olderFailed = true))
   }
 
   @Test
