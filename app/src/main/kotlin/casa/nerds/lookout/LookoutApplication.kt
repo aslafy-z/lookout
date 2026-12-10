@@ -21,6 +21,10 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.answering
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.data.ReadDiagnosis
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ResourceRegistry
@@ -308,7 +312,24 @@ class LookoutApplication : Application() {
         integrations.use(id)
         // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
         discovery?.cancel()
-        discovery = selected?.let { launch { screenShown.first { shown -> shown }; val _ = runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
+        discovery =
+          selected?.let { cluster ->
+            launch {
+              screenShown.first { shown -> shown }
+              val data = data(cluster)
+              // A discovery that failed is made again once the nodes and pods answer, read by whichever screen shows them:
+              // the cluster's page would go on saying why it could not be read. Once each time that comes true, so a
+              // discovery that fails again while they answer is not repeated at every poll.
+              launch {
+                val answer = combine(data.nodes.last, data.pods.last) { n, p -> answering(n, p) }
+                val failed = integrations.known.map { it.cluster == cluster.key && it.problem != null }
+                combine(answer, failed) { a, d -> a && d }.distinctUntilChanged().filter { it }.collect {
+                  val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                }
+              }
+              val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+            }
+          }
       }
     }
     appScope.launch {

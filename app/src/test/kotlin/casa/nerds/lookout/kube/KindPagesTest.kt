@@ -170,4 +170,12 @@ class KindPagesTest {
     assertEquals(listOf("Roles" to "worker", "OS" to "Debian GNU/Linux 12 (bookworm)"), page.rows)
     assertTrue(page.entries.isEmpty())
   }
+
+  @Test
+  fun aClaimWhosePodsAreRefusedCountsNoneThatMountIt() {
+    val claim = json("""{"metadata":{"name":"data","namespace":"media"},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}""")
+    assertEquals(listOf("Bound", "10Gi", "2"), KindPages.pvc(claim, listOf("app-0", "app-1")).en().stats.map { it.value })
+    // Not "0 pods mount it": the section of the pods that mount it says why.
+    assertEquals(listOf("Bound", "10Gi"), KindPages.pvc(claim, null).en().stats.map { it.value })
+  }
 }
