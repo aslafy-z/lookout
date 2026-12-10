@@ -17,8 +17,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.copyToClipboard
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -40,15 +39,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The menu of a log: Share or Save to… for the lines on screen, as a file named from
- * [nameParts], and two switches remembered for every log, "Colors from the log" and "Wrap
- * long lines" ([casa.nerds.lookout.store.LogSettings]). Share and Save write the file to the cache first, so
+ * The menu of a log, the one place for what is done with its lines and for every switch of how
+ * they show: Copy the lines on screen ([copy], asked at the tap), Share or Save to… them as a
+ * file named from [nameParts], then the switches remembered for every log, "Wrap long lines" and
+ * "Colors from the log" ([casa.nerds.lookout.store.LogSettings]), and "Structured" for this log
+ * when its lines can be read apart ([structured] is its state, null when they cannot). A later
+ * option is one more switch here. At a large font the clock's choices ([time]) lead the menu,
+ * and its button carries the clock's dot. Share and Save write the file to the cache first, so
  * the lines are the ones shown at the tap and survive the trip to the picker; it is deleted once
  * the share sheet or the picker returns. [lines] is asked at the tap. [onResult] gets what to
  * say: a confirmation, or a failure with true.
  */
 @Composable
-fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Boolean) -> Unit) {
+fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, onResult: (String, Boolean) -> Unit, structured: Boolean? = null, onStructured: () -> Unit = {}, time: LogTime? = null) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val colors by app.logSettings.colors.collectAsStateWithLifecycle()
@@ -104,8 +107,20 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Bo
   }
 
   Box {
-    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.logs_menu)) }
+    BarButton(painterResource(R.drawable.ic_more), stringResource(R.string.logs_menu), { open = true }, on = time?.notLive == true, dot = time?.previous != null, state = time?.let { runState(it) })
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      time?.let {
+        TimeItems(it) { open = false }
+        HorizontalDivider()
+      }
+      val copied = stringResource(R.string.logs_lines)
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.logs_copy)) },
+        onClick = {
+          open = false
+          copyToClipboard(context, copied, copy())
+        },
+      )
       DropdownMenuItem(
         text = { Text(stringResource(R.string.logs_share)) },
         onClick = {
@@ -141,6 +156,17 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Bo
           toggleableState = ToggleableState(wrap)
         },
       )
+      structured?.let { on ->
+        DropdownMenuItem(
+          text = { Text(stringResource(R.string.logs_structured)) },
+          onClick = onStructured,
+          trailingIcon = { Switch(checked = on, onCheckedChange = null) },
+          modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(on)
+          },
+        )
+      }
     }
   }
 }
