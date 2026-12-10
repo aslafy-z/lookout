@@ -102,7 +102,9 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   }
 
   val close = { onDone(if (started) state.outcome(withBare, error) else null) }
-  val go = {
+  // [again] are the pods the API server held or refused to ask again, once the unlock is given: an unlock
+  // turned down leaves them as they were, so what held them is still told.
+  val go = { again: List<String> ->
     error = null
     stopped = false
     job =
@@ -110,6 +112,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
           val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
+          again.forEach(drain::retry)
           started = true
           drain.run(withBare, proof)
         } catch (e: CancellationException) {
@@ -121,6 +124,10 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
         }
       }
   }
+
+  val outcome = state.outcome(withBare, error)
+  // Once the drain ended held, a notice under the plan says why and retries: the rows keep their budget line.
+  val heldTold = started && !running && !stopped && outcome.kind == DrainOutcome.Kind.HELD
 
   // Once something was sent the sheet closes with its button only: a swipe through the list would hide what was held and what is left.
   val pinned by rememberUpdatedState(running || started)
@@ -142,11 +149,9 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
-          // Once the drain ended held, its notice under the plan says why and retries: the rows keep their budget line.
-          val heldTold = started && !running && !stopped && state.outcome(withBare, error).kind == DrainOutcome.Kind.HELD
           DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->
-            drain.retry(uid)
-            if (!running) go()
+            // A run under way takes it up without another unlock.
+            if (running) drain.retry(uid) else go(listOf(uid))
           }
           if (!started) DrainRequests(state, withBare)
         }
@@ -167,31 +172,21 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
         }
         !started -> {
-          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
+          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         else -> {
-          val outcome = state.outcome(withBare, error)
           // What a budget holds is a turn-down with its reason and when to drain again, not a failure: Retry asks for each held pod again.
-          if (!running && !stopped && outcome.kind == DrainOutcome.Kind.HELD) {
-            val held = state.plan?.targets(withBare).orEmpty().filter { state.step(it) == DrainStep.BLOCKED }
-            NoticeView(
-              outcome.notice.copy(scope = Scope.OPERATION),
-              fixes =
-                mapOf(
-                  Fix.RETRY to {
-                    held.forEach { drain.retry(it.uid) }
-                    go()
-                  }
-                ),
-            )
+          if (heldTold) {
+            val held = state.plan?.targets(withBare).orEmpty().filter { state.step(it) == DrainStep.BLOCKED }.map { it.uid }
+            NoticeView(outcome.notice.copy(scope = Scope.OPERATION), fixes = mapOf(Fix.RETRY to { go(held) }))
           } else {
             Text(
               stringResource(if (state.complete(withBare)) R.string.drain_complete else if (stopped) R.string.drain_stopped else R.string.drain_incomplete),
               style = MaterialTheme.typography.bodyMedium,
             )
           }
-          if (waiting) Button(onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
+          if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drain_close)) }
         }
       }

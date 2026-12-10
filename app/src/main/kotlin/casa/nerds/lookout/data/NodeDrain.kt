@@ -106,13 +106,13 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
  * passes once it allows one. The others say how many pods are left and why, held, refused,
  * still stopping or not evicted, and what stopped the run.
  */
-fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
+fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false): DrainOutcome {
   val node = plan?.node.orEmpty()
   if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
   if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned))))
   val targets = plan?.targets(withBare).orEmpty()
   val left = targets.filter { step(it) != DrainStep.GONE }
-  if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left)
+  if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left, rebootNotSent)
   val steps = targets.map(::step)
   fun count(vararg of: DrainStep) = steps.count { it in of }
   val why =
@@ -136,29 +136,37 @@ fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
  * The turn-down of a drain whose [left] pods are all held by PodDisruptionBudgets: which ones,
  * and when draining again passes, with the API server's words as the details. A budget is named
  * by its namespace and name (budgets are namespaced); one no pod's plan names (made since the
- * plan) is not named.
+ * plan) is not named. Before a reboot that was [rebootNotSent] it says so, without Retry:
+ * draining alone would not reboot.
  */
-private fun DrainState.held(node: String, left: List<DrainPod>): DrainOutcome {
+private fun DrainState.held(node: String, left: List<DrainPod>, rebootNotSent: Boolean): DrainOutcome {
   val named = left.flatMap { p -> p.budgets.map { Ref("PodDisruptionBudget", p.namespace, it, "policy") } }.distinct()
   val budget = named.singleOrNull()?.takeIf { left.all { p -> p.budgets.isNotEmpty() } }
   val count = plural(R.plurals.drain_pods_held, left.size, left.size)
-  val body =
+  val many = budget == null && named.isNotEmpty()
+  val why =
     when {
       budget != null -> txt(R.string.drain_held_body_one, node, count, budget.name)
       named.isEmpty() -> txt(R.string.drain_held_body_unnamed, node, count)
-      else -> txt(R.string.drain_held_body_many, node, count, named.joinToString { it.name })
+      // Several may share a name across namespaces.
+      else -> txt(R.string.drain_held_body_many, node, count, named.joinToString { "${it.namespace}/${it.name}" })
+    }
+  val next =
+    when {
+      rebootNotSent -> if (many) R.string.drain_held_reboot_next_many else R.string.drain_held_reboot_next
+      else -> if (many) R.string.drain_held_next_many else R.string.drain_held_next
     }
   val notice =
     Notice(
       Cause.REJECTED,
-      txt(R.string.drain_held),
-      body,
+      txt(if (rebootNotSent) R.string.drain_held_reboot else R.string.drain_held),
+      listOf(why, txt(next)).joined(" "),
       detail = left.firstNotNullOfOrNull { pods[it.uid]?.said }?.let(::raw),
       tone = Tone.CAUTION,
       recovery = Recovery.RETRY,
       scope = Scope.SECTION,
       source = budget?.let { Source("PodDisruptionBudget/${it.namespace}/${it.name}", raw(it.name)) },
-      fixes = listOfNotNull(Fix.RETRY, Fix.OPEN.takeIf { budget != null }),
+      fixes = listOfNotNull(Fix.RETRY.takeUnless { rebootNotSent }, Fix.OPEN.takeIf { budget != null }),
     )
   return DrainOutcome(DrainOutcome.Kind.HELD, notice, budget)
 }

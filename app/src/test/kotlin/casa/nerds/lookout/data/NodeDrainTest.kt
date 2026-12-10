@@ -391,7 +391,7 @@ class NodeDrainTest {
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
     // web-1 is held by a budget the plan did not see: no name to give, nothing to open.
-    assertEquals("n1 stays cordoned; 2 pods could not be evicted: their PodDisruptionBudgets allow no disruption now (among them api-pdb). Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.", outcome.notice.body?.en())
+    assertEquals("n1 stays cordoned; 2 pods could not be evicted: their PodDisruptionBudgets allow no disruption now (among them shop/api-pdb). Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.", outcome.notice.body?.en())
     assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
     assertNull(outcome.budget)
   }
@@ -422,9 +422,22 @@ class NodeDrainTest {
     d.run(withBare = false, freshProof())
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
-    // Neither is opened for the other.
+    // Neither is opened for the other, and each is named by its namespace.
     assertNull(outcome.budget)
     assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
+    assertTrue(outcome.notice.body!!.en().contains("(among them shop/pdb, blog/pdb)"))
+  }
+
+  @Test
+  fun aHeldDrainBeforeARebootSaysTheRebootWasNotSentAndOffersNoDrainAlone() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val n = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true).notice
+    assertEquals("Drain held, reboot not sent", n.title.en())
+    assertTrue(n.body!!.en().endsWith("Reboot with the drain again once it allows a disruption, when more replicas are ready or the budget is looser."))
+    assertEquals(listOf(Fix.OPEN), n.fixes)
   }
 
   @Test

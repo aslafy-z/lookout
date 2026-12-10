@@ -90,6 +90,8 @@ class DrainTest {
     val p = plan(pods, listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0), pdb("web-pdb", """{"matchLabels":{"app":"web"}}""", 1)))
     assertEquals(listOf("api-pdb"), p.pods.first { it.name == "api-1" }.blockedBy)
     assertEquals(emptyList<String>(), p.pods.first { it.name == "web-1" }.blockedBy)
+    // One that still allows a disruption is kept as a budget of the pod: it may hold it once another pod took it.
+    assertEquals(listOf("web-pdb"), p.pods.first { it.name == "web-1" }.budgets)
   }
 
   @Test

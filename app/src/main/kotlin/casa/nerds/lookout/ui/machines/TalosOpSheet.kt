@@ -44,7 +44,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.DrainOutcome
-import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
@@ -156,13 +155,11 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     // Without an answer from the machine, what was done is the drain, told as it ended; a drain
     // that ended but whose call was not sent is not the change asked for.
     val drained =
-      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure)?.let { o ->
+      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure, rebootNotSent = error != null)?.let { o ->
         val why = error
         when {
           why == null -> o
           o.kind == DrainOutcome.Kind.DONE -> DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why))))
-          // Drain again from its sheet would not send the reboot: the budget can be opened, the reboot asked again.
-          o.kind == DrainOutcome.Kind.HELD -> o.copy(notice = o.notice.copy(title = txt(R.string.drain_held_reboot), fixes = o.notice.fixes - Fix.RETRY))
           else -> o
         }
       } else null

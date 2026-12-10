@@ -1760,9 +1760,13 @@
     <string name="drain_failed_said">Drain of %1$s failed: %2$s</string>
     <string name="drain_not_cordoned">the node was not cordoned</string>
     <string name="drain_held">Drain held by a PodDisruptionBudget</string>
-    <string name="drain_held_body_one">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s allows no disruption now. Drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
-    <string name="drain_held_body_unnamed">%1$s stays cordoned; %2$s: a PodDisruptionBudget allows no disruption now. Drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
-    <string name="drain_held_body_many">%1$s stays cordoned; %2$s: their PodDisruptionBudgets allow no disruption now (among them %3$s). Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
+    <string name="drain_held_body_one">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s allows no disruption now.</string>
+    <string name="drain_held_body_unnamed">%1$s stays cordoned; %2$s: a PodDisruptionBudget allows no disruption now.</string>
+    <string name="drain_held_body_many">%1$s stays cordoned; %2$s: their PodDisruptionBudgets allow no disruption now (among them %3$s).</string>
+    <string name="drain_held_next">Drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_next_many">Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
+    <string name="drain_held_reboot_next">Reboot with the drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_reboot_next_many">Reboot with the drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
     <string name="drain_held_reboot">Drain held, reboot not sent</string>
     <plurals name="drain_pods_held">
         <item quantity="one">%1$d pod could not be evicted</item>
