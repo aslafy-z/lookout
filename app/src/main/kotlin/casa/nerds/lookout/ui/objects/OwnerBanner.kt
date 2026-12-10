@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.text
@@ -34,18 +35,22 @@ import casa.nerds.lookout.ui.theme.Corners
  */
 @Composable
 internal fun OwnerBanner(text: String, open: String?, onClick: (() -> Unit)?) {
-  // A note of the Notice system: the managed icon in gray, the words in the second text color.
-  val icon = @Composable { Icon(painterResource(R.drawable.ic_notice_managed), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) }
-  val words = @Composable { modifier: Modifier -> Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier) }
+  // A note of the Notice system, at its sizes: the managed icon in gray on the first line, the words in the second text color.
+  val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(
-      (if (onClick != null) Modifier.ownerLink(text, open, onClick).heightIn(min = 48.dp) else Modifier).padding(start = 12.dp, end = if (onClick != null) 8.dp else 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
+      (if (onClick != null) Modifier.ownerLink(text, open, onClick) else Modifier).heightIn(min = if (onClick != null) 48.dp else 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.Top,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      icon()
-      words(Modifier.weight(1f).padding(vertical = 12.dp))
-      if (onClick != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+      Icon(
+        painterResource(R.drawable.ic_notice_managed),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)).size(16.dp),
+      )
+      Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+      if (onClick != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically).size(16.dp))
     }
   }
 }
