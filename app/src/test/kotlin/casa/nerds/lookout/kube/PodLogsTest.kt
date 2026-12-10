@@ -100,7 +100,9 @@ class PodLogsTest {
         initStatuses = listOf(ContainerStatus("proxy", state = running)),
         statuses = listOf(ContainerStatus("app", state = running), ContainerStatus("metrics", state = running)),
       )
-    assertEquals(LogTarget("app", previous = false), PodLogs.target(p, preferPrevious = true))
+    // Nothing stands out: the log view opens on every container.
+    assertEquals(LogTarget(null, previous = false), PodLogs.target(p, preferPrevious = true))
+    assertEquals(LogOpening(all = true, container = null), PodLogs.opening(listOf(p), asked = null))
   }
 
   @Test
@@ -113,14 +115,14 @@ class PodLogsTest {
     assertEquals(LogTarget("metrics", previous = true), PodLogs.target(failing, preferPrevious = false))
     val restarted =
       pod(containers = listOf("app", "metrics"), statuses = listOf(ContainerStatus("app", state = running), ContainerStatus("metrics", restartCount = 2, state = running, lastState = crashed)))
-    // Running again: the current run unless the caller asks for the one that ended.
-    assertEquals(LogTarget("metrics", previous = false), PodLogs.target(restarted, preferPrevious = false))
+    // Running again: every container, unless the caller asks for the run that ended.
+    assertEquals(LogTarget(null, previous = false), PodLogs.target(restarted, preferPrevious = false))
     assertEquals(LogTarget("metrics", previous = true), PodLogs.target(restarted, preferPrevious = true))
   }
 
   @Test
-  fun opensOnTheFirstRegularContainerOfAQuietPod() {
-    assertEquals(LogTarget("app", previous = false), PodLogs.target(sidecarPod, preferPrevious = true))
+  fun aQuietPodLeavesTheChoiceToTheLogView() {
+    assertEquals(LogTarget(null, previous = false), PodLogs.target(sidecarPod, preferPrevious = true))
     // A pod read as a table line knows no container name: the log view picks.
     assertEquals(LogTarget(null, previous = false), PodLogs.target(KubePod(), preferPrevious = true))
     val line = KubePod(status = PodStatus(containerStatuses = listOf(ContainerStatus(restartCount = 5, state = crashLoop))))
@@ -155,7 +157,8 @@ class PodLogsTest {
     val going =
       pod(containers = listOf("app", "metrics"), statuses = listOf(ContainerStatus("app", state = crashed), ContainerStatus("metrics", restartCount = 2, state = running, lastState = crashed)))
         .let { it.copy(metadata = it.metadata.copy(deletionTimestamp = "2026-12-07T10:00:30Z", deletionGracePeriodSeconds = 30)) }
-    assertEquals("metrics", PodLogs.target(going, preferPrevious = false).container)
+    assertNull(PodLogs.focus(listOf(going)))
+    assertEquals("metrics", PodLogs.target(going, preferPrevious = true).container)
     val healthy = (1..3).map { i -> pod(name = "web-$i", created = "2026-12-07T10:0$i:00Z", statuses = listOf(ContainerStatus("app", ready = true, state = running))) }
     // Asked to go, its container ended in error: it waits its turn with the restarted ones, not ahead of them.
     val restarted = pod(name = "web-restarted", created = "2026-12-01T00:00:00Z", statuses = listOf(ContainerStatus("app", restartCount = 1, ready = true, state = running)))
@@ -186,5 +189,53 @@ class PodLogsTest {
   fun previousIsOnlyForARunThatEnded() {
     assertFalse(PodLogs.target(pod(statuses = listOf(ContainerStatus("app", state = running))), "app").previous)
     assertTrue(PodLogs.target(pod(statuses = listOf(ContainerStatus("app", restartCount = 1, state = crashLoop))), "app").previous)
+  }
+
+  @Test
+  fun aPodOfSeveralContainersOpensOnAllOfThemUnlessOneNeedsALook() {
+    val quiet = pod(containers = listOf("app", "worker"), statuses = listOf(ContainerStatus("app", state = running), ContainerStatus("worker", state = running)))
+    assertEquals(LogOpening(all = true, container = null), PodLogs.opening(listOf(quiet), asked = null))
+    // A container asked for (a container row's Logs) opens alone.
+    assertEquals(LogOpening(all = false, container = "worker"), PodLogs.opening(listOf(quiet), asked = "worker"))
+    val failing = pod(containers = listOf("app", "worker"), statuses = listOf(ContainerStatus("app", state = running), ContainerStatus("worker", restartCount = 3, state = crashLoop)))
+    assertEquals(LogOpening(all = false, container = "worker"), PodLogs.opening(listOf(failing), asked = null))
+    // One container: no choice to make.
+    assertEquals(LogOpening(all = false, container = "app"), PodLogs.opening(listOf(pod(statuses = listOf(ContainerStatus("app", state = running)))), asked = null))
+  }
+
+  @Test
+  fun aPodThatNamesItsDefaultContainerOpensOnIt() {
+    // What a mesh's injector does, so its proxy's access log stays out of the way.
+    val meshed =
+      KubePod(
+        PodMeta(name = "web-1", annotations = mapOf(PodLogs.DEFAULT_CONTAINER to "app")),
+        PodSpec(containers = listOf(ContainerSpec("istio-proxy"), ContainerSpec("app"))),
+        PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("istio-proxy", state = running), ContainerStatus("app", state = running))),
+      )
+    assertEquals("app", PodLogs.named(listOf(meshed)))
+    assertEquals(LogOpening(all = false, container = "app"), PodLogs.opening(listOf(meshed), asked = null))
+    // A name the pod does not have is no choice.
+    val wrong = meshed.copy(metadata = meshed.metadata.copy(annotations = mapOf(PodLogs.DEFAULT_CONTAINER to "gone")))
+    assertNull(PodLogs.named(listOf(wrong)))
+  }
+
+  @Test
+  fun allContainersReadsInitContainersOnceTheyRanAndLeavesDebugOnesOut() {
+    val p =
+      pod(
+        init = listOf(ContainerSpec("migrate"), ContainerSpec("seed"), ContainerSpec("proxy", restartPolicy = "Always")),
+        containers = listOf("app"),
+        debug = listOf("debugger-x1"),
+        initStatuses = listOf(ContainerStatus("migrate", state = done), ContainerStatus("seed"), ContainerStatus("proxy", state = running)),
+        statuses = listOf(ContainerStatus("app", state = running)),
+      )
+    assertEquals(listOf("app", "proxy", "migrate"), PodLogs.allRead(listOf(p)))
+  }
+
+  @Test
+  fun keepsOnlyTheAnnotationsItReads() {
+    val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    val pod = json.decodeFromString(KubePod.serializer(), """{"metadata":{"name":"a","annotations":{"kubectl.kubernetes.io/default-container":"app","kubectl.kubernetes.io/last-applied-configuration":"{...}"}}}""")
+    assertEquals(mapOf(PodLogs.DEFAULT_CONTAINER to "app"), pod.metadata.annotations)
   }
 }

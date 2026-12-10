@@ -50,6 +50,7 @@ import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
+import casa.nerds.lookout.store.LogSettings
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.store.OidcTokenStore
@@ -183,6 +184,9 @@ class LookoutApplication : Application() {
 
   /** What the owner set for the shell. */
   val shellSettings by lazy { ShellSettings(this) }
+
+  /** What the owner set for every log. */
+  val logSettings by lazy { LogSettings(this) }
 
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)

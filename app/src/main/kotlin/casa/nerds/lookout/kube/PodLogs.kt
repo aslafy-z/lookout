@@ -19,6 +19,9 @@ data class LogContainer(val name: String, val role: ContainerRole)
 /** The container a log opens on, null to let the log view pick, and whether it opens on the run before the current one. */
 data class LogTarget(val container: String?, val previous: Boolean)
 
+/** How a log of pods opens: on every container ([all]), else on [container] alone (null: the kubelet picks the only one). */
+data class LogOpening(val all: Boolean, val container: String?)
+
 /** Which containers of pods have a log to read, and which one a log opens on. */
 object PodLogs {
 
@@ -57,20 +60,70 @@ object PodLogs {
   }
 
   /**
-   * The container a log of [pod] opens on, and its run. A container waiting to start again opens
-   * on the run that ended, which tells why; with [preferPrevious], one that runs again after a
-   * crash does too.
+   * The container of [pods] that needs a look, which a log opens on alone: an init container that
+   * fails, else any container that fails, else the init container the pods wait on. Null when
+   * none stands out.
+   */
+  fun focus(pods: List<KubePod>): String? {
+    pods.firstNotNullOfOrNull { p -> p.status.initContainerStatuses.firstOrNull { it.name.isNotEmpty() && failing(p, it) } }?.let { return it.name }
+    pods.firstNotNullOfOrNull { p -> statuses(p).firstOrNull { failing(p, it) } }?.let { return it.name }
+    val sidecars = pods.flatMapTo(HashSet()) { it.spec.sidecars }
+    return pods.flatMap { p -> p.status.initContainerStatuses }.firstOrNull { it.name.isNotEmpty() && it.name !in sidecars && it.state.running != null }?.name
+  }
+
+  /**
+   * The container [pods] name as the one to read ([DEFAULT_CONTAINER]), when they have it. A
+   * service mesh names the application this way, so that its proxy's access log stays out.
+   */
+  fun named(pods: List<KubePod>): String? =
+    pods.firstNotNullOfOrNull { p -> p.metadata.annotations[DEFAULT_CONTAINER]?.takeIf { name -> p.spec.containers.any { it.name == name } || p.spec.initContainers.any { it.name == name } } }
+
+  /**
+   * The containers All containers reads: the regular ones, the sidecars, and the init containers
+   * that ran in one of [pods] at least. Debug containers are left out: each is one person's
+   * session in one pod.
+   */
+  fun allRead(pods: List<KubePod>): List<String> {
+    val ran = pods.flatMapTo(HashSet()) { p -> p.status.initContainerStatuses.filter(::hasLog).map { it.name } }
+    return containers(pods).filter { it.role == ContainerRole.REGULAR || it.role == ContainerRole.SIDECAR || it.role == ContainerRole.INIT && it.name in ran }.map { it.name }
+  }
+
+  /**
+   * How a log of [pods] opens: on the container [asked] for, else the one that needs a look
+   * ([focus]), else the one the pods name ([named]), else on every container when there are
+   * several ([allRead]), else on its one container.
+   */
+  fun opening(pods: List<KubePod>, asked: String?): LogOpening {
+    (asked ?: focus(pods) ?: named(pods))?.let { return LogOpening(all = false, container = it) }
+    if (allRead(pods).size > 1) return LogOpening(all = true, container = null)
+    return LogOpening(all = false, container = pick(pods))
+  }
+
+  /**
+   * The container a log of [pod] opens on, and its run: the one that needs a look ([focus]),
+   * else with [preferPrevious] the one that restarted most, else none, and the log view decides
+   * ([opening]). A container waiting to start again opens on the run that ended, which tells why;
+   * with [preferPrevious], one that runs again after a crash does too.
    */
   fun target(pod: KubePod, preferPrevious: Boolean): LogTarget {
-    val name = pick(listOf(pod)) ?: return LogTarget(null, previous = false)
+    val name = focus(listOf(pod)) ?: (if (preferPrevious) statuses(pod).filter { it.restartCount > 0 }.maxByOrNull { it.restartCount }?.name else null) ?: return LogTarget(null, previous = false)
     return LogTarget(name, previous(pod, name, preferPrevious))
   }
 
   /** The log of [container] of [pod]: the run that ended when it waits to start again, else the current one. */
   fun target(pod: KubePod, container: String): LogTarget = LogTarget(container, previous(pod, container, preferPrevious = false))
 
-  /** How many pods a merged log reads and follows at most: each followed pod holds a connection and a thread. */
+  /** How many pods a merged log reads and follows at most. */
   const val MAX_FOLLOWED = 20
+
+  /**
+   * How many streams a log follows at most, a stream being one container of one pod: each holds
+   * a stream of the API server's connection and a thread. 20 pods of 2 containers follow 15.
+   */
+  const val MAX_STREAMS = 30
+
+  /** The annotation that names the container `kubectl logs` reads when none is asked for. */
+  const val DEFAULT_CONTAINER = "kubectl.kubernetes.io/default-container"
 
   /**
    * The pods of [pods] a merged log reads, at most [max]: the ones failing first, then those
@@ -97,7 +150,8 @@ object PodLogs {
   /** Cannot start, or ended in failure; a container its pod's deletion stopped did not fail ([PodDeletion.stoppedBy]). */
   fun failing(pod: KubePod, status: ContainerStatus): Boolean = status.failing && !PodDeletion.stoppedBy(pod, status)
 
-  private fun ranBefore(status: ContainerStatus): Boolean = status.restartCount > 0 || status.lastState.terminated != null
+  /** Whether [status] is of a container that ran before its current run, which then has a previous run to read. */
+  fun ranBefore(status: ContainerStatus): Boolean = status.restartCount > 0 || status.lastState.terminated != null
 
   /** The statuses of every container of [pod] that has a name: a pod read as a table line has statuses without one. */
   private fun statuses(pod: KubePod): List<ContainerStatus> = (pod.status.initContainerStatuses + pod.status.containerStatuses + pod.status.ephemeralContainerStatuses).filter { it.name.isNotEmpty() }
