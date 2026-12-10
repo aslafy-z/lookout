@@ -837,6 +837,56 @@ alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
 
+### Numbers of 2026-12-10: opening a log
+
+A Talos log was one followed stream that starts with a replay (the kernel's
+whole buffer, a service's last 500 lines), drawn as it came, a batch every
+150 ms, the followed log moving with each batch. It now reads its recent
+lines in one call that ends, beside a stream of its new lines, and draws
+the read in one batch (`LiveTail`, `Seam`, `LogOpening`).
+
+Where the time of a kernel log went, a `profile` build with timing logs,
+its baseline profile compiled, emulator `medium_phone`, a Docker Talos
+cluster of one control plane and one worker, 2,035 kernel messages:
+
+| Step | Stream (before) | Read (now) |
+| --- | --- | --- |
+| Answer, and the bytes | first message at 4 to 62 ms | 216 KB in at 67 to 82 ms |
+| gRPC frames read | 10 ms in all (2,029 frames, one a message) | one body |
+| Decode and split into lines | 5 to 12 ms | 8 to 60 ms, in one pass |
+| Parse (`LogLine.parseDmesg`) | 67 to 103 ms | 75 to 122 ms |
+| Main thread, per line | 19 to 35 ms in all | none |
+| Waiting on the hand-offs between threads | 321 to 717 ms (the reader blocked) | none |
+| All lines handled | 350 to 810 ms after the first frame | 172 to 278 ms after the call |
+
+Each line crossed three coroutine hand-offs (the frame channel, the parser
+on `Dispatchers.Default`, the main thread): their cost, not the bytes or the
+parsing, set the pace, 2,500 to 5,800 lines a second; in a debug build, about
+1,500 (parse 539 ms, main thread 521 ms). `talosctl` on the host gets the
+same buffer in 15 ms. A service's log comes in a few messages (117 for 500
+kubelet lines) and was handled in 39 ms already.
+
+On screen, the CI APK of `main` (edge) and of the change, same emulator and
+cluster, the lines area of a screen recording: when the first lines replace
+the skeleton, and how many times the lines are drawn anew in the 3 s after
+(1 s for a pod, whose live lines come every 0.2 s). Two runs of `main`,
+three of the change:
+
+| Log | `main` | Change |
+| --- | --- | --- |
+| Kernel, 2,035 lines | 4 to 5 draws: first at 0.34 to 0.41 s, last at 0.82 to 1.01 s | 1 draw at 0.19 to 0.29 s (0.82 s the first time after the install) |
+| kubelet, 500 lines | 2 draws: 0.24 to 0.35 s, then 0.42 to 0.51 s | 1 draw at 0.22 to 0.25 s |
+| etcd, 86 lines | 1 draw at 0.19 to 0.28 s | 1 draw at 0.11 to 0.20 s, once before a skeleton showed |
+| Pod, 500 lines | 1 draw at 0.30 to 0.38 s | 1 draw at 0.29 to 0.53 s |
+| Deployment of 3 pods, 1,500 lines | 1 draw at 0.35 to 0.45 s | 1 draw at 0.29 to 0.39 s |
+
+The two calls are asked for at once. A service's stream starts with its last
+100 lines, which the read ends with too, so whichever the machine serves
+first no line written between them is lost or shown twice. The kernel's
+stream can only start at its end, and gRPC sends no headers before a first
+message, so a kernel line written between the read and the stream's start
+can be missed.
+
 ### Numbers of 2026-12-07: a return with the app lock on
 
 Emulator `medium_phone` (Android 16, no GPU) on a loaded host, screen lock

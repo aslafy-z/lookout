@@ -288,11 +288,9 @@ of the navigation bar stay as Material draws them.
   together, so the log's pace reads as pulses (`Arrivals`,
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
   second (a flood would only flicker), none for a paused log, a history, a
-  previous run, older lines or the recent lines a Talos log replays when its
-  stream opens or opens again (its first batch, then until they stop coming
-  for a second, 10 s at most on a slow link), and none with the system's
-  animations off. A busy Talos source that never pauses for a second stays
-  untinted for its first 10 s.
+  previous run, older lines or the recent lines a Talos log reads when its
+  stream opens or opens again (its first batch), and none with the system's
+  animations off.
 - A card inside a card, a card around one row.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
@@ -1143,6 +1141,19 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
 
 ### A live log
 
+A live log opens on the newest lines of each source, drawn at once at the
+newest end, then follows (`LogOpening`, `ui/logs/LogOpening.kt`): a pod's
+last 500 lines, fewer each when several pods or containers share the 2,000 a
+log keeps, read apart before its streams open; a Talos service's last 500
+lines, or the kernel's whole buffer, read in one call that ends, beside a
+stream of the new lines asked for at the same time (`LiveTail`). The
+read is drawn in one batch the moment it ends, with what the stream sent
+meanwhile, each line once (`Seam`): the stream of a service starts with its
+last 100 lines, which the read holds too, so a line written between the two
+calls is neither lost nor shown twice. The skeleton stays until then, 10 s
+at most: the log never scrolls while its recent lines come in. Lines that come in a
+burst after are drawn in batches of 150 ms.
+
 A followed log (a pod, the pods of a workload, a Talos service) ends with one
 quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 `labelSmall` and `textTertiary`, that says what its streams do now:
@@ -1163,13 +1174,12 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   when it is back, from the last line shown, so nothing is lost or shown
   twice. A pod's log is read again from the time of its last line shown, and
   the lines already shown are left out by their time. A Talos log, the
-  kernel's or a service's, cannot be read from a time: each opening replays
-  the whole kernel buffer, or a service's last 500 lines. Its replay is held
-  until it stops for 1 s, 5 s at most from its first line, and shows what
-  follows the last place where the last 3 lines shown appear, in order: a
+  kernel's or a service's, cannot be read from a time: each opening reads
+  the whole kernel buffer, or a service's last 500 lines, again, and shows
+  what follows the last place where the last 3 lines shown appear, in order: a
   service's lines by their text and the time written in them, to the
   fraction of a second it carries, stamped once when the line is written;
-  the kernel's by their text and a time within 1 s of their own. A replay
+  the kernel's by their text and a time within 1 s of their own. A read
   that does not hold them shows whole, after a "↺ replayed after reconnect"
   marker, as its first lines may repeat some above. One that breaks is
   opened again after 1, 2, 4, 8, 16 s, and at once when a person taps

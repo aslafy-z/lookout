@@ -885,7 +885,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
         // As many lines a stream as the screen keeps of them all: a stream whose lines were all cut would read its whole run again when it opens.
-        val tailLines = if (streams.size > 1) (MAX_LINES / streams.size).coerceAtMost(TAIL) else TAIL
+        val tailLines = LogOpening.tailOf(streams.size)
         val results =
           coroutineScope {
             streams.map { stream ->
@@ -998,8 +998,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     /** What a load runs under: a person's choice is waited for by the page, a first read is not. */
     fun waitFor(asked: Boolean): CoroutineContext = if (asked) Waiting(Wait.PERSON) else EmptyCoroutineContext
 
-    const val TAIL = 500
-    const val MAX_LINES = 2_000
+    const val MAX_LINES = LogOpening.MAX_LINES
 
     private const val SECOND_END = 999L
 

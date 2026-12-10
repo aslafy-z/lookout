@@ -11,6 +11,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -59,15 +60,17 @@ data class Reconnected(val at: Instant, val away: Int)
  * log, read again from the second of its last line: the kubelet stamps each line once), a line
  * older than the last one shown goes, one of the same time goes when it was shown, and a line
  * without a time goes with the line before it, except after the last line shown, where it is kept,
- * as it may not have been shown (a pod's log has none). Without (a Talos log: a service replaying
- * its last lines, the kernel its whole buffer), the replay is held until it is over ([settle]), and
- * only what follows the last place where the last [ANCHOR] lines shown appear, in order, is kept: a
- * line found by its text and the time written in it, or with [drifting] (the kernel, whose times
- * are worked out again from the uptime at each read, up to a second apart) by its text and a time
- * within [DRIFT] of its own. A replay where they do not appear (the buffer wrapped, or the node's
- * clock stepped while away) is kept whole, and [matched] says so, for a marker before it.
+ * as it may not have been shown (a pod's log has none). Without (a Talos log: the read of a
+ * service's last lines, of the kernel's whole buffer), the replay is held until it is over
+ * ([settle], or [after] for a read whole), and only what follows the last place where the last
+ * [ANCHOR] lines shown appear, in order, is kept: a line found by its text and the time written in
+ * it, or with [drifting] (the kernel, whose times are worked out again from the uptime at each
+ * read, up to a second apart) by its text and a time within [DRIFT] of its own ([sameLine]). A
+ * replay where they do not appear (the buffer wrapped, or the node's clock stepped while away) is
+ * kept whole, and [replayed] says so, for a marker before it. A replay with nothing shown before
+ * ([opening]) is new whole.
  */
-class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean = false) {
+class Resume(shown: List<LogLine>, private val timed: Boolean, private val drifting: Boolean = false) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
   private val at = last?.instant
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.filterTo(HashSet()) { it.instant == at }
@@ -76,15 +79,18 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
 
   /** The last lines received, as many as [anchor]: matched there, not in [held], a copy overlapping the one before is found too. */
   private val recent = ArrayDeque<LogLine>()
-  private var through = if (timed) at == null else anchor.isEmpty()
+  private var through = timed && at == null
 
-  /** Without times: whether lines are held until the replay is over. */
-  val holding: Boolean
-    get() = anchor.isNotEmpty() && !through
+  /** Without times: nothing was shown of the source, so its whole replay is new and opens the log. */
+  val opening: Boolean = !timed && anchor.isEmpty()
 
   /** Without times: whether the last lines shown appeared in the replay; only the lines after their last copy are held. */
   var matched = false
     private set
+
+  /** Without times: whether lines were shown and the replay did not hold them, so some above may show again. */
+  val replayed: Boolean
+    get() = anchor.isNotEmpty() && !matched
 
   /** With times: whether the line before was dropped, which a line without a time follows. The one before the first is older than it. */
   private var dropping = true
@@ -100,9 +106,10 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
       return if (drop) emptyList() else listOf(line)
     }
     held += line
+    if (anchor.isEmpty()) return emptyList()
     recent.addLast(line)
     if (recent.size > anchor.size) recent.removeFirst()
-    if (recent.size == anchor.size && anchor.indices.all { same(recent[it], anchor[it]) }) {
+    if (recent.size == anchor.size && anchor.indices.all { sameLine(recent[it], anchor[it], drifting) }) {
       held.clear()
       matched = true
     }
@@ -115,16 +122,8 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
     return held.toList().also { held.clear() }
   }
 
-  /** The same line as the source wrote it: its text, and its time as written ([LogLine.stamp]), else its instant, else its clock; with [drifting], a time [near] its own. */
-  private fun same(a: LogLine, b: LogLine) =
-    a.text == b.text && if (drifting) near(a, b) else (a.stamp ?: a.instant ?: a.time) == (b.stamp ?: b.instant ?: b.time)
-
-  /** Whether a kernel line read again is the one shown: its time moved by [DRIFT] at most. */
-  private fun near(a: LogLine, b: LogLine): Boolean {
-    val x = a.instant
-    val y = b.instant
-    return if (x == null || y == null) x == y else Duration.between(x, y).abs() <= DRIFT
-  }
+  /** The lines of [replay], read whole, to show. */
+  fun after(replay: List<LogLine>): List<LogLine> = replay.flatMap(::take) + settle()
 
   companion object {
     /** How many last lines shown are looked for in a replay. */
@@ -135,14 +134,68 @@ class Resume(shown: List<LogLine>, timed: Boolean, private val drifting: Boolean
   }
 }
 
+/** The same line as the source wrote it: its text, and its time as written ([LogLine.stamp]), else its instant, else its clock; with [drifting], a time [near] its own. */
+internal fun sameLine(a: LogLine, b: LogLine, drifting: Boolean): Boolean =
+  a.text == b.text && if (drifting) near(a, b) else (a.stamp ?: a.instant ?: a.time) == (b.stamp ?: b.instant ?: b.time)
+
+/** Whether a kernel line read again is the same: its time moved by [Resume.DRIFT] at most. */
+private fun near(a: LogLine, b: LogLine): Boolean {
+  val x = a.instant
+  val y = b.instant
+  return if (x == null || y == null) x == y else Duration.between(x, y).abs() <= Resume.DRIFT
+}
+
+/**
+ * Where the stream of a source's new lines meets the read of its lines before them. The read may
+ * end with lines the stream sends too: those written while both opened, or the last lines a
+ * service's stream starts with. The stream's first lines are held
+ * while they are, in order, lines of the read; once they are its last ones they are dropped, and
+ * at the first line that is not, the ones held that do not repeat its end are new. Lines are told
+ * apart as [Resume] does ([sameLine]). [flush] ends the seam with what is held.
+ */
+class Seam(private val read: List<LogLine>, private val drifting: Boolean) {
+  private val held = ArrayList<LogLine>()
+
+  /** Where in [read] the lines held may start: each place they are found, in order. */
+  private var starts: List<Int> = read.indices.toList()
+
+  /** How many of the lines held repeat the end of [read], at their longest place. */
+  private var repeated = 0
+  private var through = read.isEmpty()
+
+  /** The lines of [line] to show: none while it may be a line of the read. */
+  fun take(line: LogLine): List<LogLine> {
+    if (through) return listOf(line)
+    val k = held.size
+    val next = starts.filter { it + k < read.size && sameLine(read[it + k], line, drifting) }
+    if (next.isEmpty()) return flush() + line
+    held += line
+    starts = next
+    if (next.any { it + held.size == read.size }) repeated = held.size
+    return if (next.all { it + held.size == read.size }) flush() else emptyList()
+  }
+
+  /** Whether lines are held: they may yet be the read's last ones. */
+  val holding: Boolean
+    get() = held.isNotEmpty()
+
+  /** Ends the seam: the lines held that do not repeat the end of the read, which are new. */
+  fun flush(): List<LogLine> {
+    through = true
+    return held.drop(repeated).also { held.clear() }
+  }
+}
+
+/** Lines sent on together, never split across batches; a [whole] one ends its batch at once. */
+private class Run(val lines: List<LogLine>, val whole: Boolean)
+
 /** How long to wait before the [attempt]th opening of a broken stream: 1 s, then twice as long each time. */
 fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 
 /**
  * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
- * open by itself, healthy once its server answers ([open]'s `answered`, a first line, or with
- * [silenceAnswers] a while without failing, for a stream that cannot tell): a stream that
- * ends or breaks ([ended] is told how) is asked whether its source is over,
+ * open by itself, healthy once its server answers ([open]'s `answered`, or a first line): a
+ * stream that ends or breaks ([ended] is told how) is asked whether its source is over,
  * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
  * source ([Resume]: the lines it sent, which [shown] gives at first), so nothing is lost or
  * shown twice. Lines of every source reach
@@ -150,11 +203,16 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * went to the background); [reopen] opens again the ones that are not over. While a stream is
  * down, the page that runs this waits for it ([PageReads], an overdue read). Sources come and go
  * ([add], [remove]) as pods do; [onEnd] hears of each that is over. A source with no line yet
- * opens from [startOf] (its container's start), so it misses none of its first lines. Without
- * [timed], a source replays its last lines at each opening: the replay is held until it stops
- * for [SETTLE_MS], at most [REPLAY_HOLD_MS] from its first line, and one that does not hold the
- * last lines shown comes after a [LogMarker.Replayed] line; [drifting] finds them by their text
- * and a time within a second ([Resume]).
+ * opens from [startOf] (its container's start), so it misses none of its first lines.
+ *
+ * With [replay] (a Talos log, which cannot be read from a time), each opening asks for the source's
+ * new lines ([open]) and, at once, reads its recent ones ([replay]: a service's last lines, the
+ * kernel's whole buffer) in one call that ends: what the read holds after the last lines shown
+ * ([Resume]; all of it when the log opens) and what the stream sent meanwhile, past the lines both
+ * hold ([Seam]), reach [deliver] in one batch when the read ends, so the log does not scroll while
+ * its recent lines come in. A read that does not hold the last lines shown comes after a
+ * [LogMarker.Replayed] line; [drifting] finds them by their text and a time within a second.
+ * Lines sent together reach [deliver] together.
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -164,12 +222,14 @@ class LiveTail(
   private val shown: (source: String) -> List<LogLine>,
   private val deliver: suspend (List<LogLine>) -> Unit,
   private val clock: () -> Instant = Instant::now,
-  private val silenceAnswers: Boolean = false,
   private val onEnd: (source: String, end: TailEnd) -> Unit = { _, _ -> },
   private val startOf: (source: String) -> Instant? = { null },
-  private val timed: Boolean = true,
+  private val replay: (suspend (source: String) -> List<LogLine>)? = null,
   private val drifting: Boolean = false,
 ) {
+  /** Lines carry the time a stream is read again from: a pod's log, not a Talos log. */
+  private val timed = replay == null
+
   private val _states = MutableStateFlow<Map<String, TailState>>(emptyMap())
   val states: StateFlow<Map<String, TailState>> = _states.asStateFlow()
 
@@ -190,8 +250,12 @@ class LiveTail(
 
   private val jobs = HashMap<String, Job>()
 
-  /** The lines of the log shown, batched by [batches]; each [start] has its own, so no line of a log cleared reaches the next. */
-  private var incoming = Channel<LogLine>(Channel.UNLIMITED)
+  /**
+   * The lines of the log shown, batched by [batches], in the runs they were sent in: a replay held
+   * is one run, never split across two batches. Each [start] has its own, so no line of a log
+   * cleared reaches the next.
+   */
+  private var incoming = Channel<Run>(Channel.UNLIMITED)
   private var batches: Job? = null
   private var stoppedAt: Instant? = null
 
@@ -223,8 +287,15 @@ class LiveTail(
   fun start(sources: List<String>) {
     clear()
     _states.value = sources.associateWith { TailState.Live }
-    val lines = Channel<LogLine>(Channel.UNLIMITED).also { incoming = it }
-    batches = scope.launch { lines.receiveAsFlow().batched(BATCH_MS).collect { batch -> _lastLineAt.value = clock(); deliver(batch) } }
+    val lines = Channel<Run>(Channel.UNLIMITED).also { incoming = it }
+    batches =
+      scope.launch {
+        // A read drawn whole is shown at once, not after a batch's wait.
+        lines.receiveAsFlow().batched(BATCH_MS) { it.whole }.collect { runs ->
+          _lastLineAt.value = clock()
+          deliver(runs.flatMap { it.lines })
+        }
+      }
     sources.forEach(::first)
   }
 
@@ -330,63 +401,99 @@ class LiveTail(
           var broke: Exception? = null
           var healthy = false
           var lastLine = clock()
-          val reopened = reopening
           try {
             coroutineScope {
               var caughtUp = 0
-              // The server answered (or a line came): a moment later the stream is healthy, and what came meanwhile is what it missed.
-              val answered = CompletableDeferred<Unit>()
-              // A stream that says nothing for a while ends the log's wait for lines; one whose source
-              // cannot tell that it answered ([silenceAnswers]) counts as answered then.
+              // A stream that says nothing for a while ends the log's wait for lines. A read on its way
+              // is waited for longer: the skeleton stays until its lines are drawn.
               val quiet =
                 launch {
-                  delay(HEALTHY_MS)
+                  delay(if (replay == null) HEALTHY_MS else READ_WAIT_MS)
                   _settled.value = true
-                  if (silenceAnswers) answered.complete(Unit)
                 }
-              // Shows what the replay held: after a marker when it did not hold the last lines shown, as some may show twice.
-              suspend fun release() {
-                val replayed = !resume.matched
-                val lines = resume.settle()
-                if (lines.isEmpty()) return
-                if (!healthy) caughtUp += lines.size else if (reopened) cameLate(lines.size)
-                if (replayed) incoming.send(LogMarker.line(source, LogMarker.Replayed, clock()))
-                lines.forEach { send(incoming, source, it) }
+              // What came until now is what the stream missed: it is healthy from here.
+              fun live() {
+                quiet.cancel()
+                healthy = true
+                _settled.value = true
+                attempt = 0
+                // Opened again before any line was shown (the screen left during the first read): no reconnect to tell.
+                if (reopening && !resume.opening) cameBack(source, caughtUp) else {
+                  set(source, TailState.Live)
+                  settleReconnect()
+                }
+                reopening = false
               }
-              var hold: Job? = null
-              var pause: Job? = null
-              val settling =
-                launch {
-                  answered.await()
-                  delay(SETTLE_MS)
-                  // A replay coming in is part of what was missed.
-                  hold?.join()
-                  quiet.cancel()
-                  healthy = true
-                  _settled.value = true
-                  attempt = 0
-                  if (reopening) cameBack(source, caughtUp) else set(source, TailState.Live)
-                  reopening = false
+              val read = replay
+              if (read == null) {
+                // The server answered (or a line came): a moment later the stream is healthy.
+                val answered = CompletableDeferred<Unit>()
+                val settling =
+                  launch {
+                    answered.await()
+                    delay(SETTLE_MS)
+                    live()
+                  }
+                open(source, since) { answered.complete(Unit) }.collect { line ->
+                  answered.complete(Unit)
+                  lastLine = clock()
+                  val shown = resume.take(line)
+                  if (shown.isNotEmpty()) {
+                    if (!healthy) caughtUp += shown.size
+                    send(incoming, source, shown)
+                  }
                 }
-              open(source, since) { answered.complete(Unit) }.collect { line ->
-                answered.complete(Unit)
+                settling.cancel()
+              } else {
+                // The new lines are asked for before the read, which then holds the lines written before
+                // them, if the machine serves the two in that order.
+                val fresh = Channel<LogLine>(Channel.UNLIMITED)
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                  try {
+                    open(source, since) {}.collect { fresh.send(it) }
+                    fresh.close()
+                  } catch (e: CancellationException) {
+                    throw e
+                  } catch (e: Exception) {
+                    fresh.close(e)
+                  }
+                }
+                val replayed = read(source)
                 lastLine = clock()
-                // The replay is over once its lines stop coming for SETTLE_MS, or REPLAY_HOLD_MS after its first line, however busy the source.
-                if (resume.holding) {
-                  if (hold == null) hold = launch { delay(REPLAY_HOLD_MS); pause?.cancel(); release() }
-                  pause?.cancel()
-                  pause = launch { delay(SETTLE_MS); release(); hold?.cancel() }
+                val lines = resume.after(replayed)
+                // A read without the last lines shown: some above may show again.
+                val marked = resume.replayed
+                // Lines that open the log were never shown: none of them was written while away.
+                if (!resume.opening) caughtUp += lines.size
+                val seam = Seam(replayed, drifting)
+                val run = ArrayList(lines)
+                while (true) run += seam.take(fresh.tryReceive().getOrNull() ?: break)
+                if (run.isNotEmpty()) send(incoming, source, run, before = if (marked && lines.isNotEmpty()) listOf(LogMarker.line(source, LogMarker.Replayed, clock())) else emptyList(), whole = true)
+                // The read is drawn: the log stops waiting. The stream counts as healthy once it stayed open a moment.
+                _settled.value = true
+                val settling =
+                  launch {
+                    delay(SETTLE_MS)
+                    live()
+                  }
+                // Lines the seam holds, the stream stopped a while partway through the read's end, are new.
+                var ending: Job? = null
+                fun hold() {
+                  ending?.cancel()
+                  ending = if (!seam.holding) null else launch { delay(SETTLE_MS); seam.flush().takeIf { it.isNotEmpty() }?.let { send(incoming, source, it) } }
                 }
-                for (shownLine in resume.take(line)) {
-                  if (!healthy) caughtUp++
-                  send(incoming, source, shownLine)
+                hold()
+                for (line in fresh) {
+                  lastLine = clock()
+                  val shown = seam.take(line)
+                  if (shown.isNotEmpty()) send(incoming, source, shown)
+                  hold()
                 }
+                settling.cancel()
+                ending?.cancel()
+                seam.flush().takeIf { it.isNotEmpty() }?.let { send(incoming, source, it) }
               }
-              settling.cancel()
               quiet.cancel()
-              hold?.cancel()
-              pause?.cancel()
-              release()
             }
           } catch (e: CancellationException) {
             throw e
@@ -441,13 +548,18 @@ class LiveTail(
       }
       .toList()
 
-  /** Sends [line] of [source] on to the batch, and keeps it as the last one [source] sent. */
-  private suspend fun send(incoming: Channel<LogLine>, source: String, line: LogLine) {
+  /**
+   * Sends [lines] of [source] on to the batch in one run, after the markers [before], and keeps
+   * them as the last ones [source] sent. A [whole] run ends its batch at once.
+   */
+  private suspend fun send(incoming: Channel<Run>, source: String, lines: List<LogLine>, before: List<LogLine> = emptyList(), whole: Boolean = false) {
     val last = sent.getOrPut(source) { ArrayDeque() }
-    last.addLast(line)
-    line.instant?.let { sentAt[source] = it }
-    if (last.size > KEPT) last.removeFirst()
-    incoming.send(line)
+    for (line in lines) {
+      last.addLast(line)
+      line.instant?.let { sentAt[source] = it }
+      if (last.size > KEPT) last.removeFirst()
+    }
+    incoming.send(Run(before + lines, whole))
   }
 
   /** [source] is open again after [caughtUp] lines written while it was down. */
@@ -458,15 +570,6 @@ class LiveTail(
     }
     set(source, TailState.Live)
     settleReconnect()
-  }
-
-  /**
-   * [lines] written while away came after their stream was taken as back: a replay slower than its
-   * connect. The reconnect still to come counts them, else the last one says them anew.
-   */
-  private fun cameLate(lines: Int) {
-    if (_states.value.values.any { it is TailState.Reconnecting }) synchronized(this) { away += lines }
-    else _reconnected.update { it?.let { last -> Reconnected(clock(), last.away + lines) } }
   }
 
   /**
@@ -508,8 +611,8 @@ class LiveTail(
     /** How long a healthy stream says nothing before a close without an error is taken as an idle timeout, not a break. */
     const val QUIET_CLOSE_MS = 10_000L
 
-    /** How long a replay without times is held at most from its first line, matched or not, however busy its source. */
-    const val REPLAY_HOLD_MS = 5_000L
+    /** How long a read of recent lines may take before the log stops waiting for lines: a kernel's whole buffer over a slow link. */
+    const val READ_WAIT_MS = 10_000L
 
     /** The most last lines kept of a source for [Resume], which reads the last ones of the last time: more lines of one same time are rare. */
     private const val KEPT = 1_000
