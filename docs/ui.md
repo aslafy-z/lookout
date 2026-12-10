@@ -1103,7 +1103,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
   pauses a log: Pause, or a scroll away from the newest line. A stream that
   breaks, a reconnect or new lines never do. Paused, the streams stay open and
-  their lines wait, shown when the log is followed again.
+  their lines wait, shown when the log is followed again. A log paused by a
+  scroll follows again once a scroll comes back to rest on the newest line; one
+  paused with Pause waits for Follow.
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
