@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -399,18 +400,30 @@ private fun Note(n: Notice, fix: Pair<Fix, () -> Unit>?, modifier: Modifier) {
     withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append(title) }
     if (body != null) append(if (title.endsWith('.')) " " else ". ", body)
   }
-  // The icon sits on the first line when the words wrap, the chevron in the middle.
-  val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
   val label = fix?.first?.label(n)
+  NoteCard(words, open?.let { Modifier.clickable(onClickLabel = label, onClick = it) }, modifier) { NoticeIcon(n.glyph, n.tone, 16.dp, it) }
+}
+
+/**
+ * The card of a note: [icon] on the first line of [text], and the two centred in the card's
+ * height, so one line sits midway in a card its minimum height makes taller. With [target] (the
+ * tap, and what a screen reader hears) the whole card is the target, 48 dp, a chevron in the
+ * middle of its end. [icon] draws itself with the modifier it is given, which places and sizes it.
+ */
+@Composable
+internal fun NoteCard(text: AnnotatedString, target: Modifier?, modifier: Modifier = Modifier, icon: @Composable (Modifier) -> Unit) {
+  val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
     Row(
-      (if (open != null) Modifier.clickable(onClickLabel = label, onClick = open) else Modifier).heightIn(min = if (open != null) 48.dp else 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.Top,
+      (target ?: Modifier).heightIn(min = if (target != null) 48.dp else 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      NoticeIcon(n.glyph, n.tone, 16.dp, Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)))
-      Text(words, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-      if (open != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically).size(16.dp))
+      Row(Modifier.weight(1f), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        icon(Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)).size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+      }
+      if (target != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
     }
   }
 }

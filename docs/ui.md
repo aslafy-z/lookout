@@ -967,7 +967,9 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
   sentence of `bodySmall` on the container gray, the title in the first text
   color and the explanation after it in the second, a 16 dp icon, gray for a
   fact and green for a result, that wraps and is never cut. When it opens
-  what it names, the whole note is the target, 48 dp, with a chevron.
+  what it names, the whole note is the target, 48 dp, with a chevron. The
+  icon sits on the first line of the words, and the words in the middle of
+  the note's height (`NoteCard`, which the owner banner shares).
 
 `clockOf` names the day once it is not today ("yesterday 14:02", "Tue
 14:02" within the week, "3 Dec 14:02" within the year, "3 Dec 2025"
