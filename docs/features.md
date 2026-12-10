@@ -793,8 +793,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   chip (its count; a tap shows the error lines alone), the clock (live,
   previous run, or the store's history over 1 h to 7 d, with a dot when a
   container ran before), the Log options menu (Copy the lines shown,
-  Share…, Save to…, Colors from the log, Wrap long lines, Structured) and
-  Pause. In a pane of a large screen the pods and containers end the title
+  Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
+  line) and Pause, which turns to Follow with the count of the lines that
+  wait ("↓ 42"). Oldest line goes to the top from anywhere, pausing a
+  followed log, and reads the log back to the start of what the node, the
+  machine, the kernel's buffer or the store gives, 5,000 lines at most, then
+  says that nothing is older or that the limit is reached; a scroll near the
+  oldest line of a paused log reads 1,000 more. A previous run or a history
+  has a square to its newest line while scrolled away from it. In a pane of a large screen the pods and containers end the title
   row; in the dock they share its header row, or two rows under it when
   the dock is narrow. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
