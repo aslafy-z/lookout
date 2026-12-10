@@ -138,9 +138,6 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   /** Whether the last read of the recent lines held all the machine keeps: the kernel's buffer, or fewer lines of a service than asked. */
   @Volatile private var readWhole = false
 
-  /** The oldest line was asked for before the first lines came: it is read back once they are in. */
-  @Volatile private var topAsked = false
-
   /** A read back on its way, and how many lines it asked for: a retry asks for them again. */
   private var olderJob: Job? = null
   private var olderWant = ReadBack.PAGE
@@ -172,7 +169,6 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     }
     // Following again keeps the newest lines: a read back on its way, or asked for, is left.
     olderJob?.cancel()
-    topAsked = false
     _state.update { it.followed(MAX_LINES) }
     tail.reopen(all = false)
   }
@@ -192,11 +188,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   fun toOldest(): Boolean {
     _state.update { if (it.follow) it.copy(follow = false) else it }
     val s = _state.value
-    if (s.lines.isEmpty()) {
-      topAsked = !opened
-      return topAsked
-    }
-    if (s.older == Older.START || s.older == Older.CAP) return false
+    if (s.lines.isEmpty() || s.older == Older.START || s.older == Older.CAP) return false
     readOlder(ReadBack.MAX_LINES)
     return true
   }
@@ -261,10 +253,6 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       val first = !opened
       _state.update { s -> (if (first && s.lines.isEmpty() && s.held.isEmpty()) s.copy(older = if (readWhole) Older.START else Older.MORE) else s).received(batch, MAX_LINES) }
       opened = true
-      if (first && topAsked && !_state.value.follow) {
-        topAsked = false
-        readOlder(ReadBack.MAX_LINES)
-      }
       // The read a stream opens with is the recent lines, not lines arriving.
       val arrived = replay.over()
       arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow && arrived)

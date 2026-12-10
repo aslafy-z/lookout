@@ -236,6 +236,26 @@ class ReadBackTest {
   }
 
   @Test
+  fun aReadBackThatGetsNothingEndsRatherThanRunAgain() = runBlocking {
+    // Each read is full and holds only lines known: the source writes faster than it is read.
+    val shown = parsed(podLog(500))
+    var reads = 0
+    val flood = OlderSource("/app", mine = { true }) { count -> reads++; SourceRead(shown + parsed(podLog(count - 500, from = 500))) }
+    val read = readBack(shown, emptyList(), listOf(flood), emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals(Older.START, read.older)
+    assertEquals(1, reads)
+  }
+
+  @Test
+  fun moreLinesDroppedWhileWaitingThanALogHoldsAreNotReadFor() = runBlocking {
+    var reads = 0
+    val source = OlderSource("/app", mine = { true }) { reads++; SourceRead(emptyList()) }
+    val read = readBack(parsed(podLog(500)), emptyList(), listOf(source), emptySet(), want = ReadBack.MAX_LINES, gap = ReadBack.MAX_LINES + 1)
+    assertEquals(Older.CAP, read.older)
+    assertEquals(0, reads)
+  }
+
+  @Test
   fun olderLinesAreTheOnesBeforeTheFirstLinesKnownWhereTheRestCanFollow() {
     fun l(text: String) = LogLine("08:00:00", text, t0)
     // "a b" shows twice in the read: the lines known are the last ones, so the second place is theirs.

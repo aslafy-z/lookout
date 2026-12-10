@@ -1332,7 +1332,9 @@ is drawn, with the lines around it, is worked out off the main thread,
   read back; when none gave a line, the row says "Older lines not read"
   with Retry. Lines that waited past the 2,000 kept while paused, and blank
   lines a Talos service wrote, are asked for besides, so the lines shown are
-  found and no start is claimed early.
+  found and no start is claimed early; past 5,000 dropped, the lines shown
+  are out of reach and the row says the limit. A source that keeps writing
+  faster than it is read ends the read back where it is.
 - **A log read back holds 5,000 lines**, as a history does. The read stops
   there, keeps the newest 5,000 without a gap, and says "Limit reached:
   5,000 lines read." Several streams share it: each is asked for its share

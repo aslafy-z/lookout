@@ -273,7 +273,9 @@ fun LogPane(
     if (!atOldest) return@LaunchedEffect
     if (olderLoading) readSeen = true
     if (shown.isNotEmpty()) list.scrollToItem(items - 1)
-    if (!awaitRead || readSeen && !olderLoading && !pending) atOldest = false
+    // Done once the read was seen on its way and is over, or the top says why nothing more comes (a read over within a frame).
+    val told = older?.note != null || older?.failed != null
+    if (!awaitRead || (readSeen || told) && !olderLoading && !pending) atOldest = false
   }
   val away by remember { derivedStateOf { list.canScrollBackward } }
   // Only the reader's own scroll away from the newest line pauses a followed log: never new lines, a stream or a reconnect.
