@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -226,9 +227,11 @@ fun LogPane(
   // A phone keeps the message most of the row; the tag is cut in its middle, so a pod and its container's suffix stay.
   val tagWidth = labelWidth.coerceAtMost(if (maxWidth < COMPACT_BELOW) LABEL_MAX_COMPACT else LABEL_MAX)
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
-  val messagePx = with(LocalDensity.current) { messageWidth(maxWidth, timeWidth.takeIf { it > 0.dp }, tagWidth.takeIf { sources != null }).toPx() }
+  // A structured log keeps a level's room on every line, so the messages start level with each other.
+  val levelWidth = timeColumn(LEVEL_CHARS).takeIf { structured && !raw }
+  val messagePx = with(LocalDensity.current) { (messageWidth(maxWidth, timeWidth.takeIf { it > 0.dp }, tagWidth.takeIf { sources != null }) - (levelWidth?.plus(COLUMN_GAP) ?: 0.dp)).coerceAtLeast(0.dp).toPx() }
   // Remembered, so a batch of lines leaves the rows shown as they are.
-  val noWrap = remember(wrap, messagePx, charPx) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx)) }
+  val noWrap = remember(wrap, messagePx, charPx, levelWidth) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelWidth) }
   // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
@@ -443,15 +446,19 @@ private fun monoAdvance(): Float {
   return remember(style, density) { measurer.measure("0".repeat(ADVANCE_SAMPLE), style, softWrap = false).size.width.toFloat() / ADVANCE_SAMPLE }
 }
 
+/** The room above and under the text of a line's row. */
+private val ROW_PADDING = 4.dp
+
 /** How many characters are measured for [monoAdvance], so rounding to a pixel is spread over them. */
 private const val ADVANCE_SAMPLE = 100
 
 /**
  * How the lines are laid out when they do not wrap: each message on one row, moved by [reach],
  * in a column [widthPx] wide, [charPx] a character, so a line can tell whether it runs past it;
- * the time, tag and level stay in place while [pinned], else they move with the message.
+ * the time, tag and level stay in place while [pinned], else they move with the message. The
+ * level takes [levelWidth] on every line of a structured log.
  */
-private class NoWrap(val reach: LineReach, val widthPx: Float, val charPx: Float, val pinned: Boolean)
+private class NoWrap(val reach: LineReach, val widthPx: Float, val charPx: Float, val pinned: Boolean, val levelWidth: Dp?)
 
 /** Whether the system's animations are on (an animator duration scale above 0), followed while shown: the setting can change with the screen open. */
 @Composable
@@ -548,12 +555,18 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
       .drawBehind { if (fade.value > 0f) drawRect(tint, alpha = fade.value) }
       .clickable(enabled = opens, onClickLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)) { open = !open }
       // Unwrapped, a message runs to the edge of the log, where it is cut.
-      .padding(start = ROW_START, end = if (whole) ROW_START else 0.dp, top = 4.dp, bottom = 4.dp),
+      .padding(start = ROW_START, end = if (whole) ROW_START else 0.dp, top = ROW_PADDING, bottom = ROW_PADDING),
     horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
   ) {
     // Unwrapped, what moves is laid out on one row and only its part in the column shows, cut by a hairline once scrolled.
     val moves = { m: Modifier ->
-      sliding?.let { s -> m.clipToBounds().drawWithContent { drawContent(); if (s.reach.offset > 0f) drawRect(cut, size = Size(1.dp.toPx(), size.height)) }.slides(s.reach, end = ROW_START) } ?: m
+      sliding?.let { s ->
+        // Drawn past the row's padding, so the hairlines of the rows join into one line.
+        m.drawWithContent {
+          drawContent()
+          if (s.reach.offset > 0f) drawRect(cut, topLeft = Offset(0f, -ROW_PADDING.toPx()), size = Size(1.dp.toPx(), size.height + 2 * ROW_PADDING.toPx()))
+        }.clipToBounds().slides(s.reach, end = ROW_START)
+      } ?: m
     }
     // What moves is laid out left to right, as the lines read, so it opens on their start in any locale.
     val ltr = @Composable { content: @Composable () -> Unit -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content) }
@@ -570,7 +583,7 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
       time()
       tag()
       // Kept in place with the time and the tag, so a line scrolled sideways keeps its level.
-      if (sliding != null) level()
+      if (sliding != null) sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } } ?: level()
       if (sliding != null) ltr { message(moves(Modifier.weight(1f)), false) } else message(Modifier.weight(1f), true)
     }
   }
