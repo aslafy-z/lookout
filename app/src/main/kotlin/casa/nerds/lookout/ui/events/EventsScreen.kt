@@ -166,6 +166,8 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
             // A Talos machine that does not answer has its line even when no row shows.
             s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate)
             !filters.query.isEmpty -> Empty(stringResource(R.string.events_none_match), stringResource(R.string.clear_filters), clear)
+            // Warnings only hide the events the cluster holds: the note shows them all.
+            filters.warningsOnly && s.total > 0 -> Empty(stringResource(R.string.events_none_warning), stringResource(R.string.events_show_all), viewModel::toggleWarnings)
             else -> Empty(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none))
           }
         }

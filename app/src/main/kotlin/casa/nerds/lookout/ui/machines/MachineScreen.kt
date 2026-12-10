@@ -310,12 +310,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
           // Events not read say so on their tab, which then counts nothing.
           val eventCount = detail?.takeIf { it.eventsFailure == null }?.events?.size
+          // Pods kept from before a failed read count nothing: the tab tells the failure.
+          val podCount = pods?.size?.takeIf { allPods.error == null }
           PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
             tabs.forEachIndexed { i, t ->
               val label =
                 when (t) {
                   MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
-                  MachineTab.PODS -> pods?.let { stringResource(R.string.machine_tab_pods, it.size) } ?: stringResource(R.string.machine_tab_pods_unknown)
+                  MachineTab.PODS -> podCount?.let { stringResource(R.string.machine_tab_pods, it) } ?: stringResource(R.string.machine_tab_pods_unknown)
                   MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
                   MachineTab.METRICS -> stringResource(R.string.object_metrics)
                   MachineTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
@@ -323,7 +325,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 }
               val enabled =
                 when (t) {
-                  MachineTab.PODS -> PageTab.enabled(pods?.size)
+                  MachineTab.PODS -> PageTab.enabled(podCount)
                   MachineTab.EVENTS -> PageTab.enabled(eventCount)
                   else -> true
                 }

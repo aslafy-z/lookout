@@ -352,6 +352,7 @@
         <item quantity="other">and %1$d more</item>
     </plurals>
     <string name="events_none_warning">No warning events right now.</string>
+    <string name="events_show_all">Show all events</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
 

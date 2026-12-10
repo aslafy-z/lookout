@@ -307,7 +307,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         // A compact list is its rows: creating belongs to the full width.
         if (listed != null && state.cluster != null && !compact) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
-          NothingFound(state) { viewModel.query.value = "talos:" }
+          NothingFound(state, compact) { viewModel.query.value = "talos:" }
         }
         state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
         state.hits.forEachIndexed { i, hit ->
@@ -388,10 +388,13 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
   }
 }
 
-/** Why the list is empty, as a note on the list's edge. With Talos, a search for objects opens where the machines' resources are found. */
+/**
+ * Why the list is empty, as a note. With Talos, a search for objects opens where the machines'
+ * resources are found. A [compact] list keeps it on the rows' edge, inside the list's padding.
+ */
 @Composable
-private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
-  Column {
+private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> Unit) {
+  Column(Modifier.padding(horizontal = if (compact) 8.dp else 0.dp)) {
     when {
       state.notFound != null -> EmptyNote(stringResource(R.string.search_not_found, state.notFound))
       // The line under the field already says this kind was not searched.

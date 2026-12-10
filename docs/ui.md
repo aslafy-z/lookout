@@ -909,9 +909,10 @@ editor names them for the person to set.
   When an action fills the list, the note is that action: the whole note
   is the target, the action's name after the sentence, in the second
   color, with the chevron. Clear filters when filters hide every event,
-  log line, Argo CD app or Helm release; Show older on expired silences;
+  log line, Argo CD app or Helm release; Show all events when only
+  warnings are shown and there are none; Show older on expired silences;
   Talos resources when a search finds no object; Open Settings on Events
-  without a cluster. Never a bare sentence, a button under it, an
+  and Machines without a cluster. Never a bare sentence, a button under it, an
   illustration or a heading. A chart with nothing to draw keeps its line
   in its card, where a note would draw a box in a card, and so does the
   facet panel of Events; a find in a text keeps its "No match" in its
@@ -1437,7 +1438,7 @@ others in the secondary color. A tab that counts its rows ("Events 3",
 none: it keeps its place and its "0", in `textTertiary` unless it is
 the one shown, and a tap does nothing (`PageTab.enabled`). While they
 are read, and when the read failed (the tab then says "Events" and
-tells the failure, with Retry), it takes a tap. A reader already on the
+tells the failure), it takes a tap. A reader already on the
 tab when it empties stays there and reads its note; a swipe still
 reaches it. A page remembers its tab by what the tab is, not by its
 position: coming back from a page it opened lands on the tab that was

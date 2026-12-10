@@ -107,7 +107,8 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           Column(Modifier.fillMaxSize()) {
             FilterChips(v.counts, states, project, onState = { states = if (it in states) states - it else states + it }, onProject = { project = if (project == it) null else it })
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-              item {
+              // No app at all: the note says it, a count of none would say it twice.
+              if (v.total > 0) item {
                 Text(
                   if (filter.isEmpty) stringResource(R.string.argo_summary, v.total, v.needLook) else stringResource(R.string.argo_summary_filtered, v.shown.size, v.total),
                   style = MaterialTheme.typography.bodySmall,
