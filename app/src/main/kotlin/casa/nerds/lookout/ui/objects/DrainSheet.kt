@@ -104,11 +104,9 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   }
 
   val close = { onDone(if (started) state.outcome(withBare, error) else null) }
-  // [again] are the pods the API server held or refused to ask again, once the unlock is given: an unlock
-  // turned down leaves them as they were, so what held them is still told.
+  // [again] are the pods the API server held, turned away or refused to ask again, once the unlock is given: an
+  // unlock turned down leaves them, and how the last run ended, as they were.
   val go = { again: List<String> ->
-    error = null
-    stopped = false
     job =
       scope.launch {
         try {
@@ -116,6 +114,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           unlocking = true
           val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
           unlocking = false
+          error = null
+          stopped = false
           started = true
           drain.run(withBare, proof, again)
         } catch (e: CancellationException) {
@@ -204,7 +204,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
 /**
  * The plan of a drain and, once [started], how far each pod is: the cordon, the pods to evict,
  * the ones without a controller with the choice [withBare] to evict them too, and the ones left
- * on the node. [onRetry] asks again for a pod the API server held or refused. With [heldTold],
+ * on the node. [onRetry] asks again for a pod the API server held, turned away or refused. With [heldTold],
  * a notice says what holds the drain: a held pod's row keeps its budget, not the server's words.
  */
 @Composable
@@ -294,7 +294,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
-        if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else if (!(heldTold && step == DrainStep.BLOCKED)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
@@ -304,7 +304,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
               DrainStep.LEAVING -> stringResource(R.string.drain_step_leaving)
               DrainStep.GONE -> stringResource(R.string.drain_step_gone)
               DrainStep.BLOCKED -> stringResource(R.string.drain_step_blocked, progress?.said.orEmpty())
-              DrainStep.BUSY -> stringResource(R.string.drain_step_busy)
+              DrainStep.BUSY -> stringResource(R.string.drain_step_busy, progress?.said.orEmpty())
               DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
             },
             style = MaterialTheme.typography.bodySmall,

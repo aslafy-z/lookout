@@ -169,10 +169,11 @@ class DrainTest {
 
   @Test
   fun aBudgetAnswerIsA429WithTheServersWords() = runTest {
-    server.enqueue(MockResponse(code = 429, body = """{"kind":"Status","message":"Cannot evict pod as it would violate the pod's disruption budget.","code":429}"""))
+    server.enqueue(MockResponse(code = 429, body = """{"kind":"Status","message":"Cannot evict pod as it would violate the pod's disruption budget.","reason":"TooManyRequests","details":{"causes":[{"reason":"DisruptionBudget","message":"The disruption budget web-pdb needs 2 healthy pods and has 2 currently"}]},"code":429}"""))
     val e = runCatching { KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient()).apply(WriteAction.Evict("shop", "web-1", "u-1"), dryRun = false) }.exceptionOrNull() as KubeApiException
     assertEquals(429, e.code)
     assertTrue(e.message!!.contains("disruption budget"))
+    assertTrue(e.budget)
   }
 
   @Test

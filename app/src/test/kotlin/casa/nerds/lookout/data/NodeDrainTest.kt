@@ -551,10 +551,22 @@ class NodeDrainTest {
     assertEquals(DrainStep.BUSY, d.state.value.step(api))
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
-    assertEquals("Drain of n1 not finished, 1 pod left: 1 turned away by a busy API server, try again. It stays cordoned", outcome.notice.body?.en())
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 turned away by a busy API server. It stays cordoned", outcome.notice.body?.en())
     // Asked again once the API server has room, it goes.
     busy.clear()
     d.run(withBare = false, freshProof(), again = listOf("u-api"))
     assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aDrainEveryPodOfWhichWasTurnedAwayIsNotAFailure() = runTest {
+    busy += setOf("u-web", "u-api")
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals(Tone.CAUTION, outcome.notice.tone)
+    assertEquals("Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned", outcome.notice.body?.en())
   }
 }
