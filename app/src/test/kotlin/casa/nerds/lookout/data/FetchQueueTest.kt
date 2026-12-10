@@ -7,6 +7,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,5 +74,14 @@ class FetchQueueTest {
     launch { queues.of("b").run(queues.of("b").ticket(Priority.VISIBLE)) { started += "b" } }
     runCurrent()
     assertEquals(listOf("a0", "a1", "a2", "b"), started)
+  }
+
+  @Test
+  fun aClusterKeepsItsQueueUntilItIsForgotten() {
+    val queues = FetchQueues()
+    val a = queues.of("a")
+    assertSame(a, queues.of("a"))
+    queues.forget("a")
+    assertNotSame(a, queues.of("a"))
   }
 }
