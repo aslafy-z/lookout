@@ -57,12 +57,18 @@ class UiScan(private val sources: Map<String, String>) {
       val menuItems = calls(code, MENU_ITEM).map { (at, args) -> at..(at + args.length) }
       SWITCH.findAll(code).filter { m -> menuItems.none { m.range.first in it } }.forEach { add(it.range.first, UiRule.BARE_SWITCH, it.value) }
     }
-    // A gap named once in the file (`private val GAP = 2.dp`) is held to the scale where a call uses it.
-    val named = NAMED_DP.findAll(code).associate { it.groupValues[1] to it.groupValues[2].toDouble() }
+    // A gap named once in the file (`private val GAP = 2.dp`) is held to the scale where a call uses it,
+    // the constant itself, not what is worked out from it there. A sum (`12.dp + 20.dp + 12.dp`, the
+    // start of words after an icon) is held term by term, each a gap or the room of an icon.
+    val named = NAMED_DP.findAll(code).associate { m -> m.groupValues[1] to DP.findAll(m.groupValues[2]).map { it.groupValues[1].toDouble() }.toList() }
     for ((at, args) in calls(code, GAP_CALLS)) {
       val values = topLevel(args)
       DP.findAll(values).filter { it.groupValues[1].toDouble() !in SCALE }.forEach { add(at + it.range.first, UiRule.SPACING, it.value) }
-      NAME.findAll(values).filter { named[it.value]?.let { dp -> dp !in SCALE } == true }.forEach { add(at + it.range.first, UiRule.SPACING, "${it.value} = ${named[it.value]}.dp") }
+      for (name in NAME.findAll(values)) {
+        val terms = named[name.value] ?: continue
+        val allowed = if (terms.size == 1) SCALE else SCALE + ICON_SIZES
+        terms.filter { it !in allowed }.forEach { add(at + name.range.first, UiRule.SPACING, "${name.value}: $it.dp") }
+      }
     }
     // A Spacer that sets its size keeps the room of something else (an icon, a button), not a gap.
     for ((at, args) in calls(code, SPACER)) {
@@ -132,7 +138,8 @@ class UiScan(private val sources: Map<String, String>) {
     private val SPACER = Regex("""\bSpacer\(""")
     private val SPACER_GAP = Regex("""\b(width|height)\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
     private val ICON = Regex("""\bIcon\(""")
-    private val NAMED_DP = Regex("""\bval\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d+(?:\.\d+)?)\.dp\b""")
+    /** A constant of dp written as one value or a sum of values, alone on its line. */
+    private val NAMED_DP = Regex("""\bval\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d+(?:\.\d+)?\.dp(?:\s*\+\s*\d+(?:\.\d+)?\.dp)*)\s*$""", RegexOption.MULTILINE)
     private val NAME = Regex("""\b[A-Z][A-Z0-9_]*\b""")
     private val DP = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\.dp\b""")
     private val ICON_SIZE = Regex("""\bsize\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
@@ -246,7 +253,8 @@ class UiGuardTest {
     assertEquals(listOf("1 SPACING 3.dp"), found("Box(Modifier.padding(start = 16.dp, top = 3.dp))"))
     assertEquals(listOf("2 SPACING width(10.dp)"), found("Column {\n  Spacer(Modifier.width(10.dp))\n}"))
     assertEquals(listOf("3 SPACING 6.dp"), found("Row(\n  Modifier.padding(\n    top = 6.dp,\n  ),\n) {}"))
-    assertEquals(listOf("2 SPACING KEY_GAP = 1.0.dp"), found("private val KEY_GAP = 1.dp\nBox(Modifier.padding(horizontal = KEY_GAP))"))
+    assertEquals(listOf("2 SPACING KEY_GAP: 1.0.dp"), found("private val KEY_GAP = 1.dp\nBox(Modifier.padding(horizontal = KEY_GAP))"))
+    assertEquals(listOf("2 SPACING WORDS: 18.0.dp"), found("private val WORDS = 12.dp + 18.dp + 12.dp\nBox(Modifier.padding(start = WORDS))"))
     assertEquals(listOf("1 SPACING height(32.dp)"), found("Spacer(Modifier.height(32.dp))"))
     assertEquals(listOf("1 SPACING 32.dp"), found("LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 32.dp)) {}"))
     assertEquals(listOf("1 RADIUS RoundedCornerShape(", "1 RADIUS CircleShape"), found("val a = RoundedCornerShape(4.dp); val b = CircleShape"))
@@ -274,6 +282,7 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("leadingIcon = { if (on) Icon(check, null, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) }"))
     assertEquals(emptyList<String>(), found("Spacer(Modifier.size(40.dp))"))
     assertEquals(emptyList<String>(), found("private val KEY_GAP = 2.dp\nBox(Modifier.padding(horizontal = KEY_GAP / 2))"))
+    assertEquals(emptyList<String>(), found("private val WORDS = 12.dp + 20.dp + 12.dp\nBox(Modifier.padding(start = WORDS))"))
     assertEquals(emptyList<String>(), found("Box(Modifier.padding(top = ((line - 10.dp) / 2).coerceAtLeast(0.dp)))"))
     // "A setting inside a menu is a `DropdownMenuItem` with the `Switch` at its end."
     assertEquals(emptyList<String>(), found("DropdownMenuItem(\n  text = { Text(label) },\n  trailingIcon = { Switch(checked = on, onCheckedChange = null) },\n  onClick = flip,\n)"))
