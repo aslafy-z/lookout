@@ -54,5 +54,7 @@ class WorkloadPodsTest {
     // Credentials refused, or none reached the API server: the page tells that, as a workload's does, not a namespace without pods.
     assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(401, "Unauthorized") } } }
     assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } } }
+    // A client certificate the API server refused at the handshake.
+    assertThrows(javax.net.ssl.SSLHandshakeException::class.java) { runBlocking { WorkloadPods.readOrNone { throw javax.net.ssl.SSLHandshakeException("Received fatal alert: certificate_expired") } } }
   }
 }
