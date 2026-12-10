@@ -56,7 +56,7 @@ class RancherRouteTest {
       preview.contexts.map { it.name to it.route?.en() },
     )
     assertEquals(
-      "Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster's own address.",
+      "Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but this device must reach the cluster's own address.",
       preview.routes?.en(),
     )
     // One way only: nothing to choose.

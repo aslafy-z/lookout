@@ -276,7 +276,7 @@ internal fun UnknownPluginNote(status: ContextStatus.UnknownPlugin) {
 }
 
 /** The guide's recipe for a read-only identity of the phone's own, with its token in the kubeconfig. */
-private const val PHONE_IDENTITY_GUIDE = About.REPOSITORY + "/blob/main/docs/reaching-a-cluster.md#an-identity-for-the-phone"
+private const val PHONE_IDENTITY_GUIDE = About.REPOSITORY + "/blob/main/docs/reaching-a-cluster.md#an-identity-for-the-device"
 
 /** Opens [PHONE_IDENTITY_GUIDE] in the browser, for a cluster whose user runs an exec plugin a phone cannot run. */
 @Composable

@@ -43,11 +43,10 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ActionNotices
-import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
-import casa.nerds.lookout.data.outcome
+import casa.nerds.lookout.data.beforeReboot
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
@@ -98,6 +97,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   var unlocking by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // The person pressed Stop during the last attempt: told as stopped, not as a failure.
+  var stopped by remember { mutableStateOf(false) }
   // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
   var failure by remember { mutableStateOf<String?>(null) }
   val title = stringResource(titleOf(op))
@@ -126,6 +127,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           unlocking = false
           error = null
           failure = null
+          stopped = false
           data.confirmed(proof) { confirmed ->
             if (drain != null && drainFirst) {
               drainStarted = true
@@ -166,15 +168,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val close = {
     // Without an answer from the machine, what was done is the drain, told as it ended; a drain
     // that ended but whose call was not sent is not the change asked for.
-    val drained =
-      if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure, rebootNotSent = error != null)?.let { o ->
-        val why = error
-        when {
-          why == null -> o
-          o.kind == DrainOutcome.Kind.DONE -> DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why))))
-          else -> o
-        }
-      } else null
+    val drained = if (result == null && drainStarted) drain?.state?.value?.beforeReboot(withBare, failure, error, stopped) else null
     onDone(result?.let { ActionNotices.done(raw(it)) } ?: drained?.notice, drained?.budget)
   }
 
@@ -236,6 +230,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       }
       if (sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (stopped && !running && result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
       result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
       val quorumOk = !guarded || verdict is QuorumVerdict.Safe || verdict is QuorumVerdict.NoMargin || (verdict is QuorumVerdict.WholeCluster && allDown)
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
@@ -245,8 +240,12 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
-              job?.cancel()
-              error = context.getString(R.string.talos_op_stopped)
+              // A Stop tapped in the frame where the attempt ended by itself, while the next one waits for its unlock, or once
+              // the reboot is on its way, changes nothing.
+              job?.takeIf { it.isActive && !unlocking && !sending }?.let {
+                stopped = true
+                it.cancel()
+              }
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {

@@ -238,7 +238,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   server fails, Cluster settings or Sign in when a person has to mend the
   credentials). The words are the same wherever a read fails (Machines,
   Events, Search, an object's page, logs, a machine's page, the widget):
-  the phone is offline, the server's
+  the device is offline, the server's
   name does not resolve (a VPN that is off), nothing answers at its
   address, no answer in time, the server's certificate is not trusted, is
   for another name or has expired, the server refused the client
@@ -347,10 +347,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster, and five items). A tap opens Now; a tap on an item opens that
   item's page through its `lookout://` link, so the app lock asks first
   when it is on, and an item of another cluster than the one in use asks
-  to switch. Light and dark follow the phone, in Lookout's own colors.
+  to switch. Light and dark follow the device, in Lookout's own colors.
   Its setup opens when it is placed (later, from a long press on it); each
   choice is kept as it is made, with no Done to press. It picks the clusters: the one in use (the default), all, or
-  some. The snapshots stay encrypted on the phone and are decrypted only
+  some. The snapshots stay encrypted on the device and are decrypted only
   to draw the widget. **With the app lock on, the widget shows counts and
   cluster names only, never the name of an object**, since a home screen
   is seen without the unlock. The setup can show names anyway; turning
@@ -527,7 +527,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   each with its progress), a Restore (from which backup, progress, the
   namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
   (its cron and, for the common shapes, in words with its time zone; the
-  next run, worked out with the phone's clock as Velero works it out;
+  next run, worked out with the device's clock as Velero works it out;
   paused or not, the last backup and how it went, how long backups are
   kept, what the template takes, and the backups it made, worst first), a
   BackupStorageLocation (Available or not with Velero's message, provider,
@@ -742,7 +742,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   retention drops them). A card shows the comment, the matchers, the author,
   start and end, what is left, and how many of the current alerts it
   covers: for an active silence those Alertmanager says it holds back, for a
-  pending one those its matchers match, counted on the phone. A silence
+  pending one those its matchers match, counted on the device. A silence
   opens on a page of its own with each of these and its id to copy, the
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
@@ -785,7 +785,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
-  start, times on the phone's clock (a kernel message of another day
+  start, times on the device's clock (a kernel message of another day
   carries its date, the buffer going back to the boot). On a phone every
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
@@ -803,7 +803,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
-  says. Nothing leaves the phone until a target is picked. Structured reads
+  says. Nothing leaves the device until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
@@ -1202,7 +1202,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     cluster-scoped kind without an allow list, any namespaced kind without
     one), orphaned resources monitoring and how many signature keys its
     commits need. Its sync windows each say whether they are open now and
-    for how long, or when they next open, computed on the phone's clock in
+    for how long, or when they next open, computed on the device's clock in
     each window's time zone, with what they apply to and whether manual
     syncs run; the headline says when a deny window is open or all its
     allow windows are closed. Its apps follow, worst first (those naming
@@ -1363,13 +1363,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster in use, which then shows the section. The "Talos resources,
   every machine" chip of Search and Machines, and the Talos lines of
   Machines, show only once a talosconfig is paired. That page has three parts:
-  - the state, on a card in the machine color: "Paired" or "Not paired",
+  - the state, on a plain card: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
     with or without a talosconfig) and, not paired, what a talosconfig adds.
     Paired, chips under it open what the pairing gives, by name: Machines,
     etcd and the Talos resources of every machine;
-  - "Talosconfigs on this phone": one row per context, flat, each with its
+  - "Talosconfigs on this device": one row per context, flat, each with its
     own Remove at its end. A row is a radio button, and the
     one the cluster uses is the one picked; "None" at the end leaves the
     cluster with its Kubernetes nodes only, and that choice is kept: a
@@ -1380,14 +1380,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     Talos roles (`os:admin`, `os:operator`, `os:reader`) and the day it
     ends, flagged as a warning in its last 30 days and as a failure once it
     is over. A context that cannot be used says why and cannot be picked.
-    Remove takes that context alone off the phone: its talosconfig is stored
+    Remove takes that context alone off the device: its talosconfig is stored
     again without it (the contexts left, with the fields Lookout reads of
     them and no other: endpoints, nodes, ca, crt, key),
     and the file goes with its last context. It asks first, naming the
     context, the contexts that stay in its file or that the file goes too,
     and the clusters paired with it, which then use none;
   - "Add a talosconfig": File, Paste and Scan side by side, File filled
-    while the phone holds no talosconfig, and a link to the Talos part of
+    while the device holds no talosconfig, and a link to the Talos part of
     `docs/reaching-a-cluster.md`.
 - **Talos machine, live**: a machine's page reads the Talos machine API, each
   section on its own call and its own line of state (reading, the error in
@@ -1462,7 +1462,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     reason under its name, in a listing and on its page, and keeps every
     action: Preview, Download and Share. Each of them first asks for the
     device unlock (fingerprint, face or screen lock), every time, with a
-    prompt that says the file holds credentials; a phone without a screen
+    prompt that says the file holds credentials; a device without a screen
     lock cannot open one at all, and its page says so. Nothing of such a
     file is read before the unlock. Opening its page asks at once; what is
     shown then is held by that page only, never by the cache of reads, is
@@ -1478,7 +1478,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     yet written, asks for the unlock, and goes on from there without
     reading anything twice; an unlock that is not given ends it and deletes
     the copy. Other bytes cannot be judged, so an image or any other binary
-    file leaves the phone only after the unlock as well, asked before the
+    file leaves the device only after the unlock as well, asked before the
     transfer when the name or the first bytes say the file is not text,
     and after it, before anything is handed over, for a file that turned
     out not to be text on the way. An image that holds no credentials
@@ -1554,7 +1554,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   list, not a resource, not a watch, not even its ids (the COSI API has no
   list of ids alone, its list sends every spec). Opening its list, its page
   or its fleet view asks for the unlock at once, each time, with a prompt
-  that names the type; a phone without a screen lock cannot open one, and
+  that names the type; a device without a screen lock cannot open one, and
   the screen says so. Then it is read once (no watch, no poll, one call per
   machine in the fleet view behind one unlock), held by that screen only,
   never by the cache of reads, and gone when the screen is left; Read again
@@ -1582,7 +1582,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Settings**: clusters from a kubeconfig file, the clipboard or QR codes
   (**File**, **Paste**, **Scan**), which also take the AWS CLI's
   `~/.aws/config` and `~/.aws/credentials` (see Cloud sign-in), encrypted with an Android Keystore key
-  ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
+  ([reaching-a-cluster.md](reaching-a-cluster.md) has how the device reaches
   the API server, which kubeconfig fields are read and the format of the
   codes). Importing a file with the same contexts replaces it. A stored file
   Lookout can no longer open (the Keystore key that sealed it is gone, as
@@ -1632,7 +1632,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
   cleared, renamed or removed.
   Rename, in the menu of the page, gives the cluster a name of its own,
-  kept on the phone with its other settings and never written into the
+  kept on the device with its other settings and never written into the
   kubeconfig: a field opened on the name in use and selected, a clear icon, and "Use
   the kubeconfig name" to go back (an empty field does the same). The name
   shows wherever the cluster is named: Now's cluster pill and its sheet,
@@ -1641,7 +1641,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   line, the port-forward notification, and the target of each write,
   shell and unlock. The cluster page keeps the context name in a line
   under its title. Links still name the context, which is what other
-  phones know. Removing the kubeconfig forgets the names of its contexts.
+  devices know. Removing the kubeconfig forgets the names of its contexts.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
@@ -1652,7 +1652,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   long one. On return the system shows an empty page in the app's own
   background until the app has drawn, the screen within the time chosen,
   the lock after it.
-  Theme: Auto (the default) follows the phone, Light and Dark stay put. The
+  Theme: Auto (the default) follows the device, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
   About, at the bottom: the versions of Lookout (build, channel, commit),
@@ -1722,7 +1722,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace and are sent as before, behind the same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
-  `kubectl-oidc_login get-token`) signs in from the phone, which cannot run
+  `kubectl-oidc_login get-token`) signs in from the device, which cannot run
   the plugin: Lookout reads `--oidc-issuer-url`, `--oidc-client-id`,
   `--oidc-client-secret`, `--oidc-extra-scope`, `--certificate-authority-data`,
   `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
@@ -1732,9 +1732,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster says why: its row reads "Sign-in needed: Lookout cannot run
   <program>", and the whole sentence (a token or a client certificate
   embedded in the kubeconfig works) waits under Details. The cluster's page
-  and the introduction link to the recipe for an identity of the phone's
+  and the introduction link to the recipe for an identity of the device's
   own, opened in the browser
-  ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
+  ([An identity for the device](reaching-a-cluster.md#an-identity-for-the-device)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
     address, both copyable, opens the address in a Custom Tab on request,
@@ -1758,17 +1758,17 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   - The cluster's page shows the issuer, the client ID, who is signed in
     (the `email` claim, else `sub`) and when the ID token expires, with
     **Sign in again** and **Sign out**, which removes the tokens from the
-    phone. The claims are read without checking the signature: the API
+    device. The claims are read without checking the signature: the API
     server checks it on every request.
   - Tokens are stored encrypted like kubeconfigs, one file per cluster, and
     are never logged or shown: not in YAML, not in a copy menu.
 - **Cloud sign-in**: a kubeconfig user that runs the exec plugin of a cloud
-  signs in from the phone too. Lookout recognizes the plugin from the
+  signs in from the device too. Lookout recognizes the plugin from the
   kubeconfigs the clouds' own tools write, asks once for credentials, checks
   them with the cloud, and makes the same token the plugin would:
   | Plugin | What Lookout asks for | The token |
   |---|---|---|
-  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role (and the role of `--role-arn` to assume with its credentials), then a code to approve; or the AWS profile the kubeconfig names, from an imported `~/.aws/config` | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role (and the role of `--role-arn` to assume with its credentials), then a code to approve; or the AWS profile the kubeconfig names, from an imported `~/.aws/config` | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the device with SigV4, made again every 14 minutes (EKS takes it for 15) |
   | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
   | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
   | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
@@ -1806,7 +1806,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     the token renews and the kind of credentials kept (never their values),
     then the cluster's own name there (its ARN on EKS); only those two copy.
     The row's menu has **Sign in again** and **Sign out**, which deletes the
-    credentials from the phone; refused credentials are deleted from the
+    credentials from the device; refused credentials are deleted from the
     page's menu. EKS, GKE, AKS and DigitalOcean clusters have no Talos row:
     their machines are the cloud's.
   - Credentials are stored encrypted like kubeconfigs, one file per cluster,
@@ -1818,7 +1818,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     credentials file only when it is chosen too. The import sheet lists each
     profile with the way it signs in (IAM Identity Center with its role and
     account and start URL, an access key, a role assumed with either) or why
-    a phone cannot (`credential_process`, `credential_source`, a web
+    a device cannot (`credential_process`, `credential_source`, a web
     identity token file, an MFA code, an external ID, a chain of roles), says
     how many profiles hold an access key, and the lines it skipped. Only the
     settings a sign-in uses are kept, encrypted in one file. The sheet of an
@@ -1904,7 +1904,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
   until its prompt. A download or an install that fails gives Update back,
-  with why in one line ("This phone is offline: try again once it is
+  with why in one line ("This device is offline: try again once it is
   back."); a check that fails is said in Settings only.
 
 ## Links
@@ -1929,7 +1929,7 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
 
 Any link takes `?cluster=<context or server>`. It opens at once when that is
 the cluster in use; another stored cluster is asked for first ("Switch to
-X?"), and a cluster that is not on the phone is said in one line on Now.
+X?"), and a cluster that is not on the device is said in one line on Now.
 Without it the cluster in use is used.
 
 A link only navigates: none writes or opens a shell. One Lookout does not
@@ -2064,14 +2064,19 @@ own tool does:
   budget or a busy API server, with how many are left and why (held, turned
   away by a busy API server, refused, still stopping, not evicted); red when
   none left the node for another reason or the run stopped before the
-  cordon, in the API server's words then. A drain before a Talos reboot that
+  cordon, in the API server's words then. A run the person stopped with
+  Stop is no failure: amber, "Drain stopped", with how many pods are left
+  and why, or, stopped before the cordon was answered, that no pod was
+  evicted and the node may be cordoned. A drain before a Talos reboot that
   stopped there is told the same way, its title saying the reboot was not
   sent ("Drain not finished, reboot not sent", "Drain failed, reboot not
-  sent", "Drain held, reboot not sent") and its body how to reboot after
-  all: held, with the drain once the budget allows a disruption;
-  otherwise again with the drain to finish it, or without the drain. No
-  Retry, as draining alone would not reboot. A drain lives as long as its
-  sheet: closing the app or turning the phone ends it where it is, and
+  sent", "Drain held, reboot not sent", "Drain stopped, reboot not sent",
+  or "Stopped, reboot not sent" when Stop came after every pod was gone)
+  and its body how to reboot after all: held, with the drain once the
+  budget allows a disruption; otherwise again with the drain to finish
+  it, or without the drain. No Retry, as draining alone would not
+  reboot. A drain lives as long as its
+  sheet: closing the app or turning the device ends it where it is, and
   Drain again goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
@@ -2232,7 +2237,7 @@ own tool does:
   numbers, and a line break keeps the indent of the line above (two spaces
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
-  selection), undo, redo and Review. The text is parsed on the phone as it
+  selection), undo, redo and Review. The text is parsed on the device as it
   is typed: a syntax error, a character YAML does not allow (a control
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
@@ -2245,7 +2250,7 @@ own tool does:
 
   Review opens the same confirmation as every write: dry run, diff, exact
   request, screen lock. The request is a `PATCH` that carries only what the
-  text changed: a JSON Patch (RFC 6902) worked out on the phone from the
+  text changed: a JSON Patch (RFC 6902) worked out on the device from the
   object as read and the object as written, one operation per field that
   differs (`replace`, `add`, `remove` at its JSON Pointer, `/` and `~` in a
   key escaped), an item of a list by its index. Its first operation is a
@@ -2392,7 +2397,7 @@ own tool does:
   DownloadRequest (`<owner>-<uuid>`, as the command line names it): a
   write, so it has the dry run, the request shown and the unlock. Velero
   signs a link to the gzipped file in its storage location; the link is
-  asked of the store from the phone first, then, when its host is a
+  asked of the store from the device first, then, when its host is a
   Service of the cluster (`<service>.<namespace>.svc`), through the API
   server's service proxy with the signed query as it is, then over a
   port-forward to a ready pod behind that Service with the Host the link
@@ -2401,7 +2406,7 @@ own tool does:
   cluster with SeaweedFS it answered SignatureDoesNotMatch, and the
   port-forward read the file. A store reachable by none of them is named
   ("The backup store at minio.velero.svc:9000 is not reachable from this
-  phone"), with the command. A request still valid that someone else made
+  device"), with the command. A request still valid that someone else made
   (the command line's) is used as it is and left to Velero; one Lookout
   made is deleted once its file is read or failed to be, rather than left
   for Velero to delete when its link expires 10 min later. A file read is
@@ -2451,8 +2456,8 @@ own tool does:
   `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 
 Each one names its target, shows the exact request, is checked with a
-server-side dry run, needs the phone's screen lock or a fingerprint, and
-carries the field manager `lookout`. A phone without a screen lock cannot
+server-side dry run, needs the device's screen lock or a fingerprint, and
+carries the field manager `lookout`. A device without a screen lock cannot
 write. Every change (a write, a silence, a drain, a call to a Talos
 machine), every shell and every port-forward is sent only with the proof
 the unlock hands over, taken once and within a minute of the prompt: the
@@ -2492,7 +2497,7 @@ be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the
-phone from the alert list (regular expressions as Java reads them, which
+device from the alert list (regular expressions as Java reads them, which
 differs from Alertmanager's RE2 only in rare syntax). The silence starts when
 the sheet opened, so the request on screen is the request sent.
 
@@ -2677,13 +2682,13 @@ The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
 memory only, and nothing of a session or of a call to a Talos machine is
-stored on the phone. A
+stored on the device. A
 cluster can be set read-only: the data layer then refuses every write,
 every shell and every port-forward before anything is sent, and the buttons are dimmed with the
 reason.
 
 A pod, a Service or a workload page forwards a port, from Forward port in
-the menu of its bar, as `kubectl port-forward` does: a port of the phone, on `127.0.0.1`
+the menu of its bar, as `kubectl port-forward` does: a port of the device, on `127.0.0.1`
 only, leads to a port of a pod through the API server's portforward
 subresource. A pod offers the TCP ports its containers declare and any other
 port typed in; a Service offers its ports, each led to its target port in
@@ -2713,7 +2718,7 @@ on the port, the right to `pods/portforward` is missing), Open in browser
 and Stop. Stopping closes the listener and every connection. Setting the
 cluster read-only or removing its kubeconfig stops its forwards at once;
 the service ends with the last one. Nothing of what passes through a
-forward is kept. While a forward runs, any app on the phone can connect to
+forward is kept. While a forward runs, any app on the device can connect to
 its port.
 
 The actions of a page sit in one bar at its bottom, above the navigation bar,

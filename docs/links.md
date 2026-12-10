@@ -62,7 +62,7 @@ Rules of writing:
 
 - A link only navigates. No link restarts, scales, deletes, silences or
   opens a shell, and none ever will: `lookout://` names pages, not actions.
-  Any app on the phone, and any web page, can send one, so a link is read as
+  Any app on the device, and any web page, can send one, so a link is read as
   untrusted text.
 - A link Lookout does not read (another page name, a missing or empty name)
   opens Now with one line that shows it.
@@ -79,7 +79,7 @@ Rules of writing:
 
 ## Trying a link
 
-From a computer, with the phone or an emulator attached:
+From a computer, with a device or an emulator attached:
 
 ```bash
 adb shell am start -a android.intent.action.VIEW -d 'lookout://alerts'

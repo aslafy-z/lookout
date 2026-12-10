@@ -102,7 +102,7 @@ class ConfigPreviewTest {
     assertEquals("IAM Identity Center, role ReadOnly in account 123456789012", preview.contexts[0].about!!.en())
     assertEquals("https://example.awsapps.com/start", preview.contexts[0].where)
     assertEquals("Access key", preview.contexts[1].about!!.en())
-    assertEquals("Profile vault gets its credentials from a program (credential_process), which a phone cannot run.", preview.contexts[2].problem!!.en())
+    assertEquals("Profile vault gets its credentials from a program (credential_process), which this device cannot run.", preview.contexts[2].problem!!.en())
     assertEquals(1, preview.keys)
     assertEquals("Line 13 was skipped: it is not a section, a setting or a comment.", preview.note!!.en())
     assertFalse("s3cr3t" in preview.toString() + preview.contexts.toString())

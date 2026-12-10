@@ -209,8 +209,11 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 - 4 and 2: between two lines of the same row or the same card.
 
 A row is at least 48 dp high with one line and 56 dp with two, and so is
-anything that takes a tap. A button is 48 dp high in the action bar and
-56 dp at the bottom of a sheet.
+anything that takes a tap. One line in a row its minimum height or a
+button beside it makes taller sits in the middle of that height, never at
+its top; a row whose lines can wrap or unfold keeps its glyph on the first
+line. A button is 48 dp high in the action bar and 56 dp at the bottom of
+a sheet.
 
 ### Corners
 
@@ -871,7 +874,9 @@ editor names them for the person to set.
   another part of a page (a section) tells it with `ReadFailed`
   (`ui/components/ReadFailed.kt`), a glyph, the sentence of the kind
   (`ReadFailure.line()`, which names the source once), the failure in its
-  own words folded under Details, and Retry when asking again may help:
+  own words folded under Details, and Retry when asking again may help
+  (the sentence centered on Retry, the glyph on its first line, Details
+  under both so that unfolding it moves neither):
   amber (`FailureTone.DEGRADED`) when the way or the server fails, red
   (`FAILING`) when who asks is refused or not trusted. A row of a list
   keeps its one plain sentence (rule 6). The answer of a write, a field
@@ -1104,7 +1109,7 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   that does not hold them shows whole, after a "↺ replayed after reconnect"
   marker, as its first lines may repeat some above. One that breaks is
   opened again after 1, 2, 4, 8, 16 s, and at once when a person taps
-  Follow or Retry. When the phone's network changes
+  Follow or Retry. When the device's network changes
   (lost, back, Wi-Fi to mobile), every stream opens again: one left on the
   old network can hang without ever failing. The API server's stream
   connections are pinged every 15 s, so one the network left without a word
@@ -1160,7 +1165,7 @@ tap target, as other markers are not.
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and
-retries quietly, Grafana's live tail shows no stream state at all; a phone
+retries quietly, Grafana's live tail shows no stream state at all; a device
 goes to the background and changes networks, so its log says which of
 paused, flowing and down it is.
 
@@ -1370,9 +1375,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   by a busy API server (a 429 that names no budget), is amber too, with
   how many and why and Retry (Drain again); a busy pod's row has the amber
   glyph, the server's words and its own Retry; before a Talos reboot the
-  notice has no Retry. Before a Talos reboot, every drain notice short of
-  done says in its title that the reboot was not sent, and ends on how to
-  reboot after all. The line of
+  notice has no Retry. A drain the person stopped is no failure: an amber
+  "Drain stopped" with the info icon, how many pods are left and why, and
+  no Retry (Drain again goes on). Before a Talos reboot, every drain notice
+  short of done says in its title that the reboot was not sent, and ends on
+  how to reboot after all; a Stop after every pod was gone is "Stopped,
+  reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
@@ -1480,7 +1488,7 @@ What stays out of the bar:
   height, the other half dimmed (a tap there is Close). Close on an edited
   text hides the keyboard before it asks, so the question opens where it
   stays.
-  Its bottom is one row glued to the keyboard: the keys a phone keyboard
+  Its bottom is one row glued to the keyboard: the keys an on-screen keyboard
   hides, then Review, the editor's one action, at the end of that row where
   the thumb is. What is wrong with the text shows in one line above the row.
   When the keyboard opens or that line shows, the line with the cursor
@@ -1521,10 +1529,10 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
-| Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
+| Clusters on the device: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
-| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
+| Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
@@ -1575,7 +1583,7 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
 - **Grouped like items.** Three apps or more under way the same way make
   one row ("3 Argo CD apps syncing", "3 Argo CD apps Progressing"), opened
   in place.
-- **Live.** The time moves each second on the phone. The apps under way are
+- **Live.** The time moves each second on the device. The apps under way are
   watched one by one while Now or the list of apps shows
   (`ClusterData.argoAppsLive`, `data/ArgoLive.kt`, eight at most), so the
   count and the wave change as Argo CD writes them; the other apps keep
@@ -1607,7 +1615,7 @@ rules that keep it calm:
   the room "Coming up" leaves, two lines at least.
 - "Coming up" also tells the runs planned within the hour, the soonest
   first: the next run of each CronJob that is not suspended, worked out
-  from its schedule and time zone with the phone's clock
+  from its schedule and time zone with the device's clock
   (`kube/CronSchedule.kt`), and the next backup of each Velero Schedule
   (`VeleroPages.runsAhead`, under the key `velero`), and the next snapshot
   of each Kopiur SnapshotSchedule at the time Kopiur wrote in its status
@@ -1697,7 +1705,14 @@ with `Txt.text()`. `TxtGuardTest` and `StringsTest` hold the rule;
   events listed carry none".
 - **No sentence that explains the app to its user**, how it is built, or
   what it does not do. A caption says a consequence a person has to know
-  ("Stored encrypted on this phone."), never a mechanism.
+  ("Stored encrypted on this device."), never a mechanism.
+- **"This device", never "phone".** Lookout runs on phones, tablets and
+  foldables, and its copy has one word for the one it runs on: "this
+  device" ("This device is offline"), "the device" where the sentence
+  already points at it ("Deletes this context from the device"). "Phone"
+  is said only of a real phone apart from this device; `StringsTest`
+  keeps the word out of `strings.xml` and names in its allow-list the
+  strings that keep it (none yet).
 - **No hint that repeats its control.** A field named "Image" needs no
   "The image one container runs" under it.
 - **No paragraph on a sheet**: one consequence line, the rest behind
