@@ -14,6 +14,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
@@ -31,7 +32,8 @@ class CollapsingHeader {
       // Scrolling up first hides the header, then scrolls the content.
       override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (available.y >= 0) return Offset.Zero
-        val next = (offset + available.y).coerceAtLeast(-height.toFloat())
+        // An offset past a header that shrank since stays: a scroll up never moves it down.
+        val next = (offset + available.y).coerceAtLeast(minOf(offset, -height.toFloat()))
         val used = next - offset
         offset = next
         return Offset(0f, used)
@@ -39,22 +41,34 @@ class CollapsingHeader {
 
       // Scrolling down shows it again once the content is back at its top.
       override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (available.y <= 0) return Offset.Zero
-        val next = (offset + available.y).coerceAtMost(0f)
-        val used = next - offset
+        // A header with no room to show takes none of a pull.
+        if (available.y <= 0 || height == 0) return Offset.Zero
+        // A header that shrank while away comes back from its own height.
+        val from = maxOf(offset, -height.toFloat())
+        val next = (from + available.y).coerceAtMost(0f)
+        val used = next - from
         offset = next
         return Offset(0f, used)
       }
     }
 
-  // Clipped to the space it keeps, so while it slides away it never draws over what is above it.
+  /**
+   * Clipped to the space it keeps, so while it slides away it never draws over what is above it.
+   * It shows at most what leaves [KEPT_UNDER_HEADER] of the height it is given under it: in a
+   * short window (a phone on its side) the rest of it shows as the content scrolls it away.
+   */
   fun Modifier.header(): Modifier = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-    height = placeable.height
-    val shown = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
+    val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - KEPT_UNDER_HEADER.roundToPx()).coerceAtLeast(0) else placeable.height
+    // With no room it never shows: a scroll goes to the content at once.
+    height = if (room == 0) 0 else placeable.height
+    val shown = (placeable.height + offset).roundToInt().coerceIn(0, minOf(placeable.height, room))
     layout(placeable.width, shown) { placeable.place(0, offset.roundToInt()) }
   }
 }
 
 @Composable
 fun rememberCollapsingHeader(): CollapsingHeader = remember { CollapsingHeader() }
+
+/** What a header leaves under it in a short window: the tab row and a row of content. */
+private val KEPT_UNDER_HEADER = 120.dp

@@ -303,7 +303,11 @@ From top to bottom, each part only when the page has it:
    its own pane when there are two.
 
 The order never changes, so the eye finds the same thing at the same
-place on every page. The page of an object is one component,
+place on every page. The parts above the tabs scroll away with a tab's
+content, and the action bar always keeps its height: in a short window (a
+phone on its side) they show only what leaves the tab row and a row of
+content above the action bar, and the rest of them as the content
+scrolls them away (`CollapsingHeader`, `ui/components/Collapsing.kt`). The page of an object is one component,
 `PageHeader` and `PageBody` (`ui/objects/ObjectPage.kt`), for a Kubernetes
 object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
 (`ui/machines/TalosResourceScreen.kt`) alike. It draws a `PageModel`
@@ -1331,7 +1335,10 @@ What stays out of the bar:
   machine name. The line that says where the shell runs (namespace,
   container, cluster, command, or the profile and image of a Talos debug
   shell) has the width of the screen to itself under them, on two lines at
-  most.
+  most. A key of the row with a word on it (Esc, Tab, Ctrl, Paste) whose
+  word is wider than its share (a large font, a narrow window) takes the
+  width its word needs and the other keys share the rest; a word that
+  still cannot fit shrinks rather than being cut (`TerminalKeys.widths`).
 - **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
   field over the text it searches, as a filter is: always there on a YAML
   tab, opened by Find in the header of the YAML editor. Its count and its

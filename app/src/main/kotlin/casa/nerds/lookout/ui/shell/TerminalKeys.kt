@@ -46,6 +46,26 @@ object TerminalKeys {
     )
 
   /**
+   * The widths of the keys of a row [total] wide, by their [weights], when each needs at least
+   * [needed] for its label. Keys whose share is too narrow for their label take what it needs, the
+   * others share the rest by weight; when the labels cannot all fit, each takes its part of the
+   * row in proportion to its need, and its label shrinks to fit.
+   */
+  fun widths(total: Float, weights: List<Float>, needed: List<Float>): List<Float> {
+    val sum = needed.sum()
+    if (sum >= total) return needed.map { it * total / sum }
+    val held = BooleanArray(weights.size)
+    while (true) {
+      val free = total - needed.indices.filter { held[it] }.sumOf { needed[it].toDouble() }.toFloat()
+      val weight = weights.indices.filterNot { held[it] }.sumOf { weights[it].toDouble() }.toFloat()
+      val share = { i: Int -> free * weights[i] / weight }
+      val short = weights.indices.filter { !held[it] && needed[it] > share(it) }
+      if (short.isEmpty()) return weights.indices.map { if (held[it]) needed[it] else share(it) }
+      short.forEach { held[it] = true }
+    }
+  }
+
+  /**
    * What a terminal sends for [text] from the keys row. With [ctrl], a single character that
    * has a control code becomes that code (Ctrl+C is 0x03); anything else goes as it is.
    */

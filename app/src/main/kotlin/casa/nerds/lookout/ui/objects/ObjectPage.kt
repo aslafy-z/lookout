@@ -130,21 +130,25 @@ fun PageBody(
   val body =
     @Composable {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
-        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          banners()
-          if (model.headline != null || model.problem != null) {
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                model.headline?.let { headline ->
-                  if (model.needsLook) Headline(headline.text()) else Text(headline.text(), style = MaterialTheme.typography.headlineSmall)
+        // The action bar keeps its height first; in a short window (a phone on its side) the header leaves the tab row and a
+        // row of content above it, and shows the rest as the content scrolls it away.
+        Column(Modifier.weight(1f)) {
+          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            banners()
+            if (model.headline != null || model.problem != null) {
+              Selectable {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  model.headline?.let { headline ->
+                    if (model.needsLook) Headline(headline.text()) else Text(headline.text(), style = MaterialTheme.typography.headlineSmall)
+                  }
+                  model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 }
-                model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
               }
             }
+            links()
           }
-          links()
+          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
         }
-        PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
         bottom()
       }
     }

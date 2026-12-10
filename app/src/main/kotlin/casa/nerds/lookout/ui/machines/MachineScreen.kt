@@ -230,107 +230,110 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val collapsing = rememberCollapsingHeader()
     PullToRead(pull, Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
-        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Selectable {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              val headline =
-                when {
-                  detail != null -> detail.headline
-                  s is ObjectUiState.Loading -> null
-                  s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
-                  else -> txt(R.string.machine_no_node)
+        // The action bar keeps its height first; in a short window the header leaves the tab row and a row of content.
+        Column(Modifier.weight(1f)) {
+          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Selectable {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val headline =
+                  when {
+                    detail != null -> detail.headline
+                    s is ObjectUiState.Loading -> null
+                    s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
+                    else -> txt(R.string.machine_no_node)
+                  }
+                headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                // The Talos version is told here and nowhere else on the page: by the machine itself
+                // when it answers, else as its Node names its image.
+                if (talos || kubeNode?.runsTalos == true) {
+                  val version = info.value?.version ?: kubeNode?.status?.nodeInfo?.osImage?.substringAfter('(', "")?.substringBefore(')')?.ifEmpty { null }
+                  // The Node tells the architecture and the roles of a machine that has one.
+                  val role = info.value?.runsEtcd?.takeIf { detail == null }?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
+                  Text(
+                    listOfNotNull(version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), info.value?.arch.takeIf { detail == null }, info.value?.platform, role).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
                 }
-              headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-              detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-              // The Talos version is told here and nowhere else on the page: by the machine itself
-              // when it answers, else as its Node names its image.
-              if (talos || kubeNode?.runsTalos == true) {
-                val version = info.value?.version ?: kubeNode?.status?.nodeInfo?.osImage?.substringAfter('(', "")?.substringBefore(')')?.ifEmpty { null }
-                // The Node tells the architecture and the roles of a machine that has one.
-                val role = info.value?.runsEtcd?.takeIf { detail == null }?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
-                Text(
-                  listOfNotNull(version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), info.value?.arch.takeIf { detail == null }, info.value?.platform, role).joinToString(" · "),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+              }
+            }
+            // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
+            (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
+            val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
+            // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
+            // A control plane's etcd member, read through this machine: it opens with no Node too.
+            val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
+            val links = listOfNotNull(etcd) + detail?.links.orEmpty()
+            if (alerts > 0 || links.isNotEmpty()) {
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                items(links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }
           }
-          // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
-          (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
-          val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
-          // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
-          // A control plane's etcd member, read through this machine: it opens with no Node too.
-          val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
-          val links = listOfNotNull(etcd) + detail?.links.orEmpty()
-          if (alerts > 0 || links.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
-              items(links) { link -> LinkChip(link) { navigate(link.target) } }
-            }
-          }
-        }
-        // Charts over time need a metrics store; what the machine uses now is on the Overview.
-        val charts = detail != null && metricsSource() == MetricsSource.STORE
-        val tabs =
-          listOfNotNull(
-            MachineTab.OVERVIEW,
-            MachineTab.PODS.takeIf { detail != null },
-            MachineTab.SYSTEM.takeIf { talos },
-            MachineTab.METRICS.takeIf { charts },
-            MachineTab.EVENTS.takeIf { detail != null },
-            MachineTab.YAML.takeIf { detail != null },
-          )
-        var tab by rememberSaveable { mutableStateOf(MachineTab.OVERVIEW) }
-        // Tabs follow a swipe, and a tap on a tab slides to it.
-        val pager = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
-        val tabScope = rememberCoroutineScope()
-        // Back on the page, the tab left may come later (System once Talos answers): until it is there,
-        // or until the person picks another, the page position does not replace it.
-        var restoring by remember { mutableStateOf(true) }
-        LaunchedEffect(tabs) {
-          val i = tabs.indexOf(tab)
-          if (i >= 0) {
-            if (i != pager.currentPage) pager.scrollToPage(i)
-            restoring = false
-          }
-        }
-        LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-        LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
-        PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
-          tabs.forEachIndexed { i, t ->
-            val label =
-              when (t) {
-                MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
-                MachineTab.PODS -> pods?.let { stringResource(R.string.machine_tab_pods, it.size) } ?: stringResource(R.string.machine_tab_pods_unknown)
-                MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
-                MachineTab.METRICS -> stringResource(R.string.object_metrics)
-                MachineTab.EVENTS -> stringResource(R.string.object_events, detail?.events?.size ?: 0)
-                MachineTab.YAML -> stringResource(R.string.object_yaml)
-              }
-            Tab(
-              selected = pager.currentPage == i,
-              unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-              onClick = {
-                restoring = false
-                tabScope.launch { pager.animateScrollToPage(i) }
-              },
-              text = { Text(label, maxLines = 1, softWrap = false) },
+          // Charts over time need a metrics store; what the machine uses now is on the Overview.
+          val charts = detail != null && metricsSource() == MetricsSource.STORE
+          val tabs =
+            listOfNotNull(
+              MachineTab.OVERVIEW,
+              MachineTab.PODS.takeIf { detail != null },
+              MachineTab.SYSTEM.takeIf { talos },
+              MachineTab.METRICS.takeIf { charts },
+              MachineTab.EVENTS.takeIf { detail != null },
+              MachineTab.YAML.takeIf { detail != null },
             )
+          var tab by rememberSaveable { mutableStateOf(MachineTab.OVERVIEW) }
+          // Tabs follow a swipe, and a tap on a tab slides to it.
+          val pager = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
+          val tabScope = rememberCoroutineScope()
+          // Back on the page, the tab left may come later (System once Talos answers): until it is there,
+          // or until the person picks another, the page position does not replace it.
+          var restoring by remember { mutableStateOf(true) }
+          LaunchedEffect(tabs) {
+            val i = tabs.indexOf(tab)
+            if (i >= 0) {
+              if (i != pager.currentPage) pager.scrollToPage(i)
+              restoring = false
+            }
           }
-        }
-        // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
-        var metricsSeen by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
-        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-          when (tabs.getOrNull(page)) {
-            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
-            MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
-            MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
-            MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-            MachineTab.EVENTS -> detail?.let { Events(it.events) }
-            MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
-            null -> Unit
+          LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+          LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
+          PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
+            tabs.forEachIndexed { i, t ->
+              val label =
+                when (t) {
+                  MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
+                  MachineTab.PODS -> pods?.let { stringResource(R.string.machine_tab_pods, it.size) } ?: stringResource(R.string.machine_tab_pods_unknown)
+                  MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
+                  MachineTab.METRICS -> stringResource(R.string.object_metrics)
+                  MachineTab.EVENTS -> stringResource(R.string.object_events, detail?.events?.size ?: 0)
+                  MachineTab.YAML -> stringResource(R.string.object_yaml)
+                }
+              Tab(
+                selected = pager.currentPage == i,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = {
+                  restoring = false
+                  tabScope.launch { pager.animateScrollToPage(i) }
+                },
+                text = { Text(label, maxLines = 1, softWrap = false) },
+              )
+            }
+          }
+          // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+          var metricsSeen by rememberSaveable { mutableStateOf(false) }
+          LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
+          HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+            when (tabs.getOrNull(page)) {
+              MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
+              MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
+              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
+              MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events) }
+              MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
+              null -> Unit
+            }
           }
         }
         // What is used day to day keeps a button; the rest is in the menu.
