@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
@@ -116,7 +118,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true },
             ),
             reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
-            notice = notice,
+            notice = notice?.let { ActionNotices.done(raw(it)) },
           )
         }
       }

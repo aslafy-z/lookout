@@ -138,6 +138,7 @@ import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
@@ -166,13 +167,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   // The file of Velero whose command a read-only cluster shows in place of a request.
   var veleroCommand by remember { mutableStateOf<VeleroFile?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
-  var notice by remember { mutableStateOf<String?>(null) }
-  // Whether the notice says a fact of the phone kept an action aside (no browser for a published host) rather than what it did.
-  var noticeAside by remember { mutableStateOf(false) }
-  val tell = { text: String?, aside: Boolean ->
-    notice = text
-    noticeAside = aside
-  }
+  // What the last action answered, or a fact of the phone that kept it aside (no browser for a published host).
+  var notice by remember { mutableStateOf<Notice?>(null) }
+  val tell = { told: Notice? -> notice = told }
+  val done = { text: String -> tell(ActionNotices.done(raw(text))) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
   // The lists of the Overview unfolded in place past their first rows, by key.
@@ -330,7 +328,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val block = rollout != null || argoTold != null
         LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
-        val browse = { url: String -> if (!openBrowser(activity, url)) tell(app.getString(R.string.oidc_no_browser), true) }
+        val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
         // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
         StaleStrip(s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
@@ -400,7 +398,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         ) {
           // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
           val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
-          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed == true, working = argoShown?.working == true, aside = argoShown == null && noticeAside)
+          ActionBar(actions, reason = dimmed, notice = argoShown?.notice ?: notice)
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
@@ -420,7 +418,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
               editing = false
               if (message != null) {
-                tell(message, false)
+                done(message)
                 viewModel.refresh()
               }
             }
@@ -429,7 +427,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             ConfirmDelete(action, viewModel.cluster.orEmpty(), managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
               removing = null
               if (message != null) {
-                tell(message, false)
+                done(message)
                 viewModel.refresh()
               }
             }
@@ -450,7 +448,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     is WriteAction.KopiurRestore -> ObjectKey("Restore", action.namespace, action.restore, KopiurPages.GROUP)
                     else -> null
                   }
-                tell(createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message, false)
+                done(createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message)
                 // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
                 val followed =
                   when (action) {
@@ -459,7 +457,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     is WriteAction.ArgoRollback -> true.also { viewModel.argo.syncAsked() }
                     else -> false
                   }
-                if (followed) tell(null, false)
+                if (followed) tell(null)
                 viewModel.refresh()
               }
             }

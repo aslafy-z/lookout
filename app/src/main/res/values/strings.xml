@@ -1759,6 +1759,14 @@
     <string name="drain_failed_notice">Drain of %1$s failed, %2$s: %3$s. It stays cordoned</string>
     <string name="drain_failed_said">Drain of %1$s failed: %2$s</string>
     <string name="drain_not_cordoned">the node was not cordoned</string>
+    <string name="drain_held">Drain held by a PodDisruptionBudget</string>
+    <string name="drain_held_body_one">%1$s stays cordoned with %2$s: PodDisruptionBudget %3$s allows no disruption now. Nothing broke. Drain again once it allows one, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_body_unnamed">%1$s stays cordoned with %2$s: a PodDisruptionBudget allows no disruption now. Nothing broke. Drain again once it allows one, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_body_many">%1$s stays cordoned with %2$s: their PodDisruptionBudgets allow no disruption now (%3$s). Nothing broke. Drain again once they allow one, when more replicas are ready or the budgets are looser.</string>
+    <plurals name="drain_pods_on">
+        <item quantity="one">%1$d pod on it</item>
+        <item quantity="other">%1$d pods on it</item>
+    </plurals>
     <plurals name="drain_pods_left">
         <item quantity="one">%1$d pod left</item>
         <item quantity="other">%1$d pods left</item>

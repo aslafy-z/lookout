@@ -42,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.DrainOutcome
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.talos.Quorum
@@ -70,11 +73,12 @@ import casa.nerds.lookout.ui.theme.Corners
  * quorum, and takes one more tick when the machine holds etcd's only member. [drainNode] names
  * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
  * the call then waits for every evicted pod to be gone. [onDone] gets what the machine answered,
- * or how the drain ended when only the drain ran (with its kind), or null when nothing was sent.
+ * or how the drain ended when only the drain ran (with the PodDisruptionBudget that holds what
+ * it left, when one does), or null when nothing was sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (String?, DrainOutcome.Kind?) -> Unit) {
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (Notice?, Ref?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -153,9 +157,9 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     val drained =
       if (result == null && drainStarted) drain?.state?.value?.outcome(withBare, failure)?.let { o ->
         val why = error
-        if (o.kind == DrainOutcome.Kind.DONE && why != null) DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why))) else o
+        if (o.kind == DrainOutcome.Kind.DONE && why != null) DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_reboot_not_sent, drainNode.orEmpty(), raw(why)))) else o
       } else null
-    onDone(result ?: drained?.notice?.resolve(context.resources), drained?.kind)
+    onDone(result?.let { ActionNotices.done(raw(it)) } ?: drained?.notice, drained?.budget)
   }
 
   // Once a drain started or the machine answered, the sheet closes with its button only.

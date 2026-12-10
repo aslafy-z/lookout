@@ -1241,10 +1241,19 @@ it a list of `PageAction` and never lays out action buttons itself.
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the
-  buttons says why. What the last action did shows there too, as a notice
-  (`actionNotice`): a green note when it worked, a gray one while what it
-  started still runs, an amber inline notice when it did only part of what
-  was asked (a drain with pods left), a red one when it failed. The line of
+  buttons says why. What the last action did shows there too: the page
+  hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
+  the fixes it can do for it. A green note when it worked, a gray one while
+  what it started still runs, an amber inline notice when it did only part
+  of what was asked (a drain with pods left, some refused), a red one when
+  it failed. A drain whose pods left on the node are all held by a
+  PodDisruptionBudget was turned down, not failed: an amber "Drain held by a
+  PodDisruptionBudget" with the rejected icon, which budget, that nothing
+  broke and when draining again passes, the API server's words under
+  Technical details, Retry (Drain again) and Open the budget when one budget
+  holds them all. Its sheet tells it the same way, with Retry for the held
+  pods, and a held pod's lines stay in the secondary color: its glyph
+  carries the warning. The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.

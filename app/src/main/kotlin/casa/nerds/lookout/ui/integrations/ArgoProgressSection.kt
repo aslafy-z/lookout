@@ -26,6 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ActionNotices
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
@@ -239,8 +242,19 @@ internal fun refreshOutcome(state: ArgoRefreshState.Done): String {
   }
 }
 
-/** The line above the action bar: what is under way on the app, or how it ended. */
-class ArgoNotice(val text: String, val working: Boolean, val failed: Boolean, val inFlight: Boolean)
+/** The line above the action bar: what is under way on the app ([inFlight]), or how it ended. */
+class ArgoNotice(val notice: Notice, val inFlight: Boolean)
+
+/** [text] as the action bar tells it: gray while it is [working], red when it [failed], else green. */
+private fun bar(text: String, working: Boolean, failed: Boolean, inFlight: Boolean): ArgoNotice =
+  ArgoNotice(
+    when {
+      failed -> ActionNotices.failed(raw(text))
+      working -> ActionNotices.info(raw(text))
+      else -> ActionNotices.done(raw(text))
+    },
+    inFlight,
+  )
 
 /**
  * The line of the action bar for [told]: the operation while it is asked or runs and once it
@@ -254,22 +268,22 @@ fun argoNotice(told: ArgoTold?): ArgoNotice? {
   if (sync != null) {
     val count = if (sync.total > 0) stringResource(R.string.argo_progress_count, sync.synced, sync.total) else null
     return when (sync.stage) {
-      ArgoOpStage.ASKED -> ArgoNotice(stringResource(R.string.argo_bar_asked), working = true, failed = false, inFlight = true)
-      ArgoOpStage.RUNNING -> ArgoNotice(listOfNotNull(stringResource(if (sync.automated) R.string.argo_bar_auto_syncing else R.string.argo_bar_syncing), count).joinToString(": "), working = true, failed = false, inFlight = true)
-      ArgoOpStage.TERMINATING -> ArgoNotice(stringResource(R.string.argo_bar_terminating), working = true, failed = false, inFlight = true)
+      ArgoOpStage.ASKED -> bar(stringResource(R.string.argo_bar_asked), working = true, failed = false, inFlight = true)
+      ArgoOpStage.RUNNING -> bar(listOfNotNull(stringResource(if (sync.automated) R.string.argo_bar_auto_syncing else R.string.argo_bar_syncing), count).joinToString(": "), working = true, failed = false, inFlight = true)
+      ArgoOpStage.TERMINATING -> bar(stringResource(R.string.argo_bar_terminating), working = true, failed = false, inFlight = true)
       ArgoOpStage.SUCCEEDED -> {
         val revisions = sync.revisions.joinToString(" ") { Argo.short(it) }
-        ArgoNotice(if (revisions.isEmpty()) stringResource(R.string.argo_progress_succeeded) else stringResource(R.string.argo_bar_synced, revisions), working = !told.askedHere, failed = false, inFlight = false)
+        bar(if (revisions.isEmpty()) stringResource(R.string.argo_progress_succeeded) else stringResource(R.string.argo_bar_synced, revisions), working = !told.askedHere, failed = false, inFlight = false)
       }
       ArgoOpStage.FAILED,
-      ArgoOpStage.ERROR -> ArgoNotice(sync.message?.let { stringResource(R.string.argo_bar_failed, it) } ?: stringResource(R.string.argo_progress_failed), working = false, failed = true, inFlight = false)
+      ArgoOpStage.ERROR -> bar(sync.message?.let { stringResource(R.string.argo_bar_failed, it) } ?: stringResource(R.string.argo_progress_failed), working = false, failed = true, inFlight = false)
     }
   }
   val ask = told.ask ?: return null
   return when (val state = told.refresh) {
     null -> null
-    ArgoRefreshState.Waiting -> ArgoNotice(stringResource(if (ask.hard) R.string.argo_bar_hard_refreshing else R.string.argo_bar_refreshing), working = true, failed = false, inFlight = true)
-    ArgoRefreshState.Late -> ArgoNotice(stringResource(R.string.argo_refresh_late), working = true, failed = false, inFlight = false)
-    is ArgoRefreshState.Done -> ArgoNotice(stringResource(R.string.argo_bar_refreshed, refreshOutcome(state)), working = false, failed = state.error != null, inFlight = false)
+    ArgoRefreshState.Waiting -> bar(stringResource(if (ask.hard) R.string.argo_bar_hard_refreshing else R.string.argo_bar_refreshing), working = true, failed = false, inFlight = true)
+    ArgoRefreshState.Late -> bar(stringResource(R.string.argo_refresh_late), working = true, failed = false, inFlight = false)
+    is ArgoRefreshState.Done -> bar(stringResource(R.string.argo_bar_refreshed, refreshOutcome(state)), working = false, failed = state.error != null, inFlight = false)
   }
 }

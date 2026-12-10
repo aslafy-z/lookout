@@ -45,6 +45,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.DrainStep
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
@@ -166,10 +169,26 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         else -> {
-          Text(
-            stringResource(if (state.complete(withBare)) R.string.drain_complete else if (stopped) R.string.drain_stopped else R.string.drain_incomplete),
-            style = MaterialTheme.typography.bodyMedium,
-          )
+          val outcome = state.outcome(withBare, error)
+          // What a budget holds is a turn-down with its reason and when to drain again, not a failure: Retry asks for each held pod again.
+          if (!running && !stopped && outcome.kind == DrainOutcome.Kind.HELD) {
+            val held = state.plan?.targets(withBare).orEmpty().filter { state.step(it) == DrainStep.BLOCKED }
+            NoticeView(
+              outcome.notice.copy(scope = Scope.OPERATION),
+              fixes =
+                mapOf(
+                  Fix.RETRY to {
+                    held.forEach { drain.retry(it.uid) }
+                    go()
+                  }
+                ),
+            )
+          } else {
+            Text(
+              stringResource(if (state.complete(withBare)) R.string.drain_complete else if (stopped) R.string.drain_stopped else R.string.drain_incomplete),
+              style = MaterialTheme.typography.bodyMedium,
+            )
+          }
           if (waiting) Button(onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drain_close)) }
         }
@@ -260,7 +279,8 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       // What held it at the time of the plan says nothing of a pod that has left.
-      if (pod.blockedBy.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, pod.blockedBy.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      // A budget that holds a pod is a reason, not a fault: the glyph carries the warning.
+      if (pod.blockedBy.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, pod.blockedBy.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
         if (check != null && !check.ok) Text(stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -276,7 +296,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
               DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (step == DrainStep.BLOCKED || step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
           )
           if (step == DrainStep.BLOCKED || step == DrainStep.FAILED) {

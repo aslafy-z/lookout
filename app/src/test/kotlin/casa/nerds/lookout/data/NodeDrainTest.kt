@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.en
@@ -355,18 +356,44 @@ class NodeDrainTest {
     d.run(withBare = false, freshProof())
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.DONE, outcome.kind)
-    assertEquals("Drained n1; it stays cordoned", outcome.notice.en())
+    assertEquals("Drained n1; it stays cordoned", outcome.notice.title.en())
+    assertEquals(Cause.SUCCESS, outcome.notice.cause)
   }
 
   @Test
-  fun aDrainWithAPodHeldByABudgetIsPartialAndSaysWhatIsLeftAndWhy() = runTest {
+  fun aDrainLeftOnlyWithPodsABudgetHoldsIsTurnedDownNotFailed() = runTest {
     refuse["u-api"] = 429
     val d = drain()
     d.plan()
     d.run(withBare = false, freshProof())
     val outcome = d.state.value.outcome(withBare = false, said = null)
-    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
-    assertEquals("Drain of n1 not finished, 1 pod left: 1 held by a PodDisruptionBudget. It stays cordoned", outcome.notice.en())
+    assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
+    val n = outcome.notice
+    assertEquals(Cause.REJECTED, n.cause)
+    assertEquals(Tone.CAUTION, n.tone)
+    assertEquals(Recovery.RETRY, n.recovery)
+    assertEquals("Drain held by a PodDisruptionBudget", n.title.en())
+    assertEquals("n1 stays cordoned with 1 pod on it: PodDisruptionBudget api-pdb allows no disruption now. Nothing broke. Drain again once it allows one, when more replicas are ready or the budget is looser.", n.body?.en())
+    assertEquals("Cannot evict pod as it would violate the pod's disruption budget.", n.detail?.en())
+    // Drain again, or open the one budget that holds it.
+    assertEquals(listOf(Fix.RETRY, Fix.OPEN), n.fixes)
+    assertEquals("api-pdb", n.source?.name?.en())
+    assertEquals(Ref("PodDisruptionBudget", "shop", "api-pdb", "policy"), outcome.budget)
+  }
+
+  @Test
+  fun aDrainHeldBeforeAnyPodLeftIsTurnedDownToo() = runTest {
+    refuse["u-web"] = 429
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.HELD, outcome.kind)
+    // web-1 is held by a budget the plan did not see: no name to give, nothing to open.
+    assertEquals("n1 stays cordoned with 2 pods on it: their PodDisruptionBudgets allow no disruption now (api-pdb). Nothing broke. Drain again once they allow one, when more replicas are ready or the budgets are looser.", outcome.notice.body?.en())
+    assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
+    assertNull(outcome.budget)
   }
 
   @Test
@@ -378,7 +405,7 @@ class NodeDrainTest {
     val s = d.state.value.copy(pods = d.state.value.pods + ("u-web" to PodDrain(DrainStep.LEAVING)) + ("u-api" to PodDrain()))
     val outcome = s.outcome(withBare = true, said = null)
     assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
-    assertEquals("Drain of n1 not finished, 3 pods left: 1 refused, 1 still stopping, 1 not evicted. It stays cordoned", outcome.notice.en())
+    assertEquals("Drain of n1 not finished, 3 pods left: 1 refused, 1 still stopping, 1 not evicted. It stays cordoned", outcome.notice.body?.en())
   }
 
   @Test
@@ -390,7 +417,9 @@ class NodeDrainTest {
     d.run(withBare = false, freshProof())
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
-    assertEquals("Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned", outcome.notice.en())
+    // A refusal broke it: a held pod beside it does not make it a turn-down.
+    assertEquals(Tone.CRITICAL, outcome.notice.tone)
+    assertEquals("Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned", outcome.notice.body?.en())
   }
 
   @Test
@@ -402,7 +431,7 @@ class NodeDrainTest {
     assertTrue(evictions(real = true).isEmpty())
     val outcome = d.state.value.outcome(withBare = false, said = said)
     assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
-    assertEquals("Drain of n1 failed: nodes \"n1\" is forbidden", outcome.notice.en())
+    assertEquals("Drain of n1 failed: nodes \"n1\" is forbidden", outcome.notice.body?.en())
   }
 
   @Test
@@ -413,7 +442,7 @@ class NodeDrainTest {
     val s = d.state.value.copy(pods = d.state.value.pods + ("u-api" to PodDrain(DrainStep.LEAVING)))
     val outcome = s.outcome(withBare = false, said = "connection reset")
     assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
-    assertEquals("Drain of n1 not finished, 1 pod left: 1 still stopping, stopped by: connection reset. It stays cordoned", outcome.notice.en())
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 still stopping, stopped by: connection reset. It stays cordoned", outcome.notice.body?.en())
   }
 
   @Test
