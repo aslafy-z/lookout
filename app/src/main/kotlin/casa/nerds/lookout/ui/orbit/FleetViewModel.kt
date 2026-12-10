@@ -143,6 +143,21 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
 
   /** As the fleet's health rules read a machine; it has no kubelet to tell of. */
   fun subject() = FleetSubject(name, machine.address, talos.version, "", talos.health)
+
+  /** Whether its own Talos API answered or failed: until then nothing says whether it needs a look. */
+  val told: Boolean
+    get() = talos.version != null || talos.error != null
+
+  companion object {
+    /**
+     * [machines], the one that most needs a look first, as [casa.nerds.lookout.kube.Fleet.worstFirst] orders nodes: the
+     * ones whose Talos API failed, then the others in trouble, control planes, then by name. None while a machine was not told yet: the
+     * first named would keep its place beside the list once the others said they need a look.
+     */
+    fun worstFirst(machines: List<TalosAlone>): List<TalosAlone> = if (machines.all { it.told }) machines.sortedWith(WORST_FIRST) else emptyList()
+
+    private val WORST_FIRST = compareByDescending<TalosAlone> { it.talos.error != null }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane == true }.thenBy { it.name }
+  }
 }
 
 private fun FleetMachine.told(t: FleetTalos) =
