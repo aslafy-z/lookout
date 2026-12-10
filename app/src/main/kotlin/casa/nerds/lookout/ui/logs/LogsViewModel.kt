@@ -180,7 +180,7 @@ data class LogLine(
       val space = raw.indexOfFirst { it == ' ' || it == '\t' }
       val head = if (space > 0) raw.substring(0, space) else ""
       if (head.length < 20 || head[4] != '-' || head[10] != 'T') return null
-      val instant = runCatching { Instant.parse(head) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(head, OFFSET_TIME).toInstant() }.getOrNull()
+      val instant = runCatching { if (head.endsWith('Z')) Instant.parse(head) else java.time.OffsetDateTime.parse(head, OFFSET_TIME).toInstant() }.getOrNull()
       val rest = line.drop(space + 1)
       return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), rest.text, instant, source, styles = rest.runs, container = container)
     }
@@ -198,7 +198,7 @@ data class LogLine(
 
     /**
      * A time with its offset, with a colon (RFC 3339, which [Instant.parse] takes only from Java
-     * 12, after Android 14's) or without (zap's ISO 8601): `2026-12-04T11:00:05.123+0100`.
+     * 12, and not on every Android release) or without (zap's ISO 8601): `2026-12-04T11:00:05.123+0100`.
      */
     private val OFFSET_TIME =
       java.time.format.DateTimeFormatterBuilder()
@@ -253,7 +253,9 @@ data class LogLine(
     fun filter(lines: List<LogLine>, filter: String): List<LogLine> {
       if (filter.isBlank()) return lines
       val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-      return lines.filter { if (regex != null) regex.containsMatchIn(it.fullText) else it.fullText.contains(filter, ignoreCase = true) }
+      fun matches(text: String) = if (regex != null) regex.containsMatchIn(text) else text.contains(filter, ignoreCase = true)
+      // A line read apart shows its level beside its text: a filter finds it there too.
+      return lines.filter { matches(it.fullText) || it.level?.let(::matches) == true }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */

@@ -37,7 +37,6 @@ object StructuredLog {
   private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
 
   fun parse(text: String): Structured? {
-    CONSOLE.matchEntire(text)?.let { m -> return Structured(m.groupValues[1], m.groupValues[2], emptyList()) }
     val t = text.trim()
     return if (t.startsWith("{") && t.endsWith("}")) fromJson(t) else fromLogfmt(t)
   }
