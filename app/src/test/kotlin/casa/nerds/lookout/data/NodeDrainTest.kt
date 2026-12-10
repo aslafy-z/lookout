@@ -714,7 +714,7 @@ class NodeDrainTest {
     assertEquals(DrainOutcome.Kind.STOPPED, outcome.kind)
     assertEquals(Tone.CAUTION, outcome.notice.tone)
     assertEquals("Stopped, reboot not sent", outcome.notice.title.en())
-    assertEquals("Drained n1; it stays cordoned. The machine was not rebooted.", outcome.notice.body?.en())
+    assertEquals("Drained n1; it stays cordoned. The machine was not rebooted: reboot again, with or without the drain.", outcome.notice.body?.en())
   }
 
   @Test
@@ -723,5 +723,55 @@ class NodeDrainTest {
     d.plan()
     d.run(withBare = false, freshProof())
     assertEquals(DrainOutcome.Kind.DONE, d.state.value.outcome(withBare = false, said = null, stopped = true).kind)
+  }
+
+  @Test
+  fun aStopWithOnlyHeldPodsLeftIsStoppedNotHeld() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null, stopped = true)
+    assertEquals(DrainOutcome.Kind.STOPPED, outcome.kind)
+    assertEquals("Drain of n1 stopped, 1 pod left: 1 held by a PodDisruptionBudget. It stays cordoned", outcome.notice.body?.en())
+  }
+
+  @Test
+  fun aDrainStoppedBeforeItsCordonBeforeARebootSaysBoth() = runTest {
+    val d = drain()
+    d.plan()
+    val outcome = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true, stopped = true)
+    assertEquals("Drain stopped, reboot not sent", outcome.notice.title.en())
+    assertEquals(
+      "Drain of n1 stopped before its cordon was answered: no pod was evicted, and the node may be cordoned. The machine was not rebooted: reboot again with the drain to finish it, or without the drain.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
+  fun beforeARebootAStopAfterACompleteDrainIsNotTheDrainAlone() = runTest {
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainOutcome.Kind.STOPPED, d.state.value.beforeReboot(withBare = false, failure = null, error = null, stopped = true).kind)
+    // The reboot kept back by an error, after a complete drain: red, in its words.
+    val kept = d.state.value.beforeReboot(withBare = false, failure = null, error = "etcd would lose its quorum", stopped = false)
+    assertEquals(DrainOutcome.Kind.FAILED, kept.kind)
+    assertEquals("Drained n1; it stays cordoned. The reboot was not sent: etcd would lose its quorum", kept.notice.body?.en())
+    // The machine answered nothing and nothing kept the reboot back: only the drain ran.
+    assertEquals(DrainOutcome.Kind.DONE, d.state.value.beforeReboot(withBare = false, failure = null, error = null, stopped = false).kind)
+  }
+
+  @Test
+  fun beforeARebootAStopMidDrainIsStoppedAndAnErrorIsNot() = runTest {
+    val d = drain()
+    d.plan()
+    val s = d.state.value.copy(cordoned = true)
+    val stopped = s.beforeReboot(withBare = false, failure = null, error = null, stopped = true)
+    assertEquals(DrainOutcome.Kind.STOPPED, stopped.kind)
+    assertEquals("Drain stopped, reboot not sent", stopped.notice.title.en())
+    val failed = s.beforeReboot(withBare = false, failure = "connection reset", error = "connection reset", stopped = false)
+    assertEquals(DrainOutcome.Kind.FAILED, failed.kind)
+    assertEquals("Drain failed, reboot not sent", failed.notice.title.en())
   }
 }

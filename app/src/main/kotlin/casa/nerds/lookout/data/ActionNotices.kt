@@ -15,6 +15,9 @@ object ActionNotices {
   /** It failed: red, in its own words. */
   fun failed(text: Txt): Notice = Notice(Cause.FAILED, txt(R.string.notice_action_failed), text, tone = Tone.CRITICAL, recovery = Recovery.NONE, scope = Scope.SECTION)
 
+  /** The person stopped it before it ended: no failure, but amber, as what it started is left half done. Nothing to retry from the page. */
+  fun stopped(title: Txt, text: Txt): Notice = Notice(Cause.INFO, title, text, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
+
   /** It did only part of what was asked: amber. */
   fun partial(text: Txt): Notice = Notice(Cause.FAILED, txt(R.string.notice_action_partial), text, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
 }
