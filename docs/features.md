@@ -1095,9 +1095,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
-  found"; one that failed is made again once the cluster's nodes or pods
-  are read again after their own failure, so the cluster page stops
-  saying why it could not be read. Each designed page, screen, Now item and action of an
+  found"; one that failed is made again once the cluster's nodes and pods
+  answer, so the cluster page stops saying why it could not be read. Each
+  designed page, screen, Now item and action of an
   integration knows the CRD versions it was written for, and reads the
   newest of them the cluster serves, so an operator upgrade that adds a
   version changes nothing until Lookout knows it. A kind served only at
@@ -1664,9 +1664,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   "Nothing needs you", and a line under it opens the cluster page. Reads
   made through a service or a kubelet (alert rules, volume fill) are not
   counted. Until the access was read after the core lists and the events
-  answered (a list that starts their watch counts, with nothing kept from
-  before), an empty Now says "Checking…"; while the nodes or the pods fail (offline,
-  say), the headline last saved stays. A read made of several lists
+  answered (a list that answers and starts their watch counts, even with
+  nothing kept from before), an empty Now says "Checking…"; while the
+  nodes or the pods fail (offline, say), the headline last saved stays. A read made of several lists
   (Flux, Velero, Kopiur, the scrapes of the monitoring operators, Helm's
   two storages, the workloads short of pods) keeps the lists it may read
   and fails as refused only when no kind the cluster serves answered;

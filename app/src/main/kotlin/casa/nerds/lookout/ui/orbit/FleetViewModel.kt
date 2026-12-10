@@ -151,7 +151,7 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
   companion object {
     /**
      * [machines], the one that most needs a look first, as [casa.nerds.lookout.kube.Fleet.worstFirst] orders nodes: the
-     * silent ones, then the others in trouble, control planes, then by name. None while a machine was not told yet: the
+     * ones whose Talos API failed, then the others in trouble, control planes, then by name. None while a machine was not told yet: the
      * first named would keep its place beside the list once the others said they need a look.
      */
     fun worstFirst(machines: List<TalosAlone>): List<TalosAlone> = if (machines.all { it.told }) machines.sortedWith(WORST_FIRST) else emptyList()

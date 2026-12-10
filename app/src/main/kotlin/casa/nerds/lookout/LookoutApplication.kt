@@ -21,9 +21,10 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
-import casa.nerds.lookout.data.recoveries
-import casa.nerds.lookout.ui.now.NowRefusals
+import casa.nerds.lookout.data.refused
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.data.ReadDiagnosis
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ResourceRegistry
@@ -316,13 +317,14 @@ class LookoutApplication : Application() {
             launch {
               screenShown.first { shown -> shown }
               val data = data(cluster)
-              // A discovery that failed with the cluster is made again once its nodes or pods are read again, by whichever screen
-              // reads them: the cluster's page would go on saying why it could not be read.
+              // A discovery that failed is made again once the nodes and pods answer, read by whichever screen shows them:
+              // the cluster's page would go on saying why it could not be read. Once each time that comes true, so a
+              // discovery that fails again while they answer is not repeated at every poll.
               launch {
-                combine(data.nodes.last, data.pods.last) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
-                  if (integrations.known.value.let { it.cluster == cluster.key && it.problem != null }) {
-                    val _ = runCatching { data.call(Priority.VISIBLE) { client -> integrations.discover(client) } }
-                  }
+                val failing = combine(data.nodes.last, data.pods.last) { n, p -> listOf(n, p).any { it.error != null && !it.refused } }
+                val failed = integrations.known.map { it.cluster == cluster.key && it.problem != null }
+                combine(failing, failed) { f, d -> !f && d }.distinctUntilChanged().filter { it }.collect {
+                  val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
                 }
               }
               val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
