@@ -39,10 +39,13 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, timed: Boolean = true) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, timed: Boolean = true, replayLines: Int? = null) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
+
+    /** Each batch delivered, as the screen draws it. */
+    val batches = ArrayList<List<LogLine>>()
     val tail =
       LiveTail(
         scope.backgroundScope,
@@ -54,9 +57,13 @@ class LiveTailTest {
         ended = { _, broke -> end ?: TailEnd.Closed.takeIf { closedEnds && broke == null } },
         describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
         shown = { screen.toList() },
-        deliver = { screen += it },
+        deliver = {
+          batches += it
+          screen += it
+        },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
         timed = timed,
+        replayLines = replayLines,
       )
   }
 
@@ -1058,4 +1065,107 @@ class LiveTailTest {
     assertTrue(endedWell(TailEnd.Exited(0, null)))
     assertFalse(endedWell(TailEnd.Exited(1, null)))
   }
+
+  /** The kernel's log: its stream replays the whole buffer, with no count to tell its end. */
+  @Test
+  fun aReplayThatOpensALogIsDrawnInOneBatchOnceItStops() = runTest {
+    val f = Fixture(this, t0, timed = false)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    // A slow replay: 25 bursts of 100 lines, 100 ms apart, longer than a log waits for its first lines.
+    repeat(25) { burst ->
+      repeat(100) { f.opens[0].send(plain("k${burst * 100 + it}")) }
+      advanceTimeBy(100)
+    }
+    assertEquals(emptyList<LogLine>(), f.screen)
+    assertFalse("a log holding its replay still waits for lines", f.tail.settled.value)
+    advanceTimeBy(LiveTail.OPENING_GAP_MS + LiveTail.BATCH_MS + 50)
+    assertEquals(1, f.batches.size)
+    assertEquals((0 until 2_500).map { "k$it" }, f.screen.map { it.text })
+    assertTrue(f.tail.settled.value)
+    // What comes next is live, in batches of its own.
+    f.opens[0].send(plain("live"))
+    advanceTimeBy(LiveTail.BATCH_MS + 50)
+    assertEquals(listOf(plain("live")), f.batches.last())
+  }
+
+  /** A Talos service: its stream replays the last lines asked, a count that ends the replay at once. */
+  @Test
+  fun aServiceLogOpensOnItsTailAsSoonAsTheTailCame() = runTest {
+    val f = Fixture(this, t0, timed = false, replayLines = 500)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..500).forEach { f.opens[0].send(plain("$it")) }
+    runCurrent()
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf((1..500).map { "$it" }), f.batches.map { batch -> batch.map { it.text } })
+    // A busy service: live lines right behind the tail are neither held, lost nor doubled.
+    (501..503).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..503).map { "$it" }, f.screen.map { it.text })
+    assertEquals(2, f.batches.size)
+  }
+
+  /** A service with fewer lines than the tail asked: its replay ends when it stops. */
+  @Test
+  fun aShortServiceLogOpensWhenItsReplayStops() = runTest {
+    val f = Fixture(this, t0, timed = false, replayLines = 500)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..86).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.OPENING_GAP_MS - 50)
+    assertEquals(emptyList<LogLine>(), f.screen)
+    advanceTimeBy(LiveTail.BATCH_MS + 100)
+    assertEquals(listOf((1..86).map { "$it" }), f.batches.map { batch -> batch.map { it.text } })
+  }
+
+  /** A replay that never stops (a kernel flooding its log) is shown once its hold is over, then follows on. */
+  @Test
+  fun aReplayThatNeverStopsIsHeldTenSecondsAtMost() = runTest {
+    val f = Fixture(this, t0, timed = false)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    var n = 0
+    repeat(120) {
+      f.opens[0].send(plain("${n++}"))
+      advanceTimeBy(100)
+    }
+    assertTrue(f.batches.isNotEmpty())
+    assertTrue(f.batches.first().size >= (LiveTail.OPENING_HOLD_MS / 100 - 1).toInt())
+    assertEquals((0 until n).map { "$it" }, f.screen.map { it.text })
+  }
+
+  /** A service reopened: its replay of the tail asked ends at its count, and the live lines behind it show at once. */
+  @Test
+  fun aReopenedServiceShowsWhatFollowsItsReplayWithoutWaiting() = runTest {
+    val f = Fixture(this, t0, timed = false, replayLines = 5)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    (1..10).forEach { f.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.OPENING_GAP_MS + LiveTail.SETTLE_MS + 200)
+    f.opens[0].close(IOException("reset"))
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    // The last five lines again, then a new one, back to back.
+    (6..11).forEach { f.opens[1].send(plain("$it")) }
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..11).map { "$it" }, f.screen.map { it.text })
+  }
+
+  /** A pod's log opened on the lines read: its stream, from the second of the last one, adds only what follows. */
+  @Test
+  fun theFirstStreamOfAReadLogNeitherRepeatsNorLosesALine() = runTest {
+    val f = Fixture(this, t0)
+    // The bounded read the log opened on, its last second holding two lines.
+    f.screen += listOf(line(1, "a"), line(2, "b"), line(2, "c"))
+    f.tail.start(listOf("web"))
+    runCurrent()
+    assertEquals(t0.plusSeconds(2), f.sinces[0])
+    // The server sends that second again, then a line written while the read was on its way, then live ones.
+    listOf(line(2, "b"), line(2, "c"), line(2, "d"), line(3, "e")).forEach { f.opens[0].send(it) }
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf("a", "b", "c", "d", "e"), f.screen.map { it.text })
+    assertEquals(1, f.batches.size)
+  }
+
 }

@@ -1093,6 +1093,16 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
 
 ### A live log
 
+A live log opens on the newest lines of each source, drawn at once at the
+newest end, then follows (`LogOpening`, `ui/logs/LogOpening.kt`): a pod's
+last 500 lines, fewer each when several pods or containers share the 2,000 a
+log keeps, read apart before its streams open; a Talos service's last 500
+lines and the kernel's whole buffer, which their streams replay first, held
+off screen until the replay is over (500 lines came, or none for 0.5 s, 10 s
+at most) and drawn in one batch. The skeleton stays until then: the log
+never scrolls while its recent lines come in. Lines that come in a burst
+after are drawn in batches of 150 ms.
+
 A followed log (a pod, the pods of a workload, a Talos service) ends with one
 quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 `labelSmall` and `textTertiary`, that says what its streams do now:
@@ -1112,7 +1122,8 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   the lines already shown are left out by their time. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening replays
   the whole kernel buffer, or a service's last 500 lines. Its replay is held
-  until it stops for 1 s, 5 s at most from its first line, and shows what
+  until a service's 500 lines came, or it stops for 1 s, 5 s at most from
+  its first line, and shows what
   follows the last place where the last 3 lines shown appear, in order: a
   service's lines by their text and the time written in them, to the
   fraction of a second it carries, stamped once when the line is written;

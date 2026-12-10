@@ -1,0 +1,62 @@
+package casa.nerds.lookout.ui.logs
+
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.talos.Grpc
+import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.testing.FakeServer
+import dev.talos.api.common.Common
+import dev.talos.api.machine.Machine
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What each source of a log asks for to open on: its newest lines, bounded, before its live ones. */
+class LogOpeningTest {
+
+  @Test
+  fun aLogOpensOnTheNewestLinesOfEachSourceWithinWhatItKeeps() {
+    assertEquals(LogOpening.TAIL, LogOpening.tailOf(1))
+    assertEquals(LogOpening.TAIL, LogOpening.tailOf(4))
+    // Ten pods: as many lines of each as the log keeps of them all, so no source's lines are all cut.
+    assertEquals(LogOpening.MAX_LINES / 10, LogOpening.tailOf(10))
+    assertTrue((1..40).all { it * LogOpening.tailOf(it) <= LogOpening.MAX_LINES })
+  }
+
+  @Test
+  fun aPodLogOpensOnABoundedReadThenFollowsFromItsLastLine() = runBlocking {
+    val server = FakeServer()
+    server.dispatcher = { MockResponse.Builder().body("2026-12-10T10:00:01Z a\n").build() }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    kube.logs("media", "web-1", "app", previous = false, tailLines = LogOpening.tailOf(1))
+    val read = server.takeRequest().target
+    assertTrue(read, "tailLines=${LogOpening.TAIL}" in read)
+    assertFalse(read, "follow" in read || "sinceTime" in read)
+    kube.followLogs("media", "web-1", "app", tailLines = 0, since = java.time.Instant.parse("2026-12-10T10:00:01Z")).toList()
+    val follow = server.takeRequest().target
+    assertTrue(follow, "sinceTime=2026-12-10T10%3A00%3A01Z" in follow && "follow=true" in follow)
+    assertFalse(follow, "tailLines" in follow)
+  }
+
+  @Test
+  fun aTalosServiceLogAsksForItsTailAndTheKernelForItsWholeBuffer() = runBlocking {
+    val server = FakeServer("https://talos.test")
+    server.dispatcher = { MockResponse.Builder().addHeader("Content-Type", "application/grpc").addHeader("grpc-status", "0").body(Buffer().write(Grpc.frame(data("x\n")))).build() }
+    val talos = TalosClient(Grpc("https://talos.test", server.client))
+    talos.followServiceLogs("10.5.0.2", "kubelet", tail = LogOpening.TAIL).toList()
+    val logs = Machine.LogsRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
+    assertEquals(LogOpening.TAIL, logs.tailLines)
+    assertTrue(logs.follow)
+    talos.followDmesg("10.5.0.2").toList()
+    // The kernel's stream cannot be bounded: LiveTail holds its replay and draws it once.
+    val dmesg = Machine.DmesgRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
+    assertTrue(dmesg.follow)
+    assertFalse(dmesg.tail)
+  }
+
+  private fun data(text: String): ByteArray = Common.Data.newBuilder().setBytes(com.google.protobuf.ByteString.copyFromUtf8(text)).build().toByteArray()
+}

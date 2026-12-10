@@ -12,6 +12,7 @@ import casa.nerds.lookout.ui.logs.TailRow
 import casa.nerds.lookout.ui.logs.Reconnected
 import casa.nerds.lookout.ui.logs.TailState
 import casa.nerds.lookout.ui.logs.LiveTail
+import casa.nerds.lookout.ui.logs.LogOpening
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -61,9 +62,10 @@ data class TalosLogState(val lines: List<LogLine> = emptyList(), val held: List<
 
 /**
  * A Talos service's log, or the kernel's, read through the Talos API as one followed stream: it
- * starts with the recent lines (the whole kernel buffer, the service's last [TAIL]) and goes on
- * with new ones. The stream is kept open by itself ([LiveTail]): one that breaks is opened again
- * and replays, and what was already shown is left out. Paused, the lines that come wait.
+ * starts with the recent lines (the whole kernel buffer, the service's last [LogOpening.TAIL]),
+ * held until they all came and drawn at once, and goes on with new ones. The stream is kept open
+ * by itself ([LiveTail]): one that breaks is opened again and replays, and what was already shown
+ * is left out. Paused, the lines that come wait.
  */
 class TalosLogViewModel(private val app: LookoutApplication, private val key: TalosLogKey) : ViewModel() {
   private val _state = MutableStateFlow(TalosLogState())
@@ -85,6 +87,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       // Replayed, never read from a time. A service line's time is written in it; the kernel's is worked out again at each read.
       timed = false,
       drifting = key.service == null,
+      // A service replays the tail asked, which tells when its replay is over; the kernel replays all it keeps.
+      replayLines = if (key.service == null) null else LogOpening.TAIL,
     )
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
@@ -131,7 +135,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private fun lines(): Flow<LogLine> =
     flow {
         val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
-        emitAll(if (key.service == null) c.followDmesg(key.node, replay = true) else c.followServiceLogs(key.node, key.service, tail = TAIL))
+        emitAll(if (key.service == null) c.followDmesg(key.node, replay = true) else c.followServiceLogs(key.node, key.service, tail = LogOpening.TAIL))
       }
       .map(parse)
       .flowOn(Dispatchers.Default)
@@ -146,8 +150,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
 
   private companion object {
     const val SOURCE = "talos"
-    const val TAIL = 500
-    const val MAX_LINES = 2_000
+    const val MAX_LINES = LogOpening.MAX_LINES
   }
 }
 

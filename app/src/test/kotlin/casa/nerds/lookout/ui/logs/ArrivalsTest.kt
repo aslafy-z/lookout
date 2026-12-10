@@ -167,8 +167,9 @@ class ArrivalsTest {
       opens[0].send(LogLine(null, "replay$it"))
       advanceTimeBy(100)
     }
-    advanceTimeBy(200)
-    assertTrue(tinted.isNotEmpty())
+    // Held until it stops, then drawn in one batch.
+    advanceTimeBy(LiveTail.OPENING_GAP_MS + LiveTail.BATCH_MS + 50)
+    assertEquals(1, tinted.size)
     assertFalse("replay batches taken as arrivals: $tinted", tinted.any { it })
   }
 
