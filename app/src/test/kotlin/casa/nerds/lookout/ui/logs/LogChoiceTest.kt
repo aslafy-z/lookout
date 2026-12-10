@@ -46,6 +46,16 @@ class LogChoiceTest {
   }
 
   @Test
+  fun allContainersFromADebugContainerReadAloneReadsThemAll() {
+    // The second tap on its filled chip: the debug container is left out again.
+    val (next, read) = pod.copy(all = false, container = "debugger").choose(null)
+    assertTrue(next.all)
+    assertNull(next.onlyContainer)
+    assertEquals(listOf("app", "istio-proxy"), next.read)
+    assertTrue(read)
+  }
+
+  @Test
   fun readingOneContainerAnotherIsReadInstead() {
     val (next, read) = pod.copy(all = false).choose("istio-proxy")
     assertFalse(next.all)

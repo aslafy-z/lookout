@@ -1227,17 +1227,17 @@ a row of tools, placed by the window (`LogPlace`, `ui/logs/LogBar.kt`):
   keyboard when it is open. While the filter is typed in, the selector row
   waits and the tools stay, so the lines keep the room the keyboard leaves.
   The title row holds the name and one line of what the page is (kind,
-  pods, namespace, the run read), nothing to tap but Back. Nothing floats
-  over the lines, and a log with no line to show (none yet, or none the
-  filters leave) says so at the bottom, by the filter.
+  namespace, the run read; the pods chip owns the count), nothing to tap
+  but Back. Nothing floats over the lines, and a log with no line to show
+  (none yet, or none the filters leave) says so at the bottom, by the
+  filter; in a pane "No lines match these filters." is said there too.
 - **Pane** of a large screen: the selector ends the title row, where there
   is room and reach does not count; the tools stay in the bar at the foot.
 - **Dock**: its header row, which it is dragged by, holds the name, the
-  selector, the tools and Pause from 1000 dp; narrower, it holds the name
-  and the dock's controls, and the selector and the tools with Pause are
-  two rows under it. A hairline parts the log's controls from the dock's
-  own (the whole window, one line, Close), which act on the window. The
-  dock is at the foot already.
+  selector and the tools from 1000 dp, then a hairline and the dock's own
+  controls (the whole window, one line, Close), which act on the window;
+  narrower, it holds the name and the dock's controls, and the selector
+  and the tools are two rows under it. The dock is at the foot already.
 
 The bar reads as one designed set, laid out as the page's action bar
 (`ActionBar`): a hairline over it, the 16 dp gutter, 8 dp around and
@@ -1249,20 +1249,21 @@ corners of a control:
 | Control | Component | Role, and why |
 |---|---|---|
 | Pods: "6 pods", "15 of 24 pods", or the pod shown alone | `BarChip` with a chevron, opens the list of pods (`PodsSheet`, `ui/logs/LogSelector.kt`) | A choice of what is read. Pods are many and their names end in a hash: a list with full names and marks, not a chip each. Filled once one pod is shown alone, and kept while one is, even the last; the glyph of the worst pod leads it at rest. Read out as the drop-down "Pods" with the whole name of the pod shown alone |
-| Containers | A `BarChip` each while they fit the row, none filled while all are read, a second tap on the one filled shows them all again; else one `BarChip` with a chevron, "All containers" or the one shown, that opens a short menu of them; on a phone a workload's row always has the menu | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
+| Containers | A `BarChip` each while they fit the row (measured with room for a check, so a tap never turns the row into the menu), none filled while all are read, a second tap on the one filled shows them all again; else one `BarChip` with a chevron, "All containers" or the one shown, that opens a short menu of them; on a phone a row with the pods chip always has the menu. In a pod's log a chip carries its container's color while the lines are tagged, its glyph while its stream is down | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
 | Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
 | Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 lines" with its state |
-| Clock | `ClockButton`: live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices, read out as "Run read" with the run ("Live, previous run available"). A dot in the accent when a container ran before. At a font scale of 1.5 and more its choices lead the menu, which takes the dot and the state |
-| Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured) | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip |
+| Clock | `ClockButton` (`ic_history`): live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices, read out as "Run read" with the run ("Live, previous run available"). A dot in the accent when a container ran before. At a font scale of 1.5 and more its choices lead the menu, which takes the dot and the state |
 | Pause, Follow | `BarButton` | Acts on the log |
+| Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured) | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu |
 
-- **Chips** (`BarChip`) choose or narrow what the lines are: outlined while
-  they narrow nothing, filled and led by a check once they do, so "on"
-  never rests on the fill alone (it is the tonal squares' fill). A chip
-  that opens a list ends with a chevron and is read out as a drop-down, the
-  others as filters. **Square buttons** (`BarButton`) open a menu or act:
-  the tonal square of the action bar's menu, an icon with its name for a
-  screen reader. **The field** is the one input.
+- **A chip names what it picks or narrows in words** (`BarChip`: pods,
+  containers, errors, whose glyph is its name): outlined while it narrows
+  nothing, filled and led by a check once it does, so "on" never rests on
+  the fill alone (it is the tonal squares' fill). A chip that opens a list
+  ends with a chevron and is read out as a drop-down, the others as
+  filters. **A square is an icon for a tool** (`BarButton`: the run read,
+  Pause, the options): the tonal square of the action bar's menu, its name
+  for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
   dp in a square, as in the action bar's menu.
 - **One loud control.** A square button fills with the accent while the
@@ -1281,7 +1282,11 @@ the content they change" still holds: the bar touches the newest line);
 Copy is a menu item, not a button next to what it copies ("Where actions
 go", row controls); the selector chips are 48 dp high where Material's are
 32 dp, so every control of a row is one height; a square's icon is 24 dp
-where Icons asks 20 dp in a button, as the action bar's menu has it.
+where Icons asks 20 dp in a button, as the action bar's menu has it; the
+pane's title row holds the selector and the dock's header row the tools
+and Pause, where "The header" holds no action: the selector says what the
+page reads, beside its name, where a pane has the room, and the dock's
+header is its one row of controls.
 
 ### Tabs
 

@@ -138,8 +138,9 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * first lines are in, it shows [LogSkeleton] with [reading], what is being read. A failed read
  * says so with a notice ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends
  * with [tail], the row that says how its streams stand; the reader's scroll away from the newest
- * line calls [onPause]. A tap on the marker of a restart opens that container's previous run
- * ([onRestart]).
+ * line calls [onPause]. A tap on the newest marker of a container's restart opens its previous
+ * run ([onRestart]); [restartLinks] are those markers when lines wait out of view (a paused log),
+ * else they are found among the lines.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -168,6 +169,7 @@ fun LogPane(
   selector: (@Composable (Modifier) -> Unit)? = null,
   time: LogTime? = null,
   onRestart: ((pod: String?, container: String?) -> Unit)? = null,
+  restartLinks: Set<Long>? = null,
   head: (@Composable () -> Unit)? = null,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
@@ -175,7 +177,7 @@ fun LogPane(
   var typing by remember { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
   var raw by rememberSaveable { mutableStateOf(false) }
-  // What the last share or save says, for a few seconds under the filter.
+  // What the last share or save says, for a few seconds over the bar.
   var exported by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
   // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
   // last result until the next one is there.
@@ -196,7 +198,7 @@ fun LogPane(
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
-  val newestRestarts = remember(shown) { LogMarker.newestRestarts(shown) }
+  val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
   val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
@@ -279,17 +281,20 @@ fun LogPane(
     @Composable {
       if (following && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), onFollow, on = !follow)
     }
-  // The filter, the errors chip, the clock and the menu: the same in every place.
+  // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
     @Composable { fieldModifier: Modifier ->
       field(fieldModifier)
       ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
       if (tools.clock && !tools.clockInMenu && time != null) ClockButton(time)
+      pauseButton()
       menu()
     }
   val gap = Arrangement.spacedBy(8.dp)
   // Where the newest line sits: at the bottom, over the bar, but at the top of a large pane, as the lines start there.
   val newestEdge = if (LocalPane.current.large) Alignment.TopStart else Alignment.BottomStart
+  // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
+  val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
   // A wide dock holds every control on its header row.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
   Column(Modifier.fillMaxSize()) {
@@ -300,19 +305,15 @@ fun LogPane(
         if (oneRow) {
           selector?.invoke(Modifier.weight(1f, fill = false))
           toolRow(Modifier.weight(0.8f))
-          pauseButton()
+          // The log's controls, then the window's: a hairline between them.
+          VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
         }
-        // The log's controls, then the window's: a hairline between them.
-        VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Row { DockActions() }
       }
       if (!oneRow) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = gap) {
           selector?.invoke(Modifier.fillMaxWidth())
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-            toolRow(Modifier.weight(1f))
-            pauseButton()
-          }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
         }
       }
     }
@@ -324,7 +325,7 @@ fun LogPane(
         LogBody.EMPTY -> Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) { if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
         LogBody.HIDDEN ->
-          Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) {
+          Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
             Column {
               Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
               older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
@@ -377,16 +378,12 @@ fun LogPane(
       LogBarFrame {
         // While the filter is typed in, the keyboard takes the room: the tools stay, the pods and containers wait.
         if (place == LogPlace.PHONE && !(typing && WindowInsets.isImeVisible)) selector?.invoke(Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-          toolRow(Modifier.weight(1f))
-          pauseButton()
-        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
       }
     }
   }
   }
 }
-
 
 /** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut in the middle at the most. */
 private val LABEL_MIN = 48.dp

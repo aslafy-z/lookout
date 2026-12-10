@@ -72,7 +72,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val place = logPlace()
   val docked = place == LogPlace.DOCK
   val pods = if (state.history) state.shownPods else state.allPods
-  val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
+  // The pods chip counts the pods: the line under the name says the kind alone.
+  val what = key.kind.takeIf { tagged(key) }
   val run =
     when {
       state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, state.window.label) }
@@ -181,6 +182,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       selector = if (selector.shown && place != LogPlace.PANE) picker else null,
       time = time,
       onRestart = viewModel::openPrevious,
+      // A newer restart may wait while the log is paused: the marker on screen is then not the newest.
+      restartLinks = remember(state.lines, state.held) { LogMarker.newestRestarts(state.lines + state.held) },
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)

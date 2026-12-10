@@ -589,9 +589,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The previous run of [container] of [pod], from the marker of its restart ([previousOf]). */
   fun openPrevious(pod: String?, container: String?) {
-    val next = _state.value.previousOf(pod, container, tagged) ?: return
-    _state.value = next
-    reload(asked = true)
+    var opened = false
+    _state.update { s -> s.previousOf(pod, container, tagged)?.also { opened = true } ?: s }
+    if (opened) reload(asked = true)
   }
 
   /** Shows what the log store kept, or goes back to the live log, followed; [asked] as for [loadHistory]. */

@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,7 +116,8 @@ fun SourcePicker(selector: LogSelector, sources: LogPicks, modifier: Modifier = 
   else
     SubcomposeLayout(modifier) { constraints ->
       val chips = subcompose("chips") { PickerRow(selector, sources, openPods, menu) }.single().measure(Constraints())
-      val row = if (chips.width <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources, openPods, menu) }.single().measure(constraints.copy(minWidth = 0))
+      // Measured as if a chip were filled, with its check: a tap on one never turns the row into the menu.
+      val row = if (chips.width + CHECK_ROOM.roundToPx() <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources, openPods, menu) }.single().measure(constraints.copy(minWidth = 0))
       layout(row.width.coerceIn(constraints.minWidth, constraints.maxWidth), row.height) { row.placeRelative(0, 0) }
     }
   if (pods) PodsSheet(sources) { pods = false }
@@ -136,9 +138,9 @@ private fun PickerRow(selector: LogSelector, s: LogPicks, openPods: () -> Unit, 
           val selected = s.choice == c.name
           BarChip(
             selected = selected,
-            onClick = { s.onContainer(if (selected && several && c.name in s.allContainers) null else c.name) },
-            // In a pod's log, read with the others: its color, or a glyph when its stream is down. A workload's log colors its pods.
-            mark = if (!s.podLog || c.name !in s.read || !several) null else { { SourceMark(s.shown.singleOrNull()?.let { pod -> s.states[LogStream(pod, c.name).key] }, podColor(s.containers.indexOf(c))) } },
+            onClick = { s.onContainer(if (selected && several) null else c.name) },
+            // In a pod's log, read with the others: its color, or a glyph when its stream is down; with one shown alone, the glyph only. A workload's log colors its pods.
+            mark = containerMark(s, c, several),
             label = { ContainerLabel(c) },
           )
         }
@@ -146,6 +148,18 @@ private fun PickerRow(selector: LogSelector, s: LogPicks, openPods: () -> Unit, 
     }
   }
 }
+
+/** The mark of a container's chip in a pod's log of all its containers: its color while its lines are tagged, its glyph while its stream is down. */
+private fun containerMark(s: LogPicks, c: LogContainer, several: Boolean): (@Composable () -> Unit)? {
+  if (!s.podLog || c.name !in s.read || !several) return null
+  val state = s.shown.singleOrNull()?.let { pod -> s.states[LogStream(pod, c.name).key] }
+  val down = state is TailState.Failed || state is TailState.Ended && !endedWell(state.end)
+  if (s.choice != null && !down) return null
+  return { SourceMark(state, podColor(s.containers.indexOf(c))) }
+}
+
+/** The room a filled chip's check takes: its icon and the gap after it. */
+private val CHECK_ROOM = 28.dp
 
 @Composable
 private fun ContainerLabel(c: LogContainer) {
@@ -225,6 +239,8 @@ private fun PodRow(name: String, mono: Boolean, selected: Boolean, mark: (@Compo
 private fun ContainersChip(s: LogPicks, open: MutableState<Boolean>, modifier: Modifier) {
   val several = s.allContainers.size > 1
   val shown = s.choice ?: stringResource(R.string.logs_all_containers)
+  // A menu of a row laid out again as chips closes: it is not reopened by the next turn to the menu.
+  DisposableEffect(Unit) { onDispose { open.value = false } }
   Box(modifier) {
     BarChip(
       selected = s.choice != null && several,

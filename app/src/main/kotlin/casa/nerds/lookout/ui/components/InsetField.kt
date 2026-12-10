@@ -49,7 +49,7 @@ fun InsetField(
     keyboardActions = keyboardActions,
     modifier = modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
     decorationBox = { text ->
-      // One line, centred in 48 dp: the height of a control beside it, up to a font scale of 2.
+      // One line, centred in the 48 dp of a control, up to a font scale of 2.
       Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(fill, Corners.inset).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
         if (value.isEmpty() && placeholder != null) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         text()

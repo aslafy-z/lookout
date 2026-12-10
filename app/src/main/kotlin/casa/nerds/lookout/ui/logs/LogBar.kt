@@ -257,7 +257,7 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
 fun ClockButton(time: LogTime) {
   var open by remember { mutableStateOf(false) }
   Box {
-    BarButton(painterResource(R.drawable.ic_notice_stale), stringResource(R.string.logs_time), { open = true }, on = time.notLive, dot = time.previous != null, state = runState(time))
+    BarButton(painterResource(R.drawable.ic_history), stringResource(R.string.logs_time), { open = true }, on = time.notLive, dot = time.previous != null, state = runState(time))
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) { TimeItems(time) { open = false } }
   }
 }
