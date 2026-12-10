@@ -86,11 +86,11 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
 /** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, and the pods that mount it. */
 private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers)
 
-/** The names of the pods that mount a claim, or why they are not known: [refused] when the credentials may not list them. */
+/** The names of the pods that mount a claim and are not being deleted, or why they are not known: [refused] when the credentials may not list them. */
 internal data class ClaimUsers(val pods: List<String>?, val refused: ReadFailure?)
 
 /**
- * The running pods of [list] that mount the claim [claim], or the refusal of the list: the sheet
+ * The pods of [list] that mount the claim [claim] and are not being deleted, or the refusal of the list: the sheet
  * still tells the claim's volume and says the pods are not known. Any other failure fails it.
  */
 internal suspend fun claimUsers(claim: String, list: suspend () -> List<KubePod>): ClaimUsers =

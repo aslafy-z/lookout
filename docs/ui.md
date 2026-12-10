@@ -1282,7 +1282,10 @@ it a list of `PageAction` and never lays out action buttons itself.
   no Retry. Its sheet ends on the same notice, with Retry for the held
   pods; a held pod's row keeps its budget line, in the secondary color (its
   glyph carries the warning), and leaves the server's words and its own
-  Retry to the notice. The line of
+  Retry to the notice. A drain whose pods left were all turned away, some
+  by a busy API server (a 429 that names no budget), is amber too, with
+  how many and why and Retry (Drain again); a busy pod's row has the amber
+  glyph, the server's words and its own Retry. The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.

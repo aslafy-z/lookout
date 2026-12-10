@@ -104,8 +104,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   }
 
   val close = { onDone(if (started) state.outcome(withBare, error) else null) }
-  // [again] are the pods the API server held, turned away or refused to ask again, once the unlock is given: an
-  // unlock turned down leaves them, and how the last run ended, as they were.
+  // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
+  // turned down leaves them, and how the last run ended, as they were.
   val go = { again: List<String> ->
     job =
       scope.launch {

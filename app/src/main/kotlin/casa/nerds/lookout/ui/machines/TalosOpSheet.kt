@@ -114,8 +114,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     }
   }
 
-  // [again] are the pods the API server held, turned away or refused to ask again, once the unlock is given: an unlock turned
-  // down leaves them, and how the last attempt ended, as they were.
+  // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
+  // turned down leaves them, and how the last attempt ended, as they were.
   val go = { again: List<String> ->
     job =
       scope.launch {

@@ -136,9 +136,10 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
       .joined(", ")
   val pods = plural(R.plurals.drain_pods_left, left.size, left.size)
   val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
-  // Pods a budget or a busy API server turned away pass when asked again: nothing failed.
+  // Pods a budget or a busy API server turned away pass when asked again: nothing failed, and draining again is the way on.
   val turnedAway = said == null && left.all { step(it) == DrainStep.BLOCKED || step(it) == DrainStep.BUSY }
-  return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, ActionNotices.partial(txt(R.string.drain_partial_notice, node, pods, why)))
+  val partial = ActionNotices.partial(txt(R.string.drain_partial_notice, node, pods, why)).let { if (turnedAway && !rebootNotSent) it.copy(recovery = Recovery.RETRY, fixes = listOf(Fix.RETRY)) else it }
+  return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, partial)
   else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)))
 }
 

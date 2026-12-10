@@ -1728,7 +1728,7 @@
     <string name="drain_pod_budget">Held by PodDisruptionBudget %1$s: it allows no disruption now</string>
     <string name="drain_pod_check_held">Dry run: held (429). %1$s</string>
     <string name="drain_pod_check_refused">Dry run: refused. %1$s</string>
-    <string name="drain_pod_check_busy">Dry run: turned away (429), the API server is busy. %1$s</string>
+    <string name="drain_pod_check_busy">Dry run: turned away, the API server is busy. %1$s</string>
     <string name="drain_checking">Checking with a server-side dry run… %1$d of %2$d evictions</string>
     <string name="drain_check_ok">The API server accepts the cordon and all %1$d evictions (dry run).</string>
     <string name="drain_check_ok_cordoned">The API server accepts all %1$d evictions (dry run).</string>
@@ -1751,7 +1751,7 @@
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
-    <string name="drain_step_busy">Turned away (429), the API server is busy, try again: %1$s</string>
+    <string name="drain_step_busy">Turned away, the API server is busy: %1$s</string>
     <string name="drain_complete">Drained. The node stays cordoned.</string>
     <string name="drain_stopped">Stopped. The node stays cordoned; what was evicted is not brought back.</string>
     <string name="drain_incomplete">Not everything is gone: retry the pods that were held, turned away or failed. The node stays cordoned.</string>

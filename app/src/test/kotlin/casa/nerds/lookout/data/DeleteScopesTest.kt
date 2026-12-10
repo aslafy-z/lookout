@@ -83,7 +83,7 @@ class DeleteScopesTest {
   }
 
   @Test
-  fun aClaimIsMountedByItsRunningPodsOnly() = runTest {
+  fun aClaimIsMountedByItsPodsNotBeingDeleted() = runTest {
     fun pod(name: String, claim: String, deleting: Boolean = false) =
       KubePod(PodMeta(name = name, deletionTimestamp = "2026-12-10T00:00:00Z".takeIf { deleting }), PodSpec(volumes = listOf(Volume(name = "v", persistentVolumeClaim = ClaimRef(claim)))))
     val users = claimUsers("data") { listOf(pod("db-0", "data"), pod("db-1", "data", deleting = true), pod("cache-0", "other")) }

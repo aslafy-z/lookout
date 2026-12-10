@@ -568,5 +568,33 @@ class NodeDrainTest {
     assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
     assertEquals(Tone.CAUTION, outcome.notice.tone)
     assertEquals("Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned", outcome.notice.body?.en())
+    // Draining again is the way on, unless a reboot was not sent: drain again from its sheet would not send it.
+    assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
+    assertEquals(Recovery.RETRY, outcome.notice.recovery)
+    assertEquals(emptyList<Fix>(), d.state.value.outcome(withBare = false, said = null, rebootNotSent = true).notice.fixes)
+  }
+
+  @Test
+  fun aBudgetAndABusyServerTogetherAreNotTurnedDownAsHeld() = runTest {
+    refuse["u-api"] = 429
+    busy += "u-web"
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 2 pods left: 1 held by a PodDisruptionBudget, 1 turned away by a busy API server. It stays cordoned", outcome.notice.body?.en())
+  }
+
+  @Test
+  fun aBusyServerAndARefusalWithNothingGoneIsAFailure() = runTest {
+    refuse["u-api"] = 500
+    busy += "u-web"
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
+    assertEquals(Tone.CRITICAL, outcome.notice.tone)
   }
 }
