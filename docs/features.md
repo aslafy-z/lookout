@@ -797,8 +797,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   JSON and logfmt lines into level and message, the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
-  line's when the API's is not there. Errors only, and the fill of an error line, take a
-  line that says error, fatal, panic, exception or traceback; one that
+  line's when the API's is not there. Errors only, and the fill of an
+  error line, take a line that says error, fatal, panic, exception or traceback; one that
   starts, within its first three words, with a level word of a console
   logger in capitals (zerolog `ERR`, `FTL`, `PNC`; logrus `ERRO`, `FATA`,
   `PANI`; zap `DPANIC`; `CRIT`, `CRITICAL`, `EMERGENCY`, `SEVERE`); one with

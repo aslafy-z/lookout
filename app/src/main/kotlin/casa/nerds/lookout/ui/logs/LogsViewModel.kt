@@ -180,7 +180,7 @@ data class LogLine(
       val space = raw.indexOfFirst { it == ' ' || it == '\t' }
       val head = if (space > 0) raw.substring(0, space) else ""
       if (head.length < 20 || head[4] != '-' || head[10] != 'T') return null
-      val instant = runCatching { Instant.parse(head) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(head, ZAP_TIME).toInstant() }.getOrNull()
+      val instant = runCatching { Instant.parse(head) }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(head, OFFSET_TIME).toInstant() }.getOrNull()
       val rest = line.drop(space + 1)
       return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), rest.text, instant, source, styles = rest.runs, container = container)
     }
@@ -196,9 +196,16 @@ data class LogLine(
       return if (i == lines.size) lines + line else lines.subList(0, i) + line + lines.subList(i, lines.size)
     }
 
-    /** zap's ISO 8601 time, its offset without a colon: `2026-12-04T11:00:05.123+0100`. */
-    private val ZAP_TIME =
-      java.time.format.DateTimeFormatterBuilder().append(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME).appendOffset("+HHMM", "Z").toFormatter()
+    /**
+     * A time with its offset, with a colon (RFC 3339, which [Instant.parse] takes only from Java
+     * 12, after Android 14's) or without (zap's ISO 8601): `2026-12-04T11:00:05.123+0100`.
+     */
+    private val OFFSET_TIME =
+      java.time.format.DateTimeFormatterBuilder()
+        .append(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        .optionalStart().appendOffset("+HH:MM", "Z").optionalEnd()
+        .optionalStart().appendOffset("+HHMM", "Z").optionalEnd()
+        .toFormatter()
 
     private val DMESG = Regex("""^(\w+):\s+(\w+): \[(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)[^\]]*)\]: (.*)$""")
     private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")

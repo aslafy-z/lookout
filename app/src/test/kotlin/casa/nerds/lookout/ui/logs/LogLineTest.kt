@@ -27,6 +27,11 @@ class LogLineTest {
     assertEquals("10:00:05", offset.time)
     assertEquals(Instant.parse("2026-12-04T10:00:05.123Z"), offset.instant)
     assertEquals("WARN\tcontroller\tslow", offset.text)
+    assertEquals(Instant.parse("2026-12-04T10:00:05.123Z"), LogLine.parse("2026-12-04T11:00:05.123+01:00\tINFO\tcontroller\tready").instant)
+    // A Talos service log has no API timestamp.
+    val service = LogLine.parseService("2026-12-04T10:00:05.123Z\tINFO\tcontroller\tstarted worker 3")
+    assertEquals(Instant.parse("2026-12-04T10:00:05.123Z"), service.instant)
+    assertEquals("INFO\tcontroller\tstarted worker 3", service.text)
   }
 
   @Test
@@ -45,6 +50,11 @@ class LogLineTest {
     val apart = StructuredLog.apply(api)
     assertEquals("WARN", apart.level)
     assertEquals("controller\tslow", apart.text)
+    // The message keeps the colors it was written in.
+    val e = "\u001b"
+    val colored = StructuredLog.apply(LogLine.parse("2026-12-04T10:00:05.123Z\t$e[34mINFO$e[0m\tcontroller\t$e[32mready$e[0m", zone = java.time.ZoneOffset.UTC, today = day))
+    assertEquals("controller\tready", colored.text)
+    assertEquals(listOf(11 to 16), colored.styles.map { it.start to it.end })
     // A tab in a plain line is no level.
     assertEquals("INFORMATION\tsomething", StructuredLog.apply(LogLine.parse("INFORMATION\tsomething")).text)
   }
