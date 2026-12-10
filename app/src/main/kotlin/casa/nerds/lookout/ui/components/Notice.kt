@@ -264,7 +264,7 @@ private fun Parts(n: Notice) {
 @Composable
 private fun ColumnScope.Slots(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, large: Boolean) {
   Headline(n, now, large)
-  n.reason()?.let { Body(it, large) }
+  n.reason()?.let { Body(it, large, if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE) }
   if (n.parts.isNotEmpty()) Parts(n)
   n.detail?.let { TechnicalDetails(it.text()) }
   Fixes(n, shown, run, buttons = large)
@@ -359,6 +359,9 @@ private fun FoldedReason(n: Notice, now: Instant) {
     modifier = Modifier.clearAndSetSemantics { contentDescription = reason.orEmpty() },
   )
 }
+
+/** The lines an excerpt of the cluster's words shows before it is cut: the whole is under Technical details. */
+private const val EXCERPT_LINES = 3
 
 /** From this font scale the first fix of a folded strip goes under its words: beside them it would leave the time no room. */
 private const val STACKED_FONT = 1.5f

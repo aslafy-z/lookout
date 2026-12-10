@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -117,7 +118,7 @@ class KopiurPagesTest {
     val later = KopiurPages.snapshot(obj, now.plusSeconds(3600))
     assertEquals("Waiting to start", later.en().headline)
     assertTrue(later.en().problem!!, later.en().problem!!.startsWith("source PVC `media/database-data` does not exist"))
-    assertTrue(later.needsLook)
+    assertEquals(PageHealth.WARN, later.health)
   }
 
   @Test
@@ -165,7 +166,7 @@ class KopiurPagesTest {
     assertTrue(offsite.problem!!, offsite.problem!!.contains("no such host"))
     // A shared repository whose maintenance could not be made answers, and asks for a look.
     val sharedPage = KopiurPages.repository("ClusterRepository", named("clusterrepositories", "shared"), now)
-    assertTrue(sharedPage.needsLook)
+    assertEquals(PageHealth.WARN, sharedPage.health)
     val shared = sharedPage.en()
     assertEquals("Ready", shared.headline)
     assertTrue(shared.problem!!, shared.problem!!.startsWith("maintenance is enabled for ClusterRepository shared"))

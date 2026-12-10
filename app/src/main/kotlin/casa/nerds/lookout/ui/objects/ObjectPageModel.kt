@@ -31,7 +31,7 @@ fun ObjectDetail.model(cluster: String?): PageModel {
     copies = key.copies(cluster),
     headline = headline,
     problem = problem,
-    needsLook = needsLook,
+    health = health,
     sections =
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
