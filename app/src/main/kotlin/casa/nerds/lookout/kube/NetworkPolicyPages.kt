@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -86,12 +87,12 @@ object NetworkPolicyPages {
 
   /**
    * The page of [policy]: what it makes of incoming and outgoing traffic as the headline, the
-   * pods it picks among [read] (each namespace's labels in [namespaces]; null when the pods could
-   * not be read), and each rule in words, one line per peer. A named port of an incoming rule is
-   * read on the picked pods.
+   * pods it picks among [read] (each namespace's labels in [namespaces]; a failure when the pods
+   * could not be read, told in place of the list), and each rule in words, one line per peer. A
+   * named port of an incoming rule is read on the picked pods.
    */
-  fun page(policy: Policy, read: List<PodInfo>?, namespaces: Map<String, Map<String, String>>): KindPage {
-    val pods = read.orEmpty()
+  fun page(policy: Policy, read: Result<List<PodInfo>>, namespaces: Map<String, Map<String, String>>): KindPage {
+    val pods = read.getOrNull().orEmpty()
     val picked = selected(policy, pods, namespaces)
     val named = HashMap<String, MutableSet<Int>>()
     picked.forEach { p -> p.ports.forEach { (k, v) -> named.getOrPut(k) { LinkedHashSet() }.addAll(v) } }
@@ -100,7 +101,7 @@ object NetworkPolicyPages {
     val spec = policy.specs.singleOrNull()
     val stats =
       listOfNotNull(
-        read?.let { Stat(raw("${picked.size}"), txt(R.string.stat_pods_selected)) },
+        read.getOrNull()?.let { Stat(raw("${picked.size}"), txt(R.string.stat_pods_selected)) },
         stat("${ingress.size}", R.string.stat_incoming_rules),
         stat("${egress.size}", R.string.stat_outgoing_rules),
         policy.order?.let { stat(it, R.string.stat_order) },
@@ -140,7 +141,8 @@ object NetworkPolicyPages {
       links = links.map { (ref, label) -> label to ref },
       search = search(policy),
       lists = lists,
-      empty = txt(if (read == null) R.string.netpol_pods_unreadable else R.string.netpol_selects_no_pod),
+      empty = txt(R.string.netpol_selects_no_pod).takeIf { read.isSuccess },
+      failed = read.exceptionOrNull()?.let(ReadFailure::of),
     )
   }
 

@@ -3311,7 +3311,7 @@
     <string name="netpol_no_incoming_rule">No rule: all incoming traffic is denied.</string>
     <string name="netpol_no_outgoing_rule">No rule: all outgoing traffic is denied.</string>
     <string name="netpol_selects_no_pod">No pod matches its selector.</string>
-    <string name="netpol_pods_unreadable">The pods could not be read.</string>
+    <string name="entries_not_read">Not read: %1$s</string>
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
     <string name="netpol_pod_open">Not restricted</string>

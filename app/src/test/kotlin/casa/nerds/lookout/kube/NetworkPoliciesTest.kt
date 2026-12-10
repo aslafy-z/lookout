@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,7 +30,7 @@ class NetworkPoliciesTest {
 
   private fun policy(file: String, group: String, kind: String, name: String) = NetworkPolicies.read(group, kind, obj(file, name))!!
 
-  private fun page(p: Policy) = NetworkPolicyPages.page(p, pods, namespaces).en()
+  private fun page(p: Policy) = NetworkPolicyPages.page(p, Result.success(pods), namespaces).en()
 
   private fun k8s(name: String) = policy("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy", name)
 
@@ -175,10 +176,16 @@ class NetworkPoliciesTest {
   }
 
   @Test
-  fun podsThatCannotBeReadAreSaidSo() {
-    val page = NetworkPolicyPages.page(k8s("api"), null, namespaces).en()
-    assertEquals("The pods could not be read.", page.empty)
-    assertTrue(page.stats.none { it.label == "pods selected" })
+  fun podsThatCannotBeReadAreAFailedReadNotAnEmptyList() {
+    val refused = KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in the namespace \"shop\"")
+    val page = NetworkPolicyPages.page(k8s("api"), Result.failure(refused), namespaces)
+    // Told as the read that failed, in its kind's words, never as a list that holds no pod.
+    assertEquals(FailureKind.FORBIDDEN, page.failed?.kind)
+    assertNull(page.empty)
+    assertTrue(page.entries.isEmpty())
+    assertTrue(page.en().stats.none { it.label == "pods selected" })
+    // Read, a list with no pod is empty.
+    assertNull(NetworkPolicyPages.page(k8s("api"), Result.success(emptyList()), namespaces).failed)
   }
 
   private val all by lazy {
