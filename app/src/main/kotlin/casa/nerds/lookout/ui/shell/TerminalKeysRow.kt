@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -80,7 +79,7 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
     BoxWithConstraints(Modifier.padding(horizontal = 2.dp)) {
       val density = LocalDensity.current
       // A word wider than its share of the row (a large font, a narrow window) widens its key before it is cut.
-      val needed = remember(labels, style, density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() + with(density) { KEY_GAP.roundToPx() * 2 } } }
+      val needed = remember(labels, style, density) { labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() + with(density) { (KEY_GAP / 2).roundToPx() * 2 } } }
       val widths =
         remember(labels, needed, density, maxWidth) {
           val total = with(density) { maxWidth.roundToPx() }
@@ -154,7 +153,7 @@ private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Bo
   Box(
     Modifier.width(width)
       .height(48.dp)
-      .padding(horizontal = KEY_GAP, vertical = 4.dp)
+      .padding(horizontal = KEY_GAP / 2, vertical = 4.dp)
       .clip(Corners.inset)
       .background(if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
       .semantics {
@@ -171,7 +170,7 @@ private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Bo
     val style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
     BasicText(label, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * LEAST_LABEL, maxFontSize = style.fontSize))
     if (hint != null) {
-      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp))
+      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = style.fontSize * HINT_SHARE), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
     }
   }
 }
@@ -179,8 +178,11 @@ private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Bo
 /** How much wider a key with a word on it is than a key with one character, while every label fits. */
 private const val WIDE = 1.35f
 
-/** The room on each side of a key, between it and the next. */
-private val KEY_GAP = 1.dp
+/** The gap between two keys: each key keeps half of it on each side. */
+private val KEY_GAP = 2.dp
+
+/** The size of a key's second meaning, of its slot: small in its corner, as on a keyboard, clear of the label. */
+private const val HINT_SHARE = 0.75f
 
 /** The smallest a label shrinks to, of its size, where the row cannot hold every label whole. */
 private const val LEAST_LABEL = 0.5f

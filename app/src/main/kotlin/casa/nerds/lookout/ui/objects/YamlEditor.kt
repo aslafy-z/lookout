@@ -83,7 +83,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -335,12 +334,14 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           }
           Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
-              Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
-              listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-              Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
-              Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-              Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+              Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+                Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+                listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+                Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+                Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+              }
+              Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
             }
           }
         }
@@ -362,7 +363,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
 private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
-  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, color = scheme.onSurface)
+  val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = scheme.onSurface)
   val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
   val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
   val numbers = remember(count) { (1..count).joinToString("\n") }
@@ -427,7 +428,7 @@ private fun RowScope.Key(label: String, name: String, enabled: Boolean = true, p
   Box(
     Modifier.weight(1f)
       .height(48.dp)
-      .padding(horizontal = 1.dp, vertical = 4.dp)
+      .padding(vertical = 4.dp)
       .clip(Corners.inset)
       .background(MaterialTheme.colorScheme.surfaceContainerHighest)
       .semantics {

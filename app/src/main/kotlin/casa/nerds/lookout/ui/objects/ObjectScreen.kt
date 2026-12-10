@@ -11,14 +11,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -643,7 +645,7 @@ private fun LazyListScope.kindOverview(
 @Composable
 internal fun ConditionRow(c: Condition, problem: Txt?) {
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp, describe = !c.neutral)
+    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
     Selectable(Modifier.weight(1f)) {
       Column {
         Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
@@ -653,18 +655,27 @@ internal fun ConditionRow(c: Condition, problem: Txt?) {
   }
 }
 
-/** The big numbers of a kind, as tiles. */
+/** The big numbers of a kind, as tiles, four a row at most; the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 4) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    stats.chunked(STATS_A_ROW).forEach { row -> StatRow(row) }
+  }
+}
+
+/** Tiles a row at most: four share a phone's width. */
+private const val STATS_A_ROW = 4
+
+@Composable
+private fun StatRow(stats: List<Stat>) {
+  Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     stats.forEach { s ->
-      Surface(shape = Corners.card, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
+      Surface(shape = Corners.card, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.number.copy(color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
           Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
-          val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-          BasicText(s.label.text(), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = label.fontSize))
+          Text(s.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
       }
     }

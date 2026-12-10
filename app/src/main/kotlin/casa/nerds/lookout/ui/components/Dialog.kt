@@ -59,7 +59,7 @@ fun PaneDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Un
       Box(Modifier.fillMaxHeight().offset(x = start).width(end - start).safeDrawingPadding().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
         // A screen reader names it a dialog, as Material's.
         val dialog = stringResource(R.string.dialog_pane)
-        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = dialog }, shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor, tonalElevation = AlertDialogDefaults.TonalElevation) {
+        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = dialog }, shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
           Column(Modifier.padding(24.dp)) {
             title?.let {
               CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
