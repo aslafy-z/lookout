@@ -58,6 +58,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
@@ -89,6 +90,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var started by remember { mutableStateOf(false) }
   var stopped by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
+  var unlocking by remember { mutableStateOf(false) }
   val title = stringResource(R.string.drain_title)
 
   LaunchedEffect(withBare) {
@@ -111,15 +113,21 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
       scope.launch {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
+          unlocking = true
           val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
+          unlocking = false
           again.forEach(drain::retry)
           started = true
           drain.run(withBare, proof)
         } catch (e: CancellationException) {
           throw e
+        } catch (e: UnlockException) {
+          // An unlock turned down after a run sent nothing more: the sheet still tells how that run ended.
+          if (!started) error = e.message
         } catch (e: Exception) {
           error = e.message
         } finally {
+          unlocking = false
           job = null
         }
       }
@@ -150,8 +158,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
           DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->
-            // A run under way takes it up without another unlock.
-            if (running) drain.retry(uid) else go(listOf(uid))
+            // A run under way takes it up without another unlock; one waiting for its unlock takes nothing yet.
+            if (!running) go(listOf(uid)) else if (!unlocking) drain.retry(uid)
           }
           if (!started) DrainRequests(state, withBare)
         }

@@ -426,6 +426,7 @@ class NodeDrainTest {
     assertNull(outcome.budget)
     assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
     assertTrue(outcome.notice.body!!.en().contains("(among them shop/pdb, blog/pdb)"))
+    assertTrue(d.state.value.outcome(withBare = false, said = null, rebootNotSent = true).notice.body!!.en().endsWith("Reboot with the drain again once they allow a disruption, when more replicas are ready or the budgets are looser."))
   }
 
   @Test
