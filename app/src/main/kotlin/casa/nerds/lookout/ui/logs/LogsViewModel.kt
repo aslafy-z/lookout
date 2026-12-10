@@ -116,15 +116,15 @@ data class LogLine(
      * as a level is written, among the first three words (zerolog `ERR`, `FTL`, `PNC`; logrus
      * `ERRO`, `FATA`, `PANI`; zap `DPANIC`; Python and Monolog `CRITICAL`, Monolog `EMERGENCY`
      * after its channel; supervisord `CRIT`; java.util.logging `SEVERE`); and a level in square
-     * brackets anywhere, nginx and Apache writing `[crit]`, `[alert]` and `[emerg]` in lower
-     * case. Further in a line, `CRITICAL` is a value (a scanner's severity), and in lower case
+     * brackets anywhere, nginx writing `[crit]`, `[alert]` and `[emerg]` in lower case, Apache
+     * after its module (`[ssl:emerg]`). Further in a line, `CRITICAL` is a value (a scanner's severity), and in lower case
      * these short words are words of a sentence.
      */
     private val ERROR =
       Regex(
         """\b(?i:error|fatal|panic|exception|traceback)\b""" +
           """|^(?:\S+\s+){0,2}(?:\w+\.)?(?:$LEVELS)\b""" +
-          """|\[(?:$LEVELS|(?i:crit|alert|emerg))]"""
+          """|\[(?:\w+:)?(?:$LEVELS|(?i:crit|alert|emerg))]"""
       )
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")

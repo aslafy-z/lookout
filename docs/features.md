@@ -792,10 +792,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   logger in capitals (zerolog `ERR`, `FTL`, `PNC`; logrus `ERRO`, `FATA`,
   `PANI`; zap `DPANIC`; `CRIT`, `CRITICAL`, `EMERGENCY`, `SEVERE`); one with
   such a level in square brackets, or nginx's `[crit]`, `[alert]` and
-  `[emerg]`; a structured line of such a level; a kernel message from `err`
-  up and a klog `E` or `F` line. A line written with escape codes (a
-  colored console logger) shows the colors and styles of its SGR codes in
-  the theme's sixteen
+  `[emerg]` (Apache's `[ssl:emerg]`); a structured line of such a level; a
+  kernel message from `err` up and a klog `E` or `F` line of a Talos
+  service. A line written with escape codes (a colored console logger)
+  shows the colors and styles of its SGR codes in the theme's sixteen
   ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
   moves, erasing, titles and a link's address are dropped (a link keeps its
   text), and so are a stray `\r` and other control characters. A code that

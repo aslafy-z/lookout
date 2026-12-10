@@ -102,6 +102,8 @@ class LogLineTest {
         "SEVERE: connection lost",
         "2026/12/04 10:00:05 [emerg] 1#1: unknown directive \"foo\" in /etc/nginx/nginx.conf:3",
         "2026/12/04 10:00:05 [crit] 7#7: *1 open() failed",
+        "2026/12/04 10:00:05 [alert] 1#1: worker process 7 exited on signal 9",
+        "[Wed Dec 04 10:00:05.123456 2026] [ssl:emerg] [pid 7] AH02572: Failed to configure at least one certificate",
         "2026-12-04 10:00:05.123 [ERR] mon.a: health check failed",
       )
     for (raw in errors) assertTrue(raw, LogLine.parse(raw).isError)
@@ -120,6 +122,7 @@ class LogLineTest {
         "Total: 3 (UNKNOWN: 0, LOW: 1, MEDIUM: 1, HIGH: 1, CRITICAL: 0)",
         "│ libssl3 │ CVE-2026-0001 │ CRITICAL │ fixed │ 3.0.13 │",
         "[notice] 1#1: start worker processes",
+        "[Wed Dec 04 10:00:05.123456 2026] [mpm_event:notice] [pid 1] AH00489: resuming normal operations",
       )
     for (raw in fine) assertEquals(raw, false, LogLine.parse(raw).isError)
   }
