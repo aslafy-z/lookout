@@ -38,24 +38,23 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,11 +68,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -92,7 +91,6 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.DockActions
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
@@ -126,21 +124,28 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
 
 /**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
- * Its controls fit in two short rows (a chip row the screen can start with its own chips, and
- * the filter with Copy), one row in a wide pane of a large screen, so the lines get the screen. It opens on the newest line, at the bottom,
- * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
- * floats over the lines. A structured line shows its level and message, its fields folded to
- * two lines until tapped. With [older], the log is read back a page at a time as its reader
- * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
- * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
- * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with a notice
- * ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends with [tail], the row that says how
- * its streams stand; the reader's scroll away from the newest line calls [onPause].
+ * Its controls are one set placed by the window ([LogPlace]): on a phone a bar at the foot of
+ * the screen holds the [selector] (the pods and containers to read, given by the screen) over the
+ * tools (the filter, the errors chip, the clock of [time], Pause and the Log options menu), over
+ * the gesture bar and the keyboard; in a pane the tools stay at the foot and the screen puts its
+ * selector in its title row; in the dock everything shares its header row from 1000 dp, and the
+ * selector and tools are rows under it below that. The lines get
+ * the rest. It opens on the newest line, at the bottom, and new lines keep it there; a reader
+ * scrolled up keeps the lines they read in place. A structured line shows its level and message,
+ * its fields folded to two lines until tapped. With [older], the log is read back a page at a time
+ * as its reader nears the oldest line, or when the filters leave too few lines to scroll. The
+ * lines on screen can be copied, shared or saved as a file named from [exportName]. Until the
+ * first lines are in, it shows [LogSkeleton] with [reading], what is being read. A failed read
+ * says so with a notice ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends
+ * with [tail], the row that says how its streams stand; the reader's scroll away from the newest
+ * line calls [onPause]. A tap on the newest marker of a container's restart opens its previous
+ * run ([onRestart]); [restartLinks] are those markers when lines wait out of view (a paused log),
+ * else they are found among the lines.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
- * dock's controls, the row the dock is dragged by, with Follow among them; in a wide dock the
- * chips and the filter join that row too, so the lines get the dock.
+ * dock's controls, the row the dock is dragged by.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogPane(
   lines: List<LogLine>,
@@ -161,13 +166,18 @@ fun LogPane(
   tail: (@Composable () -> Unit)? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
-  chips: LazyListScope.() -> Unit = {},
+  selector: (@Composable (Modifier) -> Unit)? = null,
+  time: LogTime? = null,
+  onRestart: ((pod: String?, container: String?) -> Unit)? = null,
+  restartLinks: Set<Long>? = null,
   head: (@Composable () -> Unit)? = null,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
+  // The filter has the focus.
+  var typing by remember { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
   var raw by rememberSaveable { mutableStateOf(false) }
-  // What the last share or save says, for a few seconds under the filter.
+  // What the last share or save says, for a few seconds over the bar.
   var exported by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
   // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
   // last result until the next one is there.
@@ -188,6 +198,7 @@ fun LogPane(
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
+  val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
   val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
@@ -242,82 +253,96 @@ fun LogPane(
   val noWrap = remember(wrap, messagePx, charPx, levelWidth) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelWidth) }
   // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
-  // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
-  val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
-  // A wide dock is one row: what it reads, the chips, the filter and its controls.
-  val oneRow = dock != null && maxWidth >= ONE_ROW_FROM
-  val tools =
+  val place = if (dock != null) LogPlace.DOCK else if (LocalPane.current.large) LogPlace.PANE else LogPlace.PHONE
+  val following = onFollow != null && followEnabled
+  // A wide dock shares its one row with the name and the selector: its tools are as short of room as a small phone's.
+  val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
+  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow)
+  // With room, the errors chip says what it counts.
+  val long = maxWidth >= COMPACT_BELOW
+  val field =
+    @Composable { m: Modifier ->
+      InsetField(filter, onFilter, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
+    }
+  val menu =
     @Composable {
       // The lines as filtered on screen, oldest first, as a terminal would print them.
       // What pods wrote, not the markers of the log's events.
-      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) }
-      LogMenu(exportName, lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) }) { text, failed -> exported = text to failed }
+      val export = { LogExport.text(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) }
+      LogMenu(
+        exportName,
+        lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) },
+        copy = export,
+        onResult = { text, failed -> exported = text to failed },
+        structured = if (structured) !raw else null,
+        onStructured = { raw = !raw },
+        time = time.takeIf { tools.clockInMenu },
+      )
     }
-  val field = @Composable { m: Modifier -> stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, m, placeholder = hint, label = hint) } }
-  val filterRow =
-    @Composable { row: Modifier ->
-      Row(row.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        field(Modifier.weight(1f))
-        tools()
-      }
+  val pauseButton =
+    @Composable {
+      if (tools.pause && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), onFollow, on = !follow)
     }
-  val chipRow =
-    @Composable { row: Modifier ->
-      LazyRow(row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips()
-        item(key = "errors") {
-          FilterChip(
-            selected = errorsOnly,
-            onClick = { errorsOnly = !errorsOnly },
-            label = { Text(if (errors > 0) pluralStringResource(R.plurals.logs_errors_only, errors, errors) else stringResource(R.string.logs_errors_none)) },
-            enabled = errors > 0 || errorsOnly,
-          )
+  // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
+  val toolRow =
+    @Composable { fieldModifier: Modifier ->
+      field(fieldModifier)
+      ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
+      if (tools.clock && !tools.clockInMenu && time != null) ClockButton(time)
+      pauseButton()
+      menu()
+    }
+  val gap = Arrangement.spacedBy(8.dp)
+  // Where the newest line sits: at the bottom, over the bar, but at the top of a large pane, as the lines start there.
+  val newestEdge = if (LocalPane.current.large) Alignment.TopStart else Alignment.BottomStart
+  // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
+  val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
+  // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
+  val notice =
+    @Composable {
+      exported?.let { (text, failed) ->
+        LaunchedEffect(exported) {
+          delay(NOTICE_MS)
+          exported = null
         }
-        if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
+        Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
       }
     }
-  val following = onFollow != null && followEnabled
   Column(Modifier.fillMaxSize()) {
     if (dock != null && head != null) {
-      Row(dock.handle.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(if (oneRow) 0.8f else 1f)) { head() }
+      // The dock is the foot of the window already: its header row, which it is dragged by, holds the controls.
+      Row(dock.handle.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+        Box(Modifier.weight(if (oneRow) 0.6f else 1f)) { head() }
         if (oneRow) {
-          chipRow(Modifier.weight(1f))
-          field(Modifier.weight(0.8f).padding(start = 8.dp))
-          tools()
+          selector?.invoke(Modifier.weight(1f, fill = false))
+          toolRow(Modifier.weight(0.8f))
+          // The log's controls, then the window's: a hairline between them.
+          VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
         }
-        if (following) {
-          IconButton(onClick = onFollow) { Icon(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), contentDescription = stringResource(if (follow) R.string.logs_pause else R.string.logs_follow)) }
+        Row { DockActions() }
+      }
+      if (!oneRow) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = gap) {
+          selector?.invoke(Modifier.fillMaxWidth())
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
         }
-        DockActions()
       }
-    }
-    if (!oneRow) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        chipRow(if (oneLine) Modifier.weight(1f) else Modifier.fillMaxWidth())
-        if (oneLine) filterRow(Modifier.weight(1f))
-      }
-      if (!oneLine) filterRow(Modifier.fillMaxWidth())
-    }
-    exported?.let { (text, failed) ->
-      LaunchedEffect(exported) {
-        delay(NOTICE_MS)
-        exported = null
-      }
-      Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+      notice()
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
-        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
-        LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it; where the newest line would be.
+        LogBody.EMPTY -> Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) { if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
         LogBody.HIDDEN ->
-          Column {
-            Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-            older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
-            tail?.invoke()
+          Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
+            Column {
+              Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+              older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
+              tail?.invoke()
+            }
           }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
@@ -327,16 +352,17 @@ fun LogPane(
               // Unwrapped, a sideways drag anywhere on the lines moves every message; a drag up or down still scrolls the log.
               modifier = Modifier.fillMaxSize().testTag(LOG_LINES).scrollable(sideways, Orientation.Horizontal, enabled = noWrap != null),
               reverseLayout = true,
-              // On a large screen a log shorter than its pane starts at its top, under the filter.
+              // On a large screen a log shorter than its pane starts at its top, under the title.
               verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
-              // Follow floats over the last lines; in the dock it is in the header, and a large screen leaves no room for a Follow it does not show.
-              contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.large) 8.dp else 72.dp),
+              // The newest line sits right over the bar.
+              contentPadding = PaddingValues(vertical = 8.dp),
             ) {
               // Laid out from the bottom, so this comes after the newest line.
               // The row says how the streams stand; a selection of lines runs past it.
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors) }
+              // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors, onRestart?.takeIf { line.seq in newestRestarts }) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -351,22 +377,18 @@ fun LogPane(
             }
           }
       }
-      if (following && dock == null) {
-        ExtendedFloatingActionButton(
-          onClick = onFollow,
-          icon = { Icon(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), contentDescription = null) },
-          text = { Text(stringResource(if (follow) R.string.logs_pause else R.string.logs_follow)) },
-          expanded = !follow,
-          modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
+    }
+    if (place != LogPlace.DOCK) {
+      notice()
+      LogBarFrame {
+        // While the filter is typed in, the keyboard takes the room: the tools stay, the pods and containers wait.
+        if (place == LogPlace.PHONE && !(typing && WindowInsets.isImeVisible)) selector?.invoke(Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
       }
     }
   }
   }
 }
-
-/** From this width of pane the chips and the filter of a log fit on one line: four chips of a pod's log and a filter of 280 dp. */
-private val ONE_LINE_FROM = 840.dp
 
 /** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut in the middle at the most. */
 private val LABEL_MIN = 48.dp
@@ -376,8 +398,8 @@ private val LABEL_MAX_COMPACT = 96.dp
 /** Below this width of pane, a phone's, the tag column is held to [LABEL_MAX_COMPACT]. */
 private val COMPACT_BELOW = 600.dp
 
-/** From this width a dock holds its header, chips, filter and controls on one row. */
-private val ONE_ROW_FROM = 1100.dp
+/** From this width a dock holds its name, the selector, the tools and its own controls on one row, the name and the filter still readable. */
+private val DOCK_ONE_ROW_FROM = 1000.dp
 
 /** What the lines area of a [LogPane] shows. */
 internal enum class LogBody {
@@ -496,15 +518,15 @@ private fun animationsOn(): Boolean {
 /** The arrivals of a log that has none to tell. */
 private val NO_ARRIVAL: StateFlow<Arrival?> = MutableStateFlow(null)
 
-/** How long the result of a share or a save stays under the filter. */
+/** How long the result of a share or a save stays over the bar. */
 private const val NOTICE_MS = 4_000L
 
 /** How many lines before the oldest one the next page is asked for. */
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean) {
-  line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean, onRestart: ((String?, String?) -> Unit)?) {
+  line.marker?.let { return MarkerLine(line, it, sources, timeWidth, onRestart) }
   // Open, a structured line shows all its fields; unwrapped, a line also shows whole, wrapped, until tapped again. Folded again when the lines wrap or stop wrapping.
   var open by remember(noWrap == null) { mutableStateOf(false) }
   val sliding = noWrap?.takeIf { !open }
@@ -607,10 +629,11 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
 /**
  * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
  * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
- * reader, which hears the pod's whole name and its container's.
+ * reader, which hears the pod's whole name and its container's. The marker of a restart opens
+ * the run before it on a tap ([onRestart]), which its end says in the accent.
  */
 @Composable
-private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
+private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp, onRestart: ((String?, String?) -> Unit)?) {
   val pod = listOfNotNull(line.source, line.container).joinToString("/")
   val name = sources?.label?.invoke(line) ?: line.container ?: pod
   val text =
@@ -631,13 +654,21 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, t
           ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
     }
+  val opens = onRestart.takeIf { marker is LogMarker.Restarted }
+  val openLabel = stringResource(R.string.logs_marker_open_previous)
   NotSelectable {
     Row(
-      Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = described }.padding(horizontal = 16.dp, vertical = 4.dp),
+      Modifier.fillMaxWidth()
+        .then(if (opens != null) Modifier.clickable(onClickLabel = stringResource(R.string.logs_marker_open_previous_described)) { opens(line.source, line.container) }.heightIn(min = 48.dp) else Modifier)
+        // The tap keeps its action and label: only the text is replaced by the whole sentence.
+        .clearAndSetSemantics { contentDescription = described }
+        .padding(horizontal = 16.dp, vertical = 4.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+      if (opens != null) Text(openLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
     }
   }
 }
