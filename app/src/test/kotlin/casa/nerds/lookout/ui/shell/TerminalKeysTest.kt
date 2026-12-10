@@ -60,4 +60,36 @@ class TerminalKeysTest {
     assertEquals(listOf("&", "\\", "_", "`"), symbols.map { it.held })
     assertTrue(row.last() is ExtraKey.Paste)
   }
+
+  @Test
+  fun keysThatFitKeepTheirShareOfTheRow() {
+    // Three keys of one character and one word key, 1.35 as wide: every label fits.
+    val widths = TerminalKeys.widths(400f, listOf(1f, 1f, 1f, 1.35f), listOf(20f, 20f, 20f, 40f))
+    listOf(91.954f, 91.954f, 91.954f, 124.138f).forEachIndexed { i, want -> assertEquals(want, widths[i], 0.01f) }
+  }
+
+  @Test
+  fun aLabelWiderThanItsShareTakesWhatItNeedsFromTheOthers() {
+    // At a large font scale "Paste" needs 80 of a row of 200: the other keys share the rest.
+    val widths = TerminalKeys.widths(200f, listOf(1f, 1f, 1f, 1.35f), listOf(20f, 20f, 20f, 80f))
+    assertEquals(80f, widths[3], 0.01f)
+    assertEquals(listOf(40f, 40f, 40f), widths.take(3).map { Math.round(it * 100) / 100f })
+    assertEquals(200f, widths.sum(), 0.01f)
+  }
+
+  @Test
+  fun aKeyThatWouldShrinkUnderItsLabelKeepsItToo() {
+    // Two words do not fit their share once one of them took its width: both keep theirs.
+    val widths = TerminalKeys.widths(200f, listOf(1f, 1f, 1.35f, 1.35f), listOf(20f, 20f, 70f, 55f))
+    assertEquals(70f, widths[2], 0.01f)
+    assertEquals(55f, widths[3], 0.01f)
+    assertEquals(37.5f, widths[0], 0.01f)
+    assertEquals(200f, widths.sum(), 0.01f)
+  }
+
+  @Test
+  fun labelsThatCannotAllFitShareTheRowByWhatTheyNeed() {
+    val widths = TerminalKeys.widths(100f, listOf(1f, 1.35f), listOf(50f, 150f))
+    assertEquals(listOf(25f, 75f), widths)
+  }
 }
