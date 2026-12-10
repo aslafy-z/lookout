@@ -153,8 +153,9 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           // After a drain, the sheet still tells how it ended and that the call was not sent.
           if (!drainStarted) error = e.message
         } catch (e: Exception) {
-          error = e.message
-          failure = e.message ?: e::class.simpleName
+          // Never null: the sheet tells by it that the call was not sent.
+          error = e.message ?: e::class.simpleName
+          failure = error
         } finally {
           unlocking = false
           sending = false

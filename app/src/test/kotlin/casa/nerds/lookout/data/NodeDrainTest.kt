@@ -575,6 +575,58 @@ class NodeDrainTest {
   }
 
   @Test
+  fun anUnfinishedDrainBeforeARebootSaysTheMachineWasNotRebootedAndHowOn() = runTest {
+    busy += setOf("u-web", "u-api")
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals(Tone.CAUTION, outcome.notice.tone)
+    assertEquals("Drain not finished, reboot not sent", outcome.notice.title.en())
+    assertEquals(
+      "Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned. The machine was not rebooted: reboot again with the drain to finish it, or without the drain.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
+  fun wordsThatStoppedARunEndOnOnePeriodInOurSentences() = runTest {
+    val said = "The cluster is read-only in Lookout."
+    val d = drain()
+    d.plan()
+    // Stopped before the cordon.
+    assertEquals(
+      "Drain of n1 failed: The cluster is read-only in Lookout. The machine was not rebooted: reboot again with the drain to finish it, or without the drain.",
+      d.state.value.outcome(withBare = false, said = said, rebootNotSent = true).notice.body?.en(),
+    )
+    // Stopped after it.
+    d.run(withBare = false, freshProof())
+    val s = d.state.value.copy(pods = d.state.value.pods + ("u-api" to PodDrain(DrainStep.LEAVING)))
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 still stopping, stopped by: The cluster is read-only in Lookout. It stays cordoned", s.outcome(withBare = false, said = said).notice.body?.en())
+  }
+
+  @Test
+  fun aFailedDrainBeforeARebootSaysTheMachineWasNotRebootedAndHowOn() = runTest {
+    refuse["u-web"] = 429
+    refuse["u-api"] = 500
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true)
+    assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
+    assertEquals(Tone.CRITICAL, outcome.notice.tone)
+    assertEquals("Drain failed, reboot not sent", outcome.notice.title.en())
+    // Drain again from the page would not reboot.
+    assertEquals(emptyList<Fix>(), outcome.notice.fixes)
+    assertEquals(Recovery.NONE, outcome.notice.recovery)
+    assertEquals(
+      "Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned. The machine was not rebooted: reboot again with the drain to finish it, or without the drain.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
   fun aBudgetAndABusyServerTogetherAreNotTurnedDownAsHeld() = runTest {
     refuse["u-api"] = 429
     busy += "u-web"
