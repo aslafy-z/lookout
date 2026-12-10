@@ -138,6 +138,9 @@ private const val PANEL = "panel"
 
 private val LocalPanelReads = compositionLocalOf<PanelReads?> { null }
 
+/** What the panel can do for a failure, beyond a chart's own Retry. */
+private val LocalPanelFixes = compositionLocalOf { emptyMap<Fix, () -> Unit>() }
+
 /** Whether the panel around a chart already says that the store does not answer. */
 private val LocalStoreDown = compositionLocalOf { false }
 
@@ -187,7 +190,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -400,7 +403,8 @@ private class MetricState<T : Any>(
       notice == null -> Unit
       // Drawn, and the panel's notice dates it: nothing more here. A chart with nothing to draw leaves when covered.
       covered -> Unit
-      else -> NoticeView(notice, CHART_LINE, fixes = mapOf(Fix.RETRY to retry), now = rememberNow())
+      // A chart's own Retry reads it again; the rest are the panel's (where the credentials or the access are mended).
+      else -> NoticeView(notice, CHART_LINE, fixes = LocalPanelFixes.current + (Fix.RETRY to retry), now = rememberNow())
     }
   }
 }
