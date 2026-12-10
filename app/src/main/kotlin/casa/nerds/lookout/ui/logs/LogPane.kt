@@ -255,7 +255,9 @@ fun LogPane(
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   val place = if (dock != null) LogPlace.DOCK else if (LocalPane.current.large) LogPlace.PANE else LogPlace.PHONE
   val following = onFollow != null && followEnabled
-  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW)
+  // A wide dock shares its one row with the name and the selector: its tools are as short of room as a small phone's.
+  val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
+  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow)
   // With room, the errors chip says what it counts.
   val long = maxWidth >= COMPACT_BELOW
   val field =
@@ -295,8 +297,6 @@ fun LogPane(
   val newestEdge = if (LocalPane.current.large) Alignment.TopStart else Alignment.BottomStart
   // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
   val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
-  // A wide dock holds every control on its header row.
-  val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
   // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
   val notice =
     @Composable {

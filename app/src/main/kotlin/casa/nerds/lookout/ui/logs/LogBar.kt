@@ -123,7 +123,7 @@ fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean,
 /** From this font scale the clock joins the menu. */
 const val CLOCK_IN_MENU_FROM = 1.5f
 
-/** Below this width of a row of tools ([logTools]'s narrow) the clock joins the menu too: the filter keeps about 100 dp beside the errors chip, Pause and the menu. */
+/** Below this width of a log's pane ([logTools]'s narrow) the clock joins the menu too: the filter keeps about 100 dp beside the errors chip, Pause and the menu. */
 val CLOCK_IN_MENU_BELOW = 392.dp
 
 /** Which run of a log is read. */
