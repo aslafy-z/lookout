@@ -41,8 +41,9 @@ either. Each pane of two has its own.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 While the nodes or pods fail to be read, Now never tells what it shows as
-current: "As of 14:02, not read now" (the time of the snapshot, or of the
-last read of this run), the headline dimmed, and why under it. Once the
+current: the headline is dimmed and a strip under it says "Data from
+14:02" (the time of the snapshot, or of the last read of this run), how
+long ago, and why, with what helps (see "Notices" in `docs/ui.md`). Once the
 cluster answers again, every list that failed with it is read again at
 once, and what the snapshot held of a part not read again since (nearly
 full volumes, from the kubelets, say) goes until that part's read answers.
@@ -229,10 +230,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     or once it has ended (red: the API server answers 401 to it), read from
     the stored kubeconfig and not from the cluster, so it shows whatever the
     reads answer. It opens the cluster page.
-  When the nodes or the pods cannot be read, the headline says "Cluster
-  not read" (not "Checking…") and one red line under it says why in one plain sentence with the next step, the same
-  words wherever a read fails (Machines, Events, Search, an object's page,
-  logs, a machine's page, the widget): the phone is offline, the server's
+  When the nodes or the pods cannot be read and nothing was read before,
+  the headline says "Cluster not read" (not "Checking…") and a notice under
+  it says why: a short title ("Connection timed out", "Credentials
+  refused"), one plain sentence with the next step, the server's own words
+  under Technical details, and what helps (Retry while the way or the
+  server fails, Cluster settings or Sign in when a person has to mend the
+  credentials). The words are the same wherever a read fails (Machines,
+  Events, Search, an object's page, logs, a machine's page, the widget):
+  the phone is offline, the server's
   name does not resolve (a VPN that is off), nothing answers at its
   address, no answer in time, the server's certificate is not trusted, is
   for another name or has expired, the server refused the client
@@ -240,8 +246,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   refused the sign-in (OpenID Connect, a cloud) or the credentials of the
   kubeconfig, Talos refused the talosconfig, the credentials may connect
   but not read this (403), or the API server answers 5xx. A failure of no
-  such kind keeps its own words. A tap on the line opens the cluster page,
-  the one place with the failure in its own words. Talos calls are put in
+  such kind keeps its own words. When the cluster page shows beside the list
+  it says why, and Now keeps the headline alone. Talos calls are put in
   the same kinds (UNAUTHENTICATED, PERMISSION_DENIED, UNAVAILABLE,
   DEADLINE_EXCEEDED, and the network failures under them); a machine row
   on Machines says "Talos API not answering" when it is silent, and the
@@ -317,13 +323,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the app opens on it. The widget is also drawn again whenever Now saves,
   a snooze changes, a cluster is put in use or removed, or the app lock
   turns. Removing the last widget stops the reads.
-  A cluster that does not answer keeps its last state with its age and why,
-  in the kinds of Now's line, shortened: "unreachable", "offline",
-  "certificate problem" or "not allowed"; it is asked less often after
-  each failure (up to every 4 h). One whose sign-in lapsed says "sign in
-  needed", and one whose credentials were refused "credentials refused":
-  they are asked at the longest wait, as only the person can end them, in
-  the app.
+  A cluster that does not answer keeps its last state with its age, Now's
+  stale icon in the tone of the cause, and the title Now gives the failure
+  ("As of Mon 14:02 · Connection timed out", "· Signed out", "· Credentials
+  refused", "· Access denied"); one never read says "Cluster not read" and
+  the title under it, with where to go ("Credentials refused. Open Lookout
+  to see why."). It is asked less often after each failure (up
+  to every 4 h); a lapsed sign-in and refused credentials are asked at the
+  longest wait, as only the person can end them, in the app.
   Several clusters (all of them, or a chosen few, in the setup) make one
   report: the headline counts every item, a line gives each cluster's
   count (or why it was not read), and the items are mixed worst first,
@@ -1315,9 +1322,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   membership (a control plane etcd does not list is flagged), its Talos
   version and address, its load, unhealthy services and the fleet's health
   findings, and opens the machine's page on its Talos address, which stands
-  on Talos alone. Now says "Talos answers: Machines and etcd are still
-  available." under the failure while the Talos API answers, which opens
-  Machines, and its etcd tile opens through the talosconfig's endpoint.
+  on Talos alone. Now says "Talos answers. Machines and etcd are still
+  available." in a gray note under the failure while the Talos API answers,
+  which opens Machines, and its etcd tile opens through the talosconfig's endpoint.
   etcd's member list answers only with a leader: without one (quorum lost)
   it fails with "no leader" after several seconds, so it is given 4 s, and
   each control plane the cluster discovered is then asked for its own
@@ -1668,7 +1675,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pods, events, Jobs, CronJobs, claims, workloads, a list of an
   integration in use), or the read Now makes of an integration in use was
   refused, an empty Now says "Nothing found in what you may read", never
-  "Nothing needs you", and a line under it opens the cluster page. Reads
+  "Nothing needs you", and a gray note under it ("These credentials may not
+  read everything") opens the cluster's access. Reads
   made through a service or a kubelet (alert rules, volume fill) are not
   counted. Until the access was read after the core lists and the events
   answered (a list that answers and starts their watch counts, even with

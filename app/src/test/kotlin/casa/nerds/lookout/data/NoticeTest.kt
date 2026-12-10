@@ -42,6 +42,14 @@ class NoticeTest {
   }
 
   @Test
+  fun aFactOfTheCredentialsThatOpensTheAccessIsANote() {
+    val limited = Notice(Cause.DENIED, raw("These credentials may not read everything"), tone = Tone.NEUTRAL, recovery = Recovery.NONE, scope = Scope.SECTION, fixes = listOf(Fix.SEE_ACCESS))
+    assertEquals(Presentation.NOTE, limited.presentation)
+    // A refusal a person has to mend is not a fact: it keeps the anatomy.
+    assertEquals(Presentation.INLINE, FailureKind.FORBIDDEN.toNotice().copy(scope = Scope.SECTION).presentation)
+  }
+
+  @Test
   fun theIconTellsCoverageThenFreshnessThenCause() {
     assertEquals(Glyph.FAILED, notice().glyph)
     assertEquals(Glyph.STALE, notice(freshness = Freshness.Stale(since)).glyph)

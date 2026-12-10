@@ -95,7 +95,7 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
     Presentation.EXPANDED -> Expanded(notice, shown, fixes, now, modifier)
     Presentation.COMPACT -> Compact(notice, shown, fixes, now, modifier)
     Presentation.INLINE -> if (notice.scope == Scope.ROW) RowNotice(notice, modifier) else Inline(notice, shown, fixes, now, modifier)
-    Presentation.NOTE -> Note(notice, fixes[Fix.OPEN], modifier)
+    Presentation.NOTE -> Note(notice, shown.firstOrNull()?.let { it to fixes.getValue(it) }, modifier)
   }
 }
 
@@ -387,11 +387,12 @@ private fun RowNotice(n: Notice, modifier: Modifier) {
 /**
  * A fact or an expected result: one sentence that wraps and is never cut, the title in the first
  * text color and the explanation after it in the second, a 16 dp icon (gray, green for a
- * result), on the container gray. When it opens what it names ([open]), the whole note is the
+ * result), on the container gray. When it opens what it names ([fix]), the whole note is the
  * target, with a chevron.
  */
 @Composable
-private fun Note(n: Notice, open: (() -> Unit)?, modifier: Modifier) {
+private fun Note(n: Notice, fix: Pair<Fix, () -> Unit>?, modifier: Modifier) {
+  val open = fix?.second
   val title = n.title.text()
   val body = n.body?.text()
   val words = buildAnnotatedString {
@@ -400,7 +401,7 @@ private fun Note(n: Notice, open: (() -> Unit)?, modifier: Modifier) {
   }
   // The icon sits on the first line when the words wrap, the chevron in the middle.
   val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-  val label = if (open != null) Fix.OPEN.label(n) else null
+  val label = fix?.first?.label(n)
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
     Row(
       (if (open != null) Modifier.clickable(onClickLabel = label, onClick = open) else Modifier).heightIn(min = if (open != null) 48.dp else 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),

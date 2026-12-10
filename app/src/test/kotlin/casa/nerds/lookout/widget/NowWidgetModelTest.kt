@@ -1,5 +1,8 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
@@ -185,7 +188,7 @@ class NowWidgetModelTest {
 
   private val prod = StoredCluster("f2", "prod", "https://10.0.0.2:6443", null)
 
-  private fun several(vararg parts: Pair<StoredCluster, NowSnapshot?>, namesHidden: Boolean = false, troubles: Map<String, ReadTrouble> = emptyMap()) =
+  private fun several(vararg parts: Pair<StoredCluster, NowSnapshot?>, namesHidden: Boolean = false, troubles: Map<String, FailureKind> = emptyMap()) =
     NowWidgetModels.of(parts.map { (c, snap) -> NowWidgetModels.report(c, snap, emptyMap(), namesHidden, NOW, listOf(cluster, prod), troubles[c.key], tagged = true) }, namesHidden) as NowWidgetModel.Report
 
   @Test
@@ -210,9 +213,9 @@ class NowWidgetModelTest {
 
   @Test
   fun anUnreachableClusterKeepsItsLastGoodState() {
-    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to snapshot(emptyList()).copy(savedAt = SAVED - 7_200_000), troubles = mapOf(prod.key to ReadTrouble.UNREACHABLE))
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to snapshot(emptyList()).copy(savedAt = SAVED - 7_200_000), troubles = mapOf(prod.key to FailureKind.NO_ANSWER))
     val down = model.clusters.single { it.cluster == "prod" }
-    assertEquals(ReadTrouble.UNREACHABLE, down.trouble)
+    assertEquals(FailureKind.NO_ANSWER, down.trouble)
     assertEquals(SAVED - 7_200_000, down.savedAt)
     assertEquals(null, model.clusters.single { it.cluster == "admin@lab" }.trouble)
     // The widget is as of its oldest cluster.
@@ -221,11 +224,31 @@ class NowWidgetModelTest {
 
   @Test
   fun aClusterNeverReadCountsNothingAndSaysWhy() {
-    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to null, troubles = mapOf(prod.key to ReadTrouble.SIGN_IN))
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to null, troubles = mapOf(prod.key to FailureKind.SIGN_IN))
     assertTrue(model.read)
     assertEquals(1, model.count)
     assertEquals(SAVED, model.savedAt)
-    assertEquals(ClusterReport("prod", "lookout://now?cluster=prod", null, 0, 0, emptyList(), null, ReadTrouble.SIGN_IN), model.clusters[1])
+    assertEquals(ClusterReport("prod", "lookout://now?cluster=prod", null, 0, 0, emptyList(), null, FailureKind.SIGN_IN), model.clusters[1])
+  }
+
+  @Test
+  fun aClusterNotReadIsToldInTheWordsAndToneOfNow() {
+    val model = several(cluster to snapshot(emptyList()), prod to snapshot(emptyList()), troubles = mapOf(prod.key to FailureKind.CREDENTIALS, cluster.key to FailureKind.NO_ANSWER))
+    val refused = model.clusters.single { it.cluster == "prod" }.notice!!
+    assertEquals("Credentials refused", refused.title.en())
+    assertEquals(Tone.CRITICAL, refused.tone)
+    assertEquals("Connection timed out", model.clusters.single { it.cluster == "admin@lab" }.notice!!.title.en())
+    assertEquals(R.drawable.widget_stale_critical, NowWidgetViews.staleGlyph(refused.tone))
+  }
+
+  @Test
+  fun oldContentIsNeverQuieterThanNowsStrip() {
+    // A role that may not read is gray on a page with nothing, amber over content kept from before, as on Now.
+    val model = several(cluster to snapshot(emptyList()), prod to null, troubles = mapOf(cluster.key to FailureKind.FORBIDDEN, prod.key to FailureKind.FORBIDDEN))
+    val kept = model.clusters.single { it.cluster == "admin@lab" }.notice!!
+    assertEquals(FailureKind.FORBIDDEN.toNotice().stale(java.time.Instant.ofEpochMilli(SAVED)).tone, kept.tone)
+    assertEquals(R.drawable.widget_stale_caution, NowWidgetViews.staleGlyph(kept.tone))
+    assertEquals(Tone.NEUTRAL, model.clusters.single { it.cluster == "prod" }.notice!!.tone)
   }
 
   @Test

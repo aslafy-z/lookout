@@ -857,7 +857,7 @@ editor names them for the person to set.
   ("No events right now."), with the action that fills it when there is
   one. No illustration, no title.
 - **Failed**: a page that has nothing to show (one that reads through
-  `LoadContent`, an object's or a machine's page, Events, Machines) tells
+  `LoadContent`, an object's or a machine's page, Events, Machines, Now) tells
   its failed read as an expanded notice where its content would be, and
   the Node of a machine page that stands on Talos and a chart or the
   numbers of a metrics panel as inline ones; a log tells it as a notice
@@ -879,7 +879,9 @@ editor names them for the person to set.
   what helps (see "Notices"). An object's or a machine's page keeps the
   object as last read (its actions too, see "Where actions go"); Events
   date their rows from when the watch stopped following the cluster;
-  Machines from the last list of nodes or pods.
+  Machines from the last list of nodes or pods; Now from its snapshot or
+  its last read, under its dimmed headline (`NowNotices`,
+  `ui/now/NowNotices.kt`).
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
 
@@ -957,7 +959,8 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
   never draws a box in a card. A row keeps its one line, with a gray icon:
   the row's `HealthGlyph` carries its health (rule 5).
 - **Note**, a fact or a result the person expects that asks nothing (tone
-  neutral or positive, no recovery, no fix but opening what it names): one
+  neutral or positive, no recovery, no fix but opening what it names, or
+  the access of the credentials): one
   sentence of `bodySmall` on the container gray, the title in the first text
   color and the explanation after it in the second, a 16 dp icon, gray for a
   fact and green for a result, that wraps and is never cut. When it opens
@@ -995,6 +998,26 @@ its count does not read the notice again every minute.
 On a page that reads the Talos API, the fix for refused credentials opens
 the Talos page, where the talosconfig is mended, and "See access" is not
 offered: the cluster's access is Kubernetes roles.
+
+Now tells its own states with the same model: why the cluster was not
+read (the strip over what it shows, or the whole notice under "Cluster not
+read" when it showed nothing). When the cluster page shows beside the list
+it tells the failure: the whole notice is left to it, the strip stays,
+since the time of what Now shows is Now's own fact; a cluster nobody is
+signed in to keeps the strip to date what Now shows, without reason or
+fix, and its sign-in card says the rest. Now also tells credentials that
+may not read everything (a gray
+note with See access) and a Talos API that still answers (a note that
+opens Machines). The snapshot's time while the first read runs ("As of
+14:02 · refreshing…") is no notice: nothing went wrong.
+
+The home-screen widget draws with views and cannot hold a `NoticeView`; it
+takes what it can of the notice of the last background read
+(`ClusterReport.notice`): its title after the age ("As of Mon 14:02 ·
+Connection timed out"), the stale icon beside the age in the tone of Now's
+strip, amber or red (`widget_stale_*`, in the widget's own colors), the
+title after a cluster's name when it reports on several, and the title with
+where to go under "Cluster not read" when it was never read.
 
 Field validation keeps Material's own supporting text and is not a notice.
 

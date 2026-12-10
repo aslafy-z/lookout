@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +49,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.components.clockOf
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,7 +102,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -214,7 +220,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
-            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) })
+            NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) })
           }
         }
       }
@@ -347,6 +353,7 @@ private fun NowContent(
   s: NowUiState.Ready,
   openTab: (TopLevel) -> Unit,
   navigate: (NavKey) -> Unit,
+  onRetry: () -> Unit,
   onSwitch: () -> Unit,
   onSnooze: (SnoozeTarget) -> Unit,
   onShowSnoozed: () -> Unit,
@@ -406,43 +413,27 @@ private fun NowContent(
         color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
-      val notRead = s.notReadSince
-      when {
-        notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = side))
-        pane.large -> SavedAtLine(s.savedAt, side)
-        s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
+      // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
+      val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
+      // The fixes open this cluster's page, even while the cluster in use switches.
+      val fixes = remember(s.key, onRetry, navigate) {
+        val page = { navigate(ClusterKey(s.key)) }
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) })
       }
-      // What these credentials may read is told on the cluster page, a tap away.
-      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) {
-        Text(
-          stringResource(R.string.now_limited_open),
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
-        )
-      }
-      // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
-      cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
-      // One sentence with the next step; the failure in its own words is on the cluster page, a tap away.
-      // When that page shows beside the list it says it: the headline is enough here.
-      val pageSays = isSelected(ClusterKey(s.key))
-      if (!signedOut) {
-        s.problem?.let {
-          if (!pageSays)
-            Text(
-              it.line(R.string.events_failed),
-              color = MaterialTheme.colorScheme.error,
-              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = side, vertical = 4.dp),
-            )
-          // Kubernetes is silent and Talos is not: where to go from here.
-          if (s.talosAnswers) {
-            Text(
-              stringResource(R.string.now_talos_answers),
-              style = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.tab_orbit)) { openTab(TopLevel.ORBIT) }.padding(horizontal = side, vertical = 4.dp),
-            )
-          }
+      StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
+      if (failure == null) {
+        when {
+          pane.large -> SavedAtLine(s.savedAt, side)
+          s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockOf(Instant.ofEpochMilli(s.savedAt), now).text()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
         }
       }
+      // What these credentials may read is told on the cluster page, a tap away.
+      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) NoticeView(NowNotices.limited(), Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
+      cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
+      // When the cluster page shows beside the list it says why: the headline is enough here.
+      if (failure != null && failure.freshness !is Freshness.Stale && !isSelected(ClusterKey(s.key))) NoticeView(failure, Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
+      // Kubernetes is silent and Talos is not: where to go from here.
+      if (!signedOut && s.problem != null && s.talosAnswers) NoticeView(NowNotices.talosAnswers(), Modifier.padding(horizontal = side, vertical = 4.dp), mapOf(Fix.OPEN to { openTab(TopLevel.ORBIT) }))
     }
     // A compact list is its rows: the tiles, the ports and the pins belong to the full width.
     if (!pane.compact) {
@@ -703,7 +694,7 @@ private fun SavedAtLine(savedAt: Long?, side: Dp) {
   val shown = kept.value ?: return
   val alpha by animateFloatAsState(if (savedAt != null) 1f else 0f, label = "saved-at")
   Text(
-    stringResource(R.string.now_saved_at, clockTime(shown)),
+    stringResource(R.string.now_saved_at, clockOf(Instant.ofEpochMilli(shown), rememberNow()).text()),
     style = MaterialTheme.typography.bodySmall,
     color = LookoutTheme.colors.textTertiary,
     modifier = Modifier.padding(horizontal = side).graphicsLayer { this.alpha = alpha }.then(if (savedAt == null) Modifier.clearAndSetSemantics {} else Modifier),
