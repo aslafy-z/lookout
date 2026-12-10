@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.talos.MachineHealth
+import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -50,5 +51,23 @@ class FleetUiStateTest {
     assertEquals("v1.11.5", failed.machines!!.single().talosVersion)
     assertEquals(raw("silent"), failed.machines.single().talosError)
     assertNull(failed.withTalos("cp-1") { it.copy(version = "v1.11.6", error = null) }.machines!!.single().talosError)
+  }
+
+  private fun alone(name: String, address: String, controlPlane: Boolean, talos: FleetTalos) = TalosAlone(RosterMachine(address, name, controlPlane, null), talos)
+
+  @Test
+  fun theMachineAtRestFromTheTalosApiAloneIsTheOneThatMostNeedsALook() {
+    // The down day of the demo: cp-2 does not answer, cp-3 has etcd failed, the others answer.
+    val answers = FleetTalos(version = "v1.11.5", cpus = 4, load1 = 0.4)
+    val machines =
+      listOf(
+        alone("cp-1", "10.7.0.11", true, answers),
+        alone("cp-2", "10.7.0.12", true, FleetTalos(error = raw("silent"))),
+        alone("cp-3", "10.7.0.13", true, answers.copy(unhealthyServices = listOf("etcd"))),
+        alone("worker-1", "10.7.0.21", false, answers),
+      )
+    assertEquals(listOf("cp-2", "cp-3", "cp-1", "worker-1"), TalosAlone.worstFirst(machines).map { it.name })
+    // Before every machine answered or failed, none is named: cp-1 would keep its place once cp-2 said it is silent.
+    assertEquals(emptyList<TalosAlone>(), TalosAlone.worstFirst(machines.map { if (it.name == "cp-2") it.copy(talos = FleetTalos()) else it }))
   }
 }
