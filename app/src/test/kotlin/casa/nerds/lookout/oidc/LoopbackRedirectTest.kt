@@ -29,7 +29,7 @@ class LoopbackRedirectTest {
   private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.header("Location") }
 
   @Test
-  fun takesTheFirstFreePortOnLoopback() {
+  fun skipsATakenPortOnLoopback() {
     ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { taken ->
       LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertNotEquals("http://localhost:${taken.localPort}", it.uri) }
       assertThrows(IOException::class.java) { LoopbackRedirect.open(listOf(taken.localPort), "app:/back") }
