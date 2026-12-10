@@ -47,10 +47,14 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
           },
           colors.glyphWarn,
         )
-      Health.FAIL ->
-        rotate(45f, pivot = Offset(s / 2, s / 2)) {
-          drawRect(colors.glyphFail, topLeft = Offset(s * 0.18f, s * 0.18f), size = androidx.compose.ui.geometry.Size(s * 0.64f, s * 0.64f))
-        }
+      Health.FAIL -> drawFailGlyph(colors.glyphFail, Offset(s / 2, s / 2), s)
     }
+  }
+}
+
+/** The fail glyph of a [size] square centred on [center]: a diamond, as [HealthGlyph] draws it, for a glyph drawn among other marks. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFailGlyph(color: androidx.compose.ui.graphics.Color, center: Offset, size: Float) {
+  rotate(45f, pivot = center) {
+    drawRect(color, topLeft = Offset(center.x - size * 0.32f, center.y - size * 0.32f), size = androidx.compose.ui.geometry.Size(size * 0.64f, size * 0.64f))
   }
 }

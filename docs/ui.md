@@ -133,8 +133,10 @@ Not colors of the interface:
   It shows only as the magenta a log line or the shell asks for.
 - `series` colors tell the pods of a merged log apart, or the containers
   of a pod's log, and mean nothing else. A colored log's blue, violet and
-  green repeat three of them: the tag of a line, in its own column, tells
-  its pod or container.
+  green repeat three of them, and they repeat past six sources: the name
+  at the start of a run of lines tells its pod or container, the bar only
+  keeps it in sight ("A log's lines"). A log picks them in one place
+  (`podColor`, `ui/logs/LogSelector.kt`).
 - A log line and the terminal show the sixteen colors a program asks for,
   from `ansi`: the fail, warn, OK and green hues, the two layer hues, and
   the grays of text (black and bright black the faint text, white the
@@ -144,10 +146,14 @@ Not colors of the interface:
   black as the hairline gray, since a shell paints it as a background. In
   a log, 256 and 24-bit colors take the nearest of the sixteen (`Ansi`,
   `ui/logs/Ansi.kt`); a background is a faint wash (`ansiWash`, 12 % over
-  the log), never a fill, and an error line drops it for its own fill.
+  the log), never a fill, and an error line drops it for its own wash.
   Bold is the semibold cut, italic and underline are drawn, and dim is the
   faint text on a run with no color of its own. "Colors from the log", in
   the log's menu, turns them off for every log.
+- A level word at the start of a log line (`INFO`, `[WARN]`, `level=error`,
+  a klog letter) carries weight, the word alone: debug and info in the
+  faint gray, as they recede, a warning amber, an error red in the semibold
+  cut.
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
@@ -1180,6 +1186,68 @@ retries quietly, Grafana's live tail shows no stream state at all; a device
 goes to the background and changes networks, so its log says which of
 paused, flowing and down it is.
 
+### A log's lines
+
+A line of a log is read in a column of Mono that keeps as much of the row
+as it can for the message (`LogRow`, `ui/logs/LogLines.kt`; how each line
+is drawn, with the lines around it, is worked out off the main thread,
+`LineLooks`, `ui/logs/LineLook.kt`).
+
+- **The time is a column.** On a phone it is the second alone, `:03`, and a
+  rule above the first line of each minute says `08:14`; while older lines
+  are above the top one, the rule of the top line's minute stays pinned
+  over the lines with its source (`08:14 jclkh/app`), so the minute and who
+  wrote the top line are always on screen. Where a row holds 72 characters
+  (`FULL_TIME_FROM`: about 560 dp at font 1.0, a tablet's pane, a wide
+  dock, a phone on its side) every line shows its full time and there is
+  no rule. Markers take the same column.
+- **Wrapped rows line up under the message**, the time column a clean edge
+  down the log.
+- **The source is a bar and a name.** With several sources, a 4 dp bar in
+  the source's color runs down the 16 dp gutter of every line, broken
+  before a new run (lines of one source in a row, within one minute on a
+  phone). The run's first line names it after the time while that leaves
+  the message 24 characters or half the row, whichever is smaller, else on
+  a row of its own over it, lined up with the messages. A sidecar (one
+  Kubernetes marks so, or a mesh's proxy: `istio-proxy`, `linkerd-proxy`)
+  has a dashed bar and its text in the second gray, so a pod's two
+  containers stay apart after their names scroll off. One source has no
+  bar and no name.
+- **Spacing in three steps**: no gap between the wrapped rows of a line, 4
+  dp between two lines, 8 dp before a new run. A line of one row is 20 dp.
+- **An error is marked at the edge, not filled**: the fail glyph sits on
+  the bar of an error line, a faint wash covers that line alone
+  (`logErrorWash`, a little stronger in dark, where the light one vanishes), the bar turns red from it down the lines its source
+  wrote with it (within 20 ms: a stack, a traceback), and the line that
+  names what was thrown (`AttributeError: …`, `Caused by: …`) is red. A
+  klog `E` or `F` header is an error line.
+- **What repeats the time is left out.** A leading timestamp with its zone
+  (envoy's `[…Z]`, RFC 3339) within 2 s of the line's time is not drawn,
+  and a klog header (`I1210 08:14:02.118123       1 `) gives way to its
+  level letter. Copy, Share, Save and the filter keep the line as written,
+  and a line the filter matches only there shows it.
+- **Long tokens break after punctuation**: a row may break after `,` `/`
+  `|` `&` `;`, so `cluster.local` or `"18.40"` is not cut in its middle.
+  The places are zero-width spaces in what is drawn only; a selection's
+  copy drops them (`CopiesWithoutBreaks`).
+- **A long line folds** to three rows, a chevron at the end of its last
+  row in the end gutter, pointing down. A tap anywhere on the line opens
+  it, and folds it again; a long press still selects, and a restart marker
+  keeps its own tap. What was opened stays open as lines come and as it
+  scrolls away. An error line and its block never fold. A line whose
+  filter match lies past its third row shows whole: it is the filter's
+  answer, and a fold would hide why it is there.
+- **A screen reader hears a line whole**: its full time, its pod and
+  container, its level and what it shows.
+
+Rules this breaks, and why: a log line is a row of 20 dp, not the 24 dp it
+was and under the 48 dp of a tap target, as its rows are read far more
+than tapped and the 4 dp between lines against none between wrapped rows
+is what tells a new line from a wrapped one; under an error block the bar
+is red, not its source's color ("`series` colors ... mean nothing else"),
+the name of the run and the pinned rule still naming the source; and the
+text drawn holds break places the line does not, which a selection strips.
+
 ### Long lines of a log
 
 A log's lines wrap to its width by default. "Wrap long lines",
@@ -1197,10 +1265,11 @@ JSON or Java log, and their starts line up.
   messages are cut. Lines that a filter, errors only or Structured leave,
   another log, its previous run, a new width (a turn, a fold, a pane
   resized) or the switch itself bring the lines back to their start.
-- **The columns stay** while the message keeps 24 characters: the time,
-  the tag and the level of a line do not move, so a line read at its end
-  still says when, which pod and how severe; only the message moves, cut at
-  the edge of the log. A structured log keeps a level's five characters on
+- **The columns stay** while the message keeps 24 characters: the time
+  and the level of a line do not move, and its bar stays in the gutter, so
+  a line read at its end still says when, which source and how severe;
+  only the message moves, with the name of a run's first line, cut at the
+  edge of the log. A structured log keeps a level's five characters on
   every line, one without a level too, so the messages start level. Narrower (a phone at a large font, times with their
   day), they move with the message, as in a terminal, so a scroll never
   shows a handful of characters at a time.
@@ -1211,11 +1280,9 @@ JSON or Java log, and their starts line up.
   of characters, so a line with tabs or wide characters at the edge may
   not) opens on a tap, wrapped, with all its fields if it is structured; a
   second tap folds it. A structured line that fits opens its fields as in
-  the wrapped log. A log line is a row of 24 dp, under the 48 dp of a tap
-  target: a dense log is the exception, as its rows are read far more
-  than tapped.
+  the wrapped log. A log line is a row of 20 dp ("A log's lines").
 - **What is not a line does not move**: markers, the last row of a live
-  log, the row of older lines. An error line's fill and the tint of lines
+  log, the row of older lines. An error line's wash and the tint of lines
   that just came span the row whatever the scroll.
 - **Selection** works the same: a long press selects, a selection runs
   across lines and copies them whole, the part off screen too. Copy, Share

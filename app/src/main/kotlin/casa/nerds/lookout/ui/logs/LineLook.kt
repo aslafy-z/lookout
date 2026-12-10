@@ -1,0 +1,251 @@
+package casa.nerds.lookout.ui.logs
+
+import androidx.compose.ui.text.AnnotatedString
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import kotlin.math.abs
+
+/** How loud the level word of a line is drawn: debug and info recede, a warning is amber, an error red. */
+enum class LevelTone {
+  QUIET,
+  WARN,
+  ERROR,
+}
+
+/**
+ * How one line of a log is drawn, worked out with the lines around it, off the main thread.
+ *
+ * What shows of its text is [lead] then the text from [from]: a leading timestamp that says the
+ * line's time again is left out, and a klog header gives way to its level letter. Copy, Share,
+ * Save and the filter read the line as written.
+ */
+data class LineLook(
+  val from: Int = 0,
+  val lead: String = "",
+  /** Where the level word is in what shows, and how it is drawn. */
+  val level: IntRange? = null,
+  val tone: LevelTone? = null,
+  /** The first line of a run of one source: after another source, a marker, or the first line. */
+  val runStart: Boolean = true,
+  /** The first line of its minute: where a minute rule goes when lines show their second only. */
+  val newMinute: Boolean = false,
+  /** An error line, or a line its source wrote with one (a stack, a traceback): the bar is red. */
+  val block: Boolean = false,
+  /** The line of a block that names what was thrown (`AttributeError: …`), set in red. */
+  val closing: Boolean = false,
+  val error: Boolean = false,
+  /** Where the filter first matches in what shows, when it does. */
+  val match: Int? = null,
+) {
+  /** What shows of [text], the text of its line. */
+  fun shown(text: String): String = if (from == 0 && lead.isEmpty()) text else lead + text.substring(from)
+}
+
+/** Works out the [LineLook] of each line of a log as shown. */
+object LineLooks {
+  /**
+   * The looks of [lines], the lines shown in their order, for [filter], the text filter. Runs
+   * follow [runKey], what tells the sources apart; with none, a log is one run.
+   */
+  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?): List<LineLook> {
+    val match = firstMatch(filter)
+    var lastRun: Any? = NONE
+    var lastMinute: String? = null
+    // The newest line of each source's open error block.
+    val blocks = HashMap<Pair<String?, String?>, Instant>()
+    return lines.map { line ->
+      val minute = line.time?.let(::minuteOf)
+      val newMinute = minute != null && minute != lastMinute
+      if (minute != null) lastMinute = minute
+      if (line.marker != null) {
+        lastRun = NONE
+        blocks.keys.removeAll { it.first == line.source }
+        return@map LineLook(newMinute = newMinute)
+      }
+      val run = runKey?.invoke(line)
+      val runStart = lastRun === NONE || run != lastRun
+      lastRun = run
+      val key = line.source to line.container
+      val error = line.isError
+      val previous = blocks[key]
+      val block = error || previous != null && line.instant != null && abs(line.instant.toEpochMilli() - previous.toEpochMilli()) <= BLOCK_MS
+      if (block && line.instant != null) blocks[key] = line.instant else blocks.remove(key)
+      var look = repeated(line)
+      // A filter that matches only in what is left out shows it.
+      val at = match?.invoke(line.text)
+      if (at != null && at < look.from) look = LineLook()
+      if (look.tone == null && line.level == null) look = leveled(line.text, look)
+      val shown = look.shown(line.text)
+      look.copy(
+        runStart = runStart,
+        newMinute = newMinute,
+        block = block,
+        closing = block && EXCEPTION.containsMatchIn(shown),
+        error = error,
+        match = match?.invoke(shown),
+      )
+    }
+  }
+
+  /** What a line's leading timestamp or klog header says again of its time, left out within [REPEAT_MS]. */
+  private fun repeated(line: LogLine): LineLook {
+    val own = line.instant ?: return LineLook()
+    STAMP.find(line.text)?.let { m ->
+      val stamp = m.groupValues[1].replace(',', '.').replace(' ', 'T')
+      val at = runCatching { STAMP_FORMAT.parse(stamp, Instant::from) }.getOrNull() ?: return LineLook()
+      return if (abs(at.toEpochMilli() - own.toEpochMilli()) <= REPEAT_MS) LineLook(from = m.range.last + 1) else LineLook()
+    }
+    KLOG.find(line.text)?.let { m ->
+      val (letter, month, day, clock) = m.destructured
+      val at =
+        runCatching { LocalDate.of(own.atZone(ZoneOffset.UTC).year, month.toInt(), day.toInt()).atTime(LocalTime.parse(clock)).toInstant(ZoneOffset.UTC) }.getOrNull()
+          ?: return LineLook()
+      if (abs(at.toEpochMilli() - own.toEpochMilli()) > REPEAT_MS) return LineLook()
+      val tone = if (letter == "I") LevelTone.QUIET else if (letter == "W") LevelTone.WARN else LevelTone.ERROR
+      return LineLook(from = m.range.last + 1, lead = "$letter ", level = 0..0, tone = tone)
+    }
+    return LineLook()
+  }
+
+  /** [look] with the level word of what it shows of [text], when there is one. */
+  private fun leveled(text: String, look: LineLook): LineLook {
+    val shown = look.shown(text)
+    val word = LEVEL_WORD.find(shown)?.groups?.get(1) ?: LEVEL_FIELD.find(shown)?.groups?.get(1) ?: return look
+    return look.copy(level = word.range, tone = toneOf(word.value))
+  }
+
+  /** Where [filter] first matches a text, read as a regex when it is one, as [LogLine.filter] reads it; null without a filter. */
+  private fun firstMatch(filter: String): ((String) -> Int?)? {
+    if (filter.isBlank()) return null
+    val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
+    return if (regex != null) { text -> regex.find(text)?.range?.first } else { text -> text.indexOf(filter, ignoreCase = true).takeIf { it >= 0 } }
+  }
+
+  /** The minute of a time as a line shows it (`08:14:03`, `12-09 08:14:03`): all but its seconds. */
+  fun minuteOf(time: String): String = time.dropLast(3)
+
+  private val NONE = Any()
+
+  /** Lines of one source within this many milliseconds of the last line of an error block belong to it: a stack is written at once. */
+  private const val BLOCK_MS = 20L
+
+  /** A timestamp that says a line's time again by this much at most is left out. */
+  private const val REPEAT_MS = 2_000L
+
+  /** An RFC 3339 time with its zone at the start of a line, in square brackets as envoy writes it or bare. */
+  private val STAMP = Regex("""^\[?(\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d{1,9})?(?:Z|[+-]\d\d:?\d\d))]?[ \t]+""")
+
+  private val STAMP_FORMAT: DateTimeFormatter =
+    DateTimeFormatterBuilder()
+      .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+      .optionalStart().appendOffset("+HH:MM", "Z").optionalEnd()
+      .optionalStart().appendOffset("+HHMM", "Z").optionalEnd()
+      .toFormatter()
+
+  /** A klog header: the level letter, the month and day, the time, the thread. */
+  private val KLOG = Regex("""^([IWEF])(\d\d)(\d\d) (\d\d:\d\d:\d\d(?:\.\d{1,9})?)\s+\d+ """)
+
+  private const val LEVELS = "TRACE|TRC|DEBUG|DBG|INFO|INF|WARNING|WARN|WRN|ERROR|ERRO|ERR|FATAL|FATA|FTL|PANIC|PNC|CRITICAL|CRIT"
+
+  /** A level word in capitals at the start of a line, bare or in square brackets. */
+  private val LEVEL_WORD = Regex("""^\[?($LEVELS)\b""")
+
+  /** A `level=` or `lvl=` field anywhere in a line. */
+  private val LEVEL_FIELD = Regex("""\b(?:level|lvl)=["']?((?i:$LEVELS))\b""")
+
+  /** The line that names what was thrown: Python's last line, Java's `Caused by:`. */
+  private val EXCEPTION = Regex("""^(?:Caused by: )?[A-Za-z_][\w.$]*(?:Error|Exception)(?::|$)""")
+}
+
+/** How a level word is drawn. */
+fun toneOf(level: String): LevelTone =
+  when (level.uppercase()) {
+    "TRACE", "TRC", "DEBUG", "DBG", "INFO", "INF", "NOTICE" -> LevelTone.QUIET
+    "WARNING", "WARN", "WRN" -> LevelTone.WARN
+    else -> LevelTone.ERROR
+  }
+
+/**
+ * Places where a row of a line may break, after the punctuation of paths, lists and pipes, so a
+ * long token breaks there rather than inside a number. They are zero-width spaces in the text
+ * drawn only: a selection's copy drops them ([strip]).
+ */
+object LineBreaks {
+  const val MARK = '\u200B'
+
+  private const val AFTER = ",/|&;"
+
+  /** [text] with a break place after each mark of punctuation that is followed by neither a space nor another mark. */
+  fun insert(text: String): String = insert(AnnotatedString(text)).text
+
+  /** [text] with its break places, its styles kept on their characters. */
+  fun insert(text: AnnotatedString): AnnotatedString {
+    val s = text.text
+    var places: MutableList<Int>? = null
+    for (i in 0 until s.length - 1) {
+      if (s[i] in AFTER && !s[i + 1].isWhitespace() && s[i + 1] !in AFTER) (places ?: ArrayList<Int>().also { places = it }) += i + 1
+    }
+    val at = places ?: return text
+    val out = StringBuilder(s.length + at.size)
+    var from = 0
+    for (p in at) {
+      out.append(s, from, p).append(MARK)
+      from = p
+    }
+    out.append(s, from, s.length)
+    // An offset moves by the break places at or before it.
+    fun moved(i: Int): Int {
+      var n = 0
+      while (n < at.size && at[n] <= i) n++
+      return i + n
+    }
+    return AnnotatedString(out.toString(), spanStyles = text.spanStyles.map { AnnotatedString.Range(it.item, moved(it.start), moved(it.end)) })
+  }
+
+  /** Where offset [i] of a text is in [broken], the same text with its break places. */
+  fun at(broken: String, i: Int): Int {
+    var seen = 0
+    for ((j, c) in broken.withIndex()) {
+      if (c == MARK) continue
+      if (seen == i) return j
+      seen++
+    }
+    return broken.length
+  }
+
+  /** [text] without the break places drawn in it. */
+  fun strip(text: String): String = if (MARK in text) text.replace(MARK.toString(), "") else text
+}
+
+/** Whether a run's name goes on its first line: while it leaves the message [NAME_LEAVES] characters, or half the row, whichever is smaller. */
+fun nameInline(rowChars: Int, prefixChars: Int, nameChars: Int): Boolean = rowChars - prefixChars - (nameChars + NAME_GAP) >= minOf(NAME_LEAVES, rowChars / 2)
+
+/** The characters after a name on the first line of its run. */
+const val NAME_GAP = 2
+
+/** What the message keeps at least beside a run's name on a wide row. */
+private const val NAME_LEAVES = 24
+
+/** Whether lines show their full time, where a row holds [FULL_TIME_FROM] characters; else the second, under a rule of the minute. */
+fun fullTime(rowChars: Int): Boolean = rowChars >= FULL_TIME_FROM
+
+/**
+ * A row of this many characters shows the full time on every line: 62 are left to the message,
+ * more than the 48 a phone's second leaves it. About 560 dp at font 1.0: a tablet's pane, a wide
+ * dock, a phone on its side; not a phone held upright at any font.
+ */
+const val FULL_TIME_FROM = 72
+
+/** How many rows a long line shows while folded. */
+const val FOLD_ROWS = 3
+
+/**
+ * Whether a line is folded to [FOLD_ROWS]: when [longer] than that, unless it shows [whole] (an
+ * error line and its block), the reader [opened] it, or, untouched, the filter matches past its
+ * fold: the line is the filter's answer. A tap folds it again.
+ */
+fun folds(opened: Boolean?, longer: Boolean, whole: Boolean, matchPastFold: Boolean): Boolean = longer && !whole && (opened?.not() ?: !matchPastFold)

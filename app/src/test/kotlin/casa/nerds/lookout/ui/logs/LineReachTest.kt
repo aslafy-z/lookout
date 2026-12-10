@@ -69,15 +69,6 @@ class LineReachTest {
   }
 
   @Test
-  fun theMessageTakesWhatTheColumnsLeave() {
-    // 16 dp before the time, 12 dp after each column, no room at the end: the text runs to the edge.
-    assertEquals(412.dp - 16.dp - 56.dp - 12.dp - 96.dp - 12.dp, messageWidth(412.dp, time = 56.dp, tag = 96.dp))
-    assertEquals(412.dp - 16.dp - 56.dp - 12.dp, messageWidth(412.dp, time = 56.dp, tag = null))
-    assertEquals(412.dp - 16.dp, messageWidth(412.dp, time = null, tag = null))
-    assertEquals(0.dp, messageWidth(100.dp, time = 56.dp, tag = 96.dp))
-  }
-
-  @Test
   fun aLineRunsPastItsColumnWhenItsTextIsWiderThanTheColumn() {
     val line = LogLine("06:01:02", "x".repeat(20))
     assertFalse(runsPast(line, charPx = 10f, widthPx = 200f))

@@ -51,17 +51,8 @@ class LineReach {
   }
 }
 
-/** Where the row of a line starts its time, and the room after the time and after the tag. */
+/** Where the row of a line starts its time, after the gutter its bar is drawn in. */
 internal val ROW_START = 16.dp
-internal val COLUMN_GAP = 12.dp
-
-/** The room a row of [pane] width leaves its message after the [time] and [tag] columns it has, when the message runs to the edge. */
-internal fun messageWidth(pane: Dp, time: Dp?, tag: Dp?): Dp {
-  var left = pane - ROW_START
-  if (time != null) left -= time + COLUMN_GAP
-  if (tag != null) left -= tag + COLUMN_GAP
-  return left.coerceAtLeast(0.dp)
-}
 
 /**
  * Whether [line] is about wider than [widthPx], drawn [charPx] a character, its level taking its
@@ -75,14 +66,14 @@ internal fun runsPast(line: LogLine, charPx: Float, widthPx: Float, levelApart: 
 }
 
 /**
- * Whether the time and tag of an unwrapped line stay in place while its message scrolls: only
+ * Whether the time and level of an unwrapped line stay in place while its message scrolls: only
  * while the message keeps [PINNED_MIN_CHARS] characters of [messagePx] at [charPx] a character.
  * Past that (a phone at a large font, a time with its day) they scroll with the message, as in a
  * terminal, or a scroll would show a few characters at a time.
  */
 internal fun pinsColumns(messagePx: Float, charPx: Float): Boolean = charPx > 0f && messagePx >= PINNED_MIN_CHARS * charPx
 
-/** The fewest characters of a message that keep the time and tag of an unwrapped line in place. */
+/** The fewest characters of a message that keep the time and level of an unwrapped line in place. */
 internal const val PINNED_MIN_CHARS = 24
 
 /** How many letters of a level a line shows. */
