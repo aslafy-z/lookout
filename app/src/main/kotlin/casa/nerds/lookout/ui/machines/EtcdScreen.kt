@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import androidx.navigation3.runtime.NavKey
@@ -73,7 +74,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val voters = reading?.members.orEmpty().count { !it.member.isLearner }
   var forfeit by remember { mutableStateOf<TalosOp.ForfeitLeadership?>(null) }
   var forfeitFrom by remember { mutableStateOf("") }
-  var notice by remember { mutableStateOf<String?>(null) }
+  var notice by remember { mutableStateOf<Notice?>(null) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("etcd", selected?.let { clusterName(it) }, onBack, subtitleIsData = true)
@@ -132,7 +133,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   forfeit?.let { op ->
     TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer, _ ->
       forfeit = null
-      if (answer != null) notice = answer
+      answer?.let { notice = it }
     }
   }
 }

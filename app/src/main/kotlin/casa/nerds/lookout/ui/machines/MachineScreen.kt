@@ -55,7 +55,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.DrainOutcome
+import casa.nerds.lookout.data.ActionNotices
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -72,7 +75,7 @@ import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
-import casa.nerds.lookout.text.resolve
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -168,9 +171,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val pods by produceState<List<PodSummary>?>(null, allPods.value, key.name) { value = allPods.value?.let { all -> withContext(Dispatchers.Default) { Fleet.podsOn(key.name, all) } } }
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
-  var notice by remember { mutableStateOf<String?>(null) }
-  // How the last drain ended, for the color of its notice; null for any other notice.
-  var drained by remember { mutableStateOf<DrainOutcome.Kind?>(null) }
+  var notice by remember { mutableStateOf<Notice?>(null) }
+  // The PodDisruptionBudget that holds what the last drain left, which its notice opens.
+  var heldBy by remember { mutableStateOf<Ref?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
@@ -351,17 +354,22 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
               detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
             )
-        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice, failed = drained == DrainOutcome.Kind.FAILED, partial = drained == DrainOutcome.Kind.PARTIAL)
+        // A drain held by a budget is drained again from its sheet, or its budget opened.
+        val fixes =
+          buildMap<Fix, () -> Unit> {
+            if (!readOnly && detail != null) put(Fix.RETRY) { draining = true }
+            heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
+          }
+        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice, fixes = fixes)
       }
     }
   }
-  val done: (String?) -> Unit = { message ->
-    if (message != null) {
-      notice = message
-      drained = null
-      viewModel.refresh()
-    }
+  val told: (Notice, Ref?) -> Unit = { n, budget ->
+    notice = n
+    heldBy = budget
+    viewModel.refresh()
   }
+  val done: (String?) -> Unit = { message -> message?.let { told(ActionNotices.done(raw(it)), null) } }
   if (nodeShell) {
     NodeShellSheet(
       key.name,
@@ -379,11 +387,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (draining) {
     DrainSheet(key.name) { outcome ->
       draining = false
-      // Closed with nothing sent: the last notice stays as it was, with its color.
-      if (outcome != null) {
-        done(outcome.notice.resolve(context.resources))
-        drained = outcome.kind
-      }
+      // Closed with nothing sent: the last notice stays as it was.
+      if (outcome != null) told(outcome.notice, outcome.budget)
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
@@ -406,12 +411,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       key.name,
       guarded = (op is TalosOp.Reboot && !worker) || (op is TalosOp.ServiceRestart && op.service == ETCD),
       drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
-    ) { answer, drainKind ->
+    ) { answer, budget ->
       talosOp = null
-      if (answer != null) {
-        notice = answer
-        drained = drainKind
-      }
+      answer?.let { told(it, budget) }
     }
   }
   if (debugShell) {

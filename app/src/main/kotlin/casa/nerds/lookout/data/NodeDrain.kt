@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.R
@@ -78,11 +79,17 @@ data class DrainState(
   }
 }
 
-/** How a drain ended, and the [notice] that says it on the page it ran from. */
-data class DrainOutcome(val kind: Kind, val notice: Txt) {
+/**
+ * How a drain ended, and the [notice] that says it on the page it ran from; [budget] is the one
+ * PodDisruptionBudget that holds what is left, when the plan named a single one.
+ */
+data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = null) {
   enum class Kind {
     /** Every pod the drain was to evict is off the node. */
     DONE,
+
+    /** What is left on the node a PodDisruptionBudget holds: the cluster turned the rest down, nothing broke. */
+    HELD,
 
     /** Some pods left the node, others are still there. */
     PARTIAL,
@@ -94,14 +101,19 @@ data class DrainOutcome(val kind: Kind, val notice: Txt) {
 
 /**
  * How the drain ended, [said] the failure that stopped its run when one did. Only a drain with
- * every pod off the node is done; the others say how many pods are left and why, held by a
- * PodDisruptionBudget, refused, still stopping or not evicted, and what stopped the run.
+ * every pod off the node is done. One whose pods left are all held by a PodDisruptionBudget
+ * (429) is turned down, not failed: the budget allows no disruption now, and draining again
+ * passes once it allows one. The others say how many pods are left and why, held, refused,
+ * still stopping or not evicted, and what stopped the run.
  */
-fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
+fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false): DrainOutcome {
   val node = plan?.node.orEmpty()
-  if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, txt(R.string.drain_done_notice, node))
-  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned)))
-  val steps = plan?.targets(withBare).orEmpty().map(::step)
+  if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
+  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned))))
+  val targets = plan?.targets(withBare).orEmpty()
+  val left = targets.filter { step(it) != DrainStep.GONE }
+  if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left, rebootNotSent)
+  val steps = targets.map(::step)
   fun count(vararg of: DrainStep) = steps.count { it in of }
   val why =
     listOf(
@@ -114,10 +126,49 @@ fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
       .map { (id, n) -> txt(id, n) }
       .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, raw(it)) }))
       .joined(", ")
-  val left = plural(R.plurals.drain_pods_left, steps.count { it != DrainStep.GONE }, steps.count { it != DrainStep.GONE })
+  val pods = plural(R.plurals.drain_pods_left, left.size, left.size)
   val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
-  return if (moved) DrainOutcome(DrainOutcome.Kind.PARTIAL, txt(R.string.drain_partial_notice, node, left, why))
-  else DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_notice, node, left, why))
+  return if (moved) DrainOutcome(DrainOutcome.Kind.PARTIAL, ActionNotices.partial(txt(R.string.drain_partial_notice, node, pods, why)))
+  else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)))
+}
+
+/**
+ * The turn-down of a drain whose [left] pods are all held by PodDisruptionBudgets: which ones,
+ * and when draining again passes, with the API server's words as the details. A budget is named
+ * by its namespace and name (budgets are namespaced); one no pod's plan names (made since the
+ * plan) is not named. Before a reboot that was [rebootNotSent] it says so, without Retry:
+ * draining alone would not reboot.
+ */
+private fun DrainState.held(node: String, left: List<DrainPod>, rebootNotSent: Boolean): DrainOutcome {
+  val named = left.flatMap { p -> p.budgets.map { Ref("PodDisruptionBudget", p.namespace, it, "policy") } }.distinct()
+  val budget = named.singleOrNull()?.takeIf { left.all { p -> p.budgets.isNotEmpty() } }
+  val count = plural(R.plurals.drain_pods_held, left.size, left.size)
+  val many = budget == null && named.isNotEmpty()
+  val why =
+    when {
+      budget != null -> txt(R.string.drain_held_body_one, node, count, budget.name)
+      named.isEmpty() -> txt(R.string.drain_held_body_unnamed, node, count)
+      // Several may share a name across namespaces.
+      else -> txt(R.string.drain_held_body_many, node, count, named.joinToString { "${it.namespace}/${it.name}" })
+    }
+  val next =
+    when {
+      rebootNotSent -> if (many) R.string.drain_held_reboot_next_many else R.string.drain_held_reboot_next
+      else -> if (many) R.string.drain_held_next_many else R.string.drain_held_next
+    }
+  val notice =
+    Notice(
+      Cause.REJECTED,
+      txt(if (rebootNotSent) R.string.drain_held_reboot else R.string.drain_held),
+      listOf(why, txt(next)).joined(" "),
+      detail = left.firstNotNullOfOrNull { pods[it.uid]?.said }?.let(::raw),
+      tone = Tone.CAUTION,
+      recovery = Recovery.RETRY,
+      scope = Scope.SECTION,
+      source = budget?.let { Source("PodDisruptionBudget/${it.namespace}/${it.name}", raw(it.name)) },
+      fixes = listOfNotNull(Fix.RETRY.takeUnless { rebootNotSent }, Fix.OPEN.takeIf { budget != null }),
+    )
+  return DrainOutcome(DrainOutcome.Kind.HELD, notice, budget)
 }
 
 /**

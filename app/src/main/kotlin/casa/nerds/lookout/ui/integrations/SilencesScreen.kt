@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
@@ -207,7 +209,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ActionBar(
             listOf(PageAction(stringResource(R.string.silence_expire), ActionRole.CHANGE, enabled = !readOnly && !over && alertmanager.isNotEmpty()) { expiring = true }),
             reason = if (over) stringResource(R.string.silence_expired_reason) else if (readOnly) stringResource(R.string.read_only_reason) else null,
-            notice = notice,
+            notice = notice?.let { ActionNotices.done(raw(it)) },
           )
         }
       }

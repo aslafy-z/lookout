@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
@@ -232,8 +234,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
-      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else rescanned?.first?.text(),
-      failed = !cleared && rescanned?.second == true,
+      notice =
+        if (cleared) ActionNotices.done(txt(R.string.cluster_cache_cleared))
+        else rescanned?.let { (summary, failed) -> if (failed) ActionNotices.failed(summary) else ActionNotices.done(summary) },
     )
   }
   if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }

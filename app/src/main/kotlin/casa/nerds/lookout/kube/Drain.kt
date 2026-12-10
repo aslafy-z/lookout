@@ -29,7 +29,8 @@ enum class DrainFate {
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
- * select it and allow no disruption now.
+ * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
+ * disruption may hold it once another pod took it).
  */
 data class DrainPod(
   val namespace: String,
@@ -39,6 +40,7 @@ data class DrainPod(
   val fate: DrainFate,
   val emptyDirs: List<String> = emptyList(),
   val blockedBy: List<String> = emptyList(),
+  val budgets: List<String> = blockedBy,
 )
 
 /** A PodDisruptionBudget as a drain reads it: the pods it selects and the evictions it allows now. */
@@ -177,6 +179,7 @@ object Drain {
             emptyDirs = (pod.at("spec", "volumes") as? JsonArray).orEmpty().filter { it.at("emptyDir") != null }.mapNotNull { it.text("name") },
             // The API server lets a finished pod go whatever its budgets say.
             blockedBy = if (finished) emptyList() else budgets.filter { it.allowed <= 0 && it.selects(namespace, labels) }.map { it.name },
+            budgets = if (finished) emptyList() else budgets.filter { it.selects(namespace, labels) }.map { it.name },
           )
         }
         .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))

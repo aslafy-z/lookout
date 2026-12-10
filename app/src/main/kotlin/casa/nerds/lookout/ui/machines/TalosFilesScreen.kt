@@ -39,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.navigation.LocalReopened
 import casa.nerds.lookout.navigation.TalosFilesKey
@@ -167,7 +169,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
         },
       ),
       reason = transfer.failure ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
-      notice = transfer.notice,
+      notice = transfer.notice?.let { ActionNotices.done(raw(it)) },
     )
   }
   if (goTo) {

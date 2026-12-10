@@ -45,6 +45,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.DrainStep
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
@@ -55,6 +58,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
@@ -86,6 +90,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var started by remember { mutableStateOf(false) }
   var stopped by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
+  var unlocking by remember { mutableStateOf(false) }
   val title = stringResource(R.string.drain_title)
 
   LaunchedEffect(withBare) {
@@ -99,25 +104,38 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   }
 
   val close = { onDone(if (started) state.outcome(withBare, error) else null) }
-  val go = {
+  // [again] are the pods the API server held or refused to ask again, once the unlock is given: an unlock
+  // turned down leaves them as they were, so what held them is still told.
+  val go = { again: List<String> ->
     error = null
     stopped = false
     job =
       scope.launch {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
+          unlocking = true
           val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
+          unlocking = false
+          again.forEach(drain::retry)
           started = true
           drain.run(withBare, proof)
         } catch (e: CancellationException) {
           throw e
+        } catch (e: UnlockException) {
+          // An unlock turned down after a run sent nothing more: the sheet still tells how that run ended.
+          if (!started) error = e.message
         } catch (e: Exception) {
           error = e.message
         } finally {
+          unlocking = false
           job = null
         }
       }
   }
+
+  val outcome = state.outcome(withBare, error)
+  // Once the drain ended held, a notice under the plan says why and retries: the rows keep their budget line.
+  val heldTold = started && !running && !stopped && outcome.kind == DrainOutcome.Kind.HELD
 
   // Once something was sent the sheet closes with its button only: a swipe through the list would hide what was held and what is left.
   val pinned by rememberUpdatedState(running || started)
@@ -139,9 +157,9 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
-          DrainBlock(state, withBare, { withBare = it }, started, running) { uid ->
-            drain.retry(uid)
-            if (!running) go()
+          DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->
+            // A run under way takes it up without another unlock; one waiting for its unlock takes nothing yet.
+            if (!running) go(listOf(uid)) else if (!unlocking) drain.retry(uid)
           }
           if (!started) DrainRequests(state, withBare)
         }
@@ -162,15 +180,21 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
         }
         !started -> {
-          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
+          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         else -> {
-          Text(
-            stringResource(if (state.complete(withBare)) R.string.drain_complete else if (stopped) R.string.drain_stopped else R.string.drain_incomplete),
-            style = MaterialTheme.typography.bodyMedium,
-          )
-          if (waiting) Button(onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
+          // What a budget holds is a turn-down with its reason and when to drain again, not a failure: Retry asks for each held pod again.
+          if (heldTold) {
+            val held = state.plan?.targets(withBare).orEmpty().filter { state.step(it) == DrainStep.BLOCKED }.map { it.uid }
+            NoticeView(outcome.notice.copy(scope = Scope.OPERATION), fixes = mapOf(Fix.RETRY to { go(held) }))
+          } else {
+            Text(
+              stringResource(if (state.complete(withBare)) R.string.drain_complete else if (stopped) R.string.drain_stopped else R.string.drain_incomplete),
+              style = MaterialTheme.typography.bodyMedium,
+            )
+          }
+          if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drain_close)) }
         }
       }
@@ -181,10 +205,11 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
 /**
  * The plan of a drain and, once [started], how far each pod is: the cordon, the pods to evict,
  * the ones without a controller with the choice [withBare] to evict them too, and the ones left
- * on the node. [onRetry] asks again for a pod the API server held or refused.
+ * on the node. [onRetry] asks again for a pod the API server held or refused. With [heldTold],
+ * a notice says what holds the drain: a held pod's row keeps its budget, not the server's words.
  */
 @Composable
-fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Unit, started: Boolean, running: Boolean, onRetry: (String) -> Unit) {
+fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Unit, started: Boolean, running: Boolean, heldTold: Boolean = false, onRetry: (String) -> Unit) {
   val plan = state.plan
   if (plan == null) {
     Reading(stringResource(R.string.drain_reading))
@@ -208,12 +233,12 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
     Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall)
     if (evict.isEmpty()) Text(stringResource(R.string.drain_evict_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    evict.forEach { PodRow(it, state, started, running, onRetry) }
+    evict.forEach { PodRow(it, state, started, running, heldTold, onRetry) }
     if (bare.isNotEmpty()) {
       Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
-      bare.forEach { if (withBare) PodRow(it, state, started, running, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+      bare.forEach { if (withBare) PodRow(it, state, started, running, heldTold, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
       Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
@@ -239,7 +264,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
 
 /** One pod of a drain: its name, what owns it, what is lost with it, what holds it, and how far its eviction is. */
 @Composable
-private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: Boolean, onRetry: (String) -> Unit) {
+private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: Boolean, heldTold: Boolean, onRetry: (String) -> Unit) {
   val check = state.checks[pod.uid]
   val progress = state.pods[pod.uid]
   val step = progress?.step ?: DrainStep.WAITING
@@ -260,11 +285,14 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       // What held it at the time of the plan says nothing of a pod that has left.
-      if (pod.blockedBy.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, pod.blockedBy.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
+      // selects it may be the one (one that allowed a disruption may have given it to another pod).
+      val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
+      if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
         if (check != null && !check.ok) Text(stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else {
+      } else if (!(heldTold && step == DrainStep.BLOCKED)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
             when (step) {
@@ -276,7 +304,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
               DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (step == DrainStep.BLOCKED || step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
           )
           if (step == DrainStep.BLOCKED || step == DrainStep.FAILED) {
