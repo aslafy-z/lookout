@@ -90,6 +90,9 @@ class LastViewTest {
     // Its page reads the release's Secret.
     val text = ViewFile.text(view.copy(stack = listOf(Tabs, HelmReleasesKey, HelmReleaseKey("shop", "web"))), before, savedAt)
     assertEquals(listOf(Tabs, HelmReleasesKey), reopen(text)?.stack)
+    // Search, Now and an object's links open it by its object key, on the same page.
+    val byObject = ViewFile.text(view.copy(stack = listOf(Tabs, deployment, ObjectKey("Release", "shop", "web", "helm.sh"))), before, savedAt)
+    assertEquals(listOf(Tabs, deployment), reopen(byObject)?.stack)
   }
 
   @Test

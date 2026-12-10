@@ -102,7 +102,9 @@ fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Bool
   }
   // Opening the screen is asking to see it: the unlock comes at once, one time. A page reopened
   // after an update waits for a tap: the unlock never comes before the person is back.
-  val reopened = LocalReopened.current
+  // Only the read the page opened on: one the person picks after (a machine of the fleet) asks at once.
+  val opening = remember { key }
+  val reopened = LocalReopened.current && key == opening
   var asked by rememberSaveable(key) { mutableStateOf(reopened) }
   LaunchedEffect(state) {
     if (state.openable && !asked) {

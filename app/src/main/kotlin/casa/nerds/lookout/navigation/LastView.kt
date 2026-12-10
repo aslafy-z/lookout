@@ -205,7 +205,7 @@ object ViewFile {
    * Secret that stores it. The view stops before the first of them.
    */
   fun restorable(key: NavKey): Boolean =
-    key !is ShellKey && key !is VeleroFileKey && key !is HelmReleaseKey && !(key is ObjectKey && key.kind == "Secret" && key.group.isNullOrEmpty())
+    key !is ShellKey && key !is VeleroFileKey && key !is HelmReleaseKey && !(key is ObjectKey && ((key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key) is HelmReleaseKey))
 
   /** The key [key] is written as: the alert list a link opened pushes its alert once read, so it reopens as the plain list. */
   private fun written(key: NavKey): NavKey = if (key is AlertLinkKey) AlertsKey else key
