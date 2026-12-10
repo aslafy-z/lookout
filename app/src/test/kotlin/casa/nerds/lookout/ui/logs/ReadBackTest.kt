@@ -34,7 +34,7 @@ class ReadBackTest {
   private fun pod(server: FakeServer, container: String = "app", source: String? = null): OlderSource {
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
     return OlderSource("$source/$container", mine = { it.marker == null && it.source == source && it.container == container }) { count ->
-      kube.logs("media", source ?: "web-1", container, previous = false, tailLines = count).lineSequence().filter { it.isNotEmpty() }.map { LogLine.parse(it, source, container = container) }.toList()
+      SourceRead(kube.logs("media", source ?: "web-1", container, previous = false, tailLines = count).lineSequence().filter { it.isNotEmpty() }.map { LogLine.parse(it, source, container = container) }.toList())
     }
   }
 
@@ -163,7 +163,7 @@ class ReadBackTest {
       grpc(service.takeLast(asked).joinToString("\n", postfix = "\n"))
     }
     val talos = TalosClient(Grpc("https://talos.test", server.client))
-    val source = OlderSource("talos", mine = { it.marker == null }) { count -> talos.serviceLogs("10.5.0.2", "kubelet", count).map(LogLine::parseService) }
+    val source = OlderSource("talos", mine = { it.marker == null }) { count -> talos.serviceTail("10.5.0.2", "kubelet", count).let { SourceRead(it.lines.map(LogLine::parseService), it.sent) } }
     val shown = service.takeLast(LogOpening.TAIL).map(LogLine::parseService)
     val read = readBack(shown, emptyList(), listOf(source), emptySet(), want = ReadBack.MAX_LINES)
     assertEquals((0 until 800).toList(), numbers(read.lines))
@@ -173,12 +173,66 @@ class ReadBackTest {
     val kernel = (0 until 3_000).map { "kern:    info: [${t0.plusSeconds(it.toLong())}]: line $it" }
     val moved = (0 until 3_000).map { "kern:    info: [${t0.plusSeconds(it.toLong()).plusMillis(400)}]: line $it" }
     var reads = 0
-    val dmesg = OlderSource("talos", mine = { it.marker == null }, drifting = true, whole = true) { reads++; moved.map { LogLine.parseDmesg(it) } }
+    val dmesg = OlderSource("talos", mine = { it.marker == null }, drifting = true, whole = true) { reads++; SourceRead(moved.map { LogLine.parseDmesg(it) }) }
     val kept = kernel.takeLast(LogOpening.MAX_LINES).map { LogLine.parseDmesg(it) }
     val whole = readBack(kept, emptyList(), listOf(dmesg), emptySet(), want = ReadBack.MAX_LINES)
     assertEquals((0 until 3_000).toList(), numbers(whole.lines))
     assertEquals(Older.START, whole.older)
     assertEquals(1, reads)
+  }
+
+  @Test
+  fun blankLinesAServiceWritesDoNotEndItsReadEarly() = runBlocking {
+    // One line in five is blank: the machine counts it in what it sends, the read drops it.
+    val service = (0 until 4_000).map { if (it % 5 == 4) "" else "2026/12/10 08:00:00.${"%06d".format(it)} line $it" }
+    val server = FakeServer("https://talos.test")
+    server.dispatcher = { request ->
+      val asked = Machine.LogsRequest.parseFrom(Grpc.unframe(request.body!!.toByteArray()).single()).tailLines
+      grpc(service.takeLast(asked).joinToString("\n", postfix = "\n"))
+    }
+    val talos = TalosClient(Grpc("https://talos.test", server.client))
+    val opening = talos.serviceTail("10.5.0.2", "kubelet", LogOpening.TAIL)
+    // The opening read was full: the log does not start there.
+    assertEquals(LogOpening.TAIL, opening.sent)
+    assertEquals(LogOpening.TAIL * 4 / 5, opening.lines.size)
+    val source = OlderSource("talos", mine = { it.marker == null }) { count -> talos.serviceTail("10.5.0.2", "kubelet", count).let { SourceRead(it.lines.map(LogLine::parseService), it.sent) } }
+    val page = readBack(opening.lines.map(LogLine::parseService), emptyList(), listOf(source), emptySet(), want = ReadBack.PAGE)
+    assertEquals(Older.MORE, page.older)
+    assertEquals(400 + ReadBack.PAGE, page.lines.size)
+  }
+
+  @Test
+  fun aSourceThatFailsIsLeftWhileTheOthersAreRead() = runBlocking {
+    val log = podLog(3_000)
+    val server = FakeServer()
+    kubelet(server) { log }
+    val gone = FakeServer()
+    gone.dispatcher = { MockResponse.Builder().code(404).body("{\"kind\":\"Status\",\"code\":404}").build() }
+    val shown = LogLine.merge(listOf(parsed(log.takeLast(LogOpening.TAIL), "web-a"), parsed(podLog(10, from = 2_990), "web-b")))
+    val read = readBack(shown, emptyList(), listOf(pod(server, source = "web-a"), pod(gone, source = "web-b")), emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals((0 until 3_000).toList(), numbers(read.lines.filter { it.source == "web-a" }))
+    // What failed may hold older lines: not said to start.
+    assertEquals(Older.MORE, read.older)
+    // Read again with nothing more to give but what fails: the failure is the answer.
+    val failed = runCatching { readBack(read.lines, emptyList(), listOf(pod(server, source = "web-a"), pod(gone, source = "web-b")), read.started, want = ReadBack.PAGE) }
+    assertTrue(failed.isFailure)
+  }
+
+  @Test
+  fun linesThatWaitedAndWereDroppedAreAskedForToo() = runBlocking {
+    // Paused a long time: 2,500 lines came, the newest 2,000 wait, 500 were dropped.
+    val log = podLog(1_000)
+    val shown = parsed(log.takeLast(LogOpening.TAIL))
+    log += podLog(2_500, from = 1_000)
+    val held = parsed(log.takeLast(LogOpening.MAX_LINES))
+    val server = FakeServer()
+    kubelet(server) { log }
+    val state = (0 until 5).fold(LogsUiState(lines = shown, follow = false)) { acc, i -> acc.received(parsed(log.subList(1_000 + i * 500, 1_500 + i * 500)), LogOpening.MAX_LINES) }
+    assertEquals(500, state.dropped)
+    assertEquals(held, state.held)
+    val read = readBack(shown, state.held, listOf(pod(server)), emptySet(), want = ReadBack.MAX_LINES, gap = state.dropped)
+    assertEquals((0 until 1_000).toList(), numbers(read.lines))
+    assertEquals(Older.START, read.older)
   }
 
   @Test

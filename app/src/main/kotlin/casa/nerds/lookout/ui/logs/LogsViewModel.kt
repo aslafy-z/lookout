@@ -316,6 +316,8 @@ data class LogsUiState(
   val older: Older = Older.MORE,
   /** The streams whose oldest line the node gives is shown ([LogStream.key]): nothing older is read of them. */
   val started: Set<String> = emptySet(),
+  /** Lines that waited and were dropped past [held]'s cap: a read back asks for them too, to find the lines shown. */
+  val dropped: Int = 0,
 ) {
   /** The containers read. */
   val read: List<String>
@@ -354,13 +356,14 @@ internal fun LogsUiState.paused(): LogsUiState = copy(follow = false)
  * way or failed is left.
  */
 internal fun LogsUiState.followed(max: Int): LogsUiState {
-  val all = held.fold(lines) { acc, line -> LogLine.insert(acc, line) }
-  return copy(follow = true, lines = all.takeLast(max), held = emptyList()).cut(all.size > max, older == Older.FAILED)
+  // One merge by time, not an insert a line: thousands of lines may wait.
+  val all = if (held.isEmpty()) lines else LogLine.merge(listOf(lines, held))
+  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), dropped = 0).cut(all.size > max, older == Older.FAILED)
 }
 
 /** A batch of live lines: in place while followed, else waiting. It never changes whether the log is followed. */
 internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState {
-  if (!follow) return copy(held = (held + batch).takeLast(max))
+  if (!follow) return copy(held = (held + batch).takeLast(max), dropped = dropped + maxOf(0, held.size + batch.size - max))
   val all = batch.fold(lines) { acc, line -> LogLine.insert(acc, line) }
   return copy(lines = all.takeLast(max)).cut(all.size > max, failed = false)
 }
@@ -542,6 +545,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** How many lines the last read back asked for: a retry asks for them again. */
   private var olderWant = ReadBack.PAGE
 
+  /** The oldest line was asked for while the log was read: it is read back once the lines are in. */
+  private var topAsked = false
+
   init {
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
     viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
@@ -702,13 +708,21 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /**
    * Toward the oldest line: a followed log pauses, and the lines before the oldest one shown are
    * read to the start of what the source gives (the node's for a live log or a previous run, the
-   * store's window for a history), or until the log holds [ReadBack.MAX_LINES].
+   * store's window for a history), or until the log holds [ReadBack.MAX_LINES]. Asked while the
+   * log is read again, it reads back once the lines are in. Whether lines are read for it.
    */
-  fun toOldest() {
+  fun toOldest(): Boolean {
     _state.update { if (it.follow) it.paused() else it }
     val s = _state.value
-    if (s.loading || s.older == Older.START || s.older == Older.CAP) return
-    if (!s.history) return readOlder(ReadBack.MAX_LINES)
+    if (s.loading && !s.history) {
+      topAsked = true
+      return true
+    }
+    if (s.loading || s.older == Older.START || s.older == Older.CAP) return false
+    if (!s.history) {
+      readOlder(ReadBack.MAX_LINES)
+      return true
+    }
     val page = loadJob.takeIf { s.older == Older.LOADING }
     _state.update { it.copy(older = Older.LOADING, error = null) }
     loadJob =
@@ -718,9 +732,16 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         while (true) {
           _state.update { if (it.older == Older.MORE || it.older == Older.LOADING) it.copy(older = Older.LOADING) else it }
           if (_state.value.older != Older.LOADING) break
+          val was = before
           page()
+          // A page that read nothing (no cluster, nothing to ask before) ends the loop.
+          if (_state.value.older == Older.LOADING && before == was) {
+            _state.update { it.copy(older = Older.MORE) }
+            break
+          }
         }
       }
+    return true
   }
 
   /**
@@ -738,8 +759,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     olderJob =
       viewModelScope.launch {
         try {
-          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, sources, s.started, want) }
-          _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false)) else now.copy(lines = read.lines, older = read.older, started = read.started) }
+          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, sources, s.started, want, gap = s.dropped) }
+          // A pod that joined meanwhile is read from its start: it stays started.
+          _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false)) else now.copy(lines = read.lines, older = read.older, started = read.started + (now.started - s.started)) }
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -753,7 +775,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val pod = stream.pod.takeIf { tagged }
     return OlderSource(stream.key, mine = { it.marker == null && it.source == pod && it.container == stream.container }) { count ->
       val text = readRunLog(previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, stream.pod, stream.container, previous, count) } }
-      withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod, container = stream.container) }.toList() }
+      SourceRead(withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod, container = stream.container) }.toList() })
     }
   }
 
@@ -827,8 +849,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       _state.update { it.paused() }
       return
     }
-    // Following again keeps the newest lines: a read back on its way is left.
+    // Following again keeps the newest lines: a read back on its way, or asked for, is left.
     olderJob?.cancel()
+    topAsked = false
     _state.update { it.followed(MAX_LINES) }
     tail.reopen(all = false)
   }
@@ -861,7 +884,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     // Its lines and chip stay with their color; the row and the count of pods say what streams now. Its
     // other streams that are down (a container that exited) will not hear of the deletion: they go too.
     val gone = tail.states.value.filter { (k, state) -> k == source || LogStream.of(k).pod == stream.pod && state != TailState.Live }.keys
-    readStreams = readStreams.filter { it.key !in gone }
+    // Every stream of a pod deleted, followed or not (an init container read whole): the kubelet has none of them now.
+    readStreams = readStreams.filter { it.pod != stream.pod }
     for (k in gone) {
       tail.remove(k)
       starts.remove(k)
@@ -1023,7 +1047,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val read = streams.zip(results).filter { it.second.isSuccess }
         val started = read.filter { (_, r) -> r.getOrThrow().size < tailLines }.mapTo(HashSet()) { it.first.key }
         readStreams = read.map { it.first }
-        _state.update { it.copy(lines = merged, held = emptyList(), loading = false, started = started, older = if (readStreams.all { s -> s.key in started }) Older.START else Older.MORE) }
+        _state.update { it.copy(lines = merged, held = emptyList(), dropped = 0, loading = false, started = started, older = if (readStreams.all { s -> s.key in started }) Older.START else Older.MORE) }
+        if (topAsked) {
+          topAsked = false
+          if (!_state.value.follow && _state.value.older == Older.MORE) readOlder(ReadBack.MAX_LINES)
+        }
         // A previous run has nothing more to come; the current one streams, paused or not.
         if (!s.previous) {
           tail.start(plan.followed.map { it.key })

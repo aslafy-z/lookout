@@ -24,6 +24,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,18 +119,28 @@ fun logSelector(place: LogPlace, pods: Int, containers: Int, alone: Boolean = fa
  * history) where there is another run or a log store, or while the log is not live; in the menu
  * ([clockInMenu]) from a font scale of [CLOCK_IN_MENU_FROM], so the filter keeps its width; Pause
  * on a log that follows, Follow once it is paused; on one that does not (a previous run, a
- * history, a file), the square to its [newest] line while the reader is [away] from it. Every log
- * has "Oldest line" at the end of its menu.
+ * history, a file) and has [lines], the square to its [newest] line, always there so the bar does
+ * not move as the lines scroll. Every log has "Oldest line" at the end of its menu.
  */
 data class LogTools(val clock: Boolean, val clockInMenu: Boolean, val pause: Boolean, val newest: Boolean = false)
 
-fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false, away: Boolean = false): LogTools {
+fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false, lines: Boolean = false): LogTools {
   val clock = store || previous || !live
-  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows, newest = !follows && away)
+  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows, newest = !follows && lines)
 }
 
-/** The count Follow says of the lines that wait: [count] of them, or [count] and [more] once as many wait as a log keeps. */
-data class WaitCount(val count: Int, val more: Boolean)
+/**
+ * The count Follow says of the lines that wait: [count] of them, or [count] and [more] once as many
+ * wait as a log keeps; [shown] is what the button draws, at most [ERRORS_SHORT_MAX] and more, as
+ * the errors chip, so it keeps its width; a screen reader hears [count].
+ */
+data class WaitCount(val count: Int, val more: Boolean) {
+  val shown: Int
+    get() = minOf(count, ERRORS_SHORT_MAX)
+
+  val shownMore: Boolean
+    get() = more || count > ERRORS_SHORT_MAX
+}
 
 /** How Follow counts [held] lines waiting, [max] kept at most (the oldest go past it): none without one. */
 fun waitCount(held: Int, max: Int = LogOpening.MAX_LINES): WaitCount? = if (held <= 0) null else WaitCount(minOf(held, max), held >= max)
@@ -238,7 +249,7 @@ private val CHIP_ICON = 20.dp
  * live, the one loud control of the bar, as the way back. [dot] says there is a run before to read.
  */
 @Composable
-fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, dot: Boolean = false, state: String? = null) {
+fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, dot: Boolean = false, state: String? = null, enabled: Boolean = true) {
   // The squares keep the action bar's 24 dp icon, as its menu does.
   val icon =
     @Composable {
@@ -248,30 +259,34 @@ fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifi
     contentDescription = description
     if (state != null) stateDescription = state
   }
-  if (on) FilledIconButton(onClick = onClick, modifier = modifier.then(described), shape = Corners.inset) { icon() }
-  else FilledTonalIconButton(onClick = onClick, modifier = modifier.then(described), shape = Corners.inset) { icon() }
+  if (on) FilledIconButton(onClick = onClick, modifier = modifier.then(described), enabled = enabled, shape = Corners.inset) { icon() }
+  else FilledTonalIconButton(onClick = onClick, modifier = modifier.then(described), enabled = enabled, shape = Corners.inset) { icon() }
 }
 
 /**
  * Follow, on a live log that is paused: the one loud control of the bar, filled with the accent,
- * its arrow then the count of the lines that wait ("↓ 42", "↓ 2,000+"), as wide as it is and
- * [BAR_HEIGHT] high at any font scale, read out as "Follow, 42 new lines". With no line waiting,
+ * its arrow then the count of the lines that wait ("↓ 42", "↓ 999+" past it), as wide as it is and
+ * [BAR_HEIGHT] high at any font scale, read out as "Follow, 42 new lines" ("2,000+" once as many
+ * wait as a log keeps). With no line waiting,
  * the square alone.
  */
 @Composable
 fun FollowButton(held: Int, onClick: () -> Unit) {
   val count = waitCount(held) ?: return BarButton(painterResource(R.drawable.ic_follow), stringResource(R.string.logs_follow), onClick, on = true)
-  val words = if (count.more) stringResource(R.string.logs_waiting_many, count.count) else stringResource(R.string.logs_waiting, count.count)
-  val described = pluralStringResource(R.plurals.logs_follow_waiting, count.count, words)
+  val words = if (count.shownMore) stringResource(R.string.logs_waiting_many, count.shown) else stringResource(R.string.logs_waiting, count.shown)
+  val heard = if (count.more) stringResource(R.string.logs_waiting_many, count.count) else stringResource(R.string.logs_waiting, count.count)
+  val described = pluralStringResource(R.plurals.logs_follow_waiting, count.count, heard)
   Button(
     onClick = onClick,
     modifier = Modifier.height(BAR_HEIGHT).widthIn(min = BAR_HEIGHT).semantics { contentDescription = described },
     // The height is the bar's: no padding over or under the count, which keeps one line at a large font.
     contentPadding = PaddingValues(horizontal = 12.dp),
   ) {
-    Icon(painterResource(R.drawable.ic_follow), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
+    // The square's arrow, at its size: the button is Follow grown by its count.
+    Icon(painterResource(R.drawable.ic_follow), contentDescription = null)
     Spacer(Modifier.width(8.dp))
-    Text(words, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
+    // Figures of one width: the button does not move a little at each count.
+    Text(words, maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), modifier = Modifier.clearAndSetSemantics {})
   }
 }
 

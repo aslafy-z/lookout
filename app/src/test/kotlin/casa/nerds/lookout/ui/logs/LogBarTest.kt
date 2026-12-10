@@ -76,15 +76,15 @@ class LogBarTest {
   }
 
   @Test
-  fun aLogThatIsNotFollowedHasTheWayToItsNewestLineWhileAwayFromIt() {
+  fun aLogThatIsNotFollowedHasTheWayToItsNewestLine() {
     // A live pod's log or a Talos log: Pause, then Follow; no other square.
-    assertFalse(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f, away = true).newest)
-    // A previous run, a history, a file: the square once the reader is away from the newest line.
-    val previous = logTools(store = false, previous = true, live = false, follows = false, fontScale = 1f, away = true)
+    assertFalse(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f, lines = true).newest)
+    // A previous run, a history, a file: the square, there while it has lines so the bar does not move as they scroll.
+    val previous = logTools(store = false, previous = true, live = false, follows = false, fontScale = 1f, lines = true)
     assertTrue(previous.newest)
     assertFalse(previous.pause)
-    assertTrue(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, away = true).newest)
-    assertFalse(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, away = false).newest)
+    assertTrue(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = true).newest)
+    assertFalse(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = false).newest)
   }
 
   @Test
@@ -94,5 +94,9 @@ class LogBarTest {
     // Waiting lines are kept as a log's are: past them the oldest go, and the count says so.
     assertEquals(WaitCount(LogOpening.MAX_LINES, more = true), waitCount(LogOpening.MAX_LINES))
     assertEquals(WaitCount(LogOpening.MAX_LINES, more = true), waitCount(LogOpening.MAX_LINES + 5))
+    // The button draws 999+ at most, as the errors chip, and a screen reader hears the count.
+    assertEquals(999, waitCount(1_500)!!.shown)
+    assertTrue(waitCount(1_500)!!.shownMore)
+    assertFalse(waitCount(999)!!.shownMore)
   }
 }
