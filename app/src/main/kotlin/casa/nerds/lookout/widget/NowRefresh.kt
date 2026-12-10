@@ -67,10 +67,10 @@ object NowRefresh {
   }
 
   /** Reads [cluster] and saves its Now snapshot; what stopped it, or null when it worked. */
-  suspend fun read(app: LookoutApplication, cluster: StoredCluster): ReadTrouble? {
+  suspend fun read(app: LookoutApplication, cluster: StoredCluster): FailureKind? {
     val session = runCatching { app.oidcSession(cluster) }.getOrNull()
     // A sign-in needs the person: nothing is sent until they sign in, in the app.
-    if (session?.status?.value?.needsSignIn() == true) return ReadTrouble.SIGN_IN
+    if (session?.status?.value?.needsSignIn() == true) return FailureKind.SIGN_IN
     return try {
       withTimeout(READ_TIMEOUT) {
         val previous = app.nowSnapshots.read(cluster.key)
@@ -79,12 +79,12 @@ object NowRefresh {
       }
       null
     } catch (e: TimeoutCancellationException) {
-      ReadTrouble.UNREACHABLE
+      FailureKind.NO_ANSWER
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       // The kind Now gives the same failure.
-      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.of(app.data(cluster).failure(e).kind)
+      if (session?.status?.value?.needsSignIn() == true) FailureKind.SIGN_IN else app.data(cluster).failure(e).kind
     }
   }
 

@@ -155,9 +155,9 @@ data class Notice(
           }
       }
 
-  /** A fact, or a result the person expects, that asks nothing: it may open what it names, nothing more. */
+  /** A fact, or a result the person expects, that asks nothing: it may open what it names (the thing, or the access), nothing more. */
   val informational: Boolean
-    get() = parts.isEmpty() && recovery == Recovery.NONE && tone <= Tone.POSITIVE && fixes.all { it == Fix.OPEN }
+    get() = parts.isEmpty() && recovery == Recovery.NONE && tone <= Tone.POSITIVE && fixes.all { it == Fix.OPEN || it == Fix.SEE_ACCESS }
 
   /**
    * The footprint, which follows from what the notice stands for and never from the caller: a

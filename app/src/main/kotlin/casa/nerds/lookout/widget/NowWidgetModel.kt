@@ -2,6 +2,9 @@ package casa.nerds.lookout.widget
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.kube.Attention
@@ -46,8 +49,12 @@ data class ClusterReport(
   val failing: Int,
   val items: List<WidgetItem>,
   val summary: NowSummary?,
-  val trouble: ReadTrouble? = null,
-)
+  val trouble: FailureKind? = null,
+) {
+  /** Why the cluster was not read, as Now tells it: its title and tone. */
+  val notice: Notice?
+    get() = trouble?.toNotice()
+}
 
 /** What a widget shows. */
 sealed interface NowWidgetModel {
@@ -109,7 +116,7 @@ object NowWidgetModels {
     namesHidden: Boolean,
     now: Long,
     stored: List<StoredCluster> = listOf(cluster),
-    trouble: ReadTrouble? = null,
+    trouble: FailureKind? = null,
     tagged: Boolean = false,
     name: String = cluster.context,
   ): ClusterReport {

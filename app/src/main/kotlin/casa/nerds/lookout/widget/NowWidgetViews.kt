@@ -11,9 +11,13 @@ import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.DrawableRes
 import androidx.annotation.LayoutRes
+import androidx.annotation.StringRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -94,15 +98,23 @@ object NowWidgetViews {
     views.setTextViewText(R.id.widget_cluster, single?.cluster ?: res.getQuantityString(R.plurals.widget_clusters, model.clusters.size, model.clusters.size))
     views.open(context, android.R.id.background, model.link)
     val savedAt = model.savedAt
-    if (savedAt == null) views.setViewVisibility(R.id.widget_age, View.GONE) else views.setTextViewText(R.id.widget_age, res.getString(asOfText(single?.trouble), asOf(savedAt)))
+    if (savedAt == null) views.setViewVisibility(R.id.widget_age, View.GONE)
+    else {
+      // Content kept from before a read that failed carries the stale glyph of Now's strip, in the tone of the cause.
+      val title = single?.notice?.title?.resolve(res)
+      views.setTextViewText(R.id.widget_age, if (title != null) res.getString(R.string.widget_as_of_trouble, asOf(savedAt), title) else res.getString(R.string.widget_as_of, asOf(savedAt)))
+      val stale = model.clusters.filter { it.savedAt != null }.mapNotNull { it.notice?.tone }.maxOrNull()
+      views.setTextViewCompoundDrawablesRelative(R.id.widget_age, stale?.let(::staleGlyph) ?: 0, 0, 0, 0)
+    }
     // Several clusters say each one's count, or why it was not read, under the headline.
     if (single == null) {
       views.setViewVisibility(R.id.widget_per_cluster, View.VISIBLE)
       views.setTextViewText(R.id.widget_per_cluster, model.clusters.joinToString(" · ") { clusterLine(res, it) })
     }
     if (!model.read) {
-      views.setTextViewText(R.id.widget_headline, res.getString(R.string.widget_not_read))
-      single?.trouble?.let { views.caption(res.getString(neverText(it))) }
+      val trouble = single?.trouble
+      views.setTextViewText(R.id.widget_headline, res.getString(if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
+      trouble?.let { views.caption(res.getString(neverText(it))) }
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
@@ -130,46 +142,29 @@ object NowWidgetViews {
     }
   }
 
-  /** The age of what a widget shows, with why its one cluster was not read since. */
-  private fun asOfText(trouble: ReadTrouble?): Int =
-    when (trouble) {
-      null -> R.string.widget_as_of
-      ReadTrouble.UNREACHABLE -> R.string.widget_as_of_unreachable
-      ReadTrouble.SIGN_IN -> R.string.widget_as_of_sign_in
-      ReadTrouble.OFFLINE -> R.string.widget_as_of_offline
-      ReadTrouble.CREDENTIALS -> R.string.widget_as_of_credentials
-      ReadTrouble.CERTIFICATE -> R.string.widget_as_of_certificate
-      ReadTrouble.FORBIDDEN -> R.string.widget_as_of_forbidden
+  /** The glyph beside the age of content kept from before a read that failed: Now's stale icon in the tone of the cause. */
+  @DrawableRes
+  internal fun staleGlyph(tone: Tone): Int =
+    when (tone) {
+      Tone.CRITICAL -> R.drawable.widget_stale_critical
+      Tone.CAUTION -> R.drawable.widget_stale_caution
+      Tone.NEUTRAL, Tone.POSITIVE -> R.drawable.widget_stale_neutral
     }
 
-  /** Why the one cluster of a widget was never read, as the caption under "not read". */
-  private fun neverText(trouble: ReadTrouble): Int =
+  /** Why the one cluster of a widget was never read, as the caption under "Cluster not read": the next step of its kind. */
+  @StringRes
+  private fun neverText(trouble: FailureKind): Int =
     when (trouble) {
-      ReadTrouble.UNREACHABLE -> R.string.widget_never_unreachable
-      ReadTrouble.SIGN_IN -> R.string.widget_never_sign_in
-      ReadTrouble.OFFLINE -> R.string.read_offline
-      ReadTrouble.CREDENTIALS -> R.string.widget_never_credentials
-      ReadTrouble.CERTIFICATE -> R.string.widget_never_certificate
-      ReadTrouble.FORBIDDEN -> R.string.read_forbidden
+      // Also nobody signed in yet, before any read: the cluster refused nothing.
+      FailureKind.SIGN_IN -> R.string.widget_never_sign_in
+      else -> trouble.sentence ?: R.string.widget_never_other
     }
 
   /** One cluster of several: its count, or why it was not read. */
-  private fun clusterLine(res: Resources, c: ClusterReport): String =
-    when {
-      c.trouble != null -> res.getString(clusterTroubleText(c.trouble), c.cluster)
-      c.savedAt == null -> res.getString(R.string.widget_cluster_not_read, c.cluster)
-      else -> res.getString(R.string.widget_cluster_count, c.cluster, c.count)
-    }
-
-  private fun clusterTroubleText(trouble: ReadTrouble): Int =
-    when (trouble) {
-      ReadTrouble.UNREACHABLE -> R.string.widget_cluster_unreachable
-      ReadTrouble.SIGN_IN -> R.string.widget_cluster_sign_in
-      ReadTrouble.OFFLINE -> R.string.widget_cluster_offline
-      ReadTrouble.CREDENTIALS -> R.string.widget_cluster_credentials
-      ReadTrouble.CERTIFICATE -> R.string.widget_cluster_certificate
-      ReadTrouble.FORBIDDEN -> R.string.widget_cluster_forbidden
-    }
+  private fun clusterLine(res: Resources, c: ClusterReport): String {
+    c.notice?.let { return res.getString(R.string.widget_cluster_trouble, c.cluster, it.title.resolve(res)) }
+    return if (c.savedAt == null) res.getString(R.string.widget_cluster_not_read, c.cluster) else res.getString(R.string.widget_cluster_count, c.cluster, c.count)
+  }
 
   /** One tile per cluster, the first three: what needs a person there, under its name. */
   private fun clusterTiles(res: Resources, views: RemoteViews, clusters: List<ClusterReport>) {
