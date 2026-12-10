@@ -83,7 +83,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -364,7 +363,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
 private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
-  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, color = scheme.onSurface)
+  val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = scheme.onSurface)
   val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
   val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
   val numbers = remember(count) { (1..count).joinToString("\n") }
