@@ -310,8 +310,9 @@ fun LogPane(
           // A reader who scrolls meanwhile has moved on from that line.
           if (list.isScrollInProgress) return@collect
           if (keepFoot(list.layoutInfo.visibleItemsInfo, key, foot) == null) {
-            val at = v.rows[key] ?: return@collect
-            list.scrollToItem(tailRows + v.shown.lastIndex - at)
+            val laid = viewNow
+            val at = laid.rows[key] ?: return@collect
+            list.scrollToItem(tailRows + laid.shown.lastIndex - at)
             withFrameNanos {}
           }
           keepFoot(list.layoutInfo.visibleItemsInfo, key, foot)?.let { if (it != 0f) list.scrollBy(it) }
