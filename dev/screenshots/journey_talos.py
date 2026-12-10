@@ -153,6 +153,14 @@ def record(theme, pin):
     wait("3 members", "quorum 2")
     shots["etcd"] = still()
     shots["on_now"] = exact("Now")
+    # Now can stay on "Checking…" after the restart; a pull reads the cluster again.
+    for _ in range(3):
+        end = time.time() + 30
+        while time.time() < end and not any(seen == "Nothing needs you" for seen, _ in texts()):
+            time.sleep(1)
+        if any(seen == "Nothing needs you" for seen, _ in texts()):
+            break
+        adb("shell", "input", "swipe", str(width // 4), "500", str(width // 4), "1200", "300")
     wait(IN_USE, "Nothing needs you")
     shots["after"] = still()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
