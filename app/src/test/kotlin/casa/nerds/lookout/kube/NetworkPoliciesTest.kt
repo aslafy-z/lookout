@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailedException
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,11 +182,14 @@ class NetworkPoliciesTest {
   fun podsThatCannotBeReadAreAFailedReadNotAnEmptyList() {
     val refused = KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in the namespace \"shop\"")
     val page = NetworkPolicyPages.page(k8s("api"), Result.failure(refused), namespaces)
-    // Told as the read that failed, in its kind's words, never as a list that holds no pod.
+    // Told as the read that failed, never as a list that holds no pod; refused, in the words other pages give their pods (it reaches other namespaces: the pods of the cluster are read).
     assertEquals(FailureKind.FORBIDDEN, page.failed?.kind)
+    assertEquals("These credentials may not list the pods of the cluster.", page.failed?.sentence?.en())
     assertNull(page.empty)
-    assertTrue(page.entries.isEmpty())
     assertTrue(page.en().stats.none { it.label == "pods selected" })
+    // A failure the view model already put in its kind is kept as it is.
+    val timedOut = ReadFailure.of(java.net.SocketTimeoutException("timeout"))
+    assertSame(timedOut, NetworkPolicyPages.page(k8s("api"), Result.failure(ReadFailedException(timedOut)), namespaces).failed)
     // Read, a list with no pod is empty.
     assertNull(NetworkPolicyPages.page(k8s("api"), Result.success(emptyList()), namespaces).failed)
   }

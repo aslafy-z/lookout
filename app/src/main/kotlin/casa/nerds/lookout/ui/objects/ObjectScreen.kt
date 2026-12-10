@@ -142,6 +142,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
@@ -579,10 +580,14 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
-      // What the list is read from could not be read: a failed read of the section, never an empty list.
+      // What the list is read from could not be read: a failed read of the section, never an empty list. Credentials
+      // that may not read it are a gray fact with See access, as the pods of other pages tell it.
       val failed = page.failed
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry) }
+      item(key = "entries-failed") {
+        if (failed.kind == FailureKind.FORBIDDEN) NoticeView(failed.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null))
+        else ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry)
+      }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }

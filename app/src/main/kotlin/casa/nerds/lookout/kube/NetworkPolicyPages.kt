@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -142,8 +143,18 @@ object NetworkPolicyPages {
       search = search(policy),
       lists = lists,
       empty = txt(R.string.netpol_selects_no_pod).takeIf { read.isSuccess },
-      failed = read.exceptionOrNull()?.let(ReadFailure::of),
+      failed = read.exceptionOrNull()?.let { refusal(policy, ReadFailure.of(it)) },
     )
+  }
+
+  /**
+   * [failure], the read of the pods of [policy]'s page, worded as the object pages word pods the
+   * credentials may not list (`object_pods_not_allowed`), the namespace or the cluster as it read.
+   */
+  private fun refusal(policy: Policy, failure: ReadFailure): ReadFailure {
+    if (failure.kind != FailureKind.FORBIDDEN) return failure
+    val namespace = policy.namespace?.takeIf { !needsAllPods(policy) }
+    return failure.copy(sentence = if (namespace != null) txt(R.string.object_pods_not_allowed, namespace) else txt(R.string.netpol_pods_not_allowed_cluster))
   }
 
   /** What [policy] makes of incoming and outgoing traffic, in a few words. */
