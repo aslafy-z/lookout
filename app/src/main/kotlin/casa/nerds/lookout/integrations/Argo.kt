@@ -282,6 +282,8 @@ object Argo {
    * summary no pod runs, without one. A pod is the app's when it, or what owns it, is one of the
    * app's resources: a ReplicaSet of its Deployment or Rollout, a Job of its CronJob. An image
    * is named as the pod's spec writes it, as the summary does, not as the runtime expands it.
+   * A pod that ended (a Job's, an evicted one) tells a digest only for an image no live pod
+   * runs, and an image the manifest pins keeps its own digest whatever a node reports.
    */
   fun images(app: ArgoApp, pods: List<KubePod>): List<ArgoImage> {
     val managed = app.status.resources.mapTo(HashSet()) { Triple(it.namespace.orEmpty(), it.kind, it.name) }
@@ -298,12 +300,19 @@ object Argo {
         }
         .flatMap { pod ->
           val written = (pod.spec.initContainers + pod.spec.containers).associate { it.name to it.image }
-          (pod.status.initContainerStatuses + pod.status.containerStatuses).mapNotNull { s -> (written[s.name] ?: s.image).takeIf { it.isNotEmpty() }?.let { ArgoImage(it, digest(s.imageID)) } }
+          val ended = pod.status.phase == "Succeeded" || pod.status.phase == "Failed"
+          (pod.status.initContainerStatuses + pod.status.containerStatuses).mapNotNull { s ->
+            (written[s.name] ?: s.image).takeIf { it.isNotEmpty() }?.let { ArgoImage(it, if ('@' in it) null else digest(s.imageID)) to ended }
+          }
         }
-    val pinned = ran.filter { it.digest != null }
-    val named = pinned.mapTo(HashSet()) { it.image }
+        .let { all ->
+          val live = all.filter { (i, ended) -> !ended && i.digest != null }.mapTo(HashSet()) { it.first.image }
+          all.filterNot { (i, ended) -> ended && i.image in live }.map { it.first }
+        }
+    val known = ran.filter { it.digest != null }
+    val named = known.mapTo(HashSet()) { it.image }
     val bare = (app.status.summary.images + ran.map { it.image }).filter { it !in named }.map { ArgoImage(it, null) }
-    return (pinned + bare).distinct().sortedWith(compareBy<ArgoImage> { it.image }.thenBy { it.digest.orEmpty() })
+    return (known + bare).distinct().sortedWith(compareBy<ArgoImage> { it.image }.thenBy { it.digest.orEmpty() })
   }
 
   /**

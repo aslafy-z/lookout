@@ -389,12 +389,12 @@ class ArgoTest {
 
   private fun digestOf(c: Char) = "sha256:" + c.toString().repeat(64)
 
-  private fun pod(name: String, owner: String, ownerName: String, image: String, imageID: String, namespace: String = "shop", ran: String = image) =
+  private fun pod(name: String, owner: String, ownerName: String, image: String, imageID: String, namespace: String = "shop", ran: String = image, phase: String = "Running") =
     json.decodeFromString(
       casa.nerds.lookout.kube.KubePod.serializer(),
       """{"metadata":{"name":"$name","namespace":"$namespace","ownerReferences":[{"kind":"$owner","name":"$ownerName"}]},
       "spec":{"containers":[{"name":"main","image":"$image"}]},
-      "status":{"containerStatuses":[{"name":"main","image":"$ran","imageID":"$imageID"}]}}""",
+      "status":{"phase":"$phase","containerStatuses":[{"name":"main","image":"$ran","imageID":"$imageID"}]}}""",
     )
 
   private val running =
@@ -435,6 +435,34 @@ class ArgoTest {
       Argo.images(running, pods).map { it.reference },
     )
     assertEquals(listOf("ghcr.io/acme/worker:2.0", "nginx:1.25", "postgres:17"), Argo.images(running, emptyList()).map { it.reference })
+  }
+
+  @Test
+  fun anImageTheManifestPinsShowsOnceWhateverItsNodesReport() {
+    val pinned = "ghcr.io/acme/worker@${digestOf('f')}"
+    val pods =
+      listOf(
+        // A node that also pulled the image by its tag reports the digest of its index.
+        pod("worker-55dbdbbf89-lm2zp", "ReplicaSet", "worker-55dbdbbf89", pinned, "ghcr.io/acme/worker@${digestOf('f')}"),
+        pod("worker-55dbdbbf89-q9bg6", "ReplicaSet", "worker-55dbdbbf89", pinned, "ghcr.io/acme/worker@${digestOf('0')}"),
+      )
+    assertEquals(listOf(ArgoImage(pinned, null)), Argo.images(running, pods).filter { it.image == pinned })
+  }
+
+  @Test
+  fun aPodThatEndedTellsADigestOnlyForAnImageNoLivePodRuns() {
+    val pods =
+      listOf(
+        pod("web-6f4cf88dd8-hlnsb", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}"),
+        // Evicted before the tag moved.
+        pod("web-6f4cf88dd8-x2x2x", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('9')}", phase = "Failed"),
+        // The only pods of the CronJob's image are of Jobs that ended.
+        pod("backup-29944351-hb2dr", "Job", "backup-29944351", "ghcr.io/restic/restic:0.18.1", "ghcr.io/restic/restic@${digestOf('d')}", phase = "Succeeded"),
+      )
+    assertEquals(
+      listOf("ghcr.io/acme/worker:2.0", "ghcr.io/restic/restic:0.18.1@${digestOf('d')}", "nginx:1.25@${digestOf('a')}", "postgres:17"),
+      Argo.images(running, pods).map { it.reference },
+    )
   }
 
   @Test

@@ -74,8 +74,11 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.kube.KubeApiException
-import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.ui.objects.WorkloadPods
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
 
@@ -107,7 +110,12 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val podNamespaces = Argo.podNamespaces(a)
   val pods =
     if (podNamespaces.isEmpty()) null
-    else rememberRead("argo-pods|${podNamespaces.joinToString(",")}") { podNamespaces.flatMap { podsOrNone(kube(), it) } }?.let { it.collectOnPage().value.value }
+    else
+      rememberRead("argo-pods|${podNamespaces.joinToString(",")}", poll = ClusterData.WORKLOAD_POLL) {
+          // A namespace whose pods cannot be read leaves its images without digests; the others keep theirs.
+          coroutineScope { podNamespaces.map { ns -> async { WorkloadPods.readOrNone { kube().listPods(ns).items }.pods.orEmpty() } }.awaitAll().flatten() }
+        }
+        ?.let { it.collectOnPage().value.value }
   val images = remember(a, pods) { Argo.images(a, pods.orEmpty()) }
   val now = Instant.now()
   val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
@@ -144,7 +152,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
       if (images.isNotEmpty()) {
         item(key = "argo-images") { SectionTitle(stringResource(R.string.argo_images, images.size)) }
-        itemsIndexed(images, key = { _, i -> "argo-i-${i.reference}" }) { _, i -> ImageRow(i) }
+        itemsIndexed(images, key = { _, i -> "argo-i-${i.image}|${i.digest}" }) { _, i -> ImageRow(i) }
       }
       a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
       // While a sync runs its results so far are the block's; they are listed here once it ended.
@@ -314,14 +322,6 @@ private fun ImageRow(i: ArgoImage) {
     CopyButton(stringResource(R.string.argo_image)) { i.reference }
   }
 }
-
-/** The pods of [namespace], none when the credentials may not list them: the images then show without their digests. */
-private suspend fun podsOrNone(kube: KubeClient, namespace: String) =
-  try {
-    kube.listPods(namespace).items
-  } catch (e: KubeApiException) {
-    if (e.code == 403) emptyList() else throw e
-  }
 
 /** What the last sync did to one object; a tap opens the object. */
 @Composable
