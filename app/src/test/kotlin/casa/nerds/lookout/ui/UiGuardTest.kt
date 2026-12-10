@@ -75,8 +75,11 @@ class UiScan(private val sources: Map<String, String>) {
       SPACER_GAP.findAll(args).filter { it.groupValues[2].toDouble() !in SCALE }.forEach { add(at + it.range.first, UiRule.SPACING, it.value) }
     }
     val iconSizes = if (file == NOTICE) ICON_SIZES + NOTICE_ICON else ICON_SIZES
+    // An IconButton sizes its icon itself; a chevron anywhere else names its size, or it draws at 24 dp in a row.
+    val iconButtons = calls(code, ICON_BUTTON).map { (at, args) -> at..withLambda(code, at + args.length) }
     for ((at, args) in calls(code, ICON)) {
       ICON_SIZE.findAll(args).filter { it.groupValues[1].toDouble() !in iconSizes }.forEach { add(at + it.range.first, UiRule.ICON_SIZE, it.value) }
+      if (CHEVRON in args && !SIZE.containsMatchIn(args) && iconButtons.none { at in it }) add(at, UiRule.ICON_SIZE, "a chevron with no size")
     }
     return found.sortedBy { it.line }
   }
@@ -94,6 +97,21 @@ class UiScan(private val sources: Map<String, String>) {
       }
       null
     }.toList()
+
+  /** Where the trailing lambda that follows the closing parenthesis at [close] ends, or [close] when none follows. */
+  private fun withLambda(code: String, close: Int): Int {
+    var i = close + 1
+    while (i < code.length && code[i].isWhitespace()) i++
+    if (i >= code.length || code[i] != '{') return close
+    var depth = 0
+    for (j in i until code.length) {
+      when (code[j]) {
+        '{' -> depth++
+        '}' -> if (--depth == 0) return j
+      }
+    }
+    return code.length
+  }
 
   /** [args] with what is inside its own parentheses blanked: the values a call is given, not those of the calls inside it. */
   private fun topLevel(args: String): String {
@@ -138,6 +156,9 @@ class UiScan(private val sources: Map<String, String>) {
     private val SPACER = Regex("""\bSpacer\(""")
     private val SPACER_GAP = Regex("""\b(width|height)\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
     private val ICON = Regex("""\bIcon\(""")
+    private val ICON_BUTTON = Regex("""\bIconButton\(""")
+    private const val CHEVRON = "R.drawable.ic_chevron"
+    private val SIZE = Regex("""\bsize\(""")
     /** A constant of dp written as one value or a sum of values, alone on its line. */
     private val NAMED_DP = Regex("""\bval\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d+(?:\.\d+)?\.dp(?:\s*\+\s*\d+(?:\.\d+)?\.dp)*)\s*$""", RegexOption.MULTILINE)
     private val NAME = Regex("""\b[A-Z][A-Z0-9_]*\b""")
@@ -217,7 +238,7 @@ class UiGuardTest {
         Kept("ui/logs/LogPane.kt", UiRule.FILL, "errorContainer", "\"an error line drops it for its own fill\" (Color, the colors of a log)."),
         Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "if (s.bold) FontWeight.SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color).", count = 2),
         Kept("ui/objects/YamlEditor.kt", UiRule.FILL, "errorContainer", "\"What is wrong with the text shows in one line above the row\": the editor's banner, and the line it names.", count = 2),
-        Kept("ui/shell/TerminalKeysRow.kt", UiRule.FONT_SIZE, "HINT_SHARE", "\"a key of the terminal's row shows its second meaning at three quarters of its label\" (Type)."),
+        Kept("ui/shell/TerminalKeysRow.kt", UiRule.FONT_SIZE, "HINT_SHARE", "\"a key of the terminal's row shows its second meaning at three quarters of its label's slot\" (Type)."),
         Kept("ui/objects/ObjectScreen.kt", UiRule.FONT_SIZE, "maxFontSize = value.fontSize", "\"a tile shrinks a value that does not fit\" (Type); it starts from its slot."),
         Kept("LookoutApp.kt", UiRule.FONT_SIZE, "minFontSize", "\"a tab of the navigation bar shrinks its label to stay on one line\" (Type); it starts from its slot."),
         Kept("navigation/LargeScreenShell.kt", UiRule.FONT_SIZE, "RAIL_NAME_LEAST", "The cluster on the rail is \"smaller down to 11 sp, then cut in its middle\" (Large screens)."),
@@ -262,6 +283,7 @@ class UiGuardTest {
     assertEquals(listOf("1 BARE_SWITCH Switch("), found("Row { Text(label); Switch(checked = on, onCheckedChange = null) }"))
     assertEquals(listOf("1 ICON_SIZE size(18.dp)"), found("Icon(painterResource(R.drawable.ic_chevron), null, modifier = Modifier.size(18.dp).rotate(90f))"))
     assertEquals(listOf("1 ICON_SIZE size(16.dp)"), found("Icon(painterResource(R.drawable.ic_chevron), null, modifier = Modifier.size(16.dp))"))
+    assertEquals(listOf("1 ICON_SIZE a chevron with no size"), found("Icon(painterResource(R.drawable.ic_chevron), null, tint = c)"))
     assertEquals(listOf("1 NEVER .shadow("), found("Box(Modifier.shadow(4.dp))"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = 0.1.em"), found("val s = labelSmall.copy(letterSpacing = 0.1.em)"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = -0.5.sp"), found("val s = labelSmall.copy(letterSpacing = -0.5.sp)"))
@@ -275,6 +297,7 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("Icon(painterResource(R.drawable.ic_check), null, modifier = Modifier.size(20.dp))"))
     assertEquals(emptyList<String>(), found("import androidx.compose.material3.ButtonDefaults\nimport androidx.compose.material3.IconButton"))
     assertEquals(emptyList<String>(), found("SwitchRow(title, checked = on) {}"))
+    assertEquals(emptyList<String>(), found("IconButton(onClick = next) { Icon(painterResource(R.drawable.ic_chevron), contentDescription = name) }"))
     assertEquals(emptyList<String>(), found("BasicText(t, autoSize = TextAutoSize.StepBased(maxFontSize = value.fontSize))"))
     // A letter spacing of nothing is no size and no eyebrow.
     assertEquals(emptyList<String>(), found("val s = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)"))

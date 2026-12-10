@@ -192,8 +192,8 @@ weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal sets its own size because the person changes it, a
 tile shrinks a value that does not fit, a tab of the navigation bar
 shrinks its label to stay on one line, and a key of the terminal's row
-shows its second meaning at three quarters of its label, small in its
-corner as on a keyboard. A tile's
+shows its second meaning at three quarters of its label's slot, small
+in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest.
 
@@ -278,8 +278,8 @@ of the navigation bar stay as Material draws them.
 - A font, a radius, a size or a color written in a screen.
 
 `UiGuardTest` reads the sources for what of Identity a scan can check: a
-color, a size, a weight, a family, a gap, a radius or an icon size written
-in a screen, `errorContainer` outside Now's first card and the banners, a
+color, a text size, a weight, a family, a gap, a radius or an icon size
+written in a screen, a chevron left at Material's size, `errorContainer` outside Now's first card and the banners, a
 gradient, a shadow, a letter-spaced style, Material's own buttons and a
 `Switch` outside a `SwitchRow` or a menu item. Each rule it checks quotes
 this page, and a break kept on purpose is listed there with its reason.
