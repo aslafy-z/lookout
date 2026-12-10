@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -164,7 +164,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
     val users = clusters.filter { pairs[it.key] == t.key }.map { app.clusters.nameOf(it) }
     val goes = if (others.isEmpty()) stringResource(R.string.talos_remove_last) else stringResource(R.string.talos_remove_one, others.joinToString())
     val falls = if (users.isEmpty()) null else pluralStringResource(R.plurals.talos_remove_paired, users.size, users.joinToString())
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { removing = null },
       title = { Text(stringResource(R.string.fleet_remove_title, t.context)) },
       text = { Text(listOfNotNull(goes, falls).joinToString(" ")) },

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
 fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
-  val all = app.data(cluster).argoApps.state.collectAsStateWithLifecycle().value.value
+  val all = app.data(cluster).argoApps.collectOnPage().value.value
   val apps by produceState<List<ArgoApp>?>(null, all, scope) { value = all?.let { withContext(Dispatchers.Default) { ArgoProjects.apps(it, scope) } } }
   return apps
 }
@@ -50,7 +51,7 @@ internal fun LazyListScope.argoProjectSections(view: ArgoProjectView, apps: List
     item(key = "project-apps") { SectionTitle(stringResource(R.string.argo_project_apps, apps.size), trailing = more) }
     if (apps.isEmpty()) item(key = "project-no-apps") { Text(stringResource(R.string.argo_project_no_apps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     rowList("project-app-rows", apps, if (open) apps.size else ObjectLists.CAP) { a ->
-      AppRow(a, Modifier.bleed(), project = false, inset = 8.dp) { navigate(argoAppKey(a)) }
+      AppRow(a, Modifier.bleed(), project = false, inset = 8.dp, edge = 8.dp) { navigate(argoAppKey(a)) }
     }
   }
   if (view.roles.isNotEmpty()) {

@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -115,6 +116,80 @@ class NodeDrainTest {
     d.run(withBare = false, freshProof())
     assertEquals(listOf<Pair<WriteAction, Boolean>>(WriteAction.Cordon("n1", cordon = true) to false), sent.filter { !it.second })
     assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aPodThatLandedAfterThePlanIsCheckedAndEvictedToo() = runTest {
+    val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
+    val d = drain()
+    d.plan()
+    // Scheduled on the node between the sheet's plan and the cordon: the plan is read again once the node is cordoned.
+    plan = plan.copy(pods = plan.pods + late)
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
+    // Like every pod of the plan, its eviction passed a dry run first.
+    assertEquals(listOf("web-2"), evictions(real = false))
+    assertEquals(DrainStep.GONE, d.state.value.step(late))
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aLatePodTheSheetWouldHaveWarnedAboutStays() = runTest {
+    val bare = DrainPod("shop", "debug", "u-bare", null, DrainFate.BARE)
+    val scratch = DrainPod("shop", "cache-2", "u-scratch", "ReplicaSet cache", DrainFate.EVICT, emptyDirs = listOf("tmp"))
+    val d = drain()
+    d.plan()
+    plan = plan.copy(pods = plan.pods + bare + scratch)
+    d.run(withBare = true, freshProof())
+    // A pod without a controller or with an emptyDir the person never saw is not evicted unasked.
+    assertEquals(listOf("web-1", "api-1", "lonely"), evictions(real = true))
+  }
+
+  @Test
+  fun aFailedReReadIsTriedAgainByTheNextRun() = runTest {
+    val late = DrainPod("shop", "web-2", "u-late", "ReplicaSet web", DrainFate.EVICT)
+    var fail = true
+    var reads = 0
+    val d =
+      NodeDrain(
+        "n1",
+        // The sheet's own read answers; the drain's after the cordon fails until told otherwise.
+        readPlan = { if (reads++ > 0 && fail) error("timeout") else plan },
+        podsThere = { emptySet() },
+        write = { action, dryRun, proof -> gate.write(dryRun, proof) { sent += action to dryRun; Sent("X", "/x", null) } },
+        confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
+        pause = {},
+      )
+    d.plan()
+    plan = plan.copy(pods = plan.pods + late)
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1"), evictions(real = true))
+    fail = false
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf("web-1", "api-1", "web-2"), evictions(real = true))
+    // Read once it answered: a third run reads no more, and the node is cordoned once.
+    val answered = reads
+    d.run(withBare = false, freshProof())
+    assertEquals(answered, reads)
+    assertEquals(1, sent.count { it.first == WriteAction.Cordon("n1", cordon = true) })
+  }
+
+  @Test
+  fun aNodeCordonedBeforeTheDrainIsNotReadAgain() = runTest {
+    plan = plan.copy(cordoned = true)
+    var reads = 0
+    val d =
+      NodeDrain(
+        "n1",
+        readPlan = { reads++; plan },
+        podsThere = { emptySet() },
+        write = { action, dryRun, proof -> gate.write(dryRun, proof) { sent += action to dryRun; Sent("X", "/x", null) } },
+        confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
+        pause = {},
+      )
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(1, reads)
   }
 
   @Test
@@ -271,5 +346,82 @@ class NodeDrainTest {
     gate.confirmed(freshProof()) { kept = it }
     assertTrue(runCatching { d.run(withBare = false, kept) }.exceptionOrNull() is NotUnlockedException)
     assertTrue(sent.isEmpty())
+  }
+
+  @Test
+  fun onlyADrainWithEveryPodGoneIsDone() = runTest {
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.DONE, outcome.kind)
+    assertEquals("Drained n1; it stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aDrainWithAPodHeldByABudgetIsPartialAndSaysWhatIsLeftAndWhy() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 held by a PodDisruptionBudget. It stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aDrainStoppedWhilePodsStopAndOthersWaitIsPartial() = runTest {
+    refuse["u-lonely"] = 500
+    val d = drain()
+    d.plan()
+    d.run(withBare = true, freshProof())
+    val s = d.state.value.copy(pods = d.state.value.pods + ("u-web" to PodDrain(DrainStep.LEAVING)) + ("u-api" to PodDrain()))
+    val outcome = s.outcome(withBare = true, said = null)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 3 pods left: 1 refused, 1 still stopping, 1 not evicted. It stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aDrainThatEvictedNothingFailed() = runTest {
+    refuse["u-web"] = 429
+    refuse["u-api"] = 500
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
+    assertEquals("Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aDrainRefusedBeforeTheCordonFailedInTheServersWords() = runTest {
+    cordonRefused = true
+    val d = drain()
+    d.plan()
+    val said = runCatching { d.run(withBare = false, freshProof()) }.exceptionOrNull()?.message
+    assertTrue(evictions(real = true).isEmpty())
+    val outcome = d.state.value.outcome(withBare = false, said = said)
+    assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
+    assertEquals("Drain of n1 failed: nodes \"n1\" is forbidden", outcome.notice.en())
+  }
+
+  @Test
+  fun aRunStoppedByAFailureAfterTheCordonSaysWhat() = runTest {
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val s = d.state.value.copy(pods = d.state.value.pods + ("u-api" to PodDrain(DrainStep.LEAVING)))
+    val outcome = s.outcome(withBare = false, said = "connection reset")
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 still stopping, stopped by: connection reset. It stays cordoned", outcome.notice.en())
+  }
+
+  @Test
+  fun aCordonedNodeWithNothingToEvictIsDrained() = runTest {
+    plan = DrainPlan("n1", cordoned = true, listOf(proxy))
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainOutcome.Kind.DONE, d.state.value.outcome(withBare = false, said = null).kind)
   }
 }

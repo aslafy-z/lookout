@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.navigation.LocalPane
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -67,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.kube.KubeDebug
 import casa.nerds.lookout.navigation.ShellKey
@@ -97,7 +99,7 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
 internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shell: List<String>, onBack: () -> Unit, actions: @Composable () -> Unit) {
   Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+      PageBack(onBack)
       Box(Modifier.weight(1f)) {
         Selectable { Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       }
@@ -147,7 +149,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     }
   }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding(navigationBar = LocalPane.current.large)) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val session = stringResource(R.string.shell_session)
       TextButton(onClick = { copyToClipboard(context, session, state.blocks.joinToString("\n\n") { textOf(context, it) }) }, enabled = state.blocks.isNotEmpty()) {

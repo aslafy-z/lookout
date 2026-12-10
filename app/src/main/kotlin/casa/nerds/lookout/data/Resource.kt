@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -47,6 +48,10 @@ data class Loaded<T>(
   val live: Boolean = false,
 )
 
+/** Whether nothing was ever read because the credentials may not read it ([FailureKind.FORBIDDEN]). */
+val Loaded<*>.refused: Boolean
+  get() = value == null && error?.kind == FailureKind.FORBIDDEN
+
 /**
  * One list of a cluster, read once for every screen that shows it. It is read again every
  * [poll] ms while a screen collects [state], and not at all while none does; a screen that opens
@@ -57,6 +62,11 @@ data class Loaded<T>(
  * collected while a screen collects [state] and the polling waits. When the stream fails or
  * ends, the polling takes over, and the stream is tried again every [LIVE_RETRY] ms unless
  * [retryLive] says the failure will not go away (a server without the call).
+ *
+ * [waiting] says why a page would wait for the read on its way ([Wait]): one a person asked for
+ * ([Priority.USER]), one that follows a change ([stale] or [expect] with [Wait.WRITE]), or a poll
+ * that replaces a value older than [poll]. A first read, a routine poll and a read after a failed
+ * one are none of these: the page shows its spinner or its failure.
  */
 class Resource<T>(
   private val scope: CoroutineScope,
@@ -66,7 +76,7 @@ class Resource<T>(
   private val live: Flow<T>? = null,
   private val retryLive: (Exception) -> Boolean = { true },
   private val fetch: suspend () -> T,
-) {
+) : Awaited {
   private val _state = MutableStateFlow(Loaded<T>())
   val state: StateFlow<Loaded<T>> = Watched()
 
@@ -88,6 +98,20 @@ class Resource<T>(
 
   @Volatile private var streaming = false
 
+  /** When a stream last told the value, while it ran: a quiet stream keeps it current. */
+  @Volatile private var liveAt = 0L
+
+  private val _waiting = MutableStateFlow<Wait?>(null)
+  override val waiting: StateFlow<Wait?> = _waiting.asStateFlow()
+
+  /** Why a page waits for the read on its way, and which read that is (each new one counts up). */
+  private var readWait: Wait? = null
+  private var reads = 0
+
+  /** A wait for a read that starts at [pendingAt] or later: a change sent before the read that shows it. */
+  private var pending: Wait? = null
+  private var pendingAt = 0L
+
   init {
     scope.coroutineContext[ResourceRegistry]?.add(this)
   }
@@ -103,30 +127,99 @@ class Resource<T>(
         inFlight = null
         triedAt = 0L
         _state.value = Loaded()
+        readWait = null
+        pending = null
+        publishWait()
         watchers > 0
       }
     if (read) refresh(Priority.USER)
   }
 
   /**
-   * Reads again unless a read is already on its way, in which case that one is raised to
-   * [priority]. The result completes once [state] holds the outcome.
+   * The cluster changed under this read: its value stays shown, and it is read again now at
+   * [priority] while a screen collects [state], else by the next screen that does. A read
+   * already on its way may have left before the change: it is read once more after that one.
+   * With [why], a page waits for a read that starts from now on ([expect]).
    */
-  fun refresh(priority: Priority): Deferred<Unit> =
+  fun stale(priority: Priority = Priority.VISIBLE, why: Wait? = null) {
+    val (shown, behind) =
+      synchronized(this) {
+        triedAt = 0L
+        if (why != null) expectLocked(why)
+        (watchers > 0) to (inFlight?.isActive == true)
+      }
+    if (!shown) return
+    val read = refresh(priority)
+    if (behind) scope.launch {
+      read.join()
+      refresh(priority)
+    }
+  }
+
+  /**
+   * A page waits for [why] until a read that starts from now on has answered or failed: the
+   * moment between a change and the read [stale] makes of it a moment later.
+   */
+  fun expect(why: Wait) = synchronized(this) { expectLocked(why) }
+
+  private fun expectLocked(why: Wait) {
+    pending = stronger(pending, why)
+    pendingAt = clock()
+    publishWait()
+  }
+
+  private fun publishWait() {
+    _waiting.value = stronger(readWait, pending)
+  }
+
+  /** [Wait.OVERDUE] when the value shown at [now] is older than the poll, and was read without a failure since. */
+  private fun overdue(now: Long): Wait? {
+    val last = _state.value
+    val current = maxOf(last.fetchedAt, liveAt)
+    return Wait.OVERDUE.takeIf { last.value != null && last.error == null && current > 0 && now - current >= poll + OVERDUE_SLACK }
+  }
+
+  /** The read [read], started at [startedAt], is over; [told] when it answered or failed rather than being cancelled. */
+  private fun settled(read: Int, startedAt: Long, told: Boolean) =
     synchronized(this) {
+      if (read == reads) readWait = null
+      if (told && pending != null && startedAt >= pendingAt) pending = null
+      publishWait()
+    }
+
+  /** Whether a screen collects [state] now. */
+  val shown: Boolean
+    get() = idleSince == null
+
+  /**
+   * Reads again unless a read is already on its way, in which case that one is raised to
+   * [priority]. The result completes once [state] holds the outcome. [why] says why a page waits
+   * for it; [Priority.USER] alone says a person asked.
+   */
+  fun refresh(priority: Priority, why: Wait? = null): Deferred<Unit> =
+    synchronized(this) {
+      val asked = why ?: Wait.PERSON.takeIf { priority == Priority.USER }
       inFlight?.takeIf { it.isActive }?.let {
         ticket?.promote(priority)
+        readWait = stronger(readWait, asked)
+        publishWait()
         return it
       }
       val t = queue.ticket(priority)
       ticket = t
+      val startedAt = clock()
+      val read = ++reads
+      readWait = stronger(asked, overdue(startedAt))
+      publishWait()
       _state.update { it.copy(refreshing = true) }
       scope
         .async {
+          var told = false
           try {
             triedAt = clock()
             val value = queue.run(t) { fetch() }
             _state.value = Loaded(value, clock(), live = streaming)
+            told = true
           } catch (e: Exception) {
             // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
             if (e is CancellationException && !isActive) {
@@ -135,10 +228,24 @@ class Resource<T>(
             }
             val failure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
             _state.update { it.copy(error = failure, refreshing = false) }
+            told = true
+          } finally {
+            settled(read, startedAt, told)
           }
         }
         .also { inFlight = it }
     }
+
+  /**
+   * A person chose to see this read (a chart's window, say): it is read now at [Priority.USER],
+   * and the page waits for it, unless its value is younger than the poll and read without a
+   * failure. A read already on its way is raised to that priority and waited for.
+   */
+  fun ask() {
+    val last = _state.value
+    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < poll) return
+    refresh(Priority.USER)
+  }
 
   /**
    * Shows [value], a first answer of the read on its way, before that read ends: a read with a
@@ -162,11 +269,15 @@ class Resource<T>(
   @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
   private inner class Watched : StateFlow<Loaded<T>> by _state {
     override suspend fun collect(collector: FlowCollector<Loaded<T>>): Nothing {
+      // The page that collects it, if any, counts it among its reads (PageReads).
+      val page = currentCoroutineContext()[PageReads]
+      page?.add(this@Resource)
       enter()
       try {
         _state.collect(collector)
       } finally {
         leave()
+        page?.remove(this@Resource)
       }
     }
   }
@@ -203,8 +314,13 @@ class Resource<T>(
       if (e is CancellationException && !currentCoroutineContext().isActive) throw e
       retryLive(e)
     } finally {
+      val ran = streaming
+      if (ran) liveAt = clock()
+      // The poll that takes over reads at once: a failure from before the stream ended is not what the page has now.
+      if (ran) triedAt = 0L
       streaming = false
-      _state.update { it.copy(live = false) }
+      // A stream that ran kept the value current until it ended: that is when it was last read.
+      _state.update { it.copy(live = false, fetchedAt = if (ran) maxOf(it.fetchedAt, liveAt) else it.fetchedAt) }
     }
 
   private fun leave() =
@@ -222,5 +338,8 @@ class Resource<T>(
     /** How long the polling stands in for a stream that failed before the stream is tried again. */
     const val LIVE_RETRY = 60_000L
     private const val MIN_GAP = 1_000L
+
+    /** How much older than its poll a value is before a page shows that it is being read again. */
+    const val OVERDUE_SLACK = 5_000L
   }
 }

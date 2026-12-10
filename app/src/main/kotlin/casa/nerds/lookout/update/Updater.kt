@@ -116,6 +116,7 @@ class Updater(
       object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
           if (++visibleActivities == 1) {
+            notifications.cancel(NOTIFY_UPDATED)
             leaveUnansweredConfirm()
             scope.launch { auto() }
           }
@@ -271,6 +272,33 @@ class Updater(
     (_state.value as? UpdateState.Installing)?.let { steps.settle(it.release) }
   }
 
+  /**
+   * Android replaced Lookout ([UpdatedReceiver]), in a process of the new build. Android ends the
+   * old process with the install. From Android 17 it opens the task that showed Lookout again, in
+   * this new process; before, the person is left where they were before Lookout, and Lookout
+   * cannot open itself: the new process has no window, and Android refuses activity starts from
+   * the background, whatever PendingIntent or install session carries them. So when Lookout
+   * installed the build itself ([UpdateSettings.selfInstalled]), an install the person confirmed
+   * in it, and no screen of Lookout is up [UPDATED_WAIT_MS] after the replacement, a heads-up
+   * notification says so and opens Lookout on a tap. A screen that comes up after it removes it.
+   */
+  internal fun onUpdated() {
+    if (!settings.selfInstalled || visibleActivities > 0) return
+    notifications.createNotificationChannel(NotificationChannel(UPDATED, context.getString(R.string.updates_channel_updated), NotificationManager.IMPORTANCE_HIGH))
+    val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    notifications.notify(
+      NOTIFY_UPDATED,
+      Notification.Builder(context, UPDATED)
+        .setSmallIcon(R.drawable.ic_mark)
+        .setContentTitle(context.getString(R.string.updates_notify_updated, installed.versionName))
+        .setContentText(context.getString(R.string.updates_notify_updated_text))
+        .setContentIntent(PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        .setCategory(Notification.CATEGORY_STATUS)
+        .setAutoCancel(true)
+        .build(),
+    )
+  }
+
   /** Says once per release that it waits: a tap opens Lookout, Install opens it on the install; [again] repeats it. */
   private fun notifyReady(release: ReleaseManifest, again: Boolean) {
     if (!again && prefs.getLong(UpdateSteps.KEY_NOTIFIED, 0) == release.versionCode) return
@@ -305,6 +333,17 @@ class Updater(
     const val CHECK_EVERY_MS = 10 * 60 * 1000L
     private const val NOTIFICATIONS = "updates"
     private const val NOTIFY_READY = 1
+
+    /** A heads-up channel of its own: the importance of a channel cannot change once created. */
+    private const val UPDATED = "updated"
+    private const val NOTIFY_UPDATED = 2
+
+    /**
+     * How long [UpdatedReceiver] waits before [onUpdated]: Android 17 opens Lookout again about a
+     * second after the replacement, in an order with the broadcast that varies, and a notification
+     * posted then cancelled at once may stay.
+     */
+    const val UPDATED_WAIT_MS = 3_000L
     private const val KEY_RELEASE = "release"
   }
 }

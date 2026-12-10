@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
+import casa.nerds.lookout.data.Notice
 
 /**
  * The YAML texts being written, by cluster and object. A page that reads its object again, or
@@ -59,7 +60,7 @@ fun EditFlow(
   source: ObjectEdits.Source,
   key: ObjectKey,
   cluster: String,
-  gitOpsOwner: String?,
+  managed: Notice?,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   fields: suspend () -> List<SchemaField>,
   refresh: () -> Unit,
@@ -102,7 +103,7 @@ fun EditFlow(
     }
   }
   review?.let { action ->
-    ConfirmWrite(action, cluster, gitOpsOwner, write) { message ->
+    ConfirmWrite(action, cluster, managed, write) { message ->
       review = null
       if (message == null) {
         refresh()

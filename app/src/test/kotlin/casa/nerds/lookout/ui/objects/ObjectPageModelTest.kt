@@ -15,6 +15,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.FailureKind
 
 class ObjectPageModelTest {
   private fun detail(key: ObjectKey, json: String) =
@@ -90,5 +93,17 @@ class ObjectPageModelTest {
     val page = detail(ObjectKey("Secret", "shop", "db"), """{"data":{"password":"aHVudGVyMg=="}}""").model(null)
     val keys = page.sections.first() as PageSection.Values
     assertEquals(listOf(KeyValue("password", "hunter2", detail = raw("7 B"), hidden = true)), keys.values)
+  }
+
+  @Test
+  fun aFailedReadKeepsTheObjectShownAndNothingShownFails() {
+    val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("no network"))
+    val since = Instant.parse("2026-12-09T14:02:00Z")
+    val shown = ObjectUiState.Ready(detail(ObjectKey("ConfigMap", "shop", "web"), "{}"), since = since)
+    val kept = shown.failedWith(offline) as ObjectUiState.Ready
+    assertEquals(shown.detail, kept.detail)
+    assertEquals(offline, kept.problem)
+    assertEquals(since, kept.since)
+    assertEquals(ObjectUiState.Failed(offline), ObjectUiState.Loading.failedWith(offline))
   }
 }

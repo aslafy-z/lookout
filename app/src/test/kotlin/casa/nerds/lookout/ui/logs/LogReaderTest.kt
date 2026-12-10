@@ -64,7 +64,10 @@ class LogReaderTest {
   fun equalLinesKeepTheirOwnPlace() {
     val twice = json("info", "tick")
     val lines = listOf(twice, twice.copy(), twice)
-    assertEquals(3, LogReader().view(lines, filter = "", raw = false, errorsOnly = false).shown.size)
+    val view = LogReader().view(lines, filter = "", raw = false, errorsOnly = false)
+    assertEquals(3, view.shown.size)
+    // Each a row of its own key, the same line twice too.
+    assertEquals(3, view.keys.toSet().size)
   }
 
   @Test

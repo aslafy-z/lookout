@@ -22,7 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,7 +109,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
     revealed = false
   }
 
-  ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
     // The buttons stay in view under the part that scrolls, on top of the keyboard.
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val form = kind

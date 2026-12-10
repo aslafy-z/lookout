@@ -1,6 +1,25 @@
 package casa.nerds.lookout.ui.machines
 
-import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.ui.logs.Arrival
+import casa.nerds.lookout.ui.logs.Arrivals
+import casa.nerds.lookout.ui.logs.OpeningReplay
+import android.os.SystemClock
+import kotlinx.coroutines.flow.drop
+import casa.nerds.lookout.ui.logs.TailEnd
+import casa.nerds.lookout.ui.logs.RECONNECTED_MS
+import casa.nerds.lookout.ui.logs.tailStatus
+import casa.nerds.lookout.ui.logs.TailRow
+import casa.nerds.lookout.ui.logs.Reconnected
+import casa.nerds.lookout.ui.logs.TailState
+import casa.nerds.lookout.ui.logs.LiveTail
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
+import java.time.Instant
+import androidx.compose.runtime.produceState
+import androidx.lifecycle.compose.LifecycleStartEffect
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import androidx.compose.foundation.layout.Column
@@ -20,15 +39,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.clusterFixes
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.logs.LogLine
+import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,81 +57,144 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class TalosLogState(val lines: List<LogLine> = emptyList(), val loading: Boolean = true, val error: ReadFailure? = null, val follow: Boolean = false, val filter: String = "")
+data class TalosLogState(val lines: List<LogLine> = emptyList(), val held: List<LogLine> = emptyList(), val loading: Boolean = true, val follow: Boolean = true, val filter: String = "")
 
 /**
  * A Talos service's log, or the kernel's, read through the Talos API as one followed stream: it
  * starts with the recent lines (the whole kernel buffer, the service's last [TAIL]) and goes on
- * with new ones, so lines arrive once and in order. Paused, it resumes with new lines only.
+ * with new ones. The stream is kept open by itself ([LiveTail]): one that breaks is opened again
+ * and replays, and what was already shown is left out. Paused, the lines that come wait.
  */
 class TalosLogViewModel(private val app: LookoutApplication, private val key: TalosLogKey) : ViewModel() {
-  private val _state = MutableStateFlow(TalosLogState(follow = true))
+  private val _state = MutableStateFlow(TalosLogState())
   val state: StateFlow<TalosLogState> = _state.asStateFlow()
-  private var followJob: Job? = null
   private val parse: (String) -> LogLine = if (key.service == null) { line -> LogLine.parseDmesg(line) } else LogLine::parseService
 
+  private val tail =
+    LiveTail(
+      viewModelScope,
+      // A Talos stream starts with its replay: its first line says the machine answered.
+      open = { _, _, _ -> lines() },
+      // A stream that closes by itself (an empty demo log) is over; one that breaks is opened again.
+      ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
+      describe = app::failure,
+      shown = { _state.value.let { it.lines + it.held } },
+      deliver = ::deliver,
+      // A Talos stream does not tell when the machine took it: one open a while without failing has.
+      silenceAnswers = true,
+      // Replayed, never read from a time. A service line's time is written in it; the kernel's is worked out again at each read.
+      timed = false,
+      drifting = key.service == null,
+    )
+  val tailStates: StateFlow<Map<String, TailState>> = tail.states
+  val reconnected: StateFlow<Reconnected?> = tail.reconnected
+  val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
+  val settled: StateFlow<Boolean> = tail.settled
+  private val arrivals = Arrivals()
+  private val replay = OpeningReplay()
+  val arrival: StateFlow<Arrival?> = arrivals.current
+  private var foreground = true
+
   init {
-    stream(replay = true)
+    tail.start(listOf(SOURCE))
+    // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
+    viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
+    // A stream opening again replays first: its first batch is no arrival.
+    viewModelScope.launch { tail.states.collect { states -> if (states.values.any { it is TailState.Reconnecting }) replay.reopened() } }
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
 
+  /** Pauses the log, or follows it again: the lines that came show, and a broken stream opens first. */
   fun toggleFollow() {
     if (_state.value.follow) {
-      followJob?.cancel()
-      _state.update { it.copy(follow = false, loading = false) }
-    } else {
-      stream(replay = false)
+      _state.update { it.copy(follow = false) }
+      return
     }
+    _state.update { it.copy(follow = true, lines = (it.lines + it.held).takeLast(MAX_LINES), held = emptyList()) }
+    tail.reopen(all = false)
   }
 
-  private fun stream(replay: Boolean) {
-    _state.update { it.copy(follow = true, error = null) }
-    followJob =
-      viewModelScope.launch {
-        try {
-          val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
-          val lines =
-            if (key.service == null) c.followDmesg(key.node, replay = replay)
-            else c.followServiceLogs(key.node, key.service, tail = if (replay) TAIL else 0)
-          // Lines come in bursts (the replay first); they are shown a batch at a time.
-          lines.map(parse).flowOn(Dispatchers.Default).batched(BATCH_MS).collect { batch ->
-            _state.update { it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) }
-          }
-          _state.update { it.copy(follow = false, loading = false) }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          _state.update { it.copy(follow = false, loading = false, error = app.failure(e)) }
-        }
-      }
+  fun reconnect() = tail.reopen(all = false)
+
+  fun background() {
+    foreground = false
+    tail.stop()
   }
+
+  fun foreground() {
+    foreground = true
+    tail.reopen(all = true)
+  }
+
+  /** The stream, from its replay of the recent lines on, parsed off the main thread. */
+  private fun lines(): Flow<LogLine> =
+    flow {
+        val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
+        emitAll(if (key.service == null) c.followDmesg(key.node, replay = true) else c.followServiceLogs(key.node, key.service, tail = TAIL))
+      }
+      .map(parse)
+      .flowOn(Dispatchers.Default)
+
+  private suspend fun deliver(batch: List<LogLine>): Unit =
+    withContext(Dispatchers.Default) {
+      _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
+      // The replay a stream starts with is the recent lines, not lines arriving.
+      val now = SystemClock.uptimeMillis()
+      arrivals.take(batch, now, _state.value.follow && replay.over(now, tail.settled.value))
+    }
 
   private companion object {
+    const val SOURCE = "talos"
     const val TAIL = 500
     const val MAX_LINES = 2_000
-    const val BATCH_MS = 150L
   }
 }
 
 @Composable
-fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
+fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? = null) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val vm: TalosLogViewModel = viewModel(key = key.toString()) { TalosLogViewModel(app, key) }
   val state by vm.state.collectAsStateWithLifecycle()
+  val tailStates by vm.tailStates.collectAsStateWithLifecycle()
+  val reconnected by vm.reconnected.collectAsStateWithLifecycle()
+  val lastLineAt by vm.lastLineAt.collectAsStateWithLifecycle()
+  LifecycleStartEffect(vm) {
+    vm.foreground()
+    onStopOrDispose { vm.background() }
+  }
+  val now by produceState(Instant.now(), reconnected) {
+    value = Instant.now()
+    if (reconnected != null) {
+      delay(RECONNECTED_MS)
+      value = Instant.now()
+    }
+  }
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
+  // A stream open with nothing to say, over, or failed ends the wait: the empty log and its last row say the rest.
+  val settled by vm.settled.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.service ?: stringResource(R.string.machine_dmesg_title), key.machine, onBack)
+    val title = key.service ?: stringResource(R.string.machine_dmesg_title)
+    // In the dock the title shares the row of the dock's controls.
+    val docked = LocalDock.current?.expanded == false
+    if (!docked) ScreenHeader(title, key.machine, onBack)
+    val tailFixes = clusterFixes(navigate, vm::reconnect)
     LogPane(
       lines = state.lines,
       filter = state.filter,
       onFilter = vm::setFilter,
-      loading = state.loading,
-      error = state.error,
+      loading = state.loading && !settled,
+      error = null,
       follow = state.follow,
       onFollow = vm::toggleFollow,
+      onPause = vm::toggleFollow,
+      arrival = vm.arrival,
+      tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, fixes = tailFixes, talos = true) } },
       modifier = Modifier.weight(1f),
       // Kernel messages have no service: the file says what they are, as talosctl names them.
       exportName = listOf(key.machine, key.service ?: "dmesg"),
+      reading = stringResource(R.string.logs_connecting, key.machine),
+      head = if (docked) { { DockTitle(title, key.machine) } } else null,
     )
   }
 }

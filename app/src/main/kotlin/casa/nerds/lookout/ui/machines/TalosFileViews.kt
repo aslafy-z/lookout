@@ -26,7 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -65,7 +65,7 @@ import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
@@ -113,7 +113,7 @@ fun PathLine(path: String, onGoTo: () -> Unit) {
 fun GoToSheet(path: String, onDismiss: () -> Unit, onGo: (String) -> Unit) {
   val above = remember(path) { TalosFiles.crumbs(path).dropLast(1).reversed() }
   var typed by rememberSaveable(path) { mutableStateOf(path) }
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.files_go_to), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
@@ -253,7 +253,7 @@ fun LockedFile(target: FileTarget, unlockable: Boolean, failure: ReadFailure?) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
     FileFacts(target)
     if (!unlockable) Text(stringResource(R.string.files_credentials_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-    else if (failure != null) ReadProblem(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
+    else if (failure != null) ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
   }
 }
 
@@ -291,7 +291,7 @@ private val secureHolders = WeakHashMap<Window, Int>()
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileSheet(target: FileTarget, onDownload: () -> Unit, onShare: () -> Unit, onDismiss: () -> Unit) {
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       FileFacts(target, Modifier.padding(bottom = 8.dp))
       Button(onClick = onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.files_download)) }

@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppState
+import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
@@ -215,6 +216,19 @@ sealed interface AttentionItem {
   }
 
   /**
+   * What of Kopiur needs a person ([trouble], one of [KopiurTrouble]): a schedule whose
+   * snapshots failed in the last day, that Kopiur stalled or that is late, a snapshot that waits
+   * on something it names, a repository it cannot use, a restore that failed or does not end, a
+   * maintenance that keeps failing. [kind] and [name] are the object the item opens: for the
+   * failed snapshots of a schedule, the schedule, which lists them.
+   */
+  @Serializable
+  data class Kopiur(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /**
    * A Helm release whose latest [revision] failed, or has been in a pending [status] [since]
    * longer than [casa.nerds.lookout.integrations.Helm.PENDING_GRACE]: Helm was interrupted.
    */
@@ -248,6 +262,27 @@ sealed interface AttentionItem {
 
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /**
+   * An Argo CD application with something under way that needs no person yet: an operation
+   * asked, running or terminating ([stage]), how far it is ([synced] of [total], the hooks of
+   * [step] or the [wave]), or, with no [stage], the app Progressing once its sync is done.
+   * [since] is when it started, null when the app does not say.
+   */
+  @Serializable
+  data class ArgoUnderWay(
+    val name: String,
+    val namespace: String,
+    val stage: ArgoOpStage? = null,
+    val synced: Int = 0,
+    val total: Int = 0,
+    val step: String? = null,
+    val wave: Long? = null,
+    val since: String? = null,
+  ) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.UNDER_WAY
   }
 
   /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
@@ -369,6 +404,9 @@ data class Folded(val items: List<AttentionItem>, val alerts: Map<String, List<S
 enum class Severity {
   FAIL,
   WARN,
+
+  /** Under way and as expected: listed after every trouble, with a gray ring, and counted in no headline. */
+  UNDER_WAY,
 }
 
 object Attention {
@@ -752,7 +790,9 @@ object Attention {
    * when they date it, and the ones Progressing for over [PROGRESSING_GRACE]; an app that does
    * not say since when it is Progressing is not listed for it. So are the ones whose sync has run
    * for over [PROGRESSING_GRACE], whatever their health: the sync waits on something that does
-   * not come (a hook that hangs, a resource that never turns healthy).
+   * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
+   * that time, an app out of sync or missing what the sync has not created yet is as expected:
+   * [argoUnderWay] tells it.
    */
   fun argo(apps: List<ArgoApp>, now: Instant): List<AttentionItem.GitOpsApp> =
     apps
@@ -761,12 +801,36 @@ object Attention {
         val created = app.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
         val unknown = ArgoAppState.UNKNOWN in states && (created == null || Duration.between(created, now) > NEW_APP_GRACE)
         val stuck = Argo.progressingSince(app)?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
-        val syncing = ArgoProgress.runningSince(app)?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
-        if (ArgoAppState.DEGRADED !in states && ArgoAppState.OUT_OF_SYNC !in states && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
+        val running = ArgoProgress.runningSince(app)
+        val syncing = running?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
+        val underWay = running != null && syncing == null
+        val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
+        val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
+        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
         val error = app.status.conditions.firstOrNull(Argo::isError)
         AttentionItem.GitOpsApp(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString())
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
+
+  /**
+   * The Argo CD applications with something under way that [argo] does not list: an operation
+   * asked, running or terminating, then the apps Progressing, each the longest under way first.
+   * Only a busy app's operation is worked out, so a large list costs little.
+   */
+  fun argoUnderWay(apps: List<ArgoApp>, now: Instant): List<AttentionItem.ArgoUnderWay> {
+    val listed = argo(apps, now).mapTo(mutableSetOf()) { it.namespace to it.name }
+    return apps
+      .filter { (it.metadata.namespace to it.metadata.name) !in listed }
+      .mapNotNull { app ->
+        val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
+        when {
+          sync != null -> AttentionItem.ArgoUnderWay(app.metadata.name, app.metadata.namespace, sync.stage, sync.synced, sync.total, sync.step, sync.wave, sync.startedAt?.toString())
+          app.health == "Progressing" -> AttentionItem.ArgoUnderWay(app.metadata.name, app.metadata.namespace, since = Argo.progressingSince(app)?.toString())
+          else -> null
+        }
+      }
+      .sortedWith(compareBy<AttentionItem.ArgoUnderWay>({ it.stage == null }, { it.since == null }, { it.since?.let(Instant::parse) }, { it.name }, { it.namespace }))
+  }
 
   /** The kubeconfig's client certificate [end] as an item at [now] (seconds) when it is in its last days or over; none otherwise. */
   fun kubeconfigCertificate(end: CertificateEnd?, now: Long): List<AttentionItem> =
@@ -820,6 +884,35 @@ object Attention {
     val unreachable = found("BackupStorageLocation", locations) { VeleroPages.locationTrouble(it, now) }
     val restoring = found("Restore", restores) { VeleroPages.restoreTrouble(it, now) }
     return (unreachable + failed + late + restoring).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
+  }
+
+  /**
+   * What of Kopiur needs a person, from the list answers (their `items`) of its
+   * SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances:
+   * failing first. The snapshots that failed in the last day are one item per schedule, or per
+   * policy for the ones made by hand ([KopiurPages.failedSnapshots]); a snapshot that waits is
+   * left out when its repository is told already.
+   */
+  fun kopiur(schedules: List<JsonObject>, snapshots: List<JsonObject>, repositories: List<JsonObject>, restores: List<JsonObject>, maintenances: List<JsonObject>, now: Instant): List<AttentionItem> {
+    fun meta(o: JsonObject, key: String) = ((o["metadata"] as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    fun found(items: List<JsonObject>, kind: (JsonObject) -> String, find: (JsonObject) -> KopiurTrouble.Found?) =
+      items.mapNotNull { o -> find(o)?.let { f -> AttentionItem.Kopiur(kind(o), meta(o, "namespace"), meta(o, "name"), f.message, f.failing, f.trouble) } }
+    val failed =
+      KopiurPages.failedSnapshots(snapshots, now).map { f ->
+        val message = KopiurPages.failedLine(f, now)
+        AttentionItem.Kopiur(if (f.schedule != null) "SnapshotSchedule" else "Snapshot", f.namespace, f.schedule ?: f.newest, f.reason?.let { message + ": $it" } ?: message, failing = true, trouble = KopiurTrouble.SNAPSHOT_FAILED)
+      }
+    val unusable = found(repositories, { o -> if (meta(o, "namespace").isEmpty()) "ClusterRepository" else "Repository" }) { KopiurPages.repositoryTrouble(it, now) }
+    val told = unusable.map { it.name }.toSet()
+    val waiting =
+      found(snapshots, { "Snapshot" }) { s ->
+        val repository = ((((s["status"] as? JsonObject)?.get("resolved") as? JsonObject)?.get("repository") as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+        if (repository != null && repository in told) null else KopiurPages.waiting(s, now)
+      }
+    val late = found(schedules, { "SnapshotSchedule" }) { KopiurPages.scheduleTrouble(it, now) }
+    val restoring = found(restores, { "Restore" }) { KopiurPages.restoreTrouble(it, now) }
+    val maintaining = found(maintenances, { "Maintenance" }) { KopiurPages.maintenanceTrouble(it) }
+    return (unusable + failed + late + waiting + restoring + maintaining).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
   }
 
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =

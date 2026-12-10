@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -62,38 +61,71 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.operationNotice
+import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Notice
+import androidx.compose.runtime.mutableIntStateOf
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.kube.KubeApiException
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
  * run that also gives the exact request to show, then asks for the screen lock before sending
- * it. [gitOpsOwner] names what manages the object from Git, if anything ("Argo CD app shop"):
- * the sheet warns that the change may be undone. [onDone] gets a message to show, or null when
- * cancelled.
+ * it. [managed] is the caution of an object Argo CD or Flux keeps as Git has it, if it is one:
+ * what becomes of the change. A check or a send that does not go through is a notice of its kind
+ * ([operationNotice]); when the next step is to read the live state again, the sheet's button
+ * does it ("Check again"). [onDone] gets a message to show, or null when cancelled.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
   val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   var action by remember { mutableStateOf(initial) }
-  var check by remember(action) { mutableStateOf<String?>(null) }
-  var checkFailed by remember(action) { mutableStateOf(false) }
+  // Counts the checks asked again ("Check again"), each a new dry run of the same change.
+  var checks by remember { mutableIntStateOf(0) }
+  var passed by remember(action, checks) { mutableStateOf<Boolean?>(null) }
+  var checkNotice by remember(action, checks) { mutableStateOf<Notice?>(null) }
   var request by remember(action) { mutableStateOf<Sent?>(null) }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  // A send's failure belongs to the change it sent: another option starts over from its check.
+  var error by remember(action) { mutableStateOf<Notice?>(null) }
+  // The last send got no answer: the next check reads a state that may already hold it.
+  var unconfirmed by remember(action) { mutableStateOf(false) }
   val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
 
-  LaunchedEffect(action) {
-    check = null
+  LaunchedEffect(action, checks) {
+    passed = null
     runCatching { steps.check(action) }
-      .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
-      .onFailure { check = said(context, it); checkFailed = true }
+      .onSuccess { request = it; passed = true }
+      .onFailure { e ->
+        // A scale read live from another count than the page's starts again from it, and is checked again.
+        rebased(action, e)?.let { action = it } ?: run {
+          checkNotice =
+            when {
+              // After a send with no answer: an object changed, or a name taken, may be that send's own doing.
+              unconfirmed && e is ObjectChangedException -> changedSince()
+              unconfirmed && (e as? KubeApiException)?.code == CONFLICT -> existsSince()
+              else -> changeNotice(app, e, dryRun = true, action = action)
+            }
+          passed = false
+        }
+      }
   }
+  // What the sheet's button does next: read the live state again when that is the way on, else send.
+  val recheck = nextIsRecheck(error, checkNotice)
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,6 +139,13 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
         when (val a = action) {
           is WriteAction.Scale -> {
+            // The page read another count than the cluster has now: the stepper counts from the live one.
+            (initial as? WriteAction.Scale)?.from?.takeIf { it != a.from }?.let { shown ->
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+                Text(stringResource(R.string.write_scale_live, a.from, shown), style = MaterialTheme.typography.bodyMedium)
+              }
+            }
             a.autoscaler?.let { hold -> AutoscalerOwns(hold) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
             Stepper(stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
           }
@@ -143,6 +182,9 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           is WriteAction.VeleroRestore -> Text(stringResource(R.string.write_velero_restore_name, a.restore), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.VeleroDownload -> Text(stringResource(R.string.write_velero_download_name, a.request), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+          is WriteAction.KopiurBackupNow -> Text(stringResource(R.string.write_kopiur_snapshot_name, a.snapshot), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.KopiurRestore -> Text(stringResource(R.string.write_kopiur_restore_names, a.restore, a.target), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -156,9 +198,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           else -> Unit
         }
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
-        if (gitOpsOwner != null) {
-          Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        managed?.let { NoticeView(it) }
         request?.diff?.let { DiffBlock(it) }
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
@@ -174,12 +214,16 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           }
         }
       }
-      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      CheckLine(passed, error ?: checkNotice)
       Button(
-        enabled = canSend(action, passed = check != null && !checkFailed, busy = busy),
+        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
+          if (recheck) {
+            // Reads the live state again with a new dry run; the request is sent only from a check that passed.
+            error = null
+            checks++
+            return@Button
+          }
           busy = true
           error = null
           val confirmed = action
@@ -188,7 +232,11 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
               steps.send(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
-              error = said(context, e)
+              // Refused because the count moved since the check: the sheet shows the live count to pick from again.
+              rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, action = confirmed).let { n ->
+                error = n
+                unconfirmed = n.cause == Cause.FAILED
+              }
             } finally {
               busy = false
             }
@@ -196,7 +244,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(R.string.write_confirm))
+        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
@@ -228,8 +276,45 @@ private fun AutoscalerOwns(hold: AutoscalerHold, edit: () -> Unit) {
   TextButton(onClick = edit) { Text(stringResource(R.string.write_scale_edit_range)) }
 }
 
-/** What a refusal says to the person: the API server's or the app's own words, and for an object that changed under a YAML edit, where the text is. */
-internal fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
+/**
+ * Where a sheet's dry run stands, or why the change did not go through: checking, accepted (a
+ * note), or [failed] as its notice. Its fixes other than "Check again", which the sheet's button
+ * does, are not offered: a sheet opens no page.
+ */
+@Composable
+internal fun CheckLine(passed: Boolean?, failed: Notice?) {
+  when {
+    failed != null -> NoticeView(failed)
+    passed == true -> NoticeView(Notice(Cause.SUCCESS, txt(R.string.write_dry_run_ok), scope = Scope.OPERATION))
+    else -> Reading(stringResource(R.string.write_checking))
+  }
+}
+
+/**
+ * [e], a change that did not go through, as its notice; an object that changed under an edit is
+ * Lookout's own refusal, which says where the text is. [recheck]: the sheet's button reads the
+ * live state again.
+ */
+internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean, recheck: Boolean = true, action: WriteAction? = null): Notice =
+  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), txt(R.string.yaml_conflict), scope = Scope.OPERATION)
+  else operationNotice(e, app.failure(e), dryRun, recheck, action?.name, action?.let(::pluralOf))
+
+/** The plural of the object [action] changes, from the path it is sent to; null for an action that names a kind only. */
+internal fun pluralOf(action: WriteAction): String? =
+  when (action) {
+    is WriteAction.Edit -> action.path
+    is WriteAction.EditYaml -> action.path
+    is WriteAction.Delete -> action.path
+    else -> null
+  }?.trimEnd('/')?.split('/')?.dropLast(1)?.lastOrNull()
+
+/** A check after a send that got no answer finds the object changed: maybe by that send. */
+internal fun changedSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_changed), txt(R.string.notice_op_changed_body), tone = Tone.CAUTION, scope = Scope.OPERATION)
+
+/** A check after a send that got no answer finds the name it creates taken: maybe by that send. */
+internal fun existsSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_exists), txt(R.string.notice_op_exists_body), tone = Tone.CAUTION, scope = Scope.OPERATION)
+
+private const val CONFLICT = 409
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable
@@ -296,6 +381,10 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.VeleroRestore -> R.string.write_velero_restore
     is WriteAction.VeleroDeleteBackup -> R.string.delete
     is WriteAction.VeleroDownload -> veleroLabel(a)
+    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now
+    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+    is WriteAction.KopiurRun -> R.string.write_run_now
+    is WriteAction.KopiurRestore -> R.string.write_velero_restore
   }
 
 /** The word on the button that reads a file of Velero, by the file. */
@@ -341,6 +430,10 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_title else R.string.write_velero_unpause_title
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_title
     is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_title
+    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now_title
+    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_kopiur_suspend_title else R.string.write_kopiur_resume_title
+    is WriteAction.KopiurRun -> if (a.kind == "Maintenance") R.string.write_kopiur_maintenance_title else R.string.write_kopiur_replication_title
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_title
     is WriteAction.VeleroDownload ->
       when (a.targets.first()) {
         VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.write_velero_logs_title
@@ -372,6 +465,7 @@ private fun detailOf(a: WriteAction): Int? =
     is WriteAction.Rollback -> R.string.write_rollback_detail
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_detail
     is WriteAction.VeleroDownload -> R.string.write_velero_download_detail
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_detail
     else -> null
   }
 
@@ -404,6 +498,10 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.VeleroRestore -> R.string.write_velero_restore_effect
     is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_effect
     is WriteAction.VeleroDownload -> R.string.write_velero_download_effect
+    is WriteAction.KopiurBackupNow -> R.string.write_kopiur_backup_now_effect
+    is WriteAction.KopiurSuspend -> kopiurSuspendEffect(a)
+    is WriteAction.KopiurRun -> if (a.kind != "Maintenance") R.string.write_kopiur_replication_effect else if (a.full) R.string.write_kopiur_full_effect else R.string.write_kopiur_quick_effect
+    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
@@ -412,4 +510,14 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Size -> R.string.write_edit_size_effect
         is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
+  }
+
+/** What suspending or resuming a Kopiur object of [WriteAction.KopiurSuspend.kind] does, as its plugin tells it. */
+@StringRes
+private fun kopiurSuspendEffect(a: WriteAction.KopiurSuspend): Int =
+  when (a.kind) {
+    "SnapshotSchedule" -> if (a.suspend) R.string.write_kopiur_suspend_schedule_effect else R.string.write_kopiur_resume_schedule_effect
+    "SnapshotPolicy" -> if (a.suspend) R.string.write_kopiur_suspend_policy_effect else R.string.write_kopiur_resume_policy_effect
+    "Repository", "ClusterRepository" -> if (a.suspend) R.string.write_kopiur_suspend_repository_effect else R.string.write_kopiur_resume_repository_effect
+    else -> if (a.suspend) R.string.write_kopiur_suspend_replication_effect else R.string.write_kopiur_resume_replication_effect
   }

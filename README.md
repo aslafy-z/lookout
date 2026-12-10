@@ -209,7 +209,7 @@ ones that add screens can be turned off per cluster.
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
-| Backups | Velero |
+| Backups | Velero, Kopiur |
 | Routing | Gateway API |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
@@ -242,6 +242,26 @@ Each line opens on its detail. The full description of every screen is in
 [docs/features.md](docs/features.md).
 
 <details>
+<summary><b>Tablets and foldables</b>: two panes, a list that narrows beside a log, a dock on tall windows</summary>
+
+- From 720 dp of room a list keeps the left pane and what it opens shows
+  on the right, split on the fold of a foldable and clear of a hinge. No
+  pane is empty: each list shows the page of its first row until another
+  is opened, and keeps it while it is still a row.
+- From 880 dp of width the tabs are a rail, with the cluster at its top
+  and Settings at its foot.
+- A log or a shell opens beside the list, which narrows by itself to a
+  name and one line under it a row. With 1000 dp of height under the tabs
+  a log docks under both panes instead, its header one row that drags,
+  and stays while they change.
+- The divider drags between four widths; sheets stay 560 dp wide over the
+  pane that opened them, never across a fold; wide pages lay their Overview in two or three
+  columns and keep a page of rows to 640 dp.
+- A phone, the cover of a foldable and a phone on its side keep one page.
+
+</details>
+
+<details>
 <summary><b>Now</b>: what needs a person in the selected cluster, refreshed every 30 s</summary>
 
 - What needs a person in the selected cluster, refreshed every 30 s: failing
@@ -260,13 +280,17 @@ Each line opens on its detail. The full description of every screen is in
   HelmReleases not Ready or suspended for over 24 h, Velero backups that
   failed in the last day (one item per schedule), schedules that are late
   or cannot be read, storage locations unavailable, restores that failed
-  or do not end, Helm releases failed
+  or do not end, the same of Kopiur's snapshots, schedules, repositories
+  and restores, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
 - Three or more items in the same trouble collapse into one card, opened in
   place.
 - Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it
   leaves the list and the count, and "N snoozed" at the end brings it back.
+- Argo CD syncs under way and apps Progressing, as gray rows after the
+  items, live ("Syncing · 4 of 15 · wave 1 · 23 s"), until they end or run
+  past 30 min.
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - While nothing needs a person, what comes next: the CronJobs that run
   within the hour, certificates and volumes close to their limit, and what
@@ -353,17 +377,19 @@ Each line opens on its detail. The full description of every screen is in
   with the routes that rely on them; a backend no grant allows is flagged.
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
-- One log view for pods, workloads (pods merged by time) and Talos services,
-  with follow, filter and structured JSON or logfmt lines. A log links to
-  its workload and to the Argo CD app, Flux object or Helm release that owns
-  it, as an object's page does from its owner banner.
+- One log view for pods, workloads (pods merged by time, every container of
+  each with All containers) and Talos services, with follow, filter,
+  structured JSON or logfmt lines, and the colors of colored loggers in the
+  theme's own. A log links to its workload and to the Argo CD app, Flux
+  object or Helm release that owns it, as an object's page does from its
+  owner banner.
 - With VictoriaLogs or Loki in the cluster, the history of a pod's or a
   workload's logs over an hour to a week, read back as you scroll, and the
   logs of a pod that is gone.
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -373,7 +399,8 @@ Each line opens on its detail. The full description of every screen is in
 - Helm releases, read-only: status, revisions, chart, the objects of the
   manifest, notes, and the values, hidden until asked for like a Secret's,
   and the manifest in a YAML tab, hidden the same way.
-- Argo CD apps, filtered by state, project or text: why one is not synced
+- Argo CD apps, filtered by state (In progress among them), project or
+  text, a sync under way told live on its row: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source, which opens in the browser), its resources by kind, each opening
   its object, and its history,
@@ -413,7 +440,9 @@ Each line opens on its detail. The full description of every screen is in
   CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and
-  errors (through a DownloadRequest), Alertmanager silence and expire.
+  errors (through a DownloadRequest), Kopiur back up now, suspend and
+  resume, run maintenance or a replication now, restore a snapshot to a
+  new claim, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
   dry run: its sheet counts the firing alerts a silence covers instead.
@@ -480,7 +509,9 @@ Each line opens on its detail. The full description of every screen is in
   releases of its channel, downloads on Wi-Fi, checks the download against
   its SHA-256, and installs it when you open Lookout or tap Install on its
   notification. Nothing installs in the background, and Android asks to
-  confirm each install.
+  confirm each install. Android closes Lookout to install it and, from
+  Android 17, opens it again; before, a notification says it was updated
+  and opens it on a tap.
 
 </details>
 

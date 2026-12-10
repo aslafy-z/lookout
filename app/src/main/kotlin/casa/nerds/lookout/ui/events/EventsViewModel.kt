@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -49,6 +50,8 @@ sealed interface EventsUiState {
 
   data class Live(
     val cluster: String,
+    /** The key of the cluster [rows] are of: for a moment after a switch, the one before. */
+    val key: String,
     val rows: List<EventRow>,
     /** Events the cluster holds, whatever the filters. */
     val total: Int,
@@ -60,6 +63,8 @@ sealed interface EventsUiState {
     val query: EventQuery,
     val connected: Boolean,
     val problem: ReadFailure?,
+    /** Since when the rows are not followed because of [problem] (epoch milliseconds). */
+    val problemSince: Long? = null,
     /** Shown from the last visit while the list is read again. */
     val stale: Boolean = false,
     /** When the events shown were read, while they are [stale] (epoch milliseconds). */
@@ -70,31 +75,19 @@ sealed interface EventsUiState {
     val talos: TalosEventsState? = null,
   ) : EventsUiState
 
-  data class Failed(val cluster: String, val problem: ReadFailure) : EventsUiState
+  data class Failed(val cluster: String, val problem: ReadFailure, val key: String) : EventsUiState
 }
 
 /** The selected cluster's events from the shared feed, folded and filtered off the main thread. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
+class EventsViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   val filters = MutableStateFlow(EventFilters())
-
-  private val _pulling = MutableStateFlow(false)
-
-  /** A refresh the user pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   /** The events stay on screen while the list is read again. */
   fun refresh() {
     val cluster = app.clusters.selected.value ?: return
-    _pulling.value = true
-    viewModelScope.launch {
-      try {
-        app.data(cluster).events.refresh(Priority.USER)
-      } finally {
-        _pulling.value = false
-      }
-    }
+    viewModelScope.launch { app.data(cluster).events.refresh(Priority.USER) }
   }
 
   val state: StateFlow<EventsUiState> =
@@ -114,10 +107,11 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
               val events = feed.events
               when {
                 events == null || index == null ->
-                  if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem) else EventsUiState.Loading(app.clusters.nameOf(cluster))
+                  if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem, cluster.key) else EventsUiState.Loading(app.clusters.nameOf(cluster))
                 else ->
                   EventsUiState.Live(
                     cluster = app.clusters.nameOf(cluster),
+                    key = cluster.key,
                     rows = index.filter(query),
                     total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,
@@ -125,6 +119,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
                     query = query,
                     connected = feed.connected,
                     problem = feed.problem,
+                    problemSince = feed.since,
                     stale = feed.stale,
                     asOf = feed.asOf.takeIf { feed.stale },
                     talosPaired = talos.first,

@@ -278,14 +278,16 @@ class WorkloadWritesTest {
   @Test
   fun aReplicaSetIsScaledOnlyWhenNothingControlsIt() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"name":"alone","namespace":"web"}}"""))
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"3"},"spec":{"replicas":1}}"""))
     server.enqueue(MockResponse(body = "{}"))
     writes().apply(WriteAction.Scale("ReplicaSet", "web", "alone", from = 1, to = 2), dryRun = false)
     assertEquals("/apis/apps/v1/namespaces/web/replicasets/alone", server.takeRequest().target)
+    assertEquals("/apis/apps/v1/namespaces/web/replicasets/alone/scale", server.takeRequest().target)
     assertEquals("/apis/apps/v1/namespaces/web/replicasets/alone/scale?fieldManager=lookout", server.takeRequest().target)
 
     server.enqueue(MockResponse(body = replicaSet("site-1", 1, "nginx:1.26").toString().replace(""""uid":"d-1"""", """"uid":"d-1","controller":true""")))
     val error = runCatching { writes().apply(WriteAction.Scale("ReplicaSet", "web", "site-1", from = 1, to = 2), dryRun = true) }.exceptionOrNull()
     assertEquals("A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment", error?.en())
-    assertEquals(3, server.requestCount)
+    assertEquals(4, server.requestCount)
   }
 }

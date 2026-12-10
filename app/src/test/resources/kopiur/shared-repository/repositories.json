@@ -1,0 +1,153 @@
+{
+ "items": [
+  {
+   "apiVersion": "kopiur.home-operations.com/v1alpha1",
+   "kind": "Repository",
+   "metadata": {
+    "annotations": {
+     "kopiur.home-operations.com/catalog-scan-requested-at": "2026-12-09T02:52:11.631830854+00:00"
+    },
+    "creationTimestamp": "2026-12-09T02:52:02Z",
+    "name": "local",
+    "namespace": "team-c"
+   },
+   "spec": {
+    "backend": {
+     "s3": {
+      "auth": {
+       "secretRef": {
+        "name": "local-creds"
+       }
+      },
+      "bucket": "team",
+      "endpoint": "s3.storage.svc.cluster.local:8333",
+      "prefix": "team-c/",
+      "region": "us-east-1",
+      "tls": {
+       "disableTls": true
+      }
+     }
+    },
+    "create": {
+     "enabled": true
+    },
+    "encryption": {
+     "passwordSecretRef": {
+      "key": "KOPIA_PASSWORD",
+      "name": "local-creds"
+     }
+    },
+    "mode": "ReadWrite",
+    "onNamespaceDelete": "Orphan"
+   },
+   "status": {
+    "backend": "S3",
+    "catalog": {
+     "coverage": "Complete",
+     "discoveredBackupCount": 0,
+     "foreignSnapshotCount": 0,
+     "lastRefreshAt": "2026-12-09T02:52:16.515336792+00:00",
+     "scanRequestAttemptAt": "2026-12-09T02:52:12.171574384+00:00",
+     "scanRequestHonored": "2026-12-09T02:52:11.631830854+00:00"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Bootstrapped"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "content-index blob count is within the configured threshold",
+      "observedGeneration": 1,
+      "reason": "Healthy",
+      "status": "True",
+      "type": "IndexBlobHealth"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "the last health probe reached the backend and the repository is present",
+      "observedGeneration": 1,
+      "reason": "Reachable",
+      "status": "True",
+      "type": "BackendReachable"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "0 pending Snapshot deletions, below the threshold of 10",
+      "observedGeneration": 1,
+      "reason": "BelowThreshold",
+      "status": "False",
+      "type": "MassDeletionHeld"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Bootstrapped",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "Settled",
+      "status": "False",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "connected to the existing repository",
+      "observedGeneration": 1,
+      "reason": "NotStalled",
+      "status": "False",
+      "type": "Stalled"
+     },
+     {
+      "lastTransitionTime": "2026-12-09T02:52:11Z",
+      "message": "the operator manages a Maintenance for Repository local",
+      "observedGeneration": 1,
+      "reason": "MaintenanceConfigured",
+      "status": "True",
+      "type": "MaintenanceConfigured"
+     }
+    ],
+    "health": {
+     "lastHealthyAt": "2026-12-09T02:52:16.505356291+00:00",
+     "lastProbeAt": "2026-12-09T02:52:16.505356291+00:00"
+    },
+    "observedGeneration": 1,
+    "parameters": {
+     "blobRetention": {
+      "enabled": false,
+      "mode": "",
+      "period": "0s"
+     },
+     "epoch": {
+      "advanceOnCount": 20,
+      "advanceOnSizeMiB": 10,
+      "checkpointFrequency": 7,
+      "cleanupSafetyMargin": "4h",
+      "deleteParallelism": 4,
+      "enabled": true,
+      "minDuration": "24h",
+      "refreshFrequency": "20m"
+     }
+    },
+    "phase": "Ready",
+    "resolvedCredentialVersion": "1044",
+    "storageStats": {
+     "indexBlobCount": 3,
+     "indexBlobCountAt": "2026-12-09T02:52:16Z",
+     "snapshotCount": 0,
+     "totalSizeBytes": 0
+    },
+    "uniqueId": "0aec576c83ca084b980ee751a7d0381cd9d8e8d79c4405420a99a871bdac2cc7"
+   }
+  }
+ ]
+}

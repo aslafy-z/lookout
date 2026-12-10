@@ -29,6 +29,12 @@ class GrpcTest {
   private fun grpc() = Grpc(server.url("").toString().trimEnd('/'), OkHttpClient())
 
   @Test
+  fun streamsPingNoMoreOftenThanTalosAllows() {
+    // apid takes grpc-go's default policy: a ping within 5 min of the last one is a strike, and the third closes the connection.
+    assertTrue(grpc().streamHttp.pingIntervalMillis > 5 * 60 * 1000)
+  }
+
+  @Test
   fun framesAndUnframesMessages() {
     val framed = Grpc.frame(byteArrayOf(1, 2, 3)) + Grpc.frame(byteArrayOf(4))
     assertEquals(listOf(listOf<Byte>(1, 2, 3), listOf<Byte>(4)), Grpc.unframe(framed).map { it.toList() })

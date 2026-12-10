@@ -1,5 +1,12 @@
 package casa.nerds.lookout.ui.logs
 
+import android.os.SystemClock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.Flow
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.txt
@@ -9,8 +16,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.Wait
+import casa.nerds.lookout.data.Waiting
+import casa.nerds.lookout.ui.components.pageScope
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import casa.nerds.lookout.data.Priority
-import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.MetricWindow
@@ -18,21 +30,13 @@ import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
-import casa.nerds.lookout.navigation.HelmReleaseKey
-import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.OwnerLink
-import casa.nerds.lookout.navigation.Owners
-import casa.nerds.lookout.integrations.Helm
-import casa.nerds.lookout.integrations.IntegrationKind
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import casa.nerds.lookout.navigation.ownerChain
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -41,10 +45,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,8 +56,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * One log line; [source] is the pod it came from when several are merged, [severe] a level the
- * line carries (kernel err, klog E) that the text alone would not show.
+ * One log line; [source] is the pod it came from when several are merged, [container] the
+ * container that wrote it, [severe] a level the line carries (kernel err, klog E) that the text
+ * alone would not show. [text] is clean of escape codes ([Ansi]): a filter, a copy, a resume and
+ * the times read in it never see one.
  */
 data class LogLine(
   val time: String?,
@@ -66,7 +70,31 @@ data class LogLine(
   /** Set on a structured line read apart: its level, and the fields besides the message in [text]. */
   val level: String? = null,
   val fields: List<Pair<String, String>> = emptyList(),
+  /** Set on an event of the log (a pod joined, left, restarted) rather than a line a pod wrote. */
+  val marker: LogMarker? = null,
+  /**
+   * The time a Go log or klog line carries, as written, to the microsecond where it has them: a
+   * replay is matched on it, the same at every read, where [time] keeps the second on the phone's
+   * clock. Left out of [equals] and [hashCode]: a line's equality is its text and the clock shown,
+   * which a pod log's resume and a line's identity in the list rely on; [Resume] compares it itself.
+   */
+  val stamp: String? = null,
+  /** The runs of [text] its SGR codes styled, read once where the line is made; left out of [equals], as they come with the text. */
+  val styles: List<AnsiRun> = emptyList(),
+  /**
+   * Which line this is, unique in the process: a list keys its rows on it, so a row keeps its
+   * state as lines come. Kept by [copy] (a line read apart is the same line), left out of [equals]
+   * (a line a stream sends again is the same as the one shown).
+   */
+  val seq: Long = SEQ.incrementAndGet(),
+  val container: String? = null,
 ) {
+  override fun equals(other: Any?): Boolean =
+    this === other ||
+      other is LogLine && time == other.time && text == other.text && instant == other.instant && source == other.source && container == other.container && severe == other.severe && level == other.level && fields == other.fields && marker == other.marker
+
+  override fun hashCode(): Int = java.util.Objects.hash(time, text, instant, source, container, severe, level, fields, marker)
+
   /** Worked out once, where the line is made: a list asks every line at each pass. */
   val isError: Boolean = severe || ERROR.containsMatchIn(text)
 
@@ -78,6 +106,8 @@ data class LogLine(
     get() = if (fields.isEmpty()) text else "$text $fieldText".trim()
 
   companion object {
+    private val SEQ = java.util.concurrent.atomic.AtomicLong()
+
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -101,10 +131,14 @@ data class LogLine(
     fun stored(line: StoredLine, tagged: Boolean, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
       val time = dated(line.time, zone, today)
       val source = line.pod.takeIf { tagged }
-      if (line.fields.isEmpty()) return LogLine(time, line.text, line.time, source)
-      val read = StructuredLog.ofFields(line.text, line.fields)
-      return LogLine(time, line.text, line.time, source, severe = read.severe, level = read.level, fields = read.fields)
+      val text = Ansi.parse(line.text)
+      if (line.fields.isEmpty()) return LogLine(time, text.text, line.time, source, styles = text.runs, container = line.container)
+      val read = StructuredLog.ofFields(text.text, line.fields.map { (k, v) -> k to Ansi.strip(v) })
+      return LogLine(time, text.text, line.time, source, severe = read.severe, level = read.level, fields = read.fields, styles = text.runs, container = line.container)
     }
+
+    /** A line with no time of its own to read, as written but for its escape codes. */
+    fun plain(raw: String): LogLine = Ansi.parse(raw).let { LogLine(null, it.text, styles = it.runs) }
 
     /** Talos runs on UTC: a wall-clock time from its logs, for today, on the phone's clock. */
     private fun utcClock(hms: String): String =
@@ -112,14 +146,23 @@ data class LogLine(
 
     /**
      * Splits the RFC 3339 timestamp the API adds with timestamps=true. Its time carries the day
-     * when that is not [today]: the last lines of a quiet container can be days old.
+     * when that is not [today]: the last lines of a quiet container can be days old. [container]
+     * is the container that wrote it.
      */
-    fun parse(raw: String, source: String? = null, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
+    fun parse(raw: String, source: String? = null, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone), container: String? = null): LogLine {
+      val clean = Ansi.parse(raw)
+      return timed(clean, source, zone, today, container) ?: LogLine(null, clean.text, source = source, styles = clean.runs, container = container)
+    }
+
+    /** [line] split at the RFC 3339 timestamp it starts with, else null. */
+    private fun timed(line: AnsiText, source: String?, zone: java.time.ZoneId, today: java.time.LocalDate, container: String? = null): LogLine? {
+      val raw = line.text
       val space = raw.indexOf(' ')
       val head = if (space > 0) raw.substring(0, space) else ""
-      if (head.length < 20 || head[4] != '-' || head[10] != 'T') return LogLine(null, raw, source = source)
+      if (head.length < 20 || head[4] != '-' || head[10] != 'T') return null
       val instant = runCatching { Instant.parse(head) }.getOrNull()
-      return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), raw.substring(space + 1), instant, source)
+      val rest = line.drop(space + 1)
+      return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), rest.text, instant, source, styles = rest.runs, container = container)
     }
 
     /**
@@ -135,8 +178,10 @@ data class LogLine(
 
     private val DMESG = Regex("""^(\w+):\s+(\w+): \[(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)[^\]]*)\]: (.*)$""")
     private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")
-    private val GO_LOG = Regex("""^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)? (.*)$""")
-    private val KLOG = Regex("""^([IWEF])\d{4} (\d\d:\d\d:\d\d)\.\d+\s+\d+ (.*)$""")
+    private val GO_LOG = Regex("""^(\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)?) (.*)$""")
+    private val KLOG = Regex("""^([IWEF])(\d{4} (\d\d:\d\d:\d\d)\.\d+)\s+\d+ (.*)$""")
+    /** A clock alone, as colored console loggers (zerolog, zap's console) start a line: `23:27:26 INF …`. */
+    private val CLOCK_LOG = Regex("""^((\d\d:\d\d:\d\d)(?:\.\d+)?)\s+(.*)$""")
     private val JSON_TS = Regex(""""ts":"(\d{4}-\d\d-\d\dT[^"]+)"""")
     private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
 
@@ -145,22 +190,32 @@ data class LogLine(
      * kernel buffer goes back to the boot, so its time carries the day when that is not [today].
      */
     fun parseDmesg(raw: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
-      val m = DMESG.find(raw) ?: return LogLine(null, raw)
-      val (facility, level, stamp, hms, text) = m.destructured
+      val clean = Ansi.parse(raw)
+      val m = DMESG.find(clean.text) ?: return LogLine(null, clean.text, styles = clean.runs)
+      val (facility, level, stamp, hms) = m.destructured
       val instant = runCatching { Instant.parse(stamp) }.getOrNull()
-      return LogLine(instant?.let { dated(it, zone, today) } ?: hms, "$facility.$level  $text", instant, severe = level in SEVERE_KERNEL)
+      val text = clean.drop(m.groups[5]!!.range.first).after("$facility.$level  ")
+      return LogLine(instant?.let { dated(it, zone, today) } ?: hms, text.text, instant, severe = level in SEVERE_KERNEL, styles = text.runs)
     }
 
-    /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */
+    /**
+     * A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog, a
+     * clock alone or JSON. The time is read from the clean text, where a colored logger's codes
+     * around it are gone.
+     */
     fun parseService(raw: String): LogLine {
-      parse(raw).takeIf { it.time != null }?.let { return it }
-      GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[1]), it.groupValues[2]) }
-      KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F") }
-      JSON_TS.find(raw)?.let { m ->
-        val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrDefault(m.groupValues[1].substring(11, 19))
-        return LogLine(time, raw, severe = JSON_LEVEL.containsMatchIn(raw))
+      val clean = Ansi.parse(raw)
+      val text = clean.text
+      fun rest(m: MatchResult, group: Int) = clean.drop(m.groups[group]!!.range.first)
+      timed(clean, null, java.time.ZoneId.systemDefault(), java.time.LocalDate.now())?.let { return it }
+      GO_LOG.find(text)?.let { m -> return rest(m, 3).let { LogLine(utcClock(m.groupValues[2]), it.text, stamp = m.groupValues[1], styles = it.runs) } }
+      KLOG.find(text)?.let { m -> return rest(m, 4).let { LogLine(utcClock(m.groupValues[3]), it.text, severe = m.groupValues[1] == "E" || m.groupValues[1] == "F", stamp = m.groupValues[2], styles = it.runs) } }
+      CLOCK_LOG.find(text)?.let { m -> return rest(m, 3).let { LogLine(utcClock(m.groupValues[2]), it.text, stamp = m.groupValues[1], styles = it.runs) } }
+      JSON_TS.find(text)?.let { m ->
+        val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrElse { m.groupValues[1].drop(11).take(8) }
+        return LogLine(time, text, severe = JSON_LEVEL.containsMatchIn(text), styles = clean.runs)
       }
-      return LogLine(null, raw)
+      return LogLine(null, text, styles = clean.runs)
     }
 
     /** Lines matching [filter], as a regex when it is one, else as plain text. */
@@ -185,18 +240,30 @@ data class LogLine(
 }
 
 data class LogsUiState(
-  /** The pods whose logs are read and followed, at most [PodLogs.MAX_FOLLOWED] of [allPods]. */
+  /** The pods whose logs are read and followed, at most [PodLogs.MAX_FOLLOWED] of [allPods] and [PodLogs.MAX_STREAMS] streams. */
   val pods: List<String> = emptyList(),
   /** Every pod of the log's pod or workload that has not ended. */
   val allPods: List<String> = emptyList(),
+  /** Fewer pods are followed than could be for their number: their streams reached [PodLogs.MAX_STREAMS]. */
+  val streamCapped: Boolean = false,
   val onlyPod: String? = null,
   /** Every container of the pods, init, sidecar and debug ones included, each marked by what it is to its pod. */
   val containers: List<LogContainer> = emptyList(),
+  /** The containers All containers reads ([PodLogs.allRead]). */
+  val allContainers: List<String> = emptyList(),
   /** Containers that restarted at least once, in any of the pods, init ones included: only they have a previous run. */
   val restarted: Set<String> = emptySet(),
+  /** Every container of [allContainers] is read; else [container] alone. */
+  val all: Boolean = false,
+  /** The container read when not [all]; null lets the kubelet pick the only one. */
   val container: String? = null,
+  /** With [all], the container whose lines alone are shown. */
+  val onlyContainer: String? = null,
   val previous: Boolean = false,
+  /** The live log is followed: new lines show as they come. Only a person turns it off (Pause, a scroll up). */
   val follow: Boolean = false,
+  /** Live lines that came while the log was paused, shown when it is followed again. */
+  val held: List<LogLine> = emptyList(),
   val filter: String = "",
   val lines: List<LogLine> = emptyList(),
   val loading: Boolean = true,
@@ -211,12 +278,24 @@ data class LogsUiState(
   /** The pods the history shown has lines of, past ones included. */
   val historyPods: List<String> = emptyList(),
   val older: Older = Older.MORE,
-  /** What the log belongs to, each a link: its workload (the pod itself when it has none), then who owns that. */
-  val belongs: List<OwnerLink> = emptyList(),
 ) {
-  /** The lines of the pod picked, before the text filter. */
+  /** The containers read. */
+  val read: List<String>
+    get() = if (all) allContainers else listOfNotNull(container)
+
+  /** Lines name their container: several are read. */
+  val byContainer: Boolean
+    get() = all && allContainers.size > 1
+
+  /** The container whose lines alone are shown, whether it is the one read or a filter of all: what a history asks for, an export is named after. */
+  val shownContainer: String?
+    get() = if (all) onlyContainer else container
+
+  /** The lines of the pod and container picked, before the text filter; a marker of the whole pod stays with a container's lines. */
   val fromPod: List<LogLine>
-    get() = if (onlyPod == null) lines else lines.filter { it.source == onlyPod }
+    get() =
+      if (onlyPod == null && onlyContainer == null) lines
+      else lines.filter { (onlyPod == null || it.source == onlyPod) && (onlyContainer == null || it.container == onlyContainer || it.marker != null && it.container == null) }
 
   /** The pods whose lines are on screen: the running ones of a live log, those found in a history. */
   val shownPods: List<String>
@@ -227,6 +306,34 @@ data class LogsUiState(
     val HISTORY_WINDOW = MetricWindow.DAY
   }
 }
+
+/** Paused by a person: lines that come wait in [LogsUiState.held]. */
+internal fun LogsUiState.paused(): LogsUiState = copy(follow = false)
+
+/** Followed again: the lines that waited show in their place, at most [max]. */
+internal fun LogsUiState.followed(max: Int): LogsUiState = copy(follow = true, lines = held.fold(lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(max), held = emptyList())
+
+/** A batch of live lines: in place while followed, else waiting. It never changes whether the log is followed. */
+internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
+  if (follow) copy(lines = batch.fold(lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(max)) else copy(held = (held + batch).takeLast(max))
+
+/** A previous run is read only of a container that ran before: otherwise back to the live log, followed. */
+internal fun LogsUiState.runChecked(): LogsUiState = if (!previous || read.any { it in restarted }) this else copy(previous = false, follow = true)
+
+/**
+ * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
+ * [status], running: the stream ended with a container that exited (this one is its restart), or
+ * failed (the container was not started yet while it was tried). Once per start of the container:
+ * [revivedFor] is the start it was opened again for last ([revivedFor] of its status then).
+ */
+internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?): Boolean {
+  if (status?.state?.running == null) return false
+  val down = state is TailState.Failed || state is TailState.Ended && state.end is TailEnd.Exited
+  return down && revivedFor != revivedFor(status)
+}
+
+/** The start of [status]'s container a stream is opened again for: its time, or one mark for a container that does not tell it. */
+internal fun revivedFor(status: ContainerStatus): String = status.state.running?.startedAt ?: "?"
 
 /** What is past the oldest line of a history on screen. */
 enum class Older {
@@ -263,12 +370,13 @@ internal suspend fun readRunLog(previous: Boolean, retryMs: Long = 2_000, read: 
 private const val NO_RUN_LOG = "unable to retrieve container logs"
 
 /**
- * Shows the last lines of one container, the current or the previous run, and can follow it.
- * For a workload, the same container of each of its pods, merged by time. With a log store in
- * the cluster, it also shows what the store kept, a page at a time from the newest line back,
- * which is all there is of a pod that is gone.
+ * Shows the last lines of one container, or of all of them merged by time, the current or the
+ * previous run, and can follow them, each container of each pod on a stream of its own
+ * ([LogStream]). For a workload, the same containers of each of its pods, merged by time. With a
+ * log store in the cluster, it also shows what the store kept, a page at a time from the newest
+ * line back, which is all there is of a pod that is gone.
  */
-class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey) : ViewModel() {
+class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey, page: PageReads? = null) : ViewModel(pageScope(page)) {
 
   // The current run follows from the start; a previous run has nothing more to come.
   private val _state =
@@ -277,13 +385,68 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         container = key.container,
         previous = key.previous,
         follow = !key.previous,
-        // The logs of a workload belong to it from the start; a pod's wait for the read that names its workload.
-        belongs = if (key.kind == "Pod") emptyList() else ownerChain(WorkloadRef(key.kind, key.namespace, key.name), null),
       )
     )
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
-  private var followJob: Job? = null
   private var loadJob: Job? = null
+
+  /** The live streams of the containers of the pods read, one each ([LogStream.key]), kept open by themselves. */
+  private val tail =
+    LiveTail(
+      viewModelScope,
+      open = ::openStream,
+      // A stream the network broke says nothing of its pod; one that closed, or that the API server refused, may have ended with it.
+      ended = { source, broke -> if (broke is IOException && broke !is KubeApiException) null else withTimeoutOrNull(END_CHECK_MS) { podEnd(source) } },
+      describe = app::failure,
+      shown = ::shownOf,
+      deliver = ::deliver,
+      onEnd = ::left,
+      startOf = { starts[it] },
+    )
+
+  /** A workload's lines name their pod, so pods can come and go while it is followed; a pod's log is its own. */
+  private val tagged = key.kind != "Pod"
+
+  /** Reads the pods again while the log is live, for the ones that join, leave or restart. */
+  private var watchJob: Job? = null
+
+  /** The restarts of each container followed, by stream, as last seen. */
+  private val restarts = HashMap<String, Int>()
+
+  /** The pods deleted while the log was followed, left out of the pods read when it is read again. */
+  private val deleted = HashSet<String>()
+
+  /** The container start each stream was last opened again for, after it failed or ended. */
+  private val revived = HashMap<String, String>()
+
+  /**
+   * Where each stream starts while it has no line to follow on from: its container's start, else
+   * its pod's (one that joined, or not started at the load), so the lines written before it
+   * opened, or while it was down, are read.
+   */
+  private val starts = HashMap<String, Instant>()
+
+  /** The streams whose container had not started at the load: the container's start replaces the pod's once it runs. */
+  private val waiting = HashSet<String>()
+
+  /** The container a log reads alone when All containers is turned off and none was picked: the one the pods name, else the first. */
+  private var single: String? = null
+
+  /** Each pod as last read. */
+  private val lastRead = HashMap<String, KubePod>()
+
+  /** How each stream stands, by [LogStream.key]; empty while nothing streams (a history, a previous run). */
+  val tailStates: StateFlow<Map<String, TailState>> = tail.states
+  val reconnected: StateFlow<Reconnected?> = tail.reconnected
+  val lastLineAt: StateFlow<Instant?> = tail.lastLineAt
+
+  private val arrivals = Arrivals()
+
+  /** The last batch of live lines that came while followed, for its brief tint; none since a batch that gets no tint. */
+  val arrival: StateFlow<Arrival?> = arrivals.current
+
+  /** Whether the screen is in the foreground: streams are opened again only then. */
+  private var foreground = true
 
   /** Every pod by name, in the order they are taken to be read: the ones a person picked, then [PodLogs.followed]'s. */
   private var order: List<String> = emptyList()
@@ -295,6 +458,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private var windowStart: Instant = Instant.EPOCH
 
   init {
+    // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
+    viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
     viewModelScope.launch {
       try {
         val d = app.currentData() ?: refuse(txt(R.string.error_no_cluster))
@@ -311,23 +476,23 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           }
         if (pods.isEmpty()) {
           if (store == null) refuse(txt(R.string.logs_no_pods))
-          // Nothing runs to read a log from: what the store kept is all there is.
-          _state.update { it.copy(gone = true, history = true, follow = false, previous = false) }
+          // Nothing runs to read a log from: what the store kept is all there is, of every container.
+          _state.update { it.copy(gone = true, history = true, follow = false, previous = false, all = true) }
           loadHistory()
           return@launch
         }
-        val workload = if (key.kind == "Pod") pods.first().workload else WorkloadRef(key.kind, key.namespace, key.name)
-        if (key.kind == "Pod") _state.update { it.copy(belongs = ownerChain(workload, null)) }
-        // Who owns the workload comes after, from a read of its own: the log does not wait for it.
-        launch { ownerOf(d, workload)?.let { owner -> _state.update { it.copy(belongs = ownerChain(workload, owner)) } } }
+        pods.forEach { lastRead[it.metadata.name] = it }
         val containers = PodLogs.containers(pods)
-        val pick = key.container ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
-        val restarted = PodLogs.restarted(pods)
-        // A run before the current one is read only where there was one.
-        val previous = key.previous && pick in restarted
+        val opening = PodLogs.opening(pods, key.container)
+        single = PodLogs.named(pods) ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
-        _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
-        if (key.history && store != null) setHistory(true) else reload()
+        // A run before the current one is read only where there was one.
+        _state.update {
+          it
+            .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = opening.all, container = opening.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous)
+            .runChecked()
+        }
+        if (key.history && store != null) setHistory(true, asked = false) else reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = app.failure(e)) }
       }
@@ -349,74 +514,71 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         }
       }
     val selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
-    return c.listPods(key.namespace, selector).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
+    val ref = WorkloadRef(key.kind, key.namespace, key.name)
+    // A Job's pods that ended are what it ran; a pod of another workload that ended is long gone.
+    return c.listPods(key.namespace, selector).items.filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
   }
+
+  /** Whether [ref] is [pod]'s controller itself: a ReplicaSet of a Deployment, which [KubePod.workload] names instead. */
+  private fun ownedBy(pod: KubePod, ref: WorkloadRef): Boolean = pod.metadata.ownerReferences.any { it.controller == true && it.kind == ref.kind && it.name == ref.name }
 
   /**
-   * The Argo CD app, Flux object or Helm release that owns [workload], from its labels and
-   * annotations; null when nothing does, or when it cannot be read: the log names the workload alone.
+   * A container chip tapped. Reading every container, one that is read shows its lines alone, or
+   * all of them again; one All containers leaves out (a debug container) is read alone. Reading
+   * one container, the one tapped is read instead.
    */
-  private suspend fun ownerOf(d: ClusterData, workload: WorkloadRef): Owner? =
-    try {
-      val type = ResourceTypes.forKind(workload.kind) ?: return null
-      val meta = d.call(Priority.USER) { it.raw(type.path(workload.namespace, workload.name)) }["metadata"] as? JsonObject
-      fun strings(field: String) = (meta?.get(field) as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }
-      val labels = strings("labels")
-      val annotations = strings("annotations")
-      val argo = Owners.argoApp(labels, annotations)
-      val flux = Owners.flux(labels)
-      val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
-      val apps = if (argo != null && argoOn) d.argoApps.last.value.value ?: d.argoApps.current() else null
-      // The release is read only when nothing else owns the workload, and linked only while Helm stores it.
-      val helm =
-        Helm.managing(annotations)
-          ?.takeIf { argo == null && flux == null && app.integrations.active(IntegrationKind.HELM) != null }
-          ?.let { (namespace, name) -> HelmReleaseKey(namespace, name).takeIf { Helm.stores(d.helmReleases.last.value.value ?: d.helmReleases.current(), namespace, name) } }
-      Owners.of(argo, argoOn, apps, flux, app.integrations.active(IntegrationKind.FLUX) != null, helm)
-    } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
-    } catch (_: Exception) {
-      null
-    }
-
   fun pickContainer(name: String) {
-    if (_state.value.history) {
-      // A second tap takes the choice back: a pod that is gone has every container's lines to show.
-      _state.update { it.copy(container = name.takeIf { n -> n != it.container || !it.gone }) }
-      loadHistory()
+    val s = _state.value
+    if (s.all && (name in s.allContainers || s.history)) {
+      _state.update { it.copy(onlyContainer = name.takeIf { n -> n != it.onlyContainer }) }
+      // A history asks the store for the container shown.
+      if (s.history) loadHistory(asked = true)
       return
     }
-    // A container that never restarted has no previous run: back to the current one.
-    _state.update { it.copy(container = name, previous = it.previous && name in it.restarted, follow = if (it.previous && name !in it.restarted) true else it.follow) }
-    reload()
+    _state.update { it.copy(all = false, container = name, onlyContainer = null).runChecked() }
+    if (s.history) loadHistory(asked = true) else reload(asked = true)
   }
 
-  /** Shows what the log store kept, or goes back to the live log, followed. */
-  fun setHistory(history: Boolean) {
+  /** Reads every container, or the one shown alone (else the one the pods name, else the first) when [all] is off. */
+  fun setAll(all: Boolean) {
+    _state.update { (if (all) it.copy(all = true, onlyContainer = null) else it.copy(all = false, container = it.onlyContainer ?: it.container ?: single ?: it.allContainers.firstOrNull(), onlyContainer = null)).runChecked() }
+    if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
+  }
+
+  /** Shows what the log store kept, or goes back to the live log, followed; [asked] as for [loadHistory]. */
+  fun setHistory(history: Boolean, asked: Boolean = true) {
     if (history) {
       _state.update { it.copy(history = true, follow = false, previous = false, onlyPod = null) }
-      loadHistory()
+      loadHistory(asked)
     } else {
-      _state.update { it.copy(history = false, follow = true, onlyPod = null, lines = emptyList()) }
-      reload()
+      _state.update { it.copy(history = false, follow = true, onlyPod = null, lines = emptyList(), held = emptyList()) }
+      reload(asked)
     }
   }
+
+  /** Reads what is shown again after a failure: the history, or the live log and its stream. */
+  fun retry() = if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
 
   fun setWindow(window: MetricWindow) {
     _state.update { it.copy(window = window) }
-    loadHistory()
+    loadHistory(asked = true)
   }
 
-  /** The history from its newest line again, over the window picked, ending now. */
-  private fun loadHistory() {
-    followJob?.cancel()
+  /**
+   * The history from its newest line again, over the window picked, ending now. [asked] when a
+   * person's choice brought it: the page waits for it ([Waiting]), a first read does not.
+   */
+  private fun loadHistory(asked: Boolean = false) {
+    tail.clear()
+    arrivals.clear()
+    watchJob?.cancel()
     loadJob?.cancel()
     val now = Instant.now()
     stored = emptyList()
     before = now
     windowStart = now.minus(_state.value.window.duration)
     _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING) }
-    loadJob = viewModelScope.launch { page() }
+    loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }
 
   /** Asks for the page before the oldest line shown; the pane calls it as its reader nears that line. */
@@ -426,14 +588,20 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob = viewModelScope.launch { page() }
   }
 
+  /** Asks again for the page of older lines that could not be read, keeping the lines shown. */
+  fun retryOlder() {
+    if (!_state.value.history || _state.value.older != Older.FAILED) return
+    _state.update { it.copy(older = Older.LOADING, error = null) }
+    loadJob = viewModelScope.launch { page() }
+  }
+
   private suspend fun page() {
     val d = data ?: return
     val s = _state.value
     val until = before ?: return
-    val subject = LogSubject(key.kind, key.namespace, key.name, s.container)
+    val subject = LogSubject(key.kind, key.namespace, key.name, s.shownContainer)
     try {
       val answer = d.logHistory(subject, windowStart, until)
-      val tagged = key.kind != "Pod"
       val (step, lines, pods, containers) =
         withContext(Dispatchers.Default) {
           val step = LogPaging.add(stored, answer)
@@ -448,8 +616,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           lines = lines,
           historyPods = if (tagged) pods else emptyList(),
           // A pod that is gone tells its containers by the lines it left.
-          containers = if (it.gone && it.container == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
+          containers = if (it.gone && it.shownContainer == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
+          allContainers = if (it.gone && it.shownContainer == null) containers else it.allContainers,
           loading = false,
+          error = null,
           older = if (step.before == null) Older.START else if (step.lines.size >= HISTORY_LINES) Older.CAP else Older.MORE,
         )
       }
@@ -463,8 +633,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private data class Loaded(val step: LogPaging.Step, val lines: List<LogLine>, val pods: List<String>, val containers: List<String>)
 
   fun setPrevious(previous: Boolean) {
-    _state.update { it.copy(previous = previous, follow = if (previous) false else it.follow) }
-    reload()
+    // The current run is live: leaving the previous one follows it again.
+    _state.update { it.copy(previous = previous, follow = !previous, held = emptyList()) }
+    reload(asked = true)
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
@@ -475,44 +646,208 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   fun readPod(pod: String) {
     if (pod in _state.value.pods) return onlyPod(pod)
     order = listOf(pod) + (order - pod)
-    _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), onlyPod = pod) }
-    reload()
+    // Read first, so the cap leaves out the last of the others.
+    _state.update { it.copy(pods = listOf(pod) + it.pods, onlyPod = pod) }
+    reload(asked = true)
   }
 
+  /**
+   * Pauses the live log, or follows it again. Paused, the streams stay open and their lines wait
+   * ([LogsUiState.held]); following again shows them, and first opens again the streams that broke.
+   */
   fun toggleFollow() {
-    val follow = !_state.value.follow
-    _state.update { it.copy(follow = follow, previous = if (follow) false else it.previous) }
-    if (follow) startFollow() else followJob?.cancel()
+    if (_state.value.follow) {
+      _state.update { it.paused() }
+      return
+    }
+    _state.update { it.followed(MAX_LINES) }
+    tail.reopen(all = false)
   }
 
-  private fun reload() {
-    followJob?.cancel()
+  /** Opens again the streams that broke, at once: a person asked, or the network came back. */
+  fun reconnect() = tail.reopen(all = false)
+
+  /** The screen went to the background: its streams close, and how each stood is kept. */
+  fun background() {
+    foreground = false
+    tail.stop()
+  }
+
+  /**
+   * The stream of [source] is over: a marker says so in a merged log, of its container when the
+   * lines name theirs. A pod deleted leaves a workload's log, with one marker for all its streams;
+   * a pod's own log says so in its row.
+   */
+  private fun left(source: String, end: TailEnd) {
+    val stream = LogStream.of(source)
+    val byContainer = _state.value.byContainer
+    if (!tagged && !byContainer || !tagged && end == TailEnd.Deleted) return
+    val at = (end as? TailEnd.Exited)?.at?.plusMillis(SECOND_END) ?: Instant.now()
+    if (end != TailEnd.Deleted) {
+      // The one pod of a log that tags none: its last row says it.
+      if (!byContainer && _state.value.pods.size <= 1) return
+      viewModelScope.launch { deliver(listOf(LogMarker.line(stream.pod, LogMarker.Left(end), at, stream.container.takeIf { byContainer }))) }
+      return
+    }
+    // Its lines and chip stay with their color; the row and the count of pods say what streams now. Its
+    // other streams that are down (a container that exited) will not hear of the deletion: they go too.
+    val gone = tail.states.value.filter { (k, state) -> k == source || LogStream.of(k).pod == stream.pod && state != TailState.Live }.keys
+    for (k in gone) {
+      tail.remove(k)
+      starts.remove(k)
+      waiting.remove(k)
+      restarts.remove(k)
+      revived.remove(k)
+    }
+    if (!deleted.add(stream.pod)) return
+    viewModelScope.launch { deliver(listOf(LogMarker.line(stream.pod, LogMarker.Left(end), at))) }
+    order = order - stream.pod
+    _state.update { it.copy(allPods = it.allPods - stream.pod) }
+  }
+
+  /**
+   * [time], a status time the API server gives to the second, as the end of that second: a marker
+   * at it comes after the lines its pod wrote within it, which carry their nanoseconds.
+   */
+  private fun endOfSecond(time: String): Instant? = runCatching { Instant.parse(time).plusMillis(SECOND_END) }.getOrNull()
+
+  /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
+  private fun watchPods() {
+    watchJob?.cancel()
+    restarts.clear()
+    revived.clear()
+    watchJob =
+      viewModelScope.launch {
+        while (true) {
+          delay(WATCH_MS)
+          val d = data ?: continue
+          if (!foreground) continue
+          val found =
+            try {
+              d.call(Priority.VISIBLE) { c -> if (tagged) workloadPods(c) else listOf(c.getPod(key.namespace, key.name)) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              continue
+            }
+          seen(found)
+        }
+      }
+  }
+
+  /** The pods read now: markers for the containers that restarted and the pods that joined, whose streams open. */
+  private suspend fun seen(found: List<KubePod>) {
+    val markers = ArrayList<LogLine>()
+    val byContainer = _state.value.byContainer
+    for (pod in found) {
+      val name = pod.metadata.name
+      lastRead[name] = pod
+      for (source in tail.states.value.keys.filter { LogStream.of(it).pod == name }) {
+        val container = LogStream.of(source).container
+        val status = statusOf(pod, container)
+        if (source in waiting) startOf(status)?.let { at -> starts[source] = at.also { waiting.remove(source) } }
+        val count = status?.restartCount
+        val before = if (count == null) restarts[source] else restarts.put(source, count)
+        val state = tail.states.value[source]
+        // A restart the count missed (between the load and the first read of the pods): the stream ended with the old container, and a new one runs.
+        val revive = reopens(state, status, revived[source])
+        val ranAgain = revive && state is TailState.Ended
+        if (status != null && (ranAgain || before != null && count != null && count > before)) {
+          // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
+          val at = startOf(status) ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
+          markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
+        }
+        // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
+        if (revive && status != null) {
+          revived[source] = revivedFor(status)
+          tail.revive(source)
+        }
+      }
+      val s = _state.value
+      if (!tagged || pod.metadata.deletionTimestamp != null || name in s.allPods) continue
+      order = order + name
+      // A pod of the same name as one deleted (a StatefulSet's) is a new one, and takes no slot of its own until it is followed.
+      val followed = s.pods.count { it !in deleted }
+      val streams = tail.states.value.keys.count { LogStream.of(it).pod !in deleted }
+      val returning = deleted.remove(name)
+      val joining = LogStreams.of(pod, if (s.all) s.allContainers else listOf(s.container), s.all).second
+      if (followed < PodLogs.MAX_FOLLOWED && streams + joining.size <= PodLogs.MAX_STREAMS) {
+        val at = podStart(pod) ?: Instant.now()
+        joining.forEach { starts[it.key] = readFrom(pod) ?: at }
+        // Appended, not sorted in: the pods already shown keep their colors.
+        _state.update { it.copy(pods = if (returning && name in it.pods) it.pods else it.pods + name, allPods = (it.allPods + name).sorted()) }
+        markers += LogMarker.line(name, LogMarker.Joined, at)
+        joining.forEach { tail.add(it.key) }
+      } else {
+        _state.update { it.copy(allPods = (it.allPods + name).sorted(), streamCapped = it.streamCapped || followed < PodLogs.MAX_FOLLOWED) }
+      }
+    }
+    if (markers.isNotEmpty()) deliver(markers)
+  }
+
+  /** The screen is back: the streams open again from their last line shown, still followed if they were. */
+  fun foreground() {
+    foreground = true
+    tail.reopen(all = true)
+  }
+
+  /** The lines of the pods, containers and run picked, read again; [asked] as for [loadHistory]. */
+  private fun reload(asked: Boolean = false) {
+    tail.clear()
+    arrivals.clear()
+    watchJob?.cancel()
     // A load still on its way reads another container or run: its lines must not land after this one's.
     loadJob?.cancel()
     val d = data ?: return
+    // A pod deleted while followed keeps its chip and color until the log is read again; the pods read stay, as many as the cap holds.
+    val candidates = LogStreams.readOrder(_state.value.pods, deleted, order).mapNotNull { lastRead[it] }
+    val s0 = _state.value
+    val plan = LogStreams.plan(candidates, if (s0.all) s0.allContainers else listOf(s0.container), s0.all)
+    _state.update { it.copy(pods = plan.pods.sorted(), streamCapped = plan.pods.size < minOf(candidates.size, PodLogs.MAX_FOLLOWED), loading = true, error = null) }
     val s = _state.value
-    _state.update { it.copy(loading = true, error = null) }
-    loadJob = viewModelScope.launch {
+    // A previous run is read of the containers that ran before.
+    val streams = if (s.previous) plan.read.filter { it.container == null || it.container in s.restarted } else plan.read
+    loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
-        val tail = if (s.pods.size > 1) (TAIL / s.pods.size).coerceAtLeast(100) else TAIL
-        val tagged = s.pods.size > 1
+        // As many lines a stream as the screen keeps of them all: a stream whose lines were all cut would read its whole run again when it opens.
+        val tailLines = if (streams.size > 1) (MAX_LINES / streams.size).coerceAtMost(TAIL) else TAIL
         val results =
           coroutineScope {
-            s.pods.map { pod ->
+            streams.map { stream ->
               async {
                 runCatching {
-                  val text = readRunLog(s.previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) } }
-                  withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList() }
+                  val text = readRunLog(s.previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, stream.pod, stream.container, s.previous, tailLines) } }
+                  withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, stream.pod.takeIf { tagged }, container = stream.container) }.toList() }
                 }
               }
             }.awaitAll()
           }
-        // A pod without a previous run (or not started yet) is skipped while others have lines.
+        // A container without a previous run (or not started yet) is skipped while others have lines.
         val ok = results.mapNotNull { it.getOrNull() }
-        if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
+        if (ok.isEmpty()) throw results.firstOrNull()?.exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
         val merged = withContext(Dispatchers.Default) { LogLine.merge(ok).takeLast(MAX_LINES) }
-        _state.update { it.copy(lines = merged, loading = false) }
-        if (_state.value.follow) startFollow()
+        // A stream whose log was read follows on from its container's start until it has a line; one not
+        // started yet from its pod's start, before any run of its container, as an attempt can come
+        // after the container started and before a read of the pods says so.
+        starts.clear()
+        waiting.clear()
+        streams.zip(results).forEach { (stream, result) ->
+          val read = lastRead[stream.pod]
+          val status = read?.let { statusOf(it, stream.container) }
+          val start = startOf(status)
+          if (result.isSuccess && start != null) {
+            starts[stream.key] = start
+          } else if (status?.state?.running == null) {
+            waiting += stream.key
+            read?.let(::readFrom)?.let { starts[stream.key] = it }
+          }
+        }
+        _state.update { it.copy(lines = merged, held = emptyList(), loading = false) }
+        // A previous run has nothing more to come; the current one streams, paused or not.
+        if (!s.previous) {
+          tail.start(plan.followed.map { it.key })
+          watchPods()
+        }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -521,43 +856,83 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     }
   }
 
-  private fun startFollow() {
-    followJob?.cancel()
-    val d = data ?: return
+  /** The lines of [source]'s stream on screen or waiting, which it follows on from when it first opens. */
+  private fun shownOf(source: String): List<LogLine> {
     val s = _state.value
-    followJob =
-      viewModelScope.launch {
-        // A followed stream holds its connection open, so it does not take a turn in the queue.
-        val c = d.kube()
-        try {
-          val tagged = s.pods.size > 1
-          // Resume each pod from its last line shown, so nothing written since the load is lost.
-          val shown = _state.value.lines
-          val seen = shown.takeLast(SEEN).toHashSet()
-          s.pods
-            .map { pod ->
-              val since = shown.lastOrNull { it.source == pod.takeIf { tagged } && it.instant != null }?.instant
-              c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) }.filter { it !in seen }
-            }
-            .merge()
-            // Lines are parsed and put in their place off the main thread.
-            .flowOn(Dispatchers.Default)
-            .batched(BATCH_MS)
-            .collect { batch -> withContext(Dispatchers.Default) { _state.update { s -> s.copy(lines = batch.fold(s.lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(MAX_LINES)) } } }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          _state.update { it.copy(follow = false, error = app.failure(e)) }
-        }
-      }
+    val stream = LogStream.of(source)
+    val pod = stream.pod.takeIf { tagged }
+    return (s.lines + s.held).filter { it.source == pod && it.container == stream.container && it.marker == null }
   }
 
-  private companion object {
-    const val TAIL = 500
-    const val BATCH_MS = 150L
-    const val MAX_LINES = 2_000
-    const val SEEN = 500
+  /** The live stream of [source] from [since] (from now without), its lines parsed off the main thread; [answered] when the server took it. */
+  private fun openStream(source: String, since: Instant?, answered: () -> Unit): Flow<LogLine> {
+    val stream = LogStream.of(source)
+    return flow {
+      // A followed stream holds its connection open, so it does not take a turn in the queue.
+      val c = (data ?: refuse(txt(R.string.error_no_cluster))).kube()
+      // From its last line shown, else its start; from now without either.
+      emitAll(c.followLogs(key.namespace, stream.pod, stream.container, tailLines = 0, since = since, answered = answered).map { raw -> LogLine.parse(raw, stream.pod.takeIf { tagged }, container = stream.container) })
+    }.flowOn(Dispatchers.Default)
+  }
 
+  /** Whether [source]'s stream ended for good: its pod is gone, or its container stopped. */
+  private suspend fun podEnd(source: String): TailEnd? {
+    val d = data ?: return null
+    val stream = LogStream.of(source)
+    val found =
+      try {
+        d.call(Priority.VISIBLE) { it.getPod(key.namespace, stream.pod) }
+      } catch (e: KubeApiException) {
+        if (e.code == 404) return TailEnd.Deleted
+        throw e
+      }
+    if (found.metadata.deletionTimestamp != null) return TailEnd.Deleted
+    val status = statusOf(found, stream.container) ?: return null
+    if (status.state.running != null) return null
+    val stopped = status.state.terminated ?: status.lastState.terminated ?: return null
+    return TailEnd.Exited(stopped.exitCode, stopped.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() })
+  }
+
+  /** The status of [container] in [pod], init, sidecar and debug ones included. */
+  private fun statusOf(pod: KubePod, container: String?): ContainerStatus? =
+    (pod.status.containerStatuses + pod.status.initContainerStatuses + pod.status.ephemeralContainerStatuses).firstOrNull { it.name == container }
+
+  /** When [pod] started, else when it was made: where it joined the log. */
+  private fun podStart(pod: KubePod): Instant? = (pod.status.startTime ?: pod.metadata.creationTimestamp)?.let(::instant)
+
+  /**
+   * Where to read [pod]'s log from before its container runs: its start, else a minute before it
+   * was made, as that is the API server's clock and the log's is its node's. Any time before the
+   * run reads the same lines.
+   */
+  private fun readFrom(pod: KubePod): Instant? = pod.status.startTime?.let(::instant) ?: pod.metadata.creationTimestamp?.let(::instant)?.minusSeconds(60)
+
+  private fun instant(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
+
+  /** When the container of [status] started its run now, if it runs. */
+  private fun startOf(status: ContainerStatus?): Instant? = status?.state?.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  /** A batch of live lines: in place on screen while followed, else waiting until the log is followed again. */
+  private suspend fun deliver(batch: List<LogLine>) =
+    withContext(Dispatchers.Default) {
+      _state.update { it.received(batch, MAX_LINES) }
+      arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow)
+    }
+
+  private companion object {
+    /** What a load runs under: a person's choice is waited for by the page, a first read is not. */
+    fun waitFor(asked: Boolean): CoroutineContext = if (asked) Waiting(Wait.PERSON) else EmptyCoroutineContext
+
+    const val TAIL = 500
+    const val MAX_LINES = 2_000
+
+    private const val SECOND_END = 999L
+
+    /** How often the pods of a live log are read again, for the ones that join, leave or restart. */
+    const val WATCH_MS = 5_000L
+
+    /** How long the read that tells whether a pod's stream ended may take before it is opened again anyway. */
+    const val END_CHECK_MS = 5_000L
 
     /** How many lines a history holds on screen: ten pages. */
     const val HISTORY_LINES = 5_000

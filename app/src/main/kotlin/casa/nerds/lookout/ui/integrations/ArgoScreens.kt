@@ -48,6 +48,7 @@ import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppCounts
 import casa.nerds.lookout.integrations.ArgoAppFilter
 import casa.nerds.lookout.integrations.ArgoAppState
+import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
@@ -61,16 +62,16 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
+import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.components.rowLine
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.objects.roleOf
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +83,10 @@ private data class ArgoAppsView(val shown: List<ArgoApp>, val counts: ArgoAppCou
 fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
-  val apps = app.data(cluster).argoApps
+  val data = app.data(cluster)
+  val apps = data.argoApps
+  // The apps under way as their own watches tell them: a row follows its sync live.
+  val live by data.argoAppsLive.collectAsStateWithLifecycle()
   var text by rememberSaveable { mutableStateOf("") }
   var states by rememberSaveable { mutableStateOf(emptySet<ArgoAppState>()) }
   var project by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,11 +95,12 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     WhenOn(IntegrationKind.ARGO_CD) {
       FilterField(text, stringResource(R.string.argo_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
-        LoadContent(apps) { all ->
+        LoadContent(apps, navigate) { listed ->
+          val all = live.value ?: listed
           val filter = ArgoAppFilter(states, project, text)
           val view by
             produceState<ArgoAppsView?>(null, all, filter) {
-              value = withContext(Dispatchers.Default) { ArgoAppsView(Argo.filter(all, filter), Argo.counts(all, filter), all.size, all.count { Argo.rank(it) < 3 }) }
+              value = withContext(Dispatchers.Default) { ArgoAppsView(Argo.filter(all, filter), Argo.counts(all, filter), all.size, all.count { Argo.rank(it) < Argo.UNDER_WAY }) }
             }
           val v = view ?: return@LoadContent
           Column(Modifier.fillMaxSize()) {
@@ -130,14 +135,16 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  * [project] is false, on the project's own page) and namespace with the first thing Argo CD says
  * is wrong, and under them a pill for each of its two states that is not the good one. An
  * Unknown pill says whose it is, sync or health. [inset] is the room between the row's edge and
- * its text.
+ * its text, [edge] how far the list's edges are past the row ([rowLine]).
  */
 @Composable
-internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, onClick: () -> Unit) {
+internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, edge: Dp = 16.dp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
   val sync = argoSyncLabel(a.sync)
-  val health = argoHealthLabel(a.health)
-  Column(modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = inset, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+  // While a sync runs, the line under the name tells it; Progressing there needs no pill too.
+  val underWay = Argo.rank(a) == Argo.UNDER_WAY
+  val health = argoHealthLabel(a.health)?.takeUnless { underWay && a.health == "Progressing" && !a.busy }
+  Column(modifier.fillMaxWidth().rowLine(edge, Modifier.clickable(onClick = onClick)).heightIn(min = 56.dp).padding(horizontal = inset, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
     Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     Text(
       listOfNotNull(why?.type, a.spec.project.takeIf { project && it.isNotEmpty() }, a.metadata.namespace).joinToString(" · "),
@@ -147,13 +154,32 @@ internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean 
       softWrap = false,
       overflow = TextOverflow.Ellipsis,
     )
+    UnderWay(a)
     if (sync != null || health != null) {
       Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (sync != null) StatusPill(sync, healthOf(a.sync))
-        if (health != null) StatusPill(health, healthOf(a.health))
+        // What a sync under way is changing is as expected: its pills stay gray.
+        if (sync != null) StatusPill(sync, if (underWay) Health.PENDING else healthOf(a.sync))
+        if (health != null) StatusPill(health, if (underWay) Health.PENDING else healthOf(a.health))
       }
     }
   }
+}
+
+/**
+ * What is under way on [a], in the first text color under its name, the time moving each
+ * second: its sync while one is asked or runs ("Syncing · 4 of 15 · wave 1 · 23 s"), else for
+ * how long it is Progressing. Nothing when the app is at rest.
+ */
+@Composable
+private fun UnderWay(a: ArgoApp) {
+  val sync = remember(a) { a.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running } }
+  val progressing = sync == null && a.health == "Progressing"
+  if (sync == null && !progressing) return
+  val now = argoClock(running = true)
+  val line =
+    if (sync != null) argoUnderWayLine(sync.stage, sync.synced, sync.total, sync.step, sync.wave, sync.startedAt, now)
+    else argoUnderWayLine(null, 0, 0, null, null, remember(a) { Argo.progressingSince(a) }, now)
+  Text(line, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 /** The page of the app [a]. */
@@ -195,7 +221,7 @@ private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, projec
           ArgoAppState.DEGRADED -> R.string.argo_filter_degraded
           ArgoAppState.ERROR -> R.string.argo_filter_error
           ArgoAppState.UNKNOWN -> R.string.argo_filter_unknown
-          ArgoAppState.PROGRESSING -> R.string.argo_filter_progressing
+          ArgoAppState.IN_PROGRESS -> R.string.argo_filter_in_progress
         }
       Chip(stringResource(label, counts.states[state] ?: 0), state in states) { onState(state) }
     }

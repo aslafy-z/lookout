@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.ui.components.Reading
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -22,7 +24,7 @@ import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -134,7 +136,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   val pod = choices?.pod
   val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme) else null
 
-  ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,7 +152,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       when {
-        choices == null -> if (error == null) Text(stringResource(R.string.forward_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        choices == null -> error?.let { ReadFailed(it) } ?: Reading(stringResource(R.string.forward_loading))
         pod == null -> Text(stringResource(R.string.forward_no_pod), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,7 +189,8 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      // A failed read of the ports is told in their place; this is the answer of a start.
+      if (choices != null) error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       val title = stringResource(R.string.forward_title)
       Button(
         enabled = !busy && target != null,

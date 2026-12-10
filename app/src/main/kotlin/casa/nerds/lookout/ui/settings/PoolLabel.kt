@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,7 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
@@ -72,7 +73,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
 @Composable
 private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, current: String?, onSave: (String?) -> Unit, onDone: () -> Unit) {
   var typed by rememberSaveable { mutableStateOf(current.orEmpty()) }
-  val nodes by app.data(cluster).nodes.state.collectAsStateWithLifecycle()
+  val nodes by app.data(cluster).nodes.collectOnPage()
   val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels) }) }
   val blank = typed.isBlank()
   val key = NodePools.labelKey(typed)
@@ -81,7 +82,7 @@ private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, curr
     onSave(key)
     onDone()
   }
-  ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.cluster_pool_label), style = MaterialTheme.typography.headlineSmall)
       Text(stringResource(R.string.cluster_pool_label_hint, NodePools.LABELS.take(3).joinToString(", ") { it.key }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

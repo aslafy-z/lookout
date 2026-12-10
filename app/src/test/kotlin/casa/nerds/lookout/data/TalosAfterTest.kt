@@ -1,0 +1,143 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.TalosOp
+import casa.nerds.lookout.talos.TalosService
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TalosAfterTest {
+  private val cp3 = "10.5.0.4"
+
+  @Test
+  fun aServiceRestartTouchesTheReadsOfItsMachineOnly() {
+    val op = TalosOp.ServiceRestart(cp3, "kubelet")
+    assertTrue(TalosAfter.touches("talos|node|$cp3", op))
+    assertTrue(TalosAfter.touches("talos|health|$cp3", op))
+    assertTrue(TalosAfter.touches("machine|info|$cp3", op))
+    assertTrue(TalosAfter.touches("talos|res|$cp3|runtime|Service", op))
+    assertFalse(TalosAfter.touches("talos|node|10.5.0.5", op))
+    assertFalse(TalosAfter.touches("talos|etcd-members|10.5.0.2", op))
+    assertFalse(TalosAfter.touches("talos|kubespan-peers", op))
+    assertFalse(TalosAfter.touches("ceph-pools|$cp3", op))
+  }
+
+  @Test
+  fun etcdIsReadAgainAfterWhatTouchesItWhicheverMachineItIsAskedOf() {
+    for (op in listOf(TalosOp.ServiceRestart(cp3, "etcd"), TalosOp.Reboot(cp3), TalosOp.ForfeitLeadership(cp3))) {
+      assertTrue(TalosAfter.touches("talos|etcd-members|10.5.0.2", op))
+      assertTrue(TalosAfter.touches("talos|etcd-alarms|null", op))
+      assertTrue(TalosAfter.touches("etcd|10.5.0.2", op))
+    }
+    assertTrue(TalosAfter.touches("talos|kubespan-peers", TalosOp.Reboot(cp3)))
+    assertFalse(TalosAfter.touches("talos|kubespan-peers", TalosOp.ServiceRestart(cp3, "etcd")))
+  }
+
+  @Test
+  fun theEndpointIsAMachineOfItsOwn() {
+    assertTrue(TalosAfter.ofMachine("talos|node|null", null))
+    assertFalse(TalosAfter.ofMachine("talos|node|$cp3", null))
+  }
+
+  @Test
+  fun aRestartedServiceSettlesOnceItRunsWithoutAFailingCheck() {
+    val op = TalosOp.ServiceRestart(cp3, "etcd")
+    assertFalse(TalosAfter.settled(op, null))
+    assertFalse(TalosAfter.settled(op, info(TalosService("etcd", "Preparing", null, ""))))
+    assertFalse(TalosAfter.settled(op, info(TalosService("etcd", "Running", false, "context deadline exceeded"))))
+    assertTrue(TalosAfter.settled(op, info(TalosService("etcd", "Running", true, ""))))
+  }
+
+  @Test
+  fun aRebootedMachineSettlesOnceEveryServiceIs() {
+    val op = TalosOp.Reboot(cp3)
+    assertFalse(TalosAfter.settled(op, null))
+    assertFalse(TalosAfter.settled(op, info(TalosService("etcd", "Running", true, ""), TalosService("kubelet", "Waiting", null, ""))))
+    assertTrue(TalosAfter.settled(op, info(TalosService("etcd", "Running", true, ""), TalosService("kubelet", "Running", true, ""))))
+  }
+
+  @Test
+  fun aRestartedServiceIsFollowedUntilItRunsAgain() = runTest {
+    val answers = ArrayDeque<TalosNodeInfo?>(listOf(info(TalosService("etcd", "Preparing", null, "")), info(TalosService("etcd", "Running", false, "")), info(TalosService("etcd", "Running", true, ""))))
+    val f = follow(answers)
+    f.follows.after(TalosOp.ServiceRestart(cp3, "etcd"))
+    runCurrent()
+    assertEquals(1, f.listed)
+    assertEquals(0, f.machineReads)
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
+    assertEquals(3, f.machineReads)
+    // At once, at each of the three steps, and once more at the end.
+    assertEquals(5, f.listed)
+  }
+
+  @Test
+  fun aRebootIsFollowedThroughTheSilenceUntilTheMachineIsBack() = runTest {
+    val running = info(TalosService("kubelet", "Running", true, ""))
+    val answers = ArrayDeque(listOf(running, null, null, info(TalosService("kubelet", "Waiting", null, "")), running, running))
+    val f = follow(answers)
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
+    // Settled at first, which a reboot does not end on, then silent, then back.
+    assertEquals(5, f.machineReads)
+  }
+
+  @Test
+  fun aMachineThatDoesNotSettleIsFollowedNoLongerThanTheLimit() = runTest {
+    val f = follow(ArrayDeque()) { info(TalosService("kubelet", "Running", false, "")) }
+    f.follows.after(TalosOp.ServiceRestart(cp3, "kubelet"))
+    advanceTimeBy(TalosAfter.limit(TalosOp.ServiceRestart(cp3, "kubelet")) + 10 * TalosAfter.STEP)
+    assertEquals((TalosAfter.limit(TalosOp.ServiceRestart(cp3, "kubelet")) / TalosAfter.STEP).toInt(), f.machineReads)
+  }
+
+  @Test
+  fun aNewChangeToTheMachineEndsTheFollowOfTheOneBefore() = runTest {
+    val f = follow(ArrayDeque()) { info(TalosService("kubelet", "Running", false, "")) }
+    f.follows.after(TalosOp.ServiceRestart(cp3, "kubelet"))
+    advanceTimeBy(TalosAfter.STEP * 2 + 1)
+    f.follows.after(TalosOp.ServiceRestart(cp3, "kubelet"))
+    advanceTimeBy(TalosAfter.STEP * 2 + 1)
+    // Two reads of each follow, not four of the first and two of the second.
+    assertEquals(4, f.machineReads)
+  }
+
+  private class Follow(val follows: TalosFollows) {
+    var machineReads = 0
+
+    /** How many times the reads the change touches were listed: at once, at each step, at the end. */
+    var listed = 0
+  }
+
+  private fun TestScope.follow(answers: ArrayDeque<TalosNodeInfo?>, otherwise: () -> TalosNodeInfo? = { null }): Follow {
+    lateinit var f: Follow
+    val machine =
+      Resource(backgroundScope, FetchQueue()) {
+        f.machineReads++
+        // A machine that does not answer fails its read.
+        (if (answers.isEmpty()) otherwise() else answers.removeFirst()) ?: error("unavailable")
+      }
+    val etcd = Resource(backgroundScope, FetchQueue()) { "members" }
+    f =
+      Follow(
+        TalosFollows(
+          backgroundScope,
+          {
+            f.listed++
+            listOf(machine, etcd)
+          },
+          { machine },
+          clock = { testScheduler.currentTime },
+        )
+      )
+    return f
+  }
+
+  private fun info(vararg services: TalosService) = TalosNodeInfo("cp-3", "v1.14.0", "amd64", "container", runsEtcd = true, services = services.toList())
+}

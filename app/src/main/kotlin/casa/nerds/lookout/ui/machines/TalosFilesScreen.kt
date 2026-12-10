@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.navigation.LocalReopened
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.talos.FileActions
 import casa.nerds.lookout.talos.FileContent
@@ -77,7 +78,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   val path = remember(key.path) { TalosFileGate.normalize(key.path) }
   val refusal = remember(path) { TalosFileGate.refusal(path) }
   val read = remember(data, key.node, path, refusal) { if (refusal == null) data?.talosPath(key.node, path) else null }
-  val (_, pull) = rememberPull(read)
+  val pull = rememberPull(read)
   val open: (String) -> Unit = { navigate(TalosFilesKey(key.node, key.machine, TalosFileGate.normalize(it))) }
   val transfer = rememberFileTransfer(data, key.node, key.machine)
   var goTo by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +92,9 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   var revealed by remember(path) { mutableStateOf<TalosPath.File?>(null) }
   var revealing by remember(path) { mutableStateOf(false) }
   var revealFailure by remember(path) { mutableStateOf<ReadFailure?>(null) }
-  var askedOnce by rememberSaveable(path) { mutableStateOf(false) }
+  // A page reopened after an update waits for Preview: the unlock never comes before the person is back.
+  val reopened = LocalReopened.current
+  var askedOnce by rememberSaveable(path) { mutableStateOf(reopened) }
   val unlockable = remember(locked != null) { canUnlock(context) }
   val file = (found as? TalosPath.File)?.let { FileTarget(it.path, it.size, it.content.type, locked?.why) }
   val reveal: () -> Unit = {
@@ -131,7 +134,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
         // Nothing to try again: the path is never asked for.
         Refusal(null, stringResource(R.string.files_refused, refusal.text()))
       } else {
-        LoadContent(read) { at ->
+        LoadContent(read, navigate, talos = true) { at ->
           when (at) {
             is TalosPath.Directory -> Directory(at, path, open, { sheet = it }, transfer)
             is TalosPath.File -> {

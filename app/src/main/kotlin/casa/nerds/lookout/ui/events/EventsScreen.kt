@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.ListRow
+import androidx.compose.foundation.BorderStroke
+import casa.nerds.lookout.navigation.OfferRest
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.LocalPageReads
+import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.rowLine
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,7 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +89,6 @@ import casa.nerds.lookout.talos.TalosEvents
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.line
@@ -86,15 +98,25 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.flow.drop
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.talosEventsNotice
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Cause
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: EventsViewModel = viewModel { EventsViewModel(app) }
+  val page = LocalPageReads.current
+  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
-  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
@@ -103,19 +125,24 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     viewModel.clearQuery()
   }
 
+  val compact = LocalPane.current.compact
+  val live = state as? EventsUiState.Live
+  // Beside the list, before the person opens anything: what the newest warning is about, else the newest event.
+  val of = live?.key ?: (state as? EventsUiState.Failed)?.key
+  OfferRest(of, settled = live != null || state is EventsUiState.Failed, live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-      Text(stringResource(R.string.tab_events), style = MaterialTheme.typography.headlineMedium)
-      Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+      Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+      if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val live = state as? EventsUiState.Live
-    if (state != EventsUiState.NoCluster) {
+    // A compact list is its rows: the filters belong to the full width.
+    if (state != EventsUiState.NoCluster && !compact) {
       FilterField(text, stringResource(R.string.events_filter_placeholder)) {
         text = it
         viewModel.setText(it)
       }
     }
-    LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!compact) LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
       item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
       if (live?.talosPaired == true) item(key = "talos") { Toggle(filters.talos, viewModel::toggleTalos, R.string.events_talos) }
@@ -124,22 +151,25 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       }
     }
     val opened = facet
-    if (live != null && opened != null) {
+    if (live != null && opened != null && !compact) {
       FacetPanel(chipsOf(live.chips, opened), selectedOf(filters.query, opened)) { viewModel.toggle(opened, it) }
     }
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-      is EventsUiState.Failed -> Message(s.problem.line(R.string.events_failed), null, null)
-      is EventsUiState.Live ->
-        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+      is EventsUiState.Failed -> Column(Modifier.padding(16.dp)) { NoticeView(s.problem.toNotice(), fixes = clusterFixes(navigate, viewModel::refresh)) }
+      is EventsUiState.Live -> {
+        // The events known stay, dated, while the watch cannot follow the cluster.
+        StaleStrip(s.problem?.toNotice()?.stale(Instant.ofEpochMilli(s.problemSince ?: System.currentTimeMillis())), clusterFixes(navigate, viewModel::refresh))
+        PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
-            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
         }
+      }
     }
   }
 }
@@ -248,6 +278,8 @@ private fun subtitle(state: EventsUiState): String =
       // A stream that follows the cluster says nothing; one that does not says how far behind it is.
       val behind =
         when {
+          // The notice above the rows says it, with its time and why.
+          state.problem != null -> null
           // Saved events carry their time, so they cannot pass for the current ones.
           state.stale && state.asOf != null ->
             stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))
@@ -255,12 +287,15 @@ private fun subtitle(state: EventsUiState): String =
           state.connected -> null
           else -> stringResource(R.string.events_reconnecting)
         }
-      listOfNotNull(state.cluster, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
+      // With a rail the cluster is named there.
+      listOfNotNull(state.cluster.takeIf { !LocalPane.current.clusterInRail }, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
     }
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, fixes: Map<Fix, () -> Unit>, navigate: (NavKey) -> Unit) {
+  // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
+  val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
   val now = Instant.now()
   val list = rememberLazyListState()
   // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
@@ -272,13 +307,12 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     state = list,
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+    contentPadding = (if (LocalPane.current.compact) 4.dp else LIST_EDGE).let { side -> PaddingValues(start = side, end = side, top = 4.dp, bottom = 16.dp) },
+    // Flat rows meet at their hairline; a phone's cards keep a gap.
+    verticalArrangement = Arrangement.spacedBy(if (LocalPane.current.large && !LocalPane.current.compact) 0.dp else 4.dp),
   ) {
-    if (state.problem != null) {
-      item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
-    }
-    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
+    // The Talos streams have no Retry of their own: each tries again by itself.
+    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos, fixes - Fix.RETRY) } }
     if (!state.query.isEmpty) {
       item(key = "narrowed") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -287,52 +321,83 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
         }
       }
     }
-    items(state.rows, key = { "row|" + it.key }) { row ->
-      EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+    itemsIndexed(state.rows, key = { _, it -> "row|" + it.key }) { i, row ->
+      EventCard(row, now, selected = row.key == marked, first = i == 0, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
     }
   }
 }
 
+/** The page an event opens: the object it is about, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
+private fun target(row: EventRow): NavKey? {
+  val name = row.objectName ?: return null
+  val kind = row.objectKind ?: return null
+  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+}
+
 @Composable
-private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
-  // The object the event is about opens on a tap of the card; Nodes and Namespaces have no namespace.
-  val target =
-    row.objectName?.let { name ->
-      val kind = row.objectKind ?: return@let null
-      // An event of a Talos machine opens that machine.
-      if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+private fun EventCard(row: EventRow, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
+  val target = target(row)
+  if (LocalPane.current.compact) {
+    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
+      Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
+    return
+  }
+  // Larger than a phone a list's rows lie flat, its whole line pressed and marked, as in Search and on Now.
+  if (LocalPane.current.large) {
+    val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
+    Column {
+      if (!first) Hairline()
+      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, mark.clickable(enabled = target != null) { target?.let(navigate) }).padding(horizontal = 8.dp, vertical = 12.dp)) {
+        EventLines(row, now, whole, onWhole, marked = selected)
+      }
+    }
+    return
+  }
   Surface(
     onClick = { target?.let(navigate) },
     enabled = target != null,
     color = if (row.isWarning) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
     shape = Corners.card,
+    // The events of the object that shows beside the list are marked.
+    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.padding(12.dp)) { EventLines(row, now, whole, onWhole, marked = false) }
+  }
+}
+
+/** What an event says: its reason and age, its object, its message, its count and namespace; all in [onPrimaryContainer] when [marked]. */
+@Composable
+private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, marked: Boolean) {
+  val on = MaterialTheme.colorScheme.onPrimaryContainer
+  val tint = { c: Color -> if (marked) on else c }
+  CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 14.dp) else Spacer(Modifier.width(14.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(row.reason, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
         }
         if (row.objectName != null) {
           Text(
             "${row.objectKind?.lowercase() ?: stringResource(R.string.events_object)}/${row.objectName}",
             fontFamily = Mono,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = tint(MaterialTheme.colorScheme.primary),
             maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
           )
         }
-        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole)
+        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole, tint)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (row.occurrences > 1) {
             Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
               Text("×${row.occurrences}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
           }
-          row.namespace?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary) }
+          row.namespace?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tint(LookoutTheme.colors.textTertiary)) }
         }
       }
     }
@@ -344,35 +409,34 @@ private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -
  * message that fits takes no tap, which then opens the object like the rest of the card.
  */
 @Composable
-private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
+private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit, tint: (Color) -> Color) {
   var cut by remember(message) { mutableStateOf(false) }
   val label = stringResource(if (whole) R.string.events_message_less else R.string.events_message_more)
   Column(if (whole || cut) Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = onWhole) else Modifier.fillMaxWidth()) {
     Text(
       message,
       style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color = tint(MaterialTheme.colorScheme.onSurfaceVariant),
       maxLines = if (whole) Int.MAX_VALUE else MESSAGE_LINES,
       overflow = TextOverflow.Ellipsis,
       onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
     )
-    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = tint(MaterialTheme.colorScheme.primary), modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
   }
 }
 
-/** Why the Talos events of a machine do not come, one line per machine, and which machines are followed when not all are. */
+/** Why the Talos events of followed machines do not come, one partial notice with a part per failure, and which machines are followed when not all are. */
 @Composable
-private fun TalosNotes(talos: TalosEventsState) {
+private fun TalosNotes(talos: TalosEventsState, fixes: Map<Fix, () -> Unit>) {
   if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
-  Selectable(Modifier.padding(4.dp)) {
-    Column {
-      talos.problems.toSortedMap().forEach { (machine, why) -> Text(stringResource(R.string.events_talos_problem, machine, why.text()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-      if (talos.followed < talos.machines) {
-        Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-      }
-    }
+  Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    talosEventsNotice(talos.problems, talos.followed)?.let { NoticeView(it, fixes = fixes) }
+    if (talos.followed < talos.machines) NoticeView(Notice(Cause.INFO, txt(R.string.events_talos_capped, talos.followed, talos.machines), scope = Scope.SECTION))
   }
 }
+
+/** The padding of a full list of events, which its rows' whole lines reach over. */
+private val LIST_EDGE = 16.dp
 
 /** How many lines of a message show before it is opened whole. */
 private const val MESSAGE_LINES = 3

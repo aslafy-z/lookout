@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +79,11 @@ import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.NoticeView
 
 /** The reads of the selected cluster, or null when none is selected. */
 @Composable
@@ -100,7 +106,7 @@ fun ResourceShortcuts(catalog: TalosCatalog, onType: (TalosType) -> Unit, onAll:
 /** Every resource type Lookout reads on a machine; a type opens its resources on that machine. */
 @Composable
 fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  TalosTypePicker(key.machine, onBack) { navigate(TalosResourcesKey(key.node, key.machine, it.type)) }
+  TalosTypePicker(key.machine, onBack, navigate) { navigate(TalosResourcesKey(key.node, key.machine, it.type)) }
 }
 
 /**
@@ -109,7 +115,7 @@ fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) 
  * carries the lock mark, so the unlock it takes is known before the tap.
  */
 @Composable
-fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Unit) {
+fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Unit, onType: (TalosType) -> Unit) {
   val data = rememberClusterData()
   var filter by rememberSaveable { mutableStateOf("") }
 
@@ -117,7 +123,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
     ScreenHeader(stringResource(R.string.talos_types_title), scope, onBack)
     FilterField(filter, { filter = it }, stringResource(R.string.talos_types_filter))
     Column(Modifier.weight(1f)) {
-      LoadContent(data?.talosCatalog) { catalog ->
+      LoadContent(data?.talosCatalog, navigate, talos = true) { catalog ->
         val types = remember(catalog, filter) { catalog.matching(filter) }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
           items(types, key = { it.type }) { type ->
@@ -167,7 +173,7 @@ fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
   val catalog = data?.talosCatalog
-  val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
+  val type = catalog?.collectOnPage()?.value?.value?.find(key.type)
   val locked = type?.let(TalosGate::locked)
   val resources = remember(data, key.node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(key.node, type) }
   val listState = rememberLazyListState()
@@ -181,12 +187,12 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
     ScrollEdge(listState)
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
-      LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+      LoadContent(catalog, navigate, talos = true) { NoticeView(Notice(Cause.INFO, txt(R.string.talos_type_refused), freshness = Freshness.Missing), Modifier.padding(16.dp)) }
     } else if (locked != null) {
       LockedResources(data, key, type, locked, listState, Modifier.weight(1f), everywhere, navigate)
     } else {
       Box(Modifier.weight(1f)) {
-        LoadContent(resources) { list ->
+        LoadContent(resources, navigate, talos = true) { list ->
           // Each row reads its spec: built off the main thread, again at each update of the watch.
           val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
           LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

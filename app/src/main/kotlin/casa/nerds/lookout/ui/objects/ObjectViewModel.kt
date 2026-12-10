@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.Wait
+import casa.nerds.lookout.data.Waiting
+import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.ui.components.pageScope
+import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -52,6 +58,7 @@ import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.Karpenter
@@ -191,6 +198,8 @@ data class ObjectDetail(
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
   val managedBy: Ref? = null,
+  /** The newest Job a CronJob started, whose log its page opens. */
+  val latestRun: String? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
@@ -235,11 +244,25 @@ sealed interface ObjectUiState {
    */
   data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
 
-  data class Ready(val detail: ObjectDetail) : ObjectUiState
+  /** [problem] is why the last read failed while [detail], read at [since], stays on the page. */
+  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null) : ObjectUiState
 }
 
+/**
+ * The page after a read that failed with [failure]: a page that showed the object keeps it, dated
+ * by the read that showed it, and says why it is old; a page with nothing shows the failure.
+ */
+internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
+
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
-class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey) : ViewModel() {
+/**
+ * The page of [key], its reads told to [page]. [atRest]: the layout opened it beside a list, not
+ * the person, so its reads wait their turn with what is on screen instead of going ahead of the
+ * list's own.
+ */
+class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey, page: PageReads?, atRest: Boolean = false) : ViewModel(pageScope(page)) {
+
+  private val priority = if (atRest) Priority.VISIBLE else Priority.USER
 
   private val _state = MutableStateFlow<ObjectUiState>(ObjectUiState.Loading)
   val state: StateFlow<ObjectUiState> = _state.asStateFlow()
@@ -262,6 +285,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** Sends [action] to the cluster this object was read from with [proof] of the device unlock, or checks it with a dry run. */
   suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
     val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, proof)
+    if (!dryRun) writes++
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
   }
@@ -284,10 +308,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** A delete was sent from this page: once the object is gone, the page says it was deleted here. */
   private var deleted = false
 
-  private val _pulling = MutableStateFlow(false)
-
-  /** A read a person pulled for is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+  /** The changes sent from this page, and how many of them a read that ended had seen: the page waits for a read that shows the rest ([Wait.WRITE]). */
+  @Volatile private var writes = 0
+  @Volatile private var readWrites = 0
 
   private var reading: Job? = null
 
@@ -363,7 +386,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     )
 
   init {
-    refresh()
+    reading = read()
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */
@@ -372,17 +395,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return read().also { reading = it }
   }
 
-  /** A pull: reads again and says so until the answer is shown. */
+  /** A pull: reads again, its page waiting for it ([Wait.PERSON]). */
   fun pull() {
-    _pulling.value = true
-    viewModelScope.launch {
-      try {
-        services(data)?.refresh(Priority.USER)?.await()
-        refresh().join()
-      } finally {
-        _pulling.value = false
-      }
-    }
+    services(data)?.refresh(Priority.USER)
+    reading?.cancel()
+    reading = read(Wait.PERSON)
   }
 
   /** The periodic read: skipped while another read is still under way. */
@@ -390,15 +407,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (reading?.isActive != true) reading = read()
   }
 
-  private fun read(): Job =
-    viewModelScope.launch {
+  /**
+   * Reads the page. Its page waits for it ([Waiting]) when a person asked ([why]) or a change
+   * was sent since the last read; the first read and the polls are not waited for.
+   */
+  private fun read(why: Wait? = null): Job =
+    viewModelScope.launch(stronger(why, Wait.WRITE.takeIf { writes > readWrites })?.let(::Waiting) ?: EmptyCoroutineContext) {
+      val seen = writes
       readAt = System.currentTimeMillis()
+      val startedAt = readAt
       _state.value =
         try {
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
           cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
           this@ObjectViewModel.data = data
-          // Opened or pulled by a person: read ahead of background lists.
+          // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
@@ -409,8 +432,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
-          val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
-          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
+          val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
+          val read = data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
@@ -426,7 +449,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
-            detail.copy(
+            since = Instant.ofEpochMilli(startedAt),
+            detail = detail.copy(
               // The banner is the link to the owner: no chip repeats it.
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
@@ -436,10 +460,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else ObjectUiState.Failed(app.failure(e))
+          if (e.code == 404) gone() else _state.value.failedWith(app.failure(e))
         } catch (e: Exception) {
-          ObjectUiState.Failed(app.failure(e))
+          _state.value.failedWith(app.failure(e))
         }
+      readWrites = maxOf(readWrites, seen)
     }
 
   /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
@@ -568,6 +593,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
+    var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
@@ -725,6 +751,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+        latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
         links += templateLinks(raw, key.kind, ns)
       }
@@ -771,6 +798,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
             }
             type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
+            type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
             policy != null -> policyPage(client, policy)
             else -> IntegrationPages.of(type.group, key.kind, raw)
           }
@@ -790,7 +818,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when (val d = designedObject) {
           is DesignedObject.Application -> {
             headline = DesignedObjects.argoHeadline(d.app)
-            needsLook = Argo.rank(d.app) < 2
+            needsLook = Argo.rank(d.app) < Argo.UNDER_WAY
           }
           // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
           is DesignedObject.CephPool -> {
@@ -824,6 +852,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       pod = pod,
       containers = containers,
       pods = pods,
+      latestRun = latestRun,
       replicas = replicas,
       volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
@@ -921,6 +950,46 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         .awaitAll()
         .flatten()
     if (key.kind == "Schedule") VeleroPages.Related(backups = lists) else VeleroPages.Related(volumes = lists)
+  }
+
+  /**
+   * What the page of a Kopiur object lists beside it: the Snapshots of a schedule or a policy
+   * ([KopiurPages.snapshotsOf]) or of a repository ([kopiurHeld]), and whether the mover Job of a
+   * Snapshot or a Restore is still there, which its link opens with its logs. A read that fails
+   * leaves its part empty: the object's own status still tells.
+   */
+  private suspend fun kopiurRelated(client: KubeClient, versionOf: VersionOf, raw: JsonObject): KopiurPages.Related {
+    if (key.kind == "Repository" || key.kind == "ClusterRepository") return KopiurPages.Related(held = kopiurHeld(client, versionOf, raw))
+    val ns = key.namespace ?: return KopiurPages.Related()
+    KopiurPages.job(key.kind, raw)?.let { job ->
+      val there = runCatching { client.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess
+      return KopiurPages.Related(job = there)
+    }
+    val selector = KopiurPages.snapshotsOf(key.kind, key.name) ?: return KopiurPages.Related()
+    val version = versionOf(KopiurPages.GROUP, "Snapshot") ?: return KopiurPages.Related()
+    val path = KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", "snapshots", ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
+    // Items of a list may come without their kind, which the rows need to open them.
+    return KopiurPages.Related(snapshots = items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive("Snapshot"))) })
+  }
+
+  /**
+   * The Snapshots that go to the Repository or ClusterRepository [raw] ([KopiurPages.heldBy]),
+   * with the SnapshotPolicies that name the repository of a snapshot that has not run yet. Both
+   * are listed across the cluster, as a snapshot may name a repository of another namespace; where
+   * that is refused, in [KopiurPages.namespacesOf]. Null when no list of snapshots could be read.
+   */
+  private suspend fun kopiurHeld(client: KubeClient, versionOf: VersionOf, raw: JsonObject): List<JsonObject>? = coroutineScope {
+    val namespaces = KopiurPages.namespacesOf(key.kind, raw)
+    suspend fun list(kind: String, plural: String): List<JsonObject>? {
+      val version = versionOf(KopiurPages.GROUP, kind) ?: return null
+      suspend fun read(ns: String?) = runCatching { client.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", plural, ns)) }.getOrNull()
+      // Items of a list may come without their kind, which the rows need to open them.
+      val lists = read(null)?.let(::listOf) ?: namespaces.map { async { read(it) } }.awaitAll().filterNotNull().takeIf { it.isNotEmpty() } ?: return null
+      return lists.flatMap(::items).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
+    }
+    val snapshots = async { list("Snapshot", "snapshots") }
+    val policies = async { list("SnapshotPolicy", "snapshotpolicies").orEmpty() }
+    snapshots.await()?.let { KopiurPages.heldBy(key.kind, raw, it, policies.await()) }
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

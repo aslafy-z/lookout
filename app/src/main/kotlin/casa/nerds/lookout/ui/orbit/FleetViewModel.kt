@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -13,6 +15,7 @@ import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.store.MachinesView
+import casa.nerds.lookout.ui.now.NowRefusals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
@@ -38,7 +41,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -57,11 +59,15 @@ sealed interface FleetUiState {
 
   data class Ready(
     val cluster: String,
+    /** The key of the cluster the machines are of: for a moment after a switch, the one before. */
+    val key: String,
     /** Null until the node list answered once. */
     val machines: List<FleetMachine>? = null,
     /** The pods by the machine they run on, for rows painted after the pod list arrived. */
     val podsByMachine: Map<String, List<PodSummary>>? = null,
     val problem: ReadFailure? = null,
+    /** When the machines shown were read, while [problem] keeps them from being read again (epoch milliseconds). */
+    val problemSince: Long? = null,
     /** Whether a talosconfig is paired: Talos rows and links show. */
     val talos: Boolean = false,
     /** The last usage read, by node name with where each was read (shown once under the list), for rows painted after it arrived. */
@@ -148,14 +154,12 @@ private fun FleetMachine.told(t: FleetTalos) =
  * lists; the Talos API is read only on open and on a pull, as it costs a call per machine.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
+class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
   /** What the screen last showed, under its cluster's key, for the moment it is shown again. */
   private var last: Pair<String, FleetUiState.Ready>? = null
-  private val _pulling = MutableStateFlow(false)
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
   /** The cluster shown, for what the person changes about its view. */
   private var shown: String? = null
@@ -181,7 +185,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   fun refresh() {
-    _pulling.value = true
     refreshRequests.trySend(Unit)
   }
 
@@ -191,7 +194,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
-            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context)
+            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context, cluster.key)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
@@ -222,12 +225,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             }
             while (true) {
               refreshRequests.receive()
-              try {
-                data.refresh(*followed.toTypedArray())
-              } finally {
-                // Also when another cluster is selected in the middle of the pull.
-                _pulling.value = false
-              }
+              data.refresh(*followed.toTypedArray())
             }
           }
       }
@@ -236,17 +234,17 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+      combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) to NowRefusals.problemSince(n, p) }.distinctUntilChanged().collect { (e, since) -> update { it.copy(problem = e, problemSince = since.takeIf { e != null }) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
+      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
         val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
         update { it.withRows(fresh) }
       }
     }
     launch {
-      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
+      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         // Sorting a cluster's pods by machine is the long part: off the main thread.
         val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
         update { s -> s.copy(podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }

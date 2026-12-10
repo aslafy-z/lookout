@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import okhttp3.ConnectionPool
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -251,17 +253,25 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
-   * second, so lines of that second come again).
+   * second, so lines of that second come again). Over HTTP/1.1, which has no ping, a stream
+   * quiet for [idleMs] ends with [StreamIdleException]: its connection may be gone without a word.
    */
-  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
+  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}, idleMs: Long = STREAM_IDLE_MS): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
     launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
+          answered()
           val source = response.body.source()
-          while (true) send(source.readUtf8Line() ?: break)
+          val pinged = response.protocol == Protocol.HTTP_2
+          if (!pinged) source.timeout().timeout(idleMs, TimeUnit.MILLISECONDS)
+          try {
+            while (true) send(source.readUtf8Line() ?: break)
+          } catch (e: java.net.SocketTimeoutException) {
+            throw if (pinged) e else StreamIdleException(idleMs)
+          }
         }
         close()
       } catch (e: Exception) {
@@ -325,7 +335,12 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun watchEvents(resourceVersion: String?, namespace: String? = null): Flow<WatchEvent<KubeEvent>> =
     watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer())
 
-  private val watchHttp: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
+  /**
+   * For streams that stay open (watches, followed logs): no read timeout, and a ping that fails a
+   * connection the network left without a word, so its streams break and are opened again. Its
+   * connections are its own: one made by the other reads would not be pinged.
+   */
+  private val watchHttp: OkHttpClient = http.newBuilder().connectionPool(ConnectionPool()).readTimeout(0, TimeUnit.SECONDS).pingInterval(STREAM_PING_SECONDS, TimeUnit.SECONDS).build()
 
   private fun request(path: String, headers: Map<String, String> = emptyMap()) =
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
@@ -337,6 +352,12 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
      * hold the threads every read needs; the screens that open streams cap how many they open.
      */
     private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
+    /** How often an open stream's connection is pinged: one that does not answer fails within twice this. */
+    private const val STREAM_PING_SECONDS = 15L
+
+    /** How long a followed log over HTTP/1.1 (no ping) may stay quiet before it is opened again. */
+    const val STREAM_IDLE_MS = 120_000L
 
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
@@ -398,18 +419,26 @@ sealed interface WatchEvent<out T> {
   data class Error(val code: Int, val message: Txt) : WatchEvent<Nothing>
 }
 
-/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
-class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
+/** A followed log said nothing for [idleMs] on a connection with no ping: it is opened again, quietly. */
+class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms")
+
+/**
+ * [proxied]: the request went through the API server's proxy, to a service or a pod behind it.
+ * [byService]: the answer is that service's own, not a Status of the API server (which refuses
+ * the proxy itself to credentials without `services/proxy`, say).
+ */
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
       // The API server answers a Status; a service behind its proxy answers what it likes.
-      val status = runCatching { KubeClient.json.decodeFromString(Status.serializer(), body).message }.getOrNull()
+      val status = runCatching { KubeClient.json.decodeFromString(Status.serializer(), body) }.getOrNull()
       val said =
         runCatching { KubeClient.json.decodeFromString(ServiceError.serializer(), body).error }.getOrNull()
           ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
-      val message = status ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
-      return KubeApiException(response.code, message, proxied = "/proxy" in response.request.url.encodedPath)
+      val message = status?.message ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
+      val proxied = "/proxy" in response.request.url.encodedPath
+      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status")
     }
   }
 }
@@ -422,7 +451,7 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 
 @Serializable private data class Bookmark(val metadata: ListMeta = ListMeta())
 
-@Serializable private data class Status(val code: Int? = null, val message: String? = null)
+@Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null)
 
 /** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
 @Serializable private data class ServiceError(val error: String? = null)

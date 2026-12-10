@@ -4,6 +4,8 @@ import android.content.Context
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.ObjectKey
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +18,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Counts of the Now tiles; each is null until its call answers. */
+/** A part of Now whose list may be refused: a tile, or [INTEGRATIONS], the lists of the integrations in use. */
+enum class NowTile { NODES, PODS, WARNINGS, APPS, CEPH, INTEGRATIONS }
+
+/** Counts of the Now tiles; each is null until its call answers, or while its list is [NowSummary.refused]. */
 @Serializable
 data class NowSummary(
   val nodesReady: Int? = null,
@@ -47,7 +52,18 @@ data class NowSummary(
   val autoscalerState: String? = null,
   val autoscalerGroups: Int? = null,
   val autoscalerGroupsOk: Int? = null,
+  /** The tiles whose list the credentials may not read: each says so in place of a count. */
+  val refused: Set<NowTile> = emptySet(),
+  /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
+  val limited: Boolean? = null,
 ) {
+  /** Whether nothing to show stands for a quiet cluster: every list Now reads was read whole. */
+  val quietKnown: Boolean
+    get() = limited == false && refused.isEmpty()
+
+  /** This summary with [tile] marked refused, or not. */
+  fun refusing(tile: NowTile, refused: Boolean): NowSummary = copy(refused = if (refused) this.refused + tile else this.refused - tile)
+
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
    * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.
@@ -78,6 +94,7 @@ data class NowSnapshot(
   val fleet: List<AttentionItem> = emptyList(),
   val helm: List<AttentionItem> = emptyList(),
   val velero: List<AttentionItem> = emptyList(),
+  val kopiur: List<AttentionItem> = emptyList(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),
@@ -85,7 +102,12 @@ data class NowSnapshot(
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),
+  /** The Argo CD app of each failing workload listed, so its item names it from the first frame. */
+  val owners: List<SavedOwner> = emptyList(),
 )
+
+/** The Argo CD app [app] (its page) that manages [workload]. */
+@Serializable data class SavedOwner(val workload: WorkloadRef, val app: ObjectKey)
 
 /** The events Events last showed for a cluster, for a cold start. */
 @Serializable data class EventsSnapshot(val events: List<casa.nerds.lookout.kube.KubeEvent>, val savedAt: Long)

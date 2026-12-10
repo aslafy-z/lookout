@@ -1,9 +1,8 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.kube.VeleroFiles
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.navigation3.runtime.NavKey
 
 /** Where a screen goes on a window with room for two panes (a tablet, an unfolded foldable). */
@@ -42,8 +41,11 @@ fun paneOf(key: NavKey): Pane =
     else -> Pane.DETAIL
   }
 
-/** Two panes: the index in the back stack of the list on the left, and of the screen on the right (null: nothing open yet). */
-data class TwoPanes(val list: Int, val detail: Int?)
+/**
+ * Two panes: the index in the back stack of the list on the left, of the screen on the right
+ * (null: nothing open yet), and of the log docked under both (null: none).
+ */
+data class TwoPanes(val list: Int, val detail: Int?, val dock: Int? = null)
 
 /**
  * How [stack] shows in two panes, or null when its top shows alone. The top goes on the right,
@@ -62,13 +64,64 @@ fun <T> twoPanes(stack: List<T>, pane: (T) -> Pane): TwoPanes? {
 }
 
 /**
+ * How [stack] shows in a window with two panes. What wants the width ([Pane.FULL]) takes the right
+ * pane; in a tall window ([WidePlace.DOCK]) a log at the top ([docks]) goes under the panes, which
+ * show the rest of the stack. Null when the top shows alone.
+ */
+fun <T> largePanes(stack: List<T>, pane: (T) -> Pane, docks: (T) -> Boolean, wide: WidePlace): TwoPanes? {
+  val beside: (T) -> Pane = { if (pane(it) == Pane.FULL) Pane.DETAIL else pane(it) }
+  if (wide == WidePlace.DOCK && stack.size > 1 && docks(stack.last())) return twoPanes(stack.dropLast(1), beside)?.copy(dock = stack.lastIndex)
+  return twoPanes(stack, beside)
+}
+
+/**
+ * A change of the stack under the log docked at its top, when [docked]: the log steps aside,
+ * [change] runs, and the log returns to the top unless [change] opened another one.
+ */
+fun MutableList<NavKey>.underDock(docked: Boolean, change: MutableList<NavKey>.() -> Unit) {
+  val log = if (docked && size > 1 && docks(last())) removeAt(lastIndex) else null
+  change()
+  if (log != null && !docks(last())) add(log)
+}
+
+/** [target] opens over the top, once: a page already there stays. */
+fun MutableList<NavKey>.openOnTop(target: NavKey) {
+  if (lastOrNull() != target.opened) push(target)
+}
+
+/**
  * [owner] opens [target]. What stood above [owner] gives way: from the list on the left, the
  * right pane shows [target] alone; from the top of the stack, it is a push.
  */
 fun MutableList<NavKey>.openFrom(owner: NavKey, target: NavKey) {
   val at = lastIndexOf(owner)
   if (at >= 0) while (lastIndex > at) removeAt(lastIndex)
-  add(target)
+  push(target)
+}
+
+/**
+ * [owner], a page drawn in the panes, opens [target], with a log docked at the top when [docked].
+ * From a page on the stack, what stood above it gives way ([openFrom]). From the page a list shows
+ * at rest ([atRest], drawn while only the root is open), that page is opened for good and
+ * [target] over it, so a list there moves to the left. From the docked log, or a page already
+ * gone, [target] opens over what the panes show.
+ */
+fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boolean, atRest: Boolean) =
+  underDock(docked) {
+    when {
+      owner in this -> openFrom(owner, target)
+      atRest && size == 1 && !docks(owner) -> {
+        add(owner)
+        push(target)
+      }
+      else -> openOnTop(target)
+    }
+  }
+
+/** The pages that read the cluster in use close, after a switch to another: the tabs, Settings, the clusters' pages and the licenses stay. */
+fun MutableList<NavKey>.closeClusterPages() {
+  val root = firstOrNull() ?: return
+  removeAll { it != root && it != SettingsKey && it != LicensesKey && it !is ClusterKey }
 }
 
 /** [owner] closes, with what it opened; from the top of the stack, it is a pop. The root stays. */
@@ -77,17 +130,35 @@ fun MutableList<NavKey>.closeFrom(owner: NavKey) {
   while (size > maxOf(at, 1)) removeAt(lastIndex)
 }
 
-/** The narrowest width a phone screen is laid out for. */
-private val PHONE_WIDTH = 360.dp
+/** The shell open in this stack that [change] would close, if any: in two panes the person is asked first. */
+fun List<NavKey>.shellClosedBy(change: MutableList<NavKey>.() -> Unit): ShellKey? {
+  val shells = filterIsInstance<ShellKey>()
+  if (shells.isEmpty()) return null
+  val after = toMutableList().apply(change)
+  return shells.firstOrNull { it !in after }
+}
 
-/** The widest a list pane gets: a large phone. */
-private val LIST_MAX_WIDTH = 412.dp
+/**
+ * Whether closing this shell asks first. A node shell always does: its pod outlives it. A Talos
+ * debug shell too, which no shell window covers. Any other only while its session can still run:
+ * the shell window [open] covers its pod in [cluster], in the container it opened with or a debug
+ * container added beside it.
+ */
+fun ShellKey.asksBeforeClosing(open: ShellPlace?, cluster: String?): Boolean =
+  node != null || talos != null || (open != null && open.cluster == cluster && open.target.namespace == namespace && open.target.pod == pod)
+
+
+/** What the page of [key] is about, when it is a log or a shell: the row of a list that opens that object or machine is the one marked. */
+fun subjectOf(key: NavKey): NavKey? =
+  when (key) {
+    is LogsKey -> ObjectKey(key.kind, key.namespace, key.name)
+    is ShellKey -> ObjectKey("Pod", key.namespace, key.pod)
+    is TalosLogKey -> MachineKey(key.node, key.machine)
+    else -> null
+  }
+
+/** The narrowest width a phone screen is laid out for. */
+internal val PHONE_WIDTH = 360.dp
 
 /** Under this height a window is a phone on its side, where two panes would be two slivers. */
-private val TWO_PANES_MIN_HEIGHT = 480.dp
-
-/** Two panes take two phone widths beside the rail, in a window taller than a phone on its side. */
-fun hasRoomForTwoPanes(width: Dp, height: Dp): Boolean = width >= PHONE_WIDTH * 2 && height >= TWO_PANES_MIN_HEIGHT
-
-/** The list pane: as wide as a large phone, never more than half of [width]. */
-fun listPaneWidth(width: Dp): Dp = min(LIST_MAX_WIDTH, width / 2)
+internal val TWO_PANES_MIN_HEIGHT = 480.dp

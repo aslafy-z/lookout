@@ -1,6 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.txt
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,6 +38,12 @@ data class Listed(val group: String, val resource: String, val namespaced: Boole
     val ASKED_FIRST = listOf(PODS, EVENTS, NODES, NAMESPACES)
   }
 }
+
+/** A list the credentials may not read: refused across the cluster and in every namespace tried, or a list without namespaces refused. */
+class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(txt(R.string.read_list_refused, what.resource), cause)
+
+/** Nothing has told yet what the credentials may read: no access review answered and no list reached the API server. */
+class AccessUnknownException : TxtIOException(txt(R.string.read_access_unknown))
 
 /** What the credentials may do in one namespace, as a SelfSubjectRulesReview answers. */
 data class NamespaceRules(
@@ -80,48 +90,66 @@ data class AccessView(
   val namespaces: List<String>,
   /** Nodes can be listed. */
   val nodes: Boolean,
+  /** The lists refused across the cluster so far: read in the namespaces instead, or not at all. */
+  val refused: Set<Listed> = emptySet(),
 ) {
+  /** Some list was refused across the cluster: what Lookout shows of it may not be all there is. */
   val limited: Boolean
-    get() = !everyNamespace || !nodes
+    get() = !everyNamespace || !nodes || refused.isNotEmpty()
 }
 
 /**
  * What the credentials of one connection may list, learned once and kept with it. A list the
  * cluster refuses as a whole (403, or a SelfSubjectAccessReview that says so) is read in each of
- * [namespaces] in its place; a list that has no namespaces (nodes) is then left out.
+ * [namespaces] in its place; a list that has no namespaces (nodes), or that no namespace lets
+ * read, is refused ([ListRefusedException]): never an empty list.
  */
 class Access(private val server: String, private val http: OkHttpClient, private val namespaces: suspend () -> List<String>) {
   /** The lists refused across the cluster. */
   private val refused = ConcurrentHashMap.newKeySet<Listed>()
+
+  /** The API server's first 403 for each list refused across the cluster, the cause of a later refusal. */
+  private val refusals = ConcurrentHashMap<Listed, KubeApiException>()
   private val rules = ConcurrentHashMap<String, NamespaceRules>()
   private val learning = Mutex()
   @Volatile private var asked = false
 
+  /** Whether the API server told anything: an access review answered, or a list was answered or refused. */
+  @Volatile private var learned = false
+
   /**
    * [read] across the cluster (null), or once per namespace when the cluster refuses that: the
-   * answers by namespace. A namespace that refuses the list is left out, as is all of a list
-   * without namespaces. Any other failure is thrown.
+   * answers by namespace. A namespace that refuses the list is left out. A list without
+   * namespaces, or one no namespace answers, throws [ListRefusedException]; any other failure is
+   * thrown as it came.
    */
   suspend fun <T> perScope(what: Listed, read: suspend (namespace: String?) -> T): Map<String?, T> {
     askOnce()
     if (what !in refused) {
       try {
-        return mapOf(null to read(null))
+        return mapOf<String?, T>(null to read(null)).also { learned = true }
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
+        learned = true
+        refusals.putIfAbsent(what, e)
         refused += what
       }
     }
-    if (!what.namespaced) return emptyMap()
-    return coroutineScope {
+    val said = refusals[what]
+    if (!what.namespaced) throw ListRefusedException(what, said)
+    // A namespace's 403 tells why when an access review kept the list from being asked across the cluster (no credentials reached the server, say).
+    val inNamespace = AtomicReference<KubeApiException?>()
+    val answers: Map<String?, T> = coroutineScope {
       namespaces()
         .map { namespace ->
           async {
             if (!rulesOf(namespace).mayList(what)) return@async null
             try {
-              namespace to read(namespace)
+              (namespace to read(namespace)).also { learned = true }
             } catch (e: KubeApiException) {
               if (e.code != FORBIDDEN) throw e
+              learned = true
+              inNamespace.compareAndSet(null, e)
               null
             }
           }
@@ -130,15 +158,22 @@ class Access(private val server: String, private val http: OkHttpClient, private
         .filterNotNull()
         .toMap()
     }
+    if (answers.isEmpty()) throw ListRefusedException(what, said ?: inNamespace.get())
+    return answers
   }
 
   /** The items of [what] the credentials may read: the whole list, or those of each namespace one after the other. */
   suspend fun <T> list(what: Listed, read: suspend (namespace: String?) -> List<T>): List<T> = perScope(what, read).values.flatten()
 
-  /** What is known of the access by now, asking the API server first when nothing was asked yet. */
+  /**
+   * What is known of the access by now, asking the API server first when nothing was asked yet.
+   * Fails ([AccessUnknownException]) while the API server told nothing: offline, a full access
+   * would be claimed from no answer at all.
+   */
   suspend fun view(): AccessView {
     askOnce()
-    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused)
+    if (!learned) throw AccessUnknownException()
+    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.toSet())
   }
 
   /**
@@ -149,7 +184,16 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (asked) return
     learning.withLock {
       if (asked) return
-      coroutineScope { Listed.ASKED_FIRST.map { what -> async { if (runCatching { mayListEverywhere(what) }.getOrNull() == false) refused += what } }.awaitAll() }
+      coroutineScope {
+        Listed.ASKED_FIRST.map { what ->
+            async {
+              val allowed = runCatching { mayListEverywhere(what) }.getOrNull() ?: return@async
+              learned = true
+              if (!allowed) refused += what
+            }
+          }
+          .awaitAll()
+      }
       asked = true
     }
   }

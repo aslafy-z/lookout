@@ -1,6 +1,8 @@
 package casa.nerds.lookout.widget
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -8,6 +10,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
@@ -63,6 +66,14 @@ sealed interface NowWidgetModel {
     val count: Int
       get() = clusters.sumOf { it.count }
 
+    /**
+     * The headline when nothing needs a person, as Now words it for each cluster, the most
+     * cautious first: a limited access, then an access not known yet ("Checking…"), then quiet.
+     */
+    @get:StringRes
+    val quiet: Int
+      get() = clusters.mapNotNull { c -> c.summary?.let(NowRefusals::quiet) }.let { q -> QUIET_ORDER.firstOrNull { it in q } ?: R.string.now_quiet }
+
     val failing: Int
       get() = clusters.sumOf { it.failing }
 
@@ -106,7 +117,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero, kopiur) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
         when (it) {
@@ -171,9 +182,11 @@ object NowWidgetModels {
       is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE)
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
+      is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       is AttentionItem.Velero -> obj(item.kind, item.namespace, item.name, VeleroPages.GROUP)
+      is AttentionItem.Kopiur -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, KopiurPages.GROUP)
       is AttentionItem.NodePool -> LinkTarget.Object("NodePool", null, item.name, Karpenter.GROUP)
       is AttentionItem.NodeClaim -> LinkTarget.Object("NodeClaim", null, item.name, Karpenter.GROUP)
       is AttentionItem.ClusterAutoscaler -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
@@ -204,3 +217,6 @@ object NowWidgetModels {
 
   private const val ARGO = "argoproj.io"
 }
+
+/** The headlines of an empty Now, the most cautious first. */
+private val QUIET_ORDER = listOf(R.string.now_quiet_limited, R.string.now_checking)

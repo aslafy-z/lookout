@@ -85,6 +85,31 @@ class ContrastTest {
     }
     check(theme, "the two lines of a chart apart", c.usage, c.usageSoft, APART)
     check(theme, "PENDING glyph on its pill", c.healthPending, s.surfaceContainerHigh, GLYPH)
+    // A notice: neutral words, the accent of its fixes and the age on the wash of each tone, its icon on it,
+    // and the technical details on their inset block.
+    val notices = mapOf("neutral" to c.noticeNeutral, "positive" to c.noticePositive, "caution" to c.noticeCaution, "critical" to c.noticeCritical)
+    for ((tone, n) in notices) {
+      for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant, "textTertiary" to c.textTertiary, "primary" to s.primary)) {
+        check(theme, "$text on the $tone notice", fg, n.wash, TEXT)
+      }
+      check(theme, "$tone notice icon on its wash", n.glyph, n.wash, GLYPH)
+      check(theme, "$tone notice icon on the page", n.glyph, s.background, GLYPH)
+      check(theme, "$tone notice icon on a card", n.glyph, s.surfaceContainer, GLYPH)
+    }
+    // The colors a log line asks for with escape codes: on the log, on the tint of a line that just came, on an error line,
+    // and the text of the line and every one of them on each background a code can ask for.
+    assertEquals("$theme: sixteen ANSI colors", 16, c.ansi.size)
+    assertEquals("$theme: sixteen ANSI backgrounds", 16, c.ansiWash.size)
+    val logInks = c.ansi.mapIndexed { i, color -> "ANSI $i" to color } + listOf("onSurface" to s.onSurface, "onErrorContainer" to s.onErrorContainer)
+    for ((surface, bg) in mapOf("the log" to s.surfaceContainerLowest, "an arrival tint" to s.surfaceContainerHighest, "an error line" to s.errorContainer)) {
+      c.ansi.forEachIndexed { i, fg -> check(theme, "ANSI $i on $surface", fg, bg, TEXT) }
+    }
+    c.ansiWash.forEachIndexed { w, wash ->
+      for ((text, fg) in logInks) if (text != "onErrorContainer") check(theme, "$text on ANSI background $w", fg, wash, TEXT)
+    }
+    check(theme, "onSurface on technical details", s.onSurface, s.surfaceContainerLowest, TEXT)
+    // The tonal button of an expanded notice.
+    check(theme, "onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, TEXT)
   }
 
   @Test
@@ -96,7 +121,28 @@ class ContrastTest {
   }
 
   @Test
-  fun darkPairsAreReadable() = check("dark", DarkScheme, DarkColors)
+  fun aNoticeWashIsFaintAndTinted() {
+    for ((theme, c, s) in listOf(Triple("light", LightColors, LightScheme), Triple("dark", DarkColors, DarkScheme))) {
+      for (n in listOf(c.noticeCaution, c.noticeCritical, c.noticePositive)) {
+        // Faint: close to the container gray, far from a status fill; tinted: not the gray itself.
+        assertTrue("$theme: a wash stands out", ratio(n.wash, s.surfaceContainer) in 1.0..1.25)
+        assertTrue("$theme: a wash is tinted", n.wash != s.surfaceContainer)
+        assertTrue("$theme: the edge is stronger than the wash", ratio(n.edge, s.surfaceContainer) > ratio(n.wash, s.surfaceContainer))
+      }
+      assertEquals(s.surfaceContainer, c.noticeNeutral.wash)
+    }
+  }
+
+  @Test
+  fun anAnsiBackgroundIsAWash() {
+    for ((theme, c, s) in listOf(Triple("light", LightColors, LightScheme), Triple("dark", DarkColors, DarkScheme))) {
+      // Faint, as a notice's wash is: a code never outshouts the fill of what Lookout flags.
+      for (wash in c.ansiWash) assertTrue("$theme: an ANSI background is faint", ratio(wash, s.surfaceContainerLowest) < 1.35)
+    }
+  }
+
+  @Test
+  fun darkPairsAreReadable()= check("dark", DarkScheme, DarkColors)
 
   @Test
   fun lightPairsAreReadable() = check("light", LightScheme, LightColors)

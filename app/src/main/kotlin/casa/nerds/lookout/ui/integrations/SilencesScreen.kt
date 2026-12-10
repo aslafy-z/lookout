@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +74,7 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   // The alerts are read while the list shows, to count what each silence covers.
-  val loadedAlerts by data.alerts.state.collectAsStateWithLifecycle()
+  val loadedAlerts by data.alerts.collectOnPage()
   val alerts = loadedAlerts.value?.second
   var state by rememberSaveable { mutableStateOf(SilenceState.ACTIVE) }
   var older by rememberSaveable { mutableStateOf(false) }
@@ -81,7 +82,7 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.silences_title), loadedAlerts.value?.first?.service?.toString() ?: stringResource(R.string.silences_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
-      LoadContent(data.silences) { silences ->
+      LoadContent(data.silences, navigate) { silences ->
         val now = Instant.now()
         val all = remember(silences) { SilenceState.entries.associateWith { Silences.listed(silences, it, now, recent = null) } }
         val recent = remember(silences) { Silences.listed(silences, SilenceState.EXPIRED, now) }
@@ -176,10 +177,10 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
-  val loadedAlerts by data.alerts.state.collectAsStateWithLifecycle()
+  val loadedAlerts by data.alerts.collectOnPage()
   val alerts = loadedAlerts.value?.second
   val alertmanager = loadedAlerts.value?.first?.service?.toString().orEmpty()
-  val loaded by data.silences.state.collectAsStateWithLifecycle()
+  val loaded by data.silences.collectOnPage()
   val silence = loaded.value?.firstOrNull { it.id == key.id }
   val now = Instant.now()
   val state = silence?.let { Silences.stateOf(it, now) }
@@ -192,7 +193,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.silences) {
+          LoadContent(data.silences, navigate) {
             if (silence == null || state == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.silence_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }

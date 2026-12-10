@@ -3,7 +3,9 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.ui.now.NowRefusals
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -13,6 +15,7 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +29,9 @@ class IntegrationReadsTest {
 
   private val answers = mutableMapOf<String, String>()
 
+  /** The paths the API server refuses (403). */
+  private val refused = mutableSetOf<String>()
+
   @Before
   fun start() {
     server.dispatcher =
@@ -34,6 +40,7 @@ class IntegrationReadsTest {
           val target = request.target
           if (target.startsWith("/apis/authorization.k8s.io/")) return MockResponse(body = """{"status":{"allowed":true}}""")
           asked += target
+          if (target.substringBefore('?') in refused) return MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
           return answers[target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404,"message":"the server could not find the requested resource"}""")
         }
       }
@@ -98,4 +105,45 @@ class IntegrationReadsTest {
     val served = versions("ceph.rook.io/CephBlockPool" to "v1", "ceph.rook.io/CephFilesystem" to "v2", "ceph.rook.io/CephObjectStore" to "v2")
     assertEquals(listOf("fast"), CephReads.pools(kube(), served, "rook-ceph").map { it.name })
   }
+
+  @Test
+  fun aReadOfSeveralKindsIsRefusedWhenNoKindTheClusterServesAnswered() = runTest {
+    refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+    // The helm-controller is not there: only the refused kind is served.
+    val error = runCatching { IntegrationReads.flux(kube(), versions("kustomize.toolkit.fluxcd.io/Kustomization" to "v1")) }.exceptionOrNull()
+    assertTrue(error is ListRefusedException)
+  }
+
+  @Test
+  fun aReadOfSeveralKindsKeepsTheKindsThatAnswer() = runTest {
+    refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
+    answers["/apis/helm.toolkit.fluxcd.io/v2/helmreleases"] = list("web")
+    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    assertEquals(emptyList<String>(), kustomizations.map { it.toString() })
+    assertEquals(1, releases.size)
+  }
+
+  @Test
+  fun aVeleroReadWithItsBackupsRefusedKeepsTheSchedulesAndCountsAsReadInPart() = runTest {
+    refused += "/apis/velero.io/v1/backups"
+    answers["/apis/velero.io/v1/schedules"] = list("daily")
+    val kube = kube()
+    val read = IntegrationReads.velero(kube, versions("velero.io/Schedule" to "v1", "velero.io/Backup" to "v1"))
+    assertEquals(1, read.schedules.size)
+    assertEquals(0, read.backups.size)
+    // A failed backup is never read: Now may not say nothing needs a person.
+    val access = kube.access.view()
+    assertTrue(NowRefusals.partly(access, setOf(IntegrationKind.VELERO)))
+    assertFalse("an integration not in use", NowRefusals.partly(access, setOf(IntegrationKind.FLUX)))
+  }
+
+  @Test
+  fun aKopiurClusterRepositoryListRefusedCountsAsReadInPart() = runTest {
+    refused += "/apis/${casa.nerds.lookout.kube.KopiurPages.GROUP}/v1alpha1/clusterrepositories"
+    val kube = kube()
+    val served = versions(*IntegrationReads.KOPIUR.map { "${casa.nerds.lookout.kube.KopiurPages.GROUP}/${it.first}" to "v1alpha1" }.toTypedArray(), "${casa.nerds.lookout.kube.KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
+    IntegrationReads.kopiur(kube, served)
+    assertTrue(NowRefusals.partly(kube.access.view(), setOf(IntegrationKind.KOPIUR)))
+  }
 }
+

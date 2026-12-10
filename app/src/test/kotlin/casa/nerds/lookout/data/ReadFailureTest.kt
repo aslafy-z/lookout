@@ -3,6 +3,8 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.kube.ResolvedContext
@@ -164,6 +166,17 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aTalosHandshakeIsNotTheKubeconfigsCertificate() {
+    val expired = SSLException("error:10000415:SSL routines:OPENSSL_internal:SSLV3_ALERT_CERTIFICATE_EXPIRED")
+    val talos = ReadFailure.of(expired, certificateEnded = true).onTalos()
+    // The kubeconfig's certificate ended, but apid judged the talosconfig's.
+    assertEquals(FailureKind.CLIENT_REFUSED, talos.kind)
+    assertEquals(txt(R.string.read_client_refused).en(), talos.sentence.en())
+    assertEquals(expired.message, talos.said.en())
+    assertEquals(FailureKind.NO_ANSWER, ReadFailure.of(SocketTimeoutException("timeout")).onTalos().kind)
+  }
+
+  @Test
   fun anUnknownClientCertificateIsRefusedByTheServer() {
     val stranger = HeldCertificate.Builder().certificateAuthority(0).commonName("stranger-ca").build()
     val client = HeldCertificate.Builder().signedBy(stranger).commonName("admin").build()
@@ -193,6 +206,10 @@ class ReadFailureTest {
     assertEquals(FailureKind.CERTIFICATE_ENDED, kind(KubeApiException(401, "Unauthorized"), certificateEnded = true))
     assertEquals(FailureKind.FORBIDDEN, kind(KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
+    // A list refused is told by its 403 when it had one: no credentials reaching the server is not a refusal.
+    assertEquals(FailureKind.FORBIDDEN, kind(ListRefusedException(Listed.NODES)))
+    assertEquals(FailureKind.FORBIDDEN, kind(ListRefusedException(Listed.NODES, KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\""))))
+    assertEquals(FailureKind.CREDENTIALS, kind(ListRefusedException(Listed.NODES, KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\""))))
     assertEquals(FailureKind.SERVER, kind(KubeApiException(503, "HTTP 503: upstream connect error")))
     assertEquals(FailureKind.SERVER, kind(KubeApiException(500, "etcdserver: request timed out")))
     val gone = ReadFailure.of(KubeApiException(404, "pods \"web-1\" not found"))
@@ -207,6 +224,22 @@ class ReadFailureTest {
     val e = OkHttpClient().newCall(Request.Builder().url(server.url("/api/v1/namespaces/monitoring/services/vmselect:8481/proxy/api/v1/query")).build()).execute().use { KubeApiException.from(it) }
     assertEquals(true, e.proxied)
     assertEquals(FailureKind.OTHER, kind(e))
+  }
+
+  @Test
+  fun aServiceRefusingBehindTheProxyIsNotARefusalOfTheCredentials() {
+    server.start()
+    val url = server.url("/api/v1/namespaces/monitoring/services/alertmanager:9093/proxy/api/v2/alerts")
+    fun answer(body: String) = run {
+      server.enqueue(MockResponse.Builder().code(403).body(body).build())
+      OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { KubeApiException.from(it) }
+    }
+    // The service's own auth proxy says no: the credentials may read it.
+    assertEquals(FailureKind.OTHER, kind(answer("Forbidden")))
+    // The API server refuses the proxy itself: that is a refusal of the credentials.
+    val apiServer = answer("""{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","code":403,"message":"services \"alertmanager:9093\" is forbidden: User \"jo\" cannot get resource \"services/proxy\""}""")
+    assertEquals(false, apiServer.byService)
+    assertEquals(FailureKind.FORBIDDEN, kind(apiServer))
   }
 
   @Test

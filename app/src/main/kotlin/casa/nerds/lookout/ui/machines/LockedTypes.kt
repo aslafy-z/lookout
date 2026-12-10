@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import casa.nerds.lookout.navigation.LocalReopened
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -26,7 +27,7 @@ import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
@@ -99,8 +100,14 @@ fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Bool
       }
     }
   }
-  // Opening the screen is asking to see it: the unlock comes at once, one time.
-  var asked by rememberSaveable(key) { mutableStateOf(false) }
+  // Opening the screen is asking to see it: the unlock comes at once, one time. A page reopened
+  // after an update waits for a tap: the unlock never comes before the person is back.
+  // Only the read the page opened on, until another is picked (a machine of the fleet): those ask at once.
+  val opening = remember { key }
+  val picked = remember { BooleanArray(1) }
+  if (key != opening) picked[0] = true
+  val reopened = LocalReopened.current && !picked[0]
+  var asked by rememberSaveable(key) { mutableStateOf(reopened) }
   LaunchedEffect(state) {
     if (state.openable && !asked) {
       asked = true
@@ -125,7 +132,7 @@ fun LockedType(why: Txt, demo: Boolean, read: LockedRead<*>, modifier: Modifier 
     when {
       demo -> Text(stringResource(R.string.talos_locked_demo), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
       !read.openable -> Text(stringResource(R.string.talos_locked_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-      failure != null -> ReadProblem(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
+      failure != null -> ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
     }
     if (showable && read.openable) Button(onClick = { read.open() }, enabled = !read.opening, modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.object_show)) }
   }

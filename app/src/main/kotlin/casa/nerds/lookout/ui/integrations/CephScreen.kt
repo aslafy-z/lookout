@@ -81,6 +81,12 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
 
 /** Past this many OSDs, the ones without trouble wait behind a row. */
 private const val OSD_FOLD = 12
@@ -117,7 +123,7 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
       ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
       WhenOn(IntegrationKind.ROOK_CEPH) {
         // In a list, so the pull that reads again still works.
-        LoadContent(clusters) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
+        LoadContent(clusters, navigate) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
       }
     }
     return
@@ -302,7 +308,9 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it.line()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+        series.state.error?.let { e ->
+          NoticeView(e.toNotice(Scope.SECTION, txt(R.string.metrics_not_read)).stale(Instant.ofEpochMilli(series.state.fetchedAt)), Modifier.padding(horizontal = 4.dp), now = rememberNow())
+        }
       }
     }
   }

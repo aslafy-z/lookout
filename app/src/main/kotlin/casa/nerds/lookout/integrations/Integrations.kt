@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.autoscalerStatuses
 import casa.nerds.lookout.text.checkTxt
@@ -89,7 +90,7 @@ class Integrations(context: Context) {
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
-    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)) } }.apply()
+    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(metricsKey(it)) } }.apply()
     seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
   }
 
@@ -123,6 +124,14 @@ class Integrations(context: Context) {
     publish()
   }
 
+  /** The source of metrics last found for [cluster], by name: a page offers its Metrics tab from its first frame. */
+  fun lastMetrics(cluster: String): String? = prefs.getString(metricsKey(cluster), null)
+
+  /** Keeps [source] as the source of metrics found for [cluster]. */
+  fun keepMetrics(cluster: String, source: String) {
+    if (lastMetrics(cluster) != source) prefs.edit().putString(metricsKey(cluster), source).apply()
+  }
+
   /** The store every chart and usage figure is read from: the first found and on of [MetricsStores.STORES]. */
   fun metricsStore(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value)
 
@@ -145,6 +154,14 @@ class Integrations(context: Context) {
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
+  /** What [read] lists, none when the credentials may not list it: discovery only looks for what is there. */
+  private suspend fun <T> refusedAsNone(read: suspend () -> List<T>): List<T> =
+    try {
+      read()
+    } catch (_: ListRefusedException) {
+      emptyList()
+    }
+
   /**
    * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
    * that fails keeps what the last good one found, so a flaky link never turns into "nothing
@@ -156,8 +173,8 @@ class Integrations(context: Context) {
     val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups } }
     val services =
-      async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
-    val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
+      async { runCatching { refusedAsNone { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items } }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
+    val nodes = async { runCatching { refusedAsNone { client.access.list(Listed.NODES) { client.listNodes().items } }.map { it.status.nodeInfo.osImage } } }
     val helm = async { runCatching { HelmReads.seen(client) } }
     val autoscaler = async { runCatching { client.autoscalerStatuses() } }
     val g = groups.await()
@@ -195,6 +212,8 @@ class Integrations(context: Context) {
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
+
+  private fun metricsKey(cluster: String) = "metrics-source|$cluster"
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =

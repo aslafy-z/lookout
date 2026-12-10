@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
+import casa.nerds.lookout.ui.components.Reading
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.LocalPageReads
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -66,6 +72,7 @@ import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -73,7 +80,7 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.line
@@ -95,10 +102,15 @@ import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
  * One machine of the cluster: its Kubernetes Node and, where a talosconfig is paired and it runs
@@ -110,12 +122,14 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val data = rememberClusterData()
   val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
-  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey) }
+  val page = LocalPageReads.current
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val nodePulling by viewModel.pulling.collectAsStateWithLifecycle()
   val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   // While the page is on screen it reads the Node again now and then, as the shared lists poll.
@@ -130,7 +144,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
-  LaunchedEffect(detail != null) { if (detail != null) app.recents.opened(nodeKey) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  LaunchedEffect(detail != null, atRest) { if (detail != null && !atRest) app.recents.opened(nodeKey) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = nodeKey in pins
 
@@ -154,28 +169,18 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
+  // How the last drain ended, for the color of its notice; null for any other notice.
+  var drained by remember { mutableStateOf<DrainOutcome.Kind?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
   var debugShell by remember { mutableStateOf(false) }
   var talosOp by remember { mutableStateOf<TalosOp?>(null) }
 
-  var talosPulling by remember { mutableStateOf(false) }
-  val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
     viewModel.pull()
     // What the machine uses now is the read the Machines list shares, refreshed with the page.
-    val reads = listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads
-    if (reads.isNotEmpty()) {
-      talosPulling = true
-      scope.launch {
-        try {
-          reads.map { it.refresh(Priority.USER) }.awaitAll()
-        } finally {
-          talosPulling = false
-        }
-      }
-    }
+    (listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads).forEach { it.refresh(Priority.USER) }
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -203,11 +208,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     if (detail == null && !talos) {
       when {
         // Whether Talos can tell of the machine is not known yet either.
-        s is ObjectUiState.Loading || paired == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+        s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
-          PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+          PullToRead(pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadProblem(s.failure, Modifier.padding(16.dp)) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, pull)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -217,9 +223,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       }
       return@Column
     }
+    // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
+    // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
+    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
-    PullToRefreshBox(isRefreshing = nodePulling || talosPulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+    PullToRead(pull, Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
         Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Selectable {
@@ -232,8 +241,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   else -> txt(R.string.machine_no_node)
                 }
               headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.failure?.line()
-              if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
               // The Talos version is told here and nowhere else on the page: by the machine itself
               // when it answers, else as its Node names its image.
               if (talos || kubeNode?.runsTalos == true) {
@@ -248,6 +256,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               }
             }
           }
+          // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
+          (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
           val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
           // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
           // A control plane's etcd member, read through this machine: it opens with no Node too.
@@ -314,10 +324,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
         HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
           when (tabs.getOrNull(page)) {
-            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu)
+            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
             MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
             MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
-            MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name) }
+            MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
             MachineTab.EVENTS -> detail?.let { Events(it.events) }
             MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
             null -> Unit
@@ -338,13 +348,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
               detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
             )
-        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice)
+        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice, failed = drained == DrainOutcome.Kind.FAILED, partial = drained == DrainOutcome.Kind.PARTIAL)
       }
     }
   }
   val done: (String?) -> Unit = { message ->
     if (message != null) {
       notice = message
+      drained = null
       viewModel.refresh()
     }
   }
@@ -363,9 +374,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
   if (draining) {
-    DrainSheet(key.name) { message ->
+    DrainSheet(key.name) { outcome ->
       draining = false
-      done(message)
+      // Closed with nothing sent: the last notice stays as it was, with its color.
+      if (outcome != null) {
+        done(outcome.notice.resolve(context.resources))
+        drained = outcome.kind
+      }
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
@@ -388,11 +403,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       key.name,
       guarded = (op is TalosOp.Reboot && !worker) || (op is TalosOp.ServiceRestart && op.service == ETCD),
       drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
-    ) { answer ->
+    ) { answer, drainKind ->
       talosOp = null
       if (answer != null) {
         notice = answer
-        infoRead?.refresh(Priority.USER)
+        drained = drainKind
       }
     }
   }
@@ -422,12 +437,12 @@ private enum class MachineTab {
 /** The Talos service whose restart takes a member away from etcd for a moment. */
 private const val ETCD = "etcd"
 
-/** What a read last told, or an empty state when there is no cluster to read from. */
+/** What a read last told, or an empty state when there is no cluster to read from. It counts among the reads of the page. */
 @Composable
-fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
+fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.collectOnPage()?.value ?: Loaded()
 
 /**
- * The state of one read: why it failed, or [reading] while it has not answered. On the page of
+ * The state of one read: why it failed, or [reading] with a spinner while it has not answered. On the page of
  * the machine, the failure's own words unfold under it ([detail]); a row of a list says only
  * its sentence.
  */
@@ -435,8 +450,8 @@ fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsSt
 fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
   val error = state.error
   when {
-    error == null -> Note(reading)
-    detail -> ReadProblem(error)
+    error == null -> Reading(reading)
+    detail -> ReadFailed(error)
     else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
   }
 }

@@ -13,6 +13,25 @@ package `casa.nerds.lookout`).
   the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
+- A change makes stale what it touched (`Resource.stale`: read again now
+  where shown, else by the next screen that shows it), in `ClusterData`, so
+  every screen that shows it gets it, not only the one that sent it.
+  `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
+  (nodes, pods); `data/TalosAfter.kt` the keyed reads a Talos change touches
+  (its machine's, etcd's), and follows the machine until it settled.
+- A page knows whether it shows what is current from the data layer, not
+  from flags of its own (`data/PageReads.kt`). Each read says why a page
+  would wait for it (`Wait`): a person asked (`Priority.USER`), a change was
+  sent and the read that shows it is not in (`Resource.expect` and
+  `Resource.stale` with `Wait.WRITE`, the next read of an object page after
+  its write), or a poll replaces a value older than its poll. A page's
+  coroutines carry its `PageReads`: the scope of its view models
+  (`pageScope`), the collections of its composables (`collectOnPage`), and
+  `ClusterData.call` under `Waiting`. A `Resource` or the events feed
+  collected there counts as the page's while it is collected, and
+  `PageReads.waiting` is the strongest wait among them. Every entry of the
+  back stack, and every tab, is a `PageFrame` (`ui/components/PageFrame.kt`),
+  which draws the line of `docs/ui.md`, "Updating".
 - A shared list is read as far as the credentials allow (`kube/Access.kt`,
   `KubeClient.access`). When a connection opens, one
   `SelfSubjectAccessReview` each asks whether pods, events, nodes and
@@ -97,7 +116,8 @@ package `casa.nerds.lookout`).
   on (Alertmanager's alerts, Argo CD Applications, CephClusters,
   Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools
   and NodeClaims, Cluster Autoscaler's status, Helm release names, Velero's Schedules,
-  Backups, BackupStorageLocations and Restores).
+  Backups, BackupStorageLocations and Restores, Kopiur's SnapshotSchedules,
+  Snapshots, Repositories, ClusterRepositories, Restores and Maintenances).
   No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave
   Now stays from the last snapshot, which holds Now's nearly full volumes and
@@ -177,20 +197,42 @@ package `casa.nerds.lookout`).
   by side in a pager; every other screen is a key pushed over them. A tab
   from the bar or the rail clears the stack down to the tabs; a link
   (`follow`) does the same, then pushes the screens of its route.
-- `navigation/Panes.kt` and `navigation/ListDetailScene.kt`: two panes on a
-  window with room for two phone screens beside the rail (720 dp, in a
-  window at least 480 dp tall: a tablet either way up, an unfolded
-  foldable; never a phone, not even on its side). One back stack serves
-  both layouts: a Navigation 3 `SceneStrategy` shows its top beside the
-  nearest list under it (`twoPanes`), and with one pane `NavDisplay` falls
-  back to its single-pane scene, as before. Each key has a pane (`paneOf`):
-  a list (the tabs, Search, Alerts, Silences, Argo CD apps, Helm releases,
-  Settings, the Talos types, resources and files) holds the left pane, a
-  screen that needs the width (logs, a shell, a Talos log) shows alone,
-  every other screen is a detail. Each screen opens and closes from its
-  own pane (`openFrom`, `closeFrom`): what the list opens replaces what
-  the right pane showed, and the list's own Back closes both. With one
-  pane these are a push and a pop.
+- `navigation/LargeScreen.kt`: how a window lays out, as one pure
+  function of its size and its fold (`LargeScreen.of`): where the tabs are,
+  whether two panes fit, where a log goes (alone, beside the list, docked),
+  the widths the list rests at. `rememberLargeScreen`
+  (`navigation/LargeScreenShell.kt`) feeds it the window and the
+  `FoldingFeature` of `WindowInfoTracker`, and `Navigation` draws the bar
+  or the rail. The activity handles size changes itself, so a resize, a
+  turn or a fold recomposes instead of restarting it.
+- `navigation/Panes.kt` and `navigation/LargeScreenScene.kt`: one back
+  stack serves every layout. A Navigation 3 `SceneStrategy` shows its top
+  beside the nearest list under it and, in a tall window, a log at the top
+  docked under both (`largePanes`); with one pane `NavDisplay` falls back
+  to its single-pane scene. Each key has a pane (`paneOf`): a list holds
+  the left pane, a screen that needs the width (logs, a shell, a Talos
+  log) narrows the list beside it, every other screen is a detail. Each
+  screen opens and closes from its own pane (`openInPanes`, `openFrom`,
+  `closeFrom`), under the docked log when there is one (`underDock`). What the person
+  did to the panes (`PaneState`: the list width held beside a page, the
+  dock's height and state, what each list offers at rest) is saved with
+  the activity. A page reads its pane from `LocalPane`
+  (`navigation/PaneInfo.kt`); the page a list shows at rest keeps its view
+  models in `RestStore`, outside the back stack, and its own `PageFrame`.
+  What a list offers at rest is kept per cluster; a switch of cluster in
+  two panes closes the pages of the old one (`closeClusterPages`).
+- `navigation/LastView.kt`: the view on screen (cluster, tab, back stack,
+  `PaneState`) written to `last-view.json` in `noBackupFilesDir` a second
+  after it changes and on every pause. Android ends the process to
+  replace the app and drops the activity's saved state, so the first
+  composition of a new build (`PackageInfo.lastUpdateTime` differs from
+  the one in the file) opens on it, once per process and at most an hour
+  after it was written. Keys are written by their serial names, which R8
+  leaves alone, under a discriminator of their own (`screen`); the stack
+  stops at the first key the build cannot read, and before a shell, a
+  Velero file, a Secret or a Helm release (`ViewFile.restorable`). Pages it reopened read
+  `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
+  only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `navigation/Routes.kt`: the screen an object opens on when it is not its
   object page: an integration's screen, and for a Node the page of its
@@ -319,7 +361,8 @@ package `casa.nerds.lookout`).
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session, when an open
-  of the app starts it (`InstallOnOpen`) and the daily job. `UpdateTestSource` reads, from a file only adb can write, a URL that
+  of the app starts it (`InstallOnOpen`), the daily job, and the notice
+  once Android replaced the app (`UpdatedReceiver`). `UpdateTestSource` reads, from a file only adb can write, a URL that
   stands for GitHub's releases in a test on an emulator; Android's signature
   check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a

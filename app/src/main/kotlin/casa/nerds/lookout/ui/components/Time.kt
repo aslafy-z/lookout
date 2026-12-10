@@ -8,6 +8,12 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import androidx.compose.runtime.produceState
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** A short age such as "now", "4 min", "3 h" or "2 d". */
 @Composable
@@ -30,6 +36,40 @@ private fun span(then: Instant, now: Instant): String? {
 @ReadOnlyComposable
 fun agoPhrase(then: Instant?, now: Instant): String =
   if (then == null) "" else span(then, now)?.let { stringResource(R.string.time_ago, it) } ?: stringResource(R.string.time_just_now)
+
+/** The time now, read again every [every] ms while the caller is composed: what an age on screen is counted against. */
+@Composable
+fun rememberNow(every: Long = 30_000): Instant = produceState(Instant.now(), every) {
+  while (true) {
+    delay(every)
+    value = Instant.now()
+  }
+}.value
+
+/** The same age as a phrase, in text a notice holds: "just now" or "4 min ago". */
+fun ageOf(then: Instant, now: Instant): Txt = span(then, now)?.let { txt(R.string.time_ago, it) } ?: txt(R.string.time_just_now)
+
+/**
+ * When [then] was, as a clock time that names its day once it is not today, so it stays
+ * unambiguous at any age: "14:02", "yesterday 14:02", "Tue 14:02" within the week, "3 Dec
+ * 14:02" within the year, "3 Dec 2025" before it. A time ahead of [now] (a clock that drifts)
+ * is told by its date like any other day.
+ */
+fun clockOf(then: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): Txt {
+  val at = then.atZone(zone)
+  val day = at.toLocalDate()
+  val today = now.atZone(zone).toLocalDate()
+  fun f(pattern: String) = DateTimeFormatter.ofPattern(pattern, locale).format(at)
+  return when {
+    day == today -> raw(f("HH:mm"))
+    day == today.minusDays(1) -> txt(R.string.clock_yesterday, f("HH:mm"))
+    day.isBefore(today) && day.isAfter(today.minusDays(WEEK)) -> raw(f("EEE HH:mm"))
+    day.year == today.year -> raw(f("d MMM HH:mm"))
+    else -> raw(f("d MMM yyyy"))
+  }
+}
+
+private const val WEEK = 7L
 
 private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 

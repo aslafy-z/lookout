@@ -1,0 +1,154 @@
+package casa.nerds.lookout.ui.components
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.NotUnlockedException
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.ReadOnlyException
+import casa.nerds.lookout.data.Recovery
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.demo.DemoApi
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
+
+/**
+ * What a change that did not go through says in its sheet, put in its kind: [e] as it failed,
+ * [failure] as the cluster's reads diagnose it, [dryRun] for the check before the send. The
+ * outcomes the person acts on differently:
+ *
+ * - rejected: the API server answered and turned the change down (a 4xx: admission, validation,
+ *   a conflict), or a guard of Lookout did (a count that moved, etcd quorum). Nothing was
+ *   changed; the words say why. Red, nothing to retry as is.
+ * - denied: these credentials may not make this change (a 403 that names a verb and a resource),
+ *   or the service behind the API server's proxy refuses: gray, a fact of the role, with See
+ *   access; refused credentials (a 401, an anonymous 403) red, with Cluster settings. Another 403
+ *   (a policy, a quota, a namespace being deleted) is a rejection.
+ * - failed: no answer, or an error of the server, or a link that broke after the request left.
+ *   A check is asked again; a send may or may not have been applied, so the live state is read
+ *   again before anything is sent again ([recheck]: the sheet's button does it; without one, the
+ *   words say to look before sending again).
+ * - a gate of Lookout or of the phone: the cluster is read-only, the screen lock was cancelled
+ *   or is not set. A fact, nothing was sent: a gray note.
+ */
+fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck: Boolean = true, name: String? = null, resource: String? = null): Notice {
+  val api = generateSequence(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KubeApiException }
+  val said = failure.said
+  return when {
+    e is UnlockException || e is ReadOnlyException || e is NotUnlockedException -> Notice(Cause.INFO, e.txt(), scope = Scope.OPERATION)
+    // The demo cluster refuses every change with its own words: a gate too.
+    api != null && api.code == FORBIDDEN && api.message == Words.say(DemoApi.READ_ONLY) -> Notice(Cause.INFO, DemoApi.READ_ONLY, scope = Scope.OPERATION)
+    // A service behind the API server's proxy refusing says nothing of the credentials of the kubeconfig.
+    api != null && api.byService && api.code in 401..403 ->
+      Notice(Cause.DENIED, txt(R.string.notice_forbidden), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION)
+    // Refused credentials or certificates (an anonymous 403 too) are told as a read's: the same page mends them.
+    failure.kind != FailureKind.FORBIDDEN && failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
+    // A role, when the API server says what it may not do; another 403 (a policy, a quota, a namespace ending) is a turn-down.
+    failure.kind == FailureKind.FORBIDDEN && (api == null || MAY_NOT.containsMatchIn(api.message.orEmpty())) ->
+      Notice(Cause.DENIED, txt(R.string.notice_forbidden), mayNot(api?.message), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
+    api != null && api.code == FORBIDDEN -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)
+    // Only a check that is a dry run of the API server says so; a sheet without one prepares its request alone.
+    // Gone since the page read it: a fact, not a turn-down.
+    api != null && api.code == NOT_FOUND ->
+      if (name != null && ownMissing(api.message.orEmpty(), name, resource)) Notice(Cause.INFO, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_body), said, scope = Scope.OPERATION)
+      else Notice(Cause.INFO, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_said, api.message.orEmpty()), said, scope = Scope.OPERATION)
+    // A service behind the API server's proxy (Alertmanager) turning it down speaks for itself.
+    api != null && rejected(api.code) && api.byService -> Notice(Cause.REJECTED, txt(R.string.notice_op_rejected), said, scope = Scope.OPERATION)
+    api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)
+    api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
+    api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
+    failure.kind.connection -> unanswered(failure, dryRun, recheck)
+    // Lookout's own words: a guard of the change refused it before it left.
+    e is TxtException && failure.kind == FailureKind.OTHER -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
+    // A link that broke with the request on its way (a reset, a stream cut, an answer that could not be read).
+    else -> unknown(failure, dryRun, recheck)
+  }
+}
+
+/**
+ * Why an admission turned the change down, in its own sentence (what a ValidatingAdmissionPolicy
+ * or a webhook says after "denied request:"), then that nothing changed; the server's words
+ * whole stay in the details.
+ */
+private fun turnedDown(said: String?): Txt {
+  val reason = said?.let { s -> DENIED.firstNotNullOfOrNull { marker -> s.substringAfter(marker, "").trim().takeIf { it.isNotEmpty() } } }
+  return if (reason == null) txt(R.string.notice_op_rejected_generic) else Txt.Join(listOf(raw(if (reason.endsWith('.')) reason else "$reason."), txt(R.string.notice_op_nothing_changed)), " ")
+}
+
+/** What a role may not do, from the API server's 403 ("cannot patch resource "deployments/scale" … in the namespace "shop""). */
+private fun mayNot(said: String?): Txt {
+  val m = said?.let(MAY_NOT::find) ?: return txt(R.string.notice_op_denied_body)
+  val (verb, resource, namespace) = m.destructured
+  return if (namespace.isEmpty()) txt(R.string.notice_op_denied_what, verb, resource) else txt(R.string.notice_op_denied_what_in, verb, resource, namespace)
+}
+
+/**
+ * Whether a 404's words name the change's own object, [name] of [resource] (a plural, "deployments"):
+ * "deployments.apps "shop" not found". Without [resource] it cannot tell the object from another
+ * the change reads under the same name (a claim a restore fills), so it says no.
+ */
+private fun ownMissing(said: String, name: String, resource: String?): Boolean {
+  if (resource == null) return false
+  val missing = Regex("""(\S+) "${Regex.escape(name)}" not found""").find(said) ?: return false
+  return missing.groupValues[1].substringBefore('.') == resource
+}
+
+private val DENIED = listOf("denied the request:", "denied request:", "is forbidden:", "is invalid:")
+
+private val MAY_NOT = Regex("""cannot (\w+) resource "([^"]+)"(?:[^"]*"[^"]*")?(?: in the namespace "([^"]+)")?""")
+
+private const val NOT_FOUND = 404
+
+/** Whether an API server's [code] turns the change down as it is: every 4xx but credentials, a role, a timeout and a rate limit. */
+private fun rejected(code: Int): Boolean = code in 400..499 && code !in NOT_REJECTED
+
+/** No answer: a check is asked again; a send that may have reached the server is read again before anything is resent. */
+private fun unanswered(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
+  when {
+    dryRun -> notChecked(failure, recheck)
+    // The request never left: no such name, nothing at the address.
+    failure.kind == FailureKind.NO_NAME || failure.kind == FailureKind.REFUSED ->
+      Notice(Cause.DISCONNECTED, failure.kind.toNotice().title, txt(R.string.notice_op_not_sent_body, failure.sentence), failure.said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
+    // Sent, and no answer came back, or the network went away on the way: the server may have applied it.
+    else -> unknown(failure, dryRun = false, recheck = recheck)
+  }
+
+private fun notChecked(failure: ReadFailure, recheck: Boolean): Notice =
+  Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
+
+private fun recheckIf(recheck: Boolean): List<Fix> = if (recheck) listOf(Fix.RECHECK) else emptyList()
+
+private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =
+  if (dryRun) notChecked(failure, recheck)
+  else
+    Notice(
+      Cause.FAILED,
+      txt(R.string.notice_op_unknown),
+      txt(if (recheck) R.string.notice_op_unknown_body else R.string.notice_op_unknown_look),
+      failure.said,
+      tone = Tone.CRITICAL,
+      recovery = Recovery.RETRY,
+      scope = Scope.OPERATION,
+      fixes = recheckIf(recheck),
+    )
+
+/**
+ * Whether a sheet's button reads the live state again rather than sends: the last send's
+ * [error], else the check's [checkNotice], says that is the way on.
+ */
+fun nextIsRecheck(error: Notice?, checkNotice: Notice?): Boolean = (error ?: checkNotice)?.let { Fix.RECHECK in it.fixes } == true
+
+/** Unauthorized, forbidden, a request timeout, too many requests: not a turn-down of the change itself. */
+private val NOT_REJECTED = setOf(401, 403, 408, 429)
+
+private const val FORBIDDEN = 403
+
+private const val MAX_CAUSES = 12

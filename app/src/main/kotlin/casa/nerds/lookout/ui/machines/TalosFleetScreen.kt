@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +31,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +40,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
@@ -63,8 +62,6 @@ import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How many machines one fleet view reads: each costs a call. */
@@ -73,7 +70,7 @@ private const val MAX_MACHINES = 12
 /** The type picker of the fleet view: a type opens its resources on every machine. */
 @Composable
 fun TalosFleetTypesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  TalosTypePicker(stringResource(R.string.talos_fleet_scope), onBack) { navigate(TalosFleetKey(it.type)) }
+  TalosTypePicker(stringResource(R.string.talos_fleet_scope), onBack, navigate) { navigate(TalosFleetKey(it.type)) }
 }
 
 /**
@@ -113,7 +110,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     if (revealed != null) {
       val answers = revealed.value
       if (answers == null) emptyList() else read.map { m -> m to answers[m.address.orEmpty()].let { Loaded(value = it?.getOrNull(), error = it?.exceptionOrNull()?.let { e -> data?.failure(e) ?: ReadFailure.of(e) }) } }
-    } else reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
+    } else reads.map { (m, resource) -> key(m.name) { m to resource.collectOnPage().value } }
 
   // Each row and what the filter reads of it, built off the main thread when a machine answers.
   val answers = states.map { (m, state) -> m.name to state.value }
@@ -137,18 +134,9 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     }
   }
 
-  var pulling by remember { mutableStateOf(false) }
-  val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
     revealed?.open()
-    pulling = revealed == null
-    scope.launch {
-      try {
-        (reads.map { it.second } + listOfNotNull(data?.nodes, data?.talosCatalog.takeIf { type == null })).map { it.refresh(Priority.USER) }.awaitAll()
-      } finally {
-        pulling = false
-      }
-    }
+    (reads.map { it.second } + listOfNotNull(data?.nodes, data?.talosCatalog.takeIf { type == null })).forEach { it.refresh(Priority.USER) }
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
@@ -156,7 +144,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     // The count sits under the name: most type names leave it no room beside them.
     ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
     ScrollEdge(listState)
-    PullToRefreshBox(isRefreshing = pulling || revealed?.opening == true, onRefresh = pull, modifier = Modifier.weight(1f)) {
+    PullToRead(pull, Modifier.weight(1f), refreshing = revealed?.opening == true) {
       SensitiveCopies {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           when {

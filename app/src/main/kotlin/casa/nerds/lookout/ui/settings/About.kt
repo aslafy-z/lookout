@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.data.Loaded
+import androidx.compose.foundation.layout.Spacer
+import casa.nerds.lookout.ui.components.collectOnPage
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +49,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
+import casa.nerds.lookout.ui.integrations.Views
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
@@ -115,28 +119,52 @@ private fun appVersions(): List<Pair<String, String>> {
 
 /**
  * The versions of the cluster in use: Kubernetes, and Talos on a control plane when a
- * talosconfig reaches one. Nothing that names the cluster.
+ * talosconfig reaches one. Nothing that names the cluster. A version whose first read is on its
+ * way has a null value; one whose read failed is left out.
  */
 @Composable
-internal fun clusterVersions(): List<Pair<String, String>> {
+internal fun clusterVersionRows(): List<Pair<String, String?>> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
   val data = cluster?.let(app::data)
-  val kubernetes = data?.version?.state?.collectAsStateWithLifecycle()?.value?.value
+  val kubernetes = data?.version?.collectOnPage()?.value
   // Where etcd opens is a control plane reached with the paired talosconfig.
   val controlPlane = rememberViews().firstNotNullOfOrNull { it.key as? EtcdKey }
-  val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).state.collectAsStateWithLifecycle().value.value?.version else null
-  return listOfNotNull(kubernetes?.let { "Kubernetes" to it }, talos?.let { "Talos" to it })
+  val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).collectOnPage().value else null
+  // With a talosconfig paired, the Talos row waits for the nodes that name its control plane.
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val configs by app.talos.configs.collectAsStateWithLifecycle()
+  val paired = cluster?.let { c -> configs.any { it.key == pairs[c.key] } } == true
+  val nodes = data?.nodes?.last?.collectAsStateWithLifecycle()?.value?.value
+  val awaited = paired && controlPlane == null && (nodes == null || Views.etcdKey(true, nodes) != null)
+  return listOfNotNull(kubernetes?.row("Kubernetes") { it }, talos?.row("Talos") { it.version } ?: ("Talos" to null).takeIf { awaited })
 }
+
+/** [clusterVersionRows] that are read. */
+@Composable
+internal fun clusterVersions(): List<Pair<String, String>> = clusterVersionRows().mapNotNull { (label, value) -> value?.let { label to it } }
+
+/** [label] and the version [version] finds in this read: null while the first read is on its way, no row once it failed or found none. */
+private fun <T> Loaded<T>.row(label: String, version: (T) -> String?): Pair<String, String?>? =
+  when (val read = value) {
+    null -> if (error == null) label to null else null
+    else -> version(read)?.let { label to it }
+  }
 
 /** Label and value rows, each value with its copy button, flat with a hairline between two. */
 @Composable
-internal fun VersionRows(versions: List<Pair<String, String>>) {
+internal fun VersionRows(versions: List<Pair<String, String?>>) {
   FlatRows(versions) { (label, value) ->
     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-      Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-      CopyButton(label, Modifier.size(40.dp)) { value }
+      if (value == null) {
+        // Still read: the row keeps its height, so the sections under it stay where they are.
+        Text("…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(40.dp))
+      } else {
+        Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+        CopyButton(label, Modifier.size(40.dp)) { value }
+      }
     }
   }
 }

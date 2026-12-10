@@ -1,5 +1,10 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,14 +54,14 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
  */
 @Composable
 internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>) {
-  val loaded: Loaded<VolumeUse> = read.state.collectAsStateWithLifecycle().value
+  val loaded: Loaded<VolumeUse> = read.collectOnPage().value
   val use = loaded.value
   val fill = use?.of(namespace, claim)
   val line =
     when {
       fill != null -> null
       !mounted -> return
-      use == null && loaded.error != null -> stringResource(R.string.claim_use_failed, loaded.error.line())
+      use == null && loaded.error != null -> return ClaimUseFailed(loaded.error) { read.refresh(Priority.USER) }
       use == null -> return
       use.refused -> stringResource(R.string.claim_use_refused)
       use.unread.isNotEmpty() -> stringResource(R.string.claim_use_unread, use.unread.joinToString())
@@ -69,6 +74,14 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
     } else {
       Fill(fill)
     }
+  }
+}
+
+@Composable
+private fun ClaimUseFailed(failure: ReadFailure, onRetry: () -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SectionTitle(stringResource(R.string.claim_use))
+    ReadFailed(stringResource(R.string.claim_use_failed, failure.line()), tone = failure.kind.tone(), onRetry = onRetry)
   }
 }
 

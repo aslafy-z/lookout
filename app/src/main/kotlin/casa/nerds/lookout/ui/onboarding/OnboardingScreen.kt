@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import casa.nerds.lookout.navigation.NavPlace
+import casa.nerds.lookout.navigation.LargeScreen
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -70,27 +77,35 @@ fun OnboardingScreen(onDone: () -> Unit) {
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
 
   BackHandler(enabled = step > 0) { step-- }
+  // On a window larger than a phone the steps keep a sheet's width, in the middle: no row runs edge to edge.
+  val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { LargeScreen.of(it.width.toDp(), it.height.toDp()) } }
+  val width = if (window.nav == NavPlace.PHONE) Modifier.fillMaxWidth() else Modifier.widthIn(max = STEPS_WIDTH)
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-      // The rows keep 4 dp of their own, as in Settings, so their text sits on the 16 dp gutter.
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 24.dp, bottom = 16.dp)) {
-        if (step == 0) ClusterStep() else PhoneStep()
-      }
-      Hairline()
-      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (step == 0) Text(stringResource(R.string.onboarding_progress, step + 1, STEPS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else TextButton(onClick = { step-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
-        Spacer(Modifier.weight(1f))
-        when {
-          step > 0 -> Button(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_open)) }
-          // Without a cluster the step still offers one: the button that moves on steps back, so File stays the main action.
-          clusters.isEmpty() -> FilledTonalButton(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_skip)) }
-          else -> Button(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_next)) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+      Column(width.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        // The rows keep 4 dp of their own, as in Settings, so their text sits on the 16 dp gutter.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 24.dp, bottom = 16.dp)) {
+          if (step == 0) ClusterStep() else PhoneStep()
+        }
+        Hairline()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (step == 0) Text(stringResource(R.string.onboarding_progress, step + 1, STEPS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          else TextButton(onClick = { step-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
+          Spacer(Modifier.weight(1f))
+          when {
+            step > 0 -> Button(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_open)) }
+            // Without a cluster the step still offers one: the button that moves on steps back, so File stays the main action.
+            clusters.isEmpty() -> FilledTonalButton(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_skip)) }
+            else -> Button(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_next)) }
+          }
         }
       }
     }
   }
 }
+
+/** The width of the steps on a large screen: a sheet's. */
+private val STEPS_WIDTH = 560.dp
 
 @Composable
 private fun StepTitle(title: String, text: String? = null) {

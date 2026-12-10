@@ -532,6 +532,47 @@ in the tests.
 good and bad states (`dev/fixtures/velero.yaml`), with no server: their
 status is the one a server would write.
 
+### Kopiur on kind
+
+The fixtures of the Kopiur pages (`app/src/test/resources/kopiur/`) were
+written by a real Kopiur, 0.11.4, on a throwaway kind cluster of its own
+(never the shared `lookout` one): the published chart (`helm install
+kopiur oci://ghcr.io/home-operations/charts/kopiur --version 0.11.4
+--namespace kopiur-system --create-namespace --set installScope=cluster`)
+against a SeaweedFS (`chrislusf/seaweedfs:3.80`, `server -s3` with an
+identity for the credentials, buckets made with `weed shell`) standing in
+for the bucket. In `media`: a Repository on S3 (plain HTTP,
+`tls.disableTls`) with its Maintenance, one whose endpoint does not
+resolve, a policy of a claim with a schedule every 20 min and a snapshot
+by hand, a policy whose claim does not exist, one whose `beforeSnapshot`
+HTTP hook fails, a suspended weekly schedule on the failed repository, a
+restore into a new claim and one of a snapshot id that is not there, a
+second repository with a RepositoryReplication and a SnapshotReplication
+into it. In `home`: a policy on a ClusterRepository whose credentials are
+not in the namespace. Every policy copies with `copyMethod: Direct`
+(kind has no CSI snapshots). `dev/kopiur/capture.py` writes the lists
+again from such a cluster (`KUBECONFIG` set to it, `plural/name`
+arguments to keep some objects of a kind only). A Maintenance that keeps
+failing and a restore that does not end are written by hand in the
+tests.
+
+The fixtures of a repository's snapshots
+(`app/src/test/resources/kopiur/shared-repository/`, written with
+`capture.py --out shared-repository`) come from a second such cluster
+(chart with `features.credentialProjection.enabled=true`): a
+ClusterRepository allowed in `team-a`, `team-b` and `team-c` (with
+`credentialProjection.allowed`), a policy into it in each namespace
+(`credentialProjection.enabled`), a schedule every 10 min in `team-a`, a
+snapshot by hand in the others and one of a claim that does not exist,
+and a Repository of `team-c` with its own policy and snapshot. Kopiur
+scans a repository's catalog at bootstrap only (then on a spec change, on
+request or with `catalog.periodicRefresh`), so its
+`status.storageStats.snapshotCount` stays 0 there.
+
+`dev:fixtures` loads schemaless stand-ins of Kopiur's CRDs and objects in
+good and bad states (`dev/fixtures/kopiur.yaml`), with no server: their
+status is the one Kopiur would write.
+
 ### Create skeletons on kind
 
 `SchemaSkeletonTest` builds the text the create editor opens on from
@@ -1127,6 +1168,59 @@ apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 
+Android ends Lookout's process to replace it, once the person confirmed the
+install and Play Protect, when present, had its say, and Lookout's screen
+goes. From Android 17 (API 37) Android opens it again by itself: when the
+process it stops for an update holds the root activity of a task, the
+window manager (`stopAndKillProcessForUpdate` in `WindowProcessController`,
+`PackageUpdateController` in the shell, flag
+`enable_app_restart_after_update`) shows a placeholder in that task and,
+once the update is in, starts the task's base intent again in the new
+build. Checked on API 37 emulators, with and without Play Protect, for
+install on open, Update on the toast, Install on the notification and with
+the app lock on: Lookout came back each time, about a second after the
+install. It did so before #75 too, when installs started from Lookout
+needed no confirmation.
+
+Up to Android 16 the person is left on what was under Lookout, the home
+screen most often, with or without a confirmation (checked on API 34, 35 and
+36 with builds from before #69, before #75 and after it). Lookout cannot open
+itself again there. The new build's process starts for
+`MY_PACKAGE_REPLACED` (`UpdatedReceiver`), without a window, and Android
+blocks activity starts from the background on every version Lookout runs
+on (checked on API 34, 35 and 36, each logging `Background activity launch
+blocked` and `BAL_BLOCK`):
+
+- `startActivity` from the receiver: the new process never had an activity,
+  so the grace period after one (`BackgroundLaunchProcessController`) does
+  not apply, and installing the package grants no exemption;
+- a `PendingIntent` sent from the receiver with
+  `setPendingIntentBackgroundActivityStartMode`, or created with
+  `setPendingIntentCreatorBackgroundActivityStartMode` (API 35): both lend
+  only the privileges of an app on screen, and Lookout is not;
+- an activity `PendingIntent` as the install session's status receiver:
+  `PackageInstallerSession` sends it with background activity starts
+  denied, so after the install it is blocked; from API 35, without the
+  creator's opt-in, it does not even open Android's prompt while Lookout is
+  on screen.
+
+So the receiver posts a heads-up notification, "Lookout updated to
+<version>", on a channel of its own ("Installed updates", high importance),
+whose tap opens Lookout. It posts it only when Lookout itself installed the
+new build (`UpdateSettings.selfInstalled`, the installer of record): not
+after adb, a file manager or a store. It waits 3 seconds first
+(`Updater.UPDATED_WAIT_MS`) and posts nothing when a screen of Lookout is
+up by then: Android 17 opens Lookout about a second after the replacement,
+sometimes before the receiver runs and sometimes after, and a notification
+posted and cancelled within a second could stay over the reopened app.
+Opening Lookout removes it.
+Either way the new build opens on the view the person left
+(`navigation/LastView.kt`, see [features.md](features.md), Updates).
+An install of the same APK over itself counts as an update for that, so
+a pull request's APK installed twice with `adb install -r` checks it.
+Without the notification permission nothing shows; the launcher icon is
+then the way back.
+
 The SHA-256 guards against a broken download, not against a forged release:
 `version.json` and the APK come from the same place. What an update can be is
 bounded by HTTPS to GitHub, write access to this repository, and Android
@@ -1155,6 +1249,15 @@ the toast offers the release. `--rate` (KiB a second) slows the download to
 show its progress, `--cut 0.5` breaks it halfway for a failed download, and
 Update once it is downloaded hands it to Android's installer. Ctrl-C removes
 the file and the reverse; restart the app after.
+
+Android accepts the same APK again over itself, so serving the installed
+build checks the whole round: confirm the install, and the "Lookout updated"
+notification heads up over the home screen a few seconds later (`adb shell
+dumpsys notification | grep casa.nerds.lookout` lists it). An install with
+adb afterwards says nothing: adb is then the installer of record. On a Play
+image, Play Protect may ask to scan an APK it has not seen: "More details",
+then "Install without scanning", goes on without sending it, and asks for
+the screen lock when one is set.
 
 Only adb writes that file: it is in the app's own external files dir, which
 no other app can write from Android 11. On Android 10 an app with the

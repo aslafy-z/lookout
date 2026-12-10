@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 /** Every color of one theme; [colorScheme] and [lookoutColors] map it to roles. */
 internal class Palette(
+  val dark: Boolean,
   // Surfaces, from the page to the highest tonal elevation.
   val background: Color,
   val surfaceLowest: Color,
@@ -42,12 +43,13 @@ internal class Palette(
   val onHealthWarnContainer: Color,
   val healthFailContainer: Color,
   val onHealthFailContainer: Color,
-  /** Tells series apart (pods in merged logs) without borrowing a health meaning. */
+  /** Tells series apart (pods in merged logs, containers in a pod's log) without borrowing a health meaning. */
   val series: List<Color>,
 )
 
 internal val DarkPalette =
   Palette(
+    dark = true,
     background = Color(0xFF0E1012),
     surfaceLowest = Color(0xFF0E1012),
     surfaceLow = Color(0xFF16191C),
@@ -83,6 +85,7 @@ internal val DarkPalette =
 
 internal val LightPalette =
   Palette(
+    dark = false,
     background = Color(0xFFF6F7F9),
     surfaceLowest = Color(0xFFFFFFFF),
     surfaceLow = Color(0xFFECEEF1),

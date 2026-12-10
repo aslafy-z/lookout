@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +19,7 @@ import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -87,7 +89,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
   val access by produceState(Loaded<ExecAccess>(), cluster, namespace) { app.data(cluster).mayExec(namespace).state.collect { value = it } }
   val denied = access.value?.allowed == false
 
-  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberSheetState()) {
+  Sheet(onDismissRequest = { onDone(null) }, sheetState = rememberSheetState()) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -167,7 +169,9 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           loaded.error != null -> stringResource(R.string.shell_check_unknown, loaded.error.line(), name) to false
           else -> stringResource(R.string.shell_checking) to false
         }
-      Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+      val unread = loaded.error.takeIf { running && loaded.value == null }
+      if (unread != null) ReadFailed(check, tone = unread.kind.tone())
+      else Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(stringResource(R.string.shell_warning), style = MaterialTheme.typography.bodyMedium)
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       val title = stringResource(R.string.shell_connect_title)

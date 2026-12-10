@@ -17,6 +17,8 @@ dated "$dir/integrations-status.yaml" | kubectl apply -f -
 dated "$dir/integrations-status.yaml" | kubectl apply --server-side --force-conflicts --field-manager=lookout-fixtures --subresource=status -f -
 # Velero's CRDs have no status subresource: its objects load with their status.
 dated "$dir/velero.yaml" | kubectl apply -f -
+# Kopiur's stand-in CRDs have no status subresource either.
+dated "$dir/kopiur.yaml" | kubectl apply -f -
 # A batch that waits for nodes and Cluster Autoscaler's status, Karpenter and a ProvisioningRequest
 # with their status, then the autoscaler's events on the pods that wait.
 dated "$dir/autoscaling.yaml" | kubectl apply -f -

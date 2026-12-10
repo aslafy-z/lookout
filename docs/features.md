@@ -8,20 +8,44 @@ short list.
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
-On a tablet or an unfolded foldable the bar is a rail on the left, and a
-list keeps the left half while what it opens shows on the right (the rules
-are in [ui.md](ui.md), "Two panes"); logs and shells take the whole
-window. A phone, also on its side, keeps one page at a time.
+On a tablet, an unfolded foldable or any window that large, a list keeps
+the left pane while what it opens shows on the right, split on the fold
+where there is one, and no pane is ever empty: each list shows its first
+row's page until another is opened. From 880 dp of width the bar is a rail
+with the cluster at its top and Settings at its foot. A log opens beside
+the list, which narrows by itself to a name and a line under it a row
+(the kind in Search, a problem as its glyph);
+with 1000 dp of height under the tabs it docks under both panes instead,
+its header one row that drags it, and stays while they change. The divider
+drags between four widths; on a fold its handle keeps a gutter of the
+page beside it, and a sheet opens in the half that asked. Another cluster
+closes the pages still open (a shell open beside the list asks first, as
+before a row, a tab or Settings closes it): until its lists have read, they and the pane
+beside them show their skeleton or the page each list offered when that
+cluster was last in use. The rules are in [ui.md](ui.md), "Large
+screens". A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet, which only switches: a tap on a cluster puts it in use and
+cluster sheet (beside a page, a menu by the pill), which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
 and each has its page; there too, the radio of a cluster puts it in use and
 the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
+While a page is brought up to date (a pull, Refresh, the read that follows
+a change such as a Restart, a Scale or a cordon, or a page opened again on
+data older than its poll), a thin gray line runs along its top until the
+reads it shows have answered; routine polls show nothing, and a read that
+answers within half a second after it was not asked for shows nothing
+either. Each pane of two has its own.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
+While the nodes or pods fail to be read, Now never tells what it shows as
+current: "As of 14:02, not read now" (the time of the snapshot, or of the
+last read of this run), the headline dimmed, and why under it. Once the
+cluster answers again, every list that failed with it is read again at
+once, and what the snapshot held of a part not read again since (nearly
+full volumes, from the kubelets, say) goes until that part's read answers.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line, and the Argo CD app that
@@ -145,7 +169,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     an app that turned Progressing later, so such an app is not listed;
   - Argo CD apps whose sync has run for over 30 min, whatever their
     health ("Sync running for 2 h"): it waits on something that does not
-    come, a hook that hangs or a resource that never turns healthy;
+    come, a hook that hangs or a resource that never turns healthy. Within
+    those 30 min, an app out of sync or missing what its sync has not
+    created yet is no item: it is under way;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -164,6 +190,19 @@ opens on it, marked with the time it was read, while fresh data loads.
     restores that failed in the last day, and the ones still running after
     6 h. An item opens the schedule (its backups worst first), the backup,
     the location or the restore;
+  - with Kopiur found: the snapshots that failed in the last day, one item
+    per SnapshotSchedule that made them, or per policy for the ones made by
+    hand (with how many and why the last one failed: its failure, else the
+    condition that names it, such as a hook; a later snapshot that
+    succeeded heals the group); snapshots pending for over 15 min with
+    Kopiur's reason (a missing claim, missing credentials; left out when
+    their repository is listed already); Repositories and
+    ClusterRepositories that failed, are degraded, or did not come up
+    within 15 min, with Kopiur's message (not while suspended); schedules
+    Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+    over 30 min past (not while suspended); restores that failed in the
+    last day, that wait on something for over 15 min, or that run for over
+    6 h; Maintenances whose quick or full pass failed on its last runs;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
@@ -231,8 +270,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   warnings when no Alertmanager is found; the pods tile counts the pods
   running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
-  members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
-  them. While nothing needs a person ("Nothing needs you"), the room under
+  members, Helm releases deployed (the Argo CD tile is amber only while an
+  app has an item). Now lists no event: the warnings tile and the Events tab open
+  them. After the items, whatever the headline says, Now lists the Argo CD
+  apps with a sync asked, running or terminating, and the apps Progressing
+  within 30 min, as gray rows in no count and without a snooze: how far the
+  sync is (its hooks, how many resources are synced, its wave) and for how
+  long, the time moving each second; three or more under way the same way
+  make one row ("3 Argo CD apps syncing"). Each app under way is watched on
+  its own while Now or the list of apps shows (eight at most), the rest of
+  the list read every 30 s. A sync that ends leaves the list; one that fails
+  or lasts past 30 min becomes an item. The list of Argo CD apps tells the
+  same on each row, under the name, and its "In progress" chip keeps the
+  apps with an operation under way or Progressing. While nothing needs a person ("Nothing needs you"), the room under
   the tiles tells what comes next, from the lists Now reads, in two
   sections of at most five lines, six for both, each line opening the page of what it
   names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
@@ -244,7 +294,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   fields or a macro such as `@hourly`) and their time zone, UTC when they
   name none; the next backup of each Velero Schedule within the hour, by
   Velero's own rule: the first time of its cron after its last backup,
-  `@every` counted from that backup, paused ones aside) and "Changed lately" (the last sync of each Argo CD app
+  `@every` counted from that backup, paused ones aside); the next snapshot
+  of each Kopiur SnapshotSchedule within the hour, at the time Kopiur wrote
+  in its status (jitter included), suspended ones aside) and "Changed lately" (the last sync of each Argo CD app
   and the latest deployed revision of each Helm release, within 7 days, the
   newest first). A section with nothing to tell is not shown, and both go
   as soon as an item is listed.
@@ -310,7 +362,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
   keyboard. An empty search browses: every indexed kind and every
-  namespace with their counts, then pinned and recent objects. Chips take
+  namespace with their counts, then pinned and recent objects. A row of
+  objects, found, pinned or recent, starts with its kind (`deploy`,
+  `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
+  under the name. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
@@ -466,7 +521,35 @@ opens on it, marked with the time it was read, while fresh data loads.
   bucket and prefix, config, default, access mode, last validation and
   sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
   maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
-  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); the
+  kinds of Kopiur (`kopiur.home-operations.com/v1alpha1`): a
+  SnapshotSchedule (its cron, in words for the common shapes in its time
+  zone, Kopiur's `H` as written; jitter; the next run as Kopiur planned it;
+  the last run and how it went, the last success, failures in a row, the
+  policy, and the snapshots it made, failed first), a SnapshotPolicy (its
+  repository, claims or selector, copy method, what it keeps, the kopia
+  identity, the last snapshot and verification, and its snapshots), a
+  Snapshot (its phase in words, size, new bytes, files, how long it took,
+  how it was made, the kopia snapshot and identity, the claims, the
+  repository or the one it was copied from, why it failed with kopia's
+  own words, why it waits, its deletion policy, and the log tail Kopiur
+  keeps in its status; links to its schedule, policy, repository, claim and
+  its mover Job while that Job is there, whose page has its logs), a
+  Restore (from which snapshot or policy, into which claim, bytes and files
+  restored, why it failed, retries, log tail), a Repository or
+  ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
+  the snapshots it holds and their size, counted from the Snapshot objects
+  that go to it in every namespace, and those snapshots listed by
+  namespace, failed first; what Kopiur's catalog last saw in the
+  repository, with the time of that scan; index blobs, last healthy probe,
+  backend and bucket, mode, namespaces allowed (named, or the selector
+  with how many namespaces it matches), maintenance crons; a
+  condition that asks for a look, such as a Maintenance it could not
+  create, under the headline), a Maintenance (its quick and
+  full passes: last run, next run, space reclaimed, failures; the run asked
+  by hand; the lease holder), a RepositoryReplication or
+  SnapshotReplication (last copy, next run, bytes or snapshots copied, and
+  the copies a SnapshotReplication made); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
   (the workload they size, linked; the update mode in plain words, an unknown
   one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
   ConfigUnsupported in plain words; per container the target and its range
@@ -691,34 +774,67 @@ opens on it, marked with the time it was read, while fresh data loads.
   message of another day carries its date, the buffer going back to the
   boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy and Share. Copy, Share and Save to… take the lines on screen, as
-  filtered, each with its time as shown, the pod of merged lines, and the
-  level of a structured line. Share hands a plain text file
+  Copy and the menu (Share…, Save to…, Colors from the log, Wrap long
+  lines). Long lines wrap; with Wrap long lines off, for every log, each
+  line keeps one row, the messages scroll sideways together beside a
+  time and tag that stay while there is room, and a tap shows a long
+  line whole. Copy, Share and
+  Save to… take the lines on screen, as filtered, each with its time as
+  shown, the pod of merged lines, and the level of a structured line. Share hands a plain text file
   (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the phone until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
-  lines until tapped. Pods: current or previous run, and a workload's pods
+  lines until tapped. A line written with escape codes (a colored console
+  logger) shows the colors and styles of its SGR codes in the theme's sixteen
+  ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
+  moves, erasing, titles and a link's address are dropped (a link keeps its
+  text), and so are a stray `\r` and other control characters. A code that
+  lost its escape byte on the way (`[32m`) is read in a line that also
+  holds a bare reset `[0m`. The filter, Errors only, Copy, Share, the times
+  read in a line and the resume after a reconnect all use the text without
+  codes. "Colors from the log" in the menu turns the colors off, for every
+  log, and is remembered. Pods: current or previous run, and a workload's pods
   merged by time, each tagged and filterable. A workload's pods are listed
-  by its label selector, and at most 20 of them are read and followed, the
+  by its label selector (a ReplicaSet's by its own pods, a Job's finished
+  pods included), and at most 20 of them are read and followed, the
   failing ones first, then those that restarted or are not ready, the
   newest first within each; a line under the title says "Following 20 of
   N pods", and the chip of a pod not followed swaps it in for the last
-  one and shows it alone. Containers: every container
-  of the pod has a chip, init containers, sidecars and debug containers
-  included, each marked by what it is (init, sidecar, debug); the previous
-  run of an init container that restarted reads like any other. The log
-  opens on the container that needs a look: an init container that fails
-  (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
-  the init container the pod waits on, else the one that restarted most,
-  else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. Under its header,
-  the log of a pod names its workload as a link ("Deployment web"; a pod of
-  none names itself), and the log of a workload names the workload: the way
-  to its page when the log was opened from Now. When an Argo CD app, a Flux
-  object or a Helm release owns that workload, a second link names it
-  ("Deployment web · Argo CD app shop"), so the app is one tap from the log. When the kubelet answers that
+  one and shows it alone. A CronJob's Logs opens its latest Job's.
+  Containers: every container of the pod has a chip, init containers,
+  sidecars and debug containers included, each marked by what it is (init,
+  sidecar, debug). With several, an **All containers** chip leads them:
+  every container streams at once, each on its own stream, interleaved by
+  time, and each line is tagged with its container (and its pod in a
+  workload's log, `jclkh/app`), colored by container in a pod's log and by
+  pod in a workload's. The container chips then filter, as pod chips do: a
+  tap shows one container's lines, a second tap all of them again. All
+  containers reads the regular containers, the sidecars and the init
+  containers that had run when the log was read (one that ended well is
+  read, not followed: it has no more to write); debug containers stay out
+  (each is one person's session in one pod), and a tap on one reads it
+  alone. With All containers off, a
+  tap on a chip reads that container instead. A log opens on All
+  containers when the pod has several, except on the container that needs
+  a look: an init container that fails (Init:CrashLoopBackOff, Init:Error),
+  else any container that fails, else the init container the pod waits on;
+  or on the container the pod names in `kubectl.kubernetes.io/default-container`,
+  which `kubectl logs` reads and a service mesh such as Istio sets, so a
+  proxy's access log does not bury the application's. At most 30 streams
+  are followed, a stream being one container of one pod: 24 pods of 2
+  containers follow 15 pods, and the line under the title says so
+  ("Following 15 of 24 pods, failing and newest first, 30 containers at
+  most"). Previous run reads the run before of every container read that
+  restarted (the previous run of an init container reads like any other),
+  History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
+  as above. Logs on a failing pod or workload of Now, and on the page of a
+  workload with a failing pod, opens that pod on the container that needs
+  a look, else on the one that restarted most, on its previous run, else
+  as above. Logs on a container row opens on that container. Back from a log
+  opened from Now or a link lands on what it belongs to: the pod's workload
+  (a pod of none, itself). When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
@@ -774,8 +890,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   sequence of one machine. They come from one `Events` stream per machine
   (the first 12 machines; a line says so beyond), open only while the tab
   shows and the chip is on: each starts with the last 200 events the machine
-  kept, and one that breaks says why on a line and is opened again after the
-  last event it gave. An event carries no time: it is read from its id. The
+  kept, and one that breaks is told in Events' notice of the machines that
+  do not answer and is opened again after the last event it gave. An event carries no time: it is read from its id. The
   newest 500 of each machine are held, in memory only.
 - **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
@@ -950,7 +1066,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API, Flux and Velero, whose kinds have pages
+  cert-manager, CloudNativePG, Gateway API, Flux, Velero and Kopiur, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a
@@ -1516,16 +1632,39 @@ opens on it, marked with the time it was read, while fresh data loads.
   and a watch per namespace) and the object pages show what those
   namespaces hold, with no failure line for the rest. A
   `SelfSubjectRulesReview` per namespace tells which kinds it lets list, so
-  the others are not asked. Kinds without a namespace the credentials cannot
-  list (nodes, namespaces, storage classes) are left out: Machines says once
-  that nodes cannot be listed. The cluster page says in one line, under
-  Access, that the access is limited and to which namespaces, with a field
-  to add a namespace and Remove on each added one; the list is kept per
-  cluster. The section does not show for credentials that can list
-  everything. What is learned lasts as long as the connection: Clear cache
-  or importing the kubeconfig again asks anew. Writes, shells and
-  port-forwards name their namespace and are sent as before, behind the
-  same gate.
+  the others are not asked. A list refused as a whole, a kind without a
+  namespace (nodes, namespaces, storage classes) or one no namespace lets
+  read, is refused, never empty: its read fails as not allowed, as any
+  page that reads it says. Machines says once that nodes cannot be listed.
+  On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
+  says "Not allowed" in place of a count, and the other lists are still
+  looked at. When any list Now reads was refused across the cluster (nodes,
+  pods, events, Jobs, CronJobs, claims, workloads, a list of an
+  integration in use), or the read Now makes of an integration in use was
+  refused, an empty Now says "Nothing found in what you may read", never
+  "Nothing needs you", and a line under it opens the cluster page. Reads
+  made through a service or a kubelet (alert rules, volume fill) are not
+  counted. Until the access was read after the core lists answered, an
+  empty Now says "Checking…"; while the nodes or the pods fail (offline,
+  say), the headline last saved stays. A read made of several lists
+  (Flux, Velero, Kopiur, the scrapes of the monitoring operators, Helm's
+  two storages, the workloads short of pods) keeps the lists it may read
+  and fails as refused only when no kind the cluster serves answered;
+  with one of them refused, what it found is not all there is, and Now
+  does not call that quiet either. The widget does the same for its
+  headline and its tiles, and does not call a cluster quiet while its
+  access is not known. Search says in a gray line which kinds it did not
+  search because these credentials may not list them, and says only that
+  when the query's `kind:` is one of them. The cluster page says under
+  Access that the access is limited and to which namespaces, with a field
+  to add a namespace and Remove on each added one (the list is kept per
+  cluster); it names every other list refused across the cluster the way
+  kubectl does (`jobs.batch`), and the integrations in use whose read was
+  refused, so the line Now links from always lands on what it means. The
+  section does not show for credentials that may read all of it. What is
+  learned lasts as long as the connection: Clear cache or importing the
+  kubeconfig again asks anew. Writes, shells and port-forwards name their
+  namespace and are sent as before, behind the same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
   `kubectl-oidc_login get-token`) signs in from the phone, which cannot run
@@ -1687,7 +1826,25 @@ opens on it, marked with the time it was read, while fresh data loads.
   With the switch on, a release downloaded in the background waits for
   Lookout to be on screen: the next start of Lookout begins its install
   (once per release and start), or Install on its notification does.
-  Android asks to confirm every install. A newer release also shows a toast over every screen but Settings, with
+  Android asks to confirm every install. Android then closes Lookout; from
+  Android 17 it opens it again by itself. Before, it leaves the person where
+  they were before Lookout, so a heads-up notification, "Lookout updated to
+  <version>", opens it again on a tap; it goes once Lookout is opened.
+  Either way, the first screen of the new build is the view the person
+  left: the cluster, the tab, the pages opened over it, the list width
+  held and the docked log as they were, behind the app lock when it is on.
+  That holds for any install over Lookout (an update from the app, a file,
+  adb), within an hour of leaving the view; a later start, or one without
+  an install since, opens on the tabs as before. The view keeps its pages
+  up to the last one the new build still has; a page whose object is gone
+  says so as it does at any other time. A shell, a Velero file (a request
+  written to the cluster), a Secret and a Helm release (read from its
+  Secret) never reopen without a tap: the view stops on the page under
+  them. A Talos file or resource type that needs
+  the device unlock reopens locked, its unlock waiting for a tap on
+  Preview or Show. Views come back, not dialogs, sheets,
+  filters, scroll positions or what was typed and not sent (a YAML edit, a
+  confirmation), and nothing revealed comes back revealed. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
@@ -1710,7 +1867,8 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
   not built in carries its API group as kubectl writes it,
   `<kind>.<group>` (`Certificate.cert-manager.io`). An object of an
   integration opens on the integration's screen;
-- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
+- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page,
+  which the page of its workload replaces once the pod is read;
 - `lookout://machine/<node>`: the machine's page, the same one
   `lookout://object/Node/<node>` opens.
 
@@ -1790,6 +1948,13 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale reads the live count of the scale subresource when the sheet checks
+  it and again when it is sent, and sends a merge patch held to the
+  `metadata.resourceVersion` it read. When the cluster has another count than
+  the page showed (an autoscaler moved it), the sheet says so and counts from
+  the live one; a count that moves between the check and the send is refused
+  ("nothing was sent") and the sheet starts again from the new count. A
+  conflict from the status alone (a pod got ready) is sent again on a new read.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
   set here is undone at its next sync. "Change the autoscaler's range
@@ -1819,10 +1984,21 @@ own tool does:
   with its own line: evicting, stopping, gone once a re-read of the node no
   longer finds it (every 2 s), held with the API server's words on a 429,
   or failed. A held or failed pod has Retry; Stop sends no further
-  eviction. Each Eviction carries the pod's UID as a precondition, so a pod
-  that took the name since the plan is never evicted in its place. The node
+  eviction. Once the node is cordoned its pods are read again, and a pod
+  scheduled there since the plan was read is checked by a dry run, added and
+  evicted too, as `kubectl drain` lists the pods after its cordon; only a pod
+  a controller starts again and without an `emptyDir` is added, the ones the
+  sheet would have warned about stay. A read that fails or is stopped is
+  tried again by the next run. Each Eviction carries the
+  pod's UID as a precondition, so a pod that took the name since the plan
+  is never evicted in its place. The node
   stays cordoned afterwards. Once something was sent the sheet closes with
-  its button only. A drain lives as long as its sheet: closing the app or
+  its button only, and the page's action bar says how the drain ended: in
+  the OK color only when every pod is gone; amber when some left and others
+  did not, with how many are left and why (held by a PodDisruptionBudget,
+  refused, still stopping, not evicted); red when none left the node or the
+  run stopped before the cordon, in the API server's words then. A drain
+  before a Talos reboot that stopped there is told the same way. A drain lives as long as its sheet: closing the app or
   turning the phone ends it where it is, and Drain again goes on from
   there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
@@ -2159,6 +2335,32 @@ own tool does:
   past 16 MiB keeps its end, and says so. On a cluster set read-only the
   same buttons show the velero command that reads the file, and nothing is
   created.
+- Kopiur, as its kubectl plugin changes it: Back up now on a
+  SnapshotPolicy and on a SnapshotSchedule that names one policy (a
+  Snapshot that names the policy, labelled as made by hand and named
+  `<policy>-manual-<time>`, as `kubectl kopiur snapshot now`; the schedule
+  runs as planned); Suspend and Resume on a SnapshotSchedule
+  (`spec.schedule.suspend`), a SnapshotPolicy, a Repository, a
+  ClusterRepository and both replications (`spec.suspend`), as `kubectl
+  kopiur suspend`; Run now on a Maintenance (quick, or full with its
+  switch) and on a replication, through the `run-requested` annotation
+  stamped with the time of the ask (and `run-mode`), as `kubectl kopiur
+  maintenance run` and `replication run`; Restore on a Snapshot that
+  succeeded and saved one claim of its namespace: a Restore
+  (`restore-<snapshot>-<time>`) into a new claim
+  `<claim>-restored-<time>`, of the size, access modes and storage class
+  of the claim it was taken from (read when the dry run is made), as
+  `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
+  exists is written over, and the new claim stays when the Restore is
+  deleted. A restore in place or of some paths only is left to the plugin.
+  Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
+  into the deletion of the kopia snapshot unless its `deletionPolicy` is
+  Retain or Orphan; the sheet says so. The files in a snapshot are not
+  read: Kopiur serves them only through a session pod the plugin starts
+  and execs into, with the repository's credentials, which is no request
+  the API answers. Its logs are the mover Job's, linked from the snapshot
+  or restore while the Job is kept, and the tail Kopiur keeps in its
+  status after that.
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.
@@ -2327,6 +2529,19 @@ roles that may ask (`os:admin`, `os:operator`).
   new leader. Dimmed, with the reason, when etcd has one voting member or no
   known leader.
 
+Once the machine took the call, what shows it is read again at once, on
+every screen: its row in Machines, its page and its System tab, and etcd
+(members, alarms, the etcd screen, the tile on Now) after a restart of
+`etcd`, a reboot or a leadership handed over. Then the machine is followed:
+read every 3 s, with what shows it, until the restarted service runs again
+without a failing health check (2 min at most), or until the rebooted
+machine went away and answers again with every service settled (10 min at
+most, the node and pod lists read once more at the end). The end of a debug
+shell has the machine's reads made again too. On the Kubernetes side, a
+cordon, an edit or a delete of a node, an eviction, a deleted pod or node
+shell has the node and pod lists that Machines, a machine's page and Now
+share read again a second later.
+
 Before a reboot of a machine that may hold an etcd member (every machine
 but a known worker), and before a restart of `etcd`, the sheet reads etcd's
 members and asks each one for its status, 4 s at most per member, then
@@ -2366,7 +2581,8 @@ disabled; then comes the screen lock, the pod is created, and the sheet waits
 for it to run, telling why when it does not (the node cannot pull the image,
 say) and offering to delete it. The shell then opens in it like in any
 container, as a terminal or line by line. A node shell pod that already runs
-on the node is used again instead of creating another. Leaving the shell asks
+on the node is used again instead of creating another. Leaving the shell (its
+Back, or in two panes a row, a tab, Settings or another cluster) asks
 what becomes of the pod: Delete goes through the confirmation of any removal
 (the request, a dry run, the screen lock), Keep leaves it running. A pod that
 was kept is listed under Safety on the cluster's page, with Delete, until it

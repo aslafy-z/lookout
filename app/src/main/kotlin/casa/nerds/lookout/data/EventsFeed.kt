@@ -15,8 +15,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -39,6 +41,8 @@ data class EventsFeedState(
   val stale: Boolean = false,
   /** When the stale events were read (epoch milliseconds). */
   val asOf: Long? = null,
+  /** Since when [events] are not followed because of [problem]: when the watch stopped, or the list was read (epoch milliseconds). */
+  val since: Long? = null,
   /** The last refresh that finished, with a list or a failure; see [EventsFeed.refresh]. */
   val generation: Int = 0,
   /** Watch events the app could not read and passed over, since the process started. */
@@ -58,12 +62,15 @@ class EventsFeed(
   private val clusterKey: String,
   private val snapshots: Snapshots<EventsSnapshot>,
   private val client: suspend () -> KubeClient,
-) {
+) : Awaited {
   private val diagnosis = scope.coroutineContext[ReadDiagnosis]
 
   // Kept across restarts of the watch, so a screen opened again shows them at once.
   private val events = LinkedHashMap<String, KubeEvent>()
   private var listedAt: Long? = null
+
+  /** Since when the events are not followed, kept across restarts of the watch (a Retry, a screen opened again). */
+  private var lostAt: Long? = null
   private var skipped = 0
   private val restarts = MutableStateFlow(0)
 
@@ -78,18 +85,35 @@ class EventsFeed(
     synchronized(restarts) { restarts.value = restarts.value + 1 }
   }
 
-  val state: SharedFlow<EventsFeedState> =
+  private val shared =
     restarts
       .flatMapLatest { generation -> follow(generation) }
       // One thread for the map and its writers, off the main thread.
       .flowOn(Dispatchers.Default.limitedParallelism(1))
       .shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER), replay = 1)
 
+  /** The events as they are known, counted among the reads of the page that collects them. */
+  val state: Flow<EventsFeedState> = shared.onPage(this)
+
+  private val _waiting = MutableStateFlow<Wait?>(null)
+
+  /** [Wait.PERSON] while a list a person asked for is on its way. */
+  override val waiting: StateFlow<Wait?> = _waiting.asStateFlow()
+
+  /** The lists a person asked for that are on their way. */
+  private var asked = 0
+
   /** Lists again ahead of background reads, and returns once that list answered or failed. */
   suspend fun refresh(priority: Priority = Priority.USER) {
-    nextPriority = priority
-    val target = synchronized(restarts) { (restarts.value + 1).also { restarts.value = it } }
-    state.first { it.generation >= target }
+    val person = priority == Priority.USER
+    if (person) synchronized(restarts) { _waiting.value = Wait.PERSON.also { asked++ } }
+    try {
+      nextPriority = priority
+      val target = synchronized(restarts) { (restarts.value + 1).also { restarts.value = it } }
+      shared.first { it.generation >= target }
+    } finally {
+      if (person) synchronized(restarts) { if (--asked == 0) _waiting.value = null }
+    }
   }
 
   private fun follow(generation: Int) = channelFlow {
@@ -97,6 +121,7 @@ class EventsFeed(
       cleared = false
       events.clear()
       listedAt = null
+      lostAt = null
       skipped = 0
     }
     if (events.isEmpty()) {
@@ -111,7 +136,8 @@ class EventsFeed(
     var saving: Job? = null
     var batching: Job? = null
     fun publish(done: Boolean = false) {
-      current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
+      lostAt = null
+      current = current.copy(events = events.values.toList(), connected = true, problem = null, since = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
       trySend(current)
       // One write per SAVE_DELAY, of what is known by then: a busy cluster publishes without a pause to wait for.
       if (saving?.isActive != true) {
@@ -141,12 +167,6 @@ class EventsFeed(
             }
         publish(done = true)
         backoff = 1_000L
-        if (known.isEmpty()) {
-          // Credentials that may read the events of no namespace: nothing to watch, asked again later.
-          delay(NOTHING_TO_WATCH)
-          versions = null
-          continue
-        }
         val kube = client()
         // A watch the server closed ends them all, so every one starts again from where it was.
         known.map { (namespace, version) -> kube.watchEvents(version, namespace).map { namespace to it }.onCompletion { e -> if (e == null) throw WatchClosed() } }.merge().collect { (namespace, event) ->
@@ -181,6 +201,7 @@ class EventsFeed(
             events = events.values.toList().takeIf { events.isNotEmpty() },
             connected = false,
             problem = diagnosis?.of(e) ?: ReadFailure.of(e),
+            since = lostSince(lostAt, current.connected, listedAt, System.currentTimeMillis()).also { lostAt = it },
             stale = versions == null,
             asOf = listedAt,
             generation = generation,
@@ -199,8 +220,6 @@ class EventsFeed(
   companion object {
     private const val STOP_AFTER = 5_000L
 
-    /** How long the feed waits before it asks again which events it may read, when it may read none. */
-    private const val NOTHING_TO_WATCH = 60_000L
     private const val SAVE_DELAY = 5_000L
     private const val BATCH = 300L
 
@@ -215,3 +234,10 @@ class EventsFeed(
       if (events.size <= SNAPSHOT_EVENTS) events.toList() else events.sortedByDescending { it.lastSeen ?: java.time.Instant.MIN }.take(SNAPSHOT_EVENTS)
   }
 }
+
+/**
+ * Since when events stop being followed, after a failure: the time it was first lost ([lost]),
+ * kept through the tries that follow; else now if the watch was [connected] until now; else
+ * the time of the last list.
+ */
+internal fun lostSince(lost: Long?, connected: Boolean, listedAt: Long?, now: Long): Long? = lost ?: if (connected) now else listedAt

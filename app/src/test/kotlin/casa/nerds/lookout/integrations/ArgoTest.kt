@@ -294,7 +294,7 @@ class ArgoTest {
   @Test
   fun stateChipsAddUpAndAMissingAppCountsAsDegraded() {
     assertEquals(listOf("ghost", "shop"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.DEGRADED))).map { it.metadata.name })
-    assertEquals(listOf("shop", "media", "metrics"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.OUT_OF_SYNC, ArgoAppState.PROGRESSING))).map { it.metadata.name })
+    assertEquals(listOf("shop", "media", "metrics"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.OUT_OF_SYNC, ArgoAppState.IN_PROGRESS))).map { it.metadata.name })
   }
 
   @Test
@@ -309,10 +309,10 @@ class ArgoTest {
   @Test
   fun chipsCountWhatTheTextKeeps() {
     val all = Argo.counts(apps, ArgoAppFilter())
-    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 2, ArgoAppState.DEGRADED to 2, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.PROGRESSING to 1), all.states)
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 2, ArgoAppState.DEGRADED to 2, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.IN_PROGRESS to 1), all.states)
     assertEquals(listOf("default" to 1, "platform" to 2, "tenants" to 2), all.projects)
     val typed = Argo.counts(apps, ArgoAppFilter(text = "tenants"))
-    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 1, ArgoAppState.DEGRADED to 1, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.PROGRESSING to 0), typed.states)
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 1, ArgoAppState.DEGRADED to 1, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.IN_PROGRESS to 0), typed.states)
     assertEquals(listOf("tenants" to 2), typed.projects)
   }
 

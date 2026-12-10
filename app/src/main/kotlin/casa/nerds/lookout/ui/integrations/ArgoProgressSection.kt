@@ -64,6 +64,29 @@ internal fun argoClock(running: Boolean): Instant {
 }
 
 /**
+ * What is under way on an app in a few words, for a row: the operation at its [stage] ("Sync
+ * asked", "Syncing", "Terminating the sync"), or "Progressing" without one; then how far it is
+ * ([synced] of [total], the hooks of [step], the [wave]) and for how long since [since] at [now].
+ */
+@Composable
+fun argoUnderWayLine(stage: ArgoOpStage?, synced: Int, total: Int, step: String?, wave: Long?, since: Instant?, now: Instant): String =
+  listOfNotNull(
+    when (stage) {
+      null -> argoHealthLabel(PROGRESSING)
+      ArgoOpStage.ASKED -> stringResource(R.string.argo_progress_asked)
+      ArgoOpStage.TERMINATING -> stringResource(R.string.argo_progress_terminating)
+      else -> stringResource(R.string.argo_progress_syncing)
+    },
+    step?.let { stringResource(R.string.argo_progress_step, it) },
+    if (stage != null && stage != ArgoOpStage.ASKED && total > 0) stringResource(R.string.now_argo_count, synced, total) else null,
+    wave?.let { stringResource(R.string.argo_progress_wave, it) },
+    since?.let { ArgoProgress.elapsed(Duration.between(it, now)) },
+  ).joinToString(" · ")
+
+/** The health Argo CD gives an app on its way to Healthy. */
+private const val PROGRESSING = "Progressing"
+
+/**
  * What is under way on an Argo CD app, one block at the top of its Overview: its operation while
  * it is asked or runs (how far it is, the hooks or the wave it is at, what fails, runs or waits,
  * for how long), and how it ended once the page saw it run; else the refresh asked from the

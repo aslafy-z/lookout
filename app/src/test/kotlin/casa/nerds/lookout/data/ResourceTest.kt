@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -152,6 +153,27 @@ class ResourceTest {
   }
 
   @Test
+  fun aStreamThatEndsDatesItsValueAtItsEnd() = runTest {
+    val stream =
+      flow<String> {
+        emit("watched")
+        delay(10_000)
+        error("connection reset")
+      }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { error("poll failed") }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(START, resource.state.value.fetchedAt)
+    advanceTimeBy(10_001)
+    runCurrent()
+    // The quiet stream kept the value current until it ended; the poll that took over failed.
+    assertEquals("watched", resource.state.value.value)
+    assertEquals(START + 10_000, resource.state.value.fetchedAt)
+    assertTrue(resource.state.value.error != null)
+    watcher.cancel()
+  }
+
+  @Test
   fun aReadAskedForWhileLiveKeepsTheMark() = runTest {
     val stream = MutableSharedFlow<String>()
     val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, live = stream) { "listed" }
@@ -227,6 +249,42 @@ class ResourceTest {
     assertEquals(1, reads)
     assertEquals("listed", resource.state.value.value)
     watcher.cancel()
+  }
+
+  @Test
+  fun aStaleReadShownIsReadAgainAtOnceAndKeepsItsValueMeanwhile() = runTest {
+    var reads = 0
+    val gate = CompletableDeferred<Unit>()
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 60_000, clock = { START + testScheduler.currentTime }) { if (++reads > 1) gate.await(); reads }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    assertTrue(resource.shown)
+    resource.stale()
+    runCurrent()
+    assertEquals(2, reads)
+    assertEquals(1, resource.state.value.value)
+    gate.complete(Unit)
+    runCurrent()
+    assertEquals(2, resource.state.value.value)
+    watcher.cancel()
+  }
+
+  @Test
+  fun aStaleReadNotShownIsReadByTheNextScreenThatShowsIt() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 60_000, clock = { START + testScheduler.currentTime }) { ++reads }
+    val first = launch { resource.state.collect {} }
+    runCurrent()
+    first.cancel()
+    runCurrent()
+    assertFalse(resource.shown)
+    resource.stale()
+    runCurrent()
+    assertEquals(1, reads)
+    val second = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(2, reads)
+    second.cancel()
   }
 
   private companion object {

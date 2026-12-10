@@ -9,6 +9,8 @@ import android.content.Context
 import android.net.NetworkCapabilities
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
@@ -17,10 +19,15 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
+import java.util.Collections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -86,12 +93,25 @@ object NowRefresh {
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
     data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
-    val nodes = data.nodes.fresh(start)
-    val lines = data.pods.fresh(start).map { it.asPod() }
-    val warnings = async { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }
+    // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so. The read just made
+    // tells: a list read before and refused now (a role taken away) is refused, not the failure of the whole widget read.
+    val nodesRefused = refusedNow(data.nodes.state.value)
+    val nodes = if (nodesRefused) emptyList<KubeNode>() else data.nodes.fresh(start)
+    val podsRefused = refusedNow(data.pods.state.value)
+    val lines = if (podsRefused) emptyList() else data.pods.fresh(start).map { it.asPod() }
+    // Null when the credentials may not read events in any namespace.
+    val warnings =
+      async {
+        try {
+          data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } }
+        } catch (_: ListRefusedException) {
+          null
+        }
+      }
     val whole =
       Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
     val failed = mutableSetOf<IntegrationKind>()
+    val refused = Collections.synchronizedSet(mutableSetOf<NowTile>())
     suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
       if (on(kind) == null) null
       else
@@ -99,8 +119,9 @@ object NowRefresh {
           read()
         } catch (e: CancellationException) {
           throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
           failed += kind
+          if (data.failure(e).kind == FailureKind.FORBIDDEN) refused += if (kind == IntegrationKind.ARGO_CD) NowTile.APPS else if (kind == IntegrationKind.ROOK_CEPH) NowTile.CEPH else NowTile.INTEGRATIONS
           null
         }
     suspend fun <T> listed(kind: IntegrationKind, resource: Resource<T>): T? =
@@ -117,6 +138,7 @@ object NowRefresh {
     val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val velero = async { listed(IntegrationKind.VELERO, data.velero)?.trouble }
+    val kopiur = async { listed(IntegrationKind.KOPIUR, data.kopiur)?.trouble }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
     // One list covers both operators: it is read under the first one found.
@@ -124,11 +146,16 @@ object NowRefresh {
     val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+    val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
+    // Read last: the lists refused across the cluster are known once every read above was made.
+    listOf(alerts, apps, ceph, certificates, databases, vpas, flux, velero, kopiur, karpenter, autoscaler, scrapes, helm).awaitAll()
+    val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
+    val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
     NowReads(
       nodes = nodes,
       pods = Attention.withDetails(lines, detailed),
       cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
-      warnings = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>()),
+      warnings = warned.orEmpty(),
       claims = data.pendingClaims.state.value.value.orEmpty(),
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
@@ -144,9 +171,17 @@ object NowRefresh {
       scrapeKind = scrapeKind,
       helm = helm.await(),
       velero = velero.await(),
+      kopiur = kopiur.await(),
       failed = failed,
+      refused =
+        refused +
+          setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }, NowTile.INTEGRATIONS.takeIf { access != null && NowRefusals.partly(access, inUse) }),
+      limited = access?.let(NowRefusals::limited),
     )
   }
+
+  /** Whether the latest read of a list was refused, whatever an earlier one read. */
+  private fun refusedNow(loaded: Loaded<*>): Boolean = loaded.error?.kind == FailureKind.FORBIDDEN
 
   /** The value read at [start] or after, or the failure of that read. */
   private fun <T> Resource<T>.fresh(start: Long): T {

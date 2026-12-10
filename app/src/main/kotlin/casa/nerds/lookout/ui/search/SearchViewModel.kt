@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +14,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.NodePools
 import casa.nerds.lookout.kube.PoolSubject
@@ -45,6 +48,8 @@ import kotlinx.coroutines.flow.stateIn
 
 data class SearchUiState(
   val cluster: String? = null,
+  /** The key of the cluster the index is of: for a moment after a switch, the one before. */
+  val key: String? = null,
   val indexing: Boolean = true,
   val indexed: Int = 0,
   val query: String = "",
@@ -81,6 +86,12 @@ data class SearchUiState(
   val kindChoices: List<KindChoice> = emptyList(),
   /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
   val notFound: String? = null,
+  /** The kinds the query covers that the credentials may not list, so they were not searched. */
+  val notSearched: List<String> = emptyList(),
+  /** The kinds the query covers whose read failed (a timeout, a 5xx), so they were not searched this time. */
+  val notRead: List<String> = emptyList(),
+  /** The query's `kind:`, `of:` or `uses:` names one of [notSearched] or [notRead]: that, not "No objects match.", is why nothing is listed. */
+  val kindNotSearched: Boolean = false,
   /** Why a read the results need failed, in one plain sentence. */
   val problem: Txt? = null,
 )
@@ -110,7 +121,7 @@ enum class Grouping {
  * shared pod list and metadata index, followed only while the screen shows.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
+class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
 
   // The view model outlives a cluster switch on the Search tab, so everything follows the selection.
   private val clusterData: Flow<ClusterData?> =
@@ -121,15 +132,18 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .map { it?.let(app::data) }
       .distinctUntilChanged()
 
-  /** The index, null until both lists answered once, and why a list could not be read. */
-  private val index: Flow<Pair<List<IndexedObject>?, Txt?>> =
+  /** The index of a cluster, null until both lists answered once, and why a list could not be read. */
+  private val index: Flow<Indexed> =
     clusterData
       .flatMapLatest { data ->
-        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to txt(R.string.error_no_cluster))
+        if (data == null) return@flatMapLatest flowOf(Indexed(null, emptyList(), txt(R.string.error_no_cluster), emptyList(), emptyList()))
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
-        val problem = combine(data.pods.state, data.metadata.state) { p, m -> (m.error ?: p.error)?.sentence }.distinctUntilChanged()
+        // A kind the credentials may not list is told as not searched, not as a failure of the search.
+        val problem = combine(data.pods.state, data.metadata.state) { p, m -> (m.error ?: p.error?.takeUnless { p.refused })?.sentence }.distinctUntilChanged()
+        val refused = combine(data.pods.state, data.metadata.state) { p, m -> (m.value?.refused.orEmpty() + listOfNotNull("Pod".takeIf { p.refused })).distinct() }.distinctUntilChanged()
+        val unread = data.metadata.state.map { it.value?.unread.orEmpty() }.distinctUntilChanged()
         // Node addresses come with the shared node list, so an IP finds its machine.
         val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
         // And their pools, as Machines groups them, with the label chosen for this cluster.
@@ -156,7 +170,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           combine(pods, others, combine(nodeAddresses, nodePools) { a, p -> a to p }, releases, short) { p, o, (addr, pools), helm, s ->
             if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools)
           }
-        combine(objects, problem) { o, e -> o to e }
+        combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e, r, u) }
       }
       .flowOn(Dispatchers.Default)
 
@@ -233,12 +247,15 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, shown, extras, app.clusters.names) { (idx, p), q, (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses)
+    combine(index, query, shown, extras, app.clusters.names) { (key, idx, p, refused, unread), q, (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+
+  /** The index of the cluster of [key], and the kinds it lacks: those the credentials may not list, and those whose read failed. */
+  private data class Indexed(val key: String?, val objects: List<IndexedObject>?, val problem: Txt?, val refused: List<String>, val unread: List<String>)
 
   private companion object {
     const val PAGE = 50
@@ -283,7 +300,20 @@ private const val BAR = 8
  * up to [limit], the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:` or `uses:`, and
  * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
-internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null, uses: UsesRead? = null): SearchUiState {
+internal fun searchUiState(
+  cluster: String?,
+  idx: List<IndexedObject>?,
+  p: Txt?,
+  q: String,
+  limit: Int,
+  cat: ApiCatalog?,
+  customList: CustomList?,
+  talos: Boolean,
+  talosTypes: TalosTypes? = null,
+  uses: UsesRead? = null,
+  refused: List<String> = emptyList(),
+  unread: List<String> = emptyList(),
+): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
   val talosScope = parsed.talos != null
@@ -330,7 +360,10 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
   val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad, uses?.users)
-  val notFound = if (completing == null) idx?.let { Search.missing(it, parsed) } else null
+  // `of:` or `uses:` naming a kind the credentials may not list cannot tell its object is absent: that kind was not searched.
+  val skipped = refused + unread
+  val refersUnlisted = listOfNotNull(parsed.owner, parsed.uses).flatMap { n -> if (n.kind == null) skipped else skipped.filter { it == n.kind } }.distinct().sorted()
+  val notFound = if (completing == null && refersUnlisted.isEmpty()) idx?.let { Search.missing(it, parsed) } else null
   val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
   // Talos types: the one the word names goes first, the ones it starts after the objects.
@@ -345,6 +378,16 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
   val talosListed = if (talosScope) startable else startable.take(TALOS_TYPES)
   val typeCompletions = if (completing == null || types == null) emptyList() else (listOfNotNull(talosNamed) + startable).map { "talos:" + types.token(it) }
   val reading = talos && talosTypes?.catalog == null && talosTypes?.error == null
+  // Kinds the credentials may not list were not searched: all of them, or the one the query asks for.
+  fun covered(kinds: List<String>) =
+    when {
+      talosScope || own != null || q.isBlank() -> emptyList()
+      refersUnlisted.isNotEmpty() -> kinds.filter { it in refersUnlisted }.sorted()
+      asked.kind != null -> kinds.filter { it == asked.kind }
+      else -> kinds.sorted()
+    }
+  val notSearched = covered(refused)
+  val notRead = covered(unread)
   return SearchUiState(
     cluster = cluster,
     indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers,
@@ -375,6 +418,9 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
     talosFilter = if (talosScope) parsed.text else "",
     kindChoices = kindChoices,
     notFound = notFound,
+    notSearched = notSearched,
+    notRead = notRead,
+    kindNotSearched = (asked.kind != null || refersUnlisted.isNotEmpty()) && (notSearched + notRead).isNotEmpty(),
     problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: p,
   )
 }

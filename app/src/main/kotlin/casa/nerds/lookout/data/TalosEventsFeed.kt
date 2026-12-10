@@ -17,13 +17,15 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plural
 
 /** What is known of the events of a cluster's Talos machines. */
 data class TalosEventsState(
   /** Null until a machine answered or failed. */
   val events: List<MachineEvent>? = null,
-  /** Why the stream of a machine is down, by the machine's name. */
-  val problems: Map<String, Txt> = emptyMap(),
+  /** Why the stream of a machine is down, by the machine's name, put in its kind. */
+  val problems: Map<String, ReadFailure> = emptyMap(),
   /** How many machines run Talos, and how many of them are followed. */
   val machines: Int = 0,
   val followed: Int = 0,
@@ -53,7 +55,7 @@ class TalosEventsFeed(
         val all = machines()
         val followed = all.take(MAX_MACHINES)
         kept.keys.retainAll(followed.map { it.first }.toSet())
-        val problems = HashMap<String, Txt>()
+        val problems = HashMap<String, ReadFailure>()
         var answered = kept.isNotEmpty()
         fun publish() {
           trySend(TalosEventsState(if (answered) kept.values.flatten() else null, problems.toMap(), all.size, followed.size))
@@ -85,7 +87,7 @@ class TalosEventsFeed(
                 if (after != null) kept.remove(name)
                 // One sentence a machine: its kind's, else what Talos said, in the few words of its calls.
                 val failure = ReadFailure.of(e)
-                problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) grpcFailure(e.code, e.message.orEmpty()) else failure.sentence
+                problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) failure.copy(sentence = grpcFailure(e.code, e.message.orEmpty())) else failure
                 answered = true
                 publish()
                 delay(backoff)
@@ -120,3 +122,30 @@ class TalosEventsFeed(
     private const val MAX_RETRY = 60_000L
   }
 }
+
+/**
+ * The followed machines whose Talos events do not come, as one partial notice of the [machines]
+ * followed: one part per failure, naming the machines it holds, so an expired talosconfig is one
+ * part for every machine it stops, and a role a machine refuses is gray, apart from a machine that
+ * does not answer. Null when every machine answers.
+ */
+fun talosEventsNotice(problems: Map<String, ReadFailure>, machines: Int): Notice? {
+  if (problems.isEmpty()) return null
+  // A machine down while others answer says nothing of the talosconfig's address.
+  val othersAnswer = problems.size < machines
+  val parts =
+    problems.entries
+      .groupBy({ (_, f) -> f.kind to f.sentence }, { it.key })
+      .map { (key, names) ->
+        val (kind, sentence) = key
+        val part = kind.toNotice().onTalos().copy(title = Txt.Raw(names.sorted().joinToString(", ")), body = sentence, scope = Scope.ROW)
+        if (othersAnswer && kind in DOWN) part.copy(fixes = part.fixes - Fix.TALOS_SETTINGS) else part
+      }
+      // The loudest part and its fix lead.
+      .sortedWith(compareByDescending<Notice> { it.tone }.thenBy { (it.title as Txt.Raw).value })
+  val fixes = parts.flatMap { it.fixes }.distinct()
+  return Notice(Cause.FAILED, plural(R.plurals.events_talos_partial, machines, problems.size, machines), tone = Tone.NEUTRAL, recovery = if (Fix.RETRY in fixes) Recovery.AUTOMATIC else Recovery.PERSON, scope = Scope.SECTION, fixes = fixes, parts = parts)
+}
+
+/** Failures of a machine that does not answer at its address. */
+private val DOWN = setOf(FailureKind.REFUSED, FailureKind.NO_NAME)

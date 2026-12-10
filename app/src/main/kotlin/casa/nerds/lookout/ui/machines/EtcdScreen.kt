@@ -63,7 +63,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val etcd =
     rememberRead("etcd|${key.node}") { Etcd.read(talosCall { talos().etcdViews(key.node) }) }
 
-  val (_, pull) = rememberPull(etcd)
+  val pull = rememberPull(etcd)
   val app = LocalContext.current.applicationContext as LookoutApplication
   val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
@@ -77,7 +77,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("etcd", selected?.let { clusterName(it) }, onBack, subtitleIsData = true)
-    Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
+    Box(Modifier.weight(1f)) { LoadContent(etcd, navigate, talos = true) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           Selectable(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
@@ -130,12 +130,9 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     )
   }
   forfeit?.let { op ->
-    TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer ->
+    TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer, _ ->
       forfeit = null
-      if (answer != null) {
-        notice = answer
-        pull()
-      }
+      if (answer != null) notice = answer
     }
   }
 }

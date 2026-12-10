@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,7 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.CertificateLine
-import casa.nerds.lookout.ui.components.ReadProblem
+import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,7 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -149,7 +153,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
     val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
         is ContextStatus.Broken -> item { BrokenNote(status) }
@@ -164,7 +168,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
           ClusterPart.VERSIONS ->
             item {
-              val versions = clusterVersions()
+              // Larger than a phone a version still read keeps its row: the page under it does not move when it comes.
+              val versions = if (LocalPane.current.large) clusterVersionRows() else clusterVersions()
               if (versions.isNotEmpty()) {
                 Column {
                   Section(stringResource(R.string.about_versions))
@@ -235,7 +240,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (cloudSigningIn && cluster != null) CloudSignInSheet(cluster) { cloudSigningIn = false }
 
   if (clearing && cluster != null) {
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { clearing = false },
       title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
       text = { Text(stringResource(if (talosPaired(app, cluster.key) != null) R.string.cluster_clear_cache_text_talos else R.string.cluster_clear_cache_text)) },
@@ -261,7 +266,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
-    AlertDialog(
+    PaneDialog(
       onDismissRequest = { removing = false },
       title = { Text(stringResource(R.string.fleet_remove_title, name.orEmpty())) },
       text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
@@ -292,7 +297,7 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     onRename(text.text)
     onDismiss()
   }
-  AlertDialog(
+  PaneDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(R.string.cluster_rename_title)) },
     text = {
@@ -329,10 +334,10 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
   // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
   val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
-    problem?.let { Text(stringResource(R.string.integrations_problem, it.said.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
+    problem?.let { ReadFailed(stringResource(R.string.integrations_problem, it.said.text()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     when {
       integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-      integrations !is ClusterIntegrations.Found -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations !is ClusterIntegrations.Found -> if (problem == null) Reading(stringResource(R.string.settings_integrations_looking), Modifier.padding(horizontal = 4.dp), MaterialTheme.typography.bodyMedium)
       integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
         FlatRows(integrations.rows) { row ->
@@ -398,7 +403,7 @@ private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: 
   if (failure == null && facts.isEmpty() && cluster.certificate == null) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
-    failure?.let { ReadProblem(it, Modifier.padding(horizontal = 4.dp)) }
+    failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
     FlatRows(facts) { Fact(it) }
     cluster.certificate?.let { end ->
       Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
@@ -472,7 +477,7 @@ private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
 @Composable
 private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
-  val pods by produceState(Loaded<List<NodeShellPod>>(), cluster.key) { data.nodeShellPods().state.collect { value = it } }
+  val pods by remember(data) { data.nodeShellPods() }.collectOnPage()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   var deleting by remember { mutableStateOf<NodeShellPod?>(null) }
   val scope = rememberCoroutineScope()
@@ -483,7 +488,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   if (list.isEmpty() && failed == null) return
   Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
-    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it.line()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+    failed?.let { ReadFailed(stringResource(R.string.cluster_node_shells_failed, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     FlatRows(list) { pod ->
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

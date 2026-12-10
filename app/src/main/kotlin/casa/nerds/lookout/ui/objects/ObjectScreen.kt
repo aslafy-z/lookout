@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.PageSkeleton
+import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -73,6 +77,8 @@ import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KopiurWrites
 import casa.nerds.lookout.kube.VeleroWrites
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
@@ -94,6 +100,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
@@ -118,13 +125,20 @@ import kotlinx.coroutines.delay
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Cause
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,9 +146,10 @@ import casa.nerds.lookout.ui.integrations.argoNotice
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
-  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
+  val page = LocalPageReads.current
+  val atRest = LocalPane.current.atRest
+  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
   // While the page is on screen it reads the object again now and then, as the shared lists poll.
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(viewModel) {
@@ -152,6 +167,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var veleroCommand by remember { mutableStateOf<VeleroFile?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
+  // Whether the notice says a fact of the phone kept an action aside (no browser for a published host) rather than what it did.
+  var noticeAside by remember { mutableStateOf(false) }
+  val tell = { text: String?, aside: Boolean ->
+    notice = text
+    noticeAside = aside
+  }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
   // The lists of the Overview unfolded in place past their first rows, by key.
@@ -161,7 +182,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var creating by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
-  LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = key in pins
 
@@ -178,11 +200,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
     above()
     when (val s = state) {
-      ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      // In a pane the page keeps its shape while it reads; a phone shows a spinner.
+      ObjectUiState.Loading -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
-        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
+        PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
-          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.failure.line(), color = MaterialTheme.colorScheme.error) } }
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -202,6 +225,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shellPods = d.pod?.let(::listOf) ?: d.pods
         // Who puts the object back as Git has it, named for the warning of a change.
         val owner = d.owner?.takeIf { it.gitOps }?.label?.text()
+        // The caution of a change on an object Git keeps, for the sheets of its changes.
+        val managed = owner?.let { managedCaution(d, it) }
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -239,6 +264,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   // Velero's backup and restore are named after the second they were asked for, as velero names them.
                   is WriteAction.VeleroBackupNow -> action.copy(backup = VeleroWrites.timestamped(action.name, Instant.now()))
                   is WriteAction.VeleroRestore -> action.copy(restore = VeleroWrites.timestamped(action.name, Instant.now()))
+                  // Kopiur's snapshot, restore and new claim are named after the second they were asked for, as its plugin names them.
+                  is WriteAction.KopiurBackupNow -> action.copy(snapshot = KopiurWrites.manualName(action.name, Instant.now()))
+                  is WriteAction.KopiurRestore -> Instant.now().let { at -> action.copy(restore = KopiurWrites.restoreName(action.name, at), target = KopiurWrites.restoredClaim(action.claim, at)) }
+                  is WriteAction.KopiurRun -> action.copy(at = KopiurWrites.runAt(Instant.now()))
                   else -> action
                 }
             }
@@ -263,6 +292,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 }
               PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
             },
+            // A CronJob's log is its latest run's, every pod of that Job merged.
+            d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(LogsKey(n, job, kind = "Job")) } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods), menu = true) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
@@ -288,8 +319,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
           }
-        // metrics-server has no volume figures: a claim's tab needs a metrics store.
-        val source = metricsSource()
+        // metrics-server has no volume figures: a claim's tab needs a metrics store. Larger than a phone the tab stands from
+        // the first frame on the source last found; a phone offers it once the source is read.
+        val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val model = remember(d, context) { d.model(context) }
         val list = rememberLazyListState()
@@ -298,14 +330,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val block = rollout != null || argoTold != null
         LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
-        val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
+        val browse = { url: String -> if (!openBrowser(activity, url)) tell(app.getString(R.string.oidc_no_browser), true) }
+        // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
+        // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
+        StaleStrip(s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
         PageBody(
           model,
           tab,
           { tab = it },
-          Modifier.fillMaxSize(),
+          Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
-          pulling = pulling,
           // A pull on a claim's page asks the kubelets again too.
           onPull = {
             viewModel.pull()
@@ -358,15 +392,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             else {
               {
                 when {
-                  claim -> ClaimMetrics(key.namespace, key.name)
-                  else -> PodMetrics(key.namespace!!, shellPods)
+                  claim -> ClaimMetrics(key.namespace, key.name, navigate)
+                  else -> PodMetrics(key.namespace!!, shellPods, navigate)
                 }
               }
             },
         ) {
           // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
           val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
-          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed == true, working = argoShown?.working == true)
+          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed == true, working = argoShown?.working == true, aside = argoShown == null && noticeAside)
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
@@ -383,26 +417,26 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
               editing = false
               if (message != null) {
-                notice = message
+                tell(message, false)
                 viewModel.refresh()
               }
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, viewModel.cluster.orEmpty(), owner, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+            ConfirmDelete(action, viewModel.cluster.orEmpty(), managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
               removing = null
               if (message != null) {
-                notice = message
+                tell(message, false)
                 viewModel.refresh()
               }
             }
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed?.takeIf { heldInGit(action) }, viewModel::write) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
@@ -412,9 +446,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     is WriteAction.RunCronJob -> ObjectKey("Job", action.namespace, action.job)
                     is WriteAction.VeleroBackupNow -> ObjectKey("Backup", action.namespace, action.backup, VeleroPages.GROUP)
                     is WriteAction.VeleroRestore -> ObjectKey("Restore", action.namespace, action.restore, VeleroPages.GROUP)
+                    is WriteAction.KopiurBackupNow -> ObjectKey("Snapshot", action.namespace, action.snapshot, KopiurPages.GROUP)
+                    is WriteAction.KopiurRestore -> ObjectKey("Restore", action.namespace, action.restore, KopiurPages.GROUP)
                     else -> null
                   }
-                notice = createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message
+                tell(createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message, false)
                 // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
                 val followed =
                   when (action) {
@@ -423,7 +459,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     is WriteAction.ArgoRollback -> true.also { viewModel.argo.syncAsked() }
                     else -> false
                   }
-                if (followed) notice = null
+                if (followed) tell(null, false)
                 viewModel.refresh()
               }
             }
@@ -670,6 +706,7 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>) {
 private fun openMade(made: ObjectKey): Int =
   when (made.kind) {
     "Backup" -> R.string.write_open_backup
+    "Snapshot" -> R.string.write_open_snapshot
     "Restore" -> R.string.write_open_restore
     else -> R.string.write_open_job
   }
@@ -678,9 +715,52 @@ private fun openMade(made: ObjectKey): Int =
 private fun madeNotice(made: ObjectKey): Int =
   when (made.kind) {
     "Backup" -> R.string.write_velero_backup_created
+    "Snapshot" -> R.string.write_kopiur_snapshot_created
     "Restore" -> R.string.write_velero_restore_created
     else -> R.string.write_job_created
   }
+
+/**
+ * Whether [action] changes what Git holds of the object, which its owner then puts back: a count,
+ * a range, an edit, a pause, a suspend, a rollback. A restart (an annotation the diff of Argo CD
+ * leaves out), a run, a backup, a refresh or a download change nothing of it.
+ */
+internal fun heldInGit(action: WriteAction): Boolean =
+  action is WriteAction.Scale ||
+    action is WriteAction.AutoscalerRange ||
+    action is WriteAction.Edit ||
+    action is WriteAction.EditYaml ||
+    action is WriteAction.CronSuspend ||
+    action is WriteAction.RolloutPause ||
+    action is WriteAction.Rollback ||
+    action is WriteAction.FluxSuspend ||
+    action is WriteAction.VeleroPause ||
+    action is WriteAction.KopiurSuspend
+
+/**
+ * What the sheet of a change on an object Argo CD or Flux keeps as Git has it tells, named
+ * [owner]: the same fact as the banner, as a caution, because here the revert is a side effect
+ * of what the person is about to confirm, with what to do instead.
+ */
+internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
+  val (title, body) =
+    if (d.gitOpsOwner != null)
+      when (d.gitOpsDrift) {
+        ArgoDrift.REVERTED -> txt(R.string.managed_reverted, owner) to txt(R.string.managed_reverted_body)
+        ArgoDrift.NEXT_SYNC -> txt(R.string.managed_next_sync, owner) to txt(R.string.managed_in_git)
+        ArgoDrift.MANUAL -> txt(R.string.managed_drift, owner) to txt(R.string.managed_manual_body)
+        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
+      }
+    else
+      when (val drift = d.fluxDrift) {
+        is FluxDrift.Reverted -> txt(R.string.managed_reconcile, owner) to txt(R.string.managed_reconcile_body, drift.interval)
+        FluxDrift.Warned -> txt(R.string.managed_drift, owner) to txt(R.string.managed_upgrade_drift_body)
+        FluxDrift.NextUpgrade -> txt(R.string.managed_upgrade, owner) to txt(R.string.managed_upgrade_body)
+        FluxDrift.Suspended -> txt(R.string.managed_suspended, owner) to txt(R.string.managed_suspended_body)
+        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
+      }
+  return Notice(Cause.MANAGED, title, body, tone = Tone.CAUTION, scope = Scope.SECTION)
+}
 
 /**
  * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.

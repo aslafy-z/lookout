@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import casa.nerds.lookout.LookoutApplication
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The daily background pass of [Updater.auto], run on an unmetered network while the battery is not low. */
@@ -59,4 +60,21 @@ class UpdateJob : JobService() {
 /** Receives what Android made of an install session. */
 class InstallReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) = (context.applicationContext as LookoutApplication).updater.onInstallResult(intent)
+}
+
+/** Android replaced Lookout with a new build: [Updater.onUpdated] says so when the person installed it from Lookout and Android did not open it again. */
+class UpdatedReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+    val app = context.applicationContext as LookoutApplication
+    val pending = goAsync()
+    app.appScope.launch {
+      try {
+        delay(Updater.UPDATED_WAIT_MS)
+        app.updater.onUpdated()
+      } finally {
+        pending.finish()
+      }
+    }
+  }
 }

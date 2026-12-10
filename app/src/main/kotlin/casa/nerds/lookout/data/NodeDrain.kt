@@ -1,10 +1,17 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,6 +63,8 @@ data class DrainState(
   val checked: Boolean = false,
   val cordoned: Boolean = false,
   val pods: Map<String, PodDrain> = emptyMap(),
+  /** The node's pods were read again once this drain cordoned it ([plan] holds the ones that landed since). */
+  val relisted: Boolean = false,
 ) {
   fun step(pod: DrainPod): DrainStep = pods[pod.uid]?.step ?: DrainStep.WAITING
 
@@ -67,6 +76,48 @@ data class DrainState(
     val targets = plan?.targets(withBare) ?: return false
     return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked } == true })
   }
+}
+
+/** How a drain ended, and the [notice] that says it on the page it ran from. */
+data class DrainOutcome(val kind: Kind, val notice: Txt) {
+  enum class Kind {
+    /** Every pod the drain was to evict is off the node. */
+    DONE,
+
+    /** Some pods left the node, others are still there. */
+    PARTIAL,
+
+    /** No pod left the node, or the run stopped before the cordon. */
+    FAILED,
+  }
+}
+
+/**
+ * How the drain ended, [said] the failure that stopped its run when one did. Only a drain with
+ * every pod off the node is done; the others say how many pods are left and why, held by a
+ * PodDisruptionBudget, refused, still stopping or not evicted, and what stopped the run.
+ */
+fun DrainState.outcome(withBare: Boolean, said: String?): DrainOutcome {
+  val node = plan?.node.orEmpty()
+  if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, txt(R.string.drain_done_notice, node))
+  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned)))
+  val steps = plan?.targets(withBare).orEmpty().map(::step)
+  fun count(vararg of: DrainStep) = steps.count { it in of }
+  val why =
+    listOf(
+        R.string.drain_left_blocked to count(DrainStep.BLOCKED),
+        R.string.drain_left_refused to count(DrainStep.FAILED),
+        R.string.drain_left_stopping to count(DrainStep.LEAVING),
+        R.string.drain_left_waiting to count(DrainStep.WAITING, DrainStep.EVICTING),
+      )
+      .filter { it.second > 0 }
+      .map { (id, n) -> txt(id, n) }
+      .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, raw(it)) }))
+      .joined(", ")
+  val left = plural(R.plurals.drain_pods_left, steps.count { it != DrainStep.GONE }, steps.count { it != DrainStep.GONE })
+  val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
+  return if (moved) DrainOutcome(DrainOutcome.Kind.PARTIAL, txt(R.string.drain_partial_notice, node, left, why))
+  else DrainOutcome(DrainOutcome.Kind.FAILED, txt(R.string.drain_failed_notice, node, left, why))
 }
 
 /**
@@ -118,19 +169,7 @@ class NodeDrain(
     coroutineScope {
       plan.targets(withBare).filter { it.uid !in _state.value.checks }.map { pod ->
         async {
-          val check =
-            limit.withPermit {
-              try {
-                val _ = write(evict(pod), true, null)
-                DrainCheck(ok = true)
-              } catch (e: CancellationException) {
-                throw e
-              } catch (e: KubeApiException) {
-                DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
-              } catch (e: Exception) {
-                DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
-              }
-            }
+          val check = limit.withPermit { check(pod) }
           _state.update { it.copy(checks = it.checks + (pod.uid to check)) }
         }
       }.awaitAll()
@@ -150,11 +189,15 @@ class NodeDrain(
   suspend fun run(withBare: Boolean, proof: Proof?) = confirm(proof) { confirmed -> run(withBare, confirmed) }
 
   private suspend fun run(withBare: Boolean, confirmed: Confirmed) {
-    val plan = _state.value.plan ?: plan()
+    var plan = _state.value.plan ?: plan()
     if (!_state.value.cordoned) {
       val _ = write(WriteAction.Cordon(node, cordon = true), false, confirmed)
       _state.update { it.copy(cordoned = true) }
     }
+    // Read again once cordoned, when the scheduler places nothing more there: a pod scheduled since the sheet read its
+    // plan goes too, as kubectl's drain lists the pods after its cordon. A read that failed or was stopped is tried
+    // again by the next run.
+    if (!plan.cordoned && !_state.value.relisted) plan = withLate(plan)
     val targets = plan.targets(withBare)
     while (true) {
       // Also the pods asked again while the others were stopping.
@@ -165,6 +208,41 @@ class NodeDrain(
       _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
     }
   }
+
+  /**
+   * [plan] with the pods the node holds now that it did not, each checked by a dry run as the
+   * plan's were. Only a pod the sheet would have shown without a warning is added: one a
+   * controller starts again, with no `emptyDir` data to lose. A read that fails leaves the plan.
+   */
+  private suspend fun withLate(plan: DrainPlan): DrainPlan {
+    val known = plan.pods.map { it.uid }.toSet()
+    val now =
+      try {
+        readPlan()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        return plan
+      }
+    val late = now.pods.filter { it.uid !in known && it.fate == DrainFate.EVICT && it.emptyDirs.isEmpty() }
+    for (pod in late) _state.update { it.copy(checks = it.checks + (pod.uid to check(pod))) }
+    val grown = plan.copy(pods = plan.pods + late)
+    _state.update { it.copy(plan = grown, relisted = true) }
+    return grown
+  }
+
+  /** The dry run of the eviction of [pod]. */
+  private suspend fun check(pod: DrainPod): DrainCheck =
+    try {
+      val _ = write(evict(pod), true, null)
+      DrainCheck(ok = true)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: KubeApiException) {
+      DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
+    } catch (e: Exception) {
+      DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
+    }
 
   private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
     set(pod, PodDrain(DrainStep.EVICTING))

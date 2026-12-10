@@ -111,7 +111,7 @@ fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     WhenOn(IntegrationKind.HELM) {
       FilterField(text, stringResource(R.string.helm_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
-        LoadContent(releases) { list ->
+        LoadContent(releases, navigate) { list ->
           val view by
             produceState<HelmListView?>(null, list, text) {
               value =
@@ -174,7 +174,7 @@ fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true)
     WhenOn(IntegrationKind.HELM) {
-      LoadContent(data.helmReleases) { list ->
+      LoadContent(data.helmReleases, navigate) { list ->
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }
         if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, navigate)
       }
@@ -296,7 +296,7 @@ private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSumma
 /** An object the manifest names: with [target], it opens the object's page; without, the kind is not one the cluster serves and the row is data. */
 @Composable
 private fun ObjectRow(o: HelmObject, target: ObjectKey?, navigate: (NavKey) -> Unit) {
-  CephRow(name = o.name, detail = listOfNotNull(o.kind, target?.namespace ?: o.namespace).joinToString(" · "), onClick = target?.let { { navigate(it) } })
+  CephRow(name = o.name, detail = target?.namespace ?: o.namespace, kind = o.kind, onClick = target?.let { { navigate(it) } })
 }
 
 /**

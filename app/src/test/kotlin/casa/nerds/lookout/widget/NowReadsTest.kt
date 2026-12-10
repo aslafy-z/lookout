@@ -1,5 +1,7 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.store.NowTile
+
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -21,6 +23,7 @@ import casa.nerds.lookout.store.NowSummary
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowReadsTest {
@@ -48,8 +51,18 @@ class NowReadsTest {
   fun derivesNowsItemsAndTilesAsNowDoes() {
     val snapshot = reads.snapshot(previous = null, now = now)
     assertEquals(listOf("api-1", "w2"), snapshot.core!!.map { (it as? AttentionItem.FailingWorkload)?.workload?.name ?: (it as AttentionItem.NodeNotReady).node.metadata.name })
-    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false), snapshot.summary)
+    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false, limited = false), snapshot.summary)
     assertEquals(now.toEpochMilli(), snapshot.savedAt)
+  }
+
+  @Test
+  fun listsTheCredentialsMayNotReadAreRefusedNotCountedAsNone() {
+    val summary = reads.copy(nodes = emptyList(), warnings = emptyList(), refused = setOf(NowTile.NODES, NowTile.WARNINGS), limited = true).snapshot(null, now).summary
+    assertNull(summary.nodes)
+    assertNull(summary.nodesReady)
+    assertNull(summary.warningsLastHour)
+    assertEquals(setOf(NowTile.NODES, NowTile.WARNINGS), summary.refused)
+    assertEquals(true, summary.limited)
   }
 
   @Test

@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.integrations.Views
 import java.time.Duration
 import java.time.Instant
@@ -51,7 +52,12 @@ data class NowReads(
   val scrapeKind: IntegrationKind? = null,
   val helm: List<HelmRelease>? = null,
   val velero: List<AttentionItem>? = null,
+  val kopiur: List<AttentionItem>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
+  /** The tiles whose list the credentials may not read; their part above is empty and is not counted. */
+  val refused: Set<NowTile> = emptySet(),
+  /** The credentials may not read the nodes or every namespace; null when the access could not be read. */
+  val limited: Boolean? = false,
 ) {
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
@@ -74,6 +80,7 @@ data class NowReads(
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     if (IntegrationKind.VELERO in failed) s = s.copy(velero = previous.velero)
+    if (IntegrationKind.KOPIUR in failed) s = s.copy(kopiur = previous.kopiur)
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
@@ -90,13 +97,13 @@ data class NowReads(
     val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
     val summary =
       NowSummary(
-        nodesReady = nodes.count { it.isReady },
-        nodes = nodes.size,
-        warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size,
+        nodesReady = nodes.count { it.isReady }.takeUnless { NowTile.NODES in refused },
+        nodes = nodes.size.takeUnless { NowTile.NODES in refused },
+        warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size.takeUnless { NowTile.WARNINGS in refused },
         firingAlerts = alerts?.count { it.counted },
         appsSynced = argo?.synced,
         apps = argo?.total,
-        appsWarn = argo != null && (argo.warn || gitOps.isNotEmpty()),
+        appsWarn = argo != null && gitOps.isNotEmpty(),
         cephHealth = cephLine?.health,
         cephFill = cephLine?.fill,
         etcdMembers = previous?.summary?.etcdMembers,
@@ -109,6 +116,8 @@ data class NowReads(
         autoscalerState = autoscaler?.state,
         autoscalerGroups = autoscaler?.groups,
         autoscalerGroupsOk = autoscaler?.groupsOk,
+        refused = refused,
+        limited = limited,
       )
         .withPods(pods)
     return NowSnapshot(
@@ -128,6 +137,7 @@ data class NowReads(
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
       velero = velero.orEmpty(),
+      kopiur = kopiur.orEmpty(),
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),

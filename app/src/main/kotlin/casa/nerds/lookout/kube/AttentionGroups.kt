@@ -24,6 +24,7 @@ object ReasonClass {
   const val VOLUME = "volume"
   const val FLUX = "flux"
   const val VELERO = "velero"
+  const val KOPIUR = "kopiur"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
@@ -43,6 +44,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
   const val SCRAPE = "scrape"
+  const val ARGO_UNDER_WAY = "argo-under-way"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -104,6 +106,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
       is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO)
+      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR)
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
@@ -117,6 +120,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
+      is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
 
 /**
@@ -152,6 +156,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
       is AttentionItem.Velero -> trouble
+      is AttentionItem.Kopiur -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
       // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
@@ -183,6 +188,8 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
+      // Apps that sync go together, apart from the ones Progressing once their sync is done.
+      is AttentionItem.ArgoUnderWay -> if (stage != null) Reason.SYNC_RUNNING else Reason.PROGRESSING
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

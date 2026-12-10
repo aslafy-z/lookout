@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -80,7 +81,7 @@ fun rememberFiringAlerts(key: ObjectKey): Int {
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
   if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return 0
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return 0
-  val loaded by app.data(cluster).alerts.state.collectAsStateWithLifecycle()
+  val loaded by app.data(cluster).alerts.collectOnPage()
   val alerts = loaded.value?.second ?: return 0
   return remember(alerts, key) { AlertTargets.firingFor(alerts, key) }
 }
