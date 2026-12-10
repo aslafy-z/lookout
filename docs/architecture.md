@@ -221,6 +221,18 @@ package `casa.nerds.lookout`).
   models in `RestStore`, outside the back stack, and its own `PageFrame`.
   What a list offers at rest is kept per cluster; a switch of cluster in
   two panes closes the pages of the old one (`closeClusterPages`).
+- `navigation/LastView.kt`: the view on screen (cluster, tab, back stack,
+  `PaneState`) written to `last-view.json` in `noBackupFilesDir` a second
+  after it changes and on every pause. Android ends the process to
+  replace the app and drops the activity's saved state, so the first
+  composition of a new build (`PackageInfo.lastUpdateTime` differs from
+  the one in the file) opens on it, once per process and at most an hour
+  after it was written. Keys are written by their serial names, which R8
+  leaves alone, under a discriminator of their own (`screen`); the stack
+  stops at the first key the build cannot read, and before a shell, a
+  Velero file or a Secret (`ViewFile.restorable`). Pages it reopened read
+  `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
+  only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `navigation/Routes.kt`: the screen an object opens on when it is not its
   object page: an integration's screen, and for a Node the page of its

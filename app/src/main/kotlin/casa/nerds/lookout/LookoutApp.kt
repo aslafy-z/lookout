@@ -94,6 +94,8 @@ import casa.nerds.lookout.navigation.ownerUnder
 import casa.nerds.lookout.navigation.push
 import casa.nerds.lookout.navigation.rememberLargeScreen
 import casa.nerds.lookout.navigation.underDock
+import casa.nerds.lookout.navigation.KeepLastView
+import casa.nerds.lookout.navigation.reopenedPages
 import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
 import casa.nerds.lookout.navigation.LinkTarget
@@ -169,16 +171,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun LookoutApp() {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val backStack = rememberNavBackStack(Tabs)
+  // The first screen after an update opens on the view the person left; saved state, when the activity has some, wins.
+  val restored = remember { app.lastView.take() }
+  val backStack = rememberNavBackStack(*(restored?.stack ?: listOf(Tabs)).toTypedArray())
   // The main tabs sit side by side in a pager: a swipe or the bar moves between them.
-  val tabs = rememberPagerState { TopLevel.entries.size }
+  val tabs = rememberPagerState(initialPage = restored?.tab?.ordinal ?: 0) { TopLevel.entries.size }
   val scope = rememberCoroutineScope()
   val current = TopLevel.entries[tabs.targetPage]
   val navigate: (NavKey) -> Unit = { backStack.push(it) }
   // Where the window puts the tabs, the panes and a log; it follows a resize, a turn and a fold.
   val screen = rememberLargeScreen()
-  val panes = rememberSaveable(saver = PaneState.Saver) { PaneState() }
+  val panes = rememberSaveable(saver = PaneState.Saver) { restored?.panes?.state() ?: PaneState() }
   panes.tab = current
+  KeepLastView(app.lastView, backStack, panes)
   // In a tall window a log is docked under the panes: what happens in them leaves it where it is.
   val docked = screen.wide == WidePlace.DOCK && backStack.size > 1 && docks(backStack.last())
   // NavDisplay throws on an empty back stack: the last screen stays.
@@ -239,6 +244,19 @@ fun LookoutApp() {
     }
     linkSwitch = null
     lastCluster = inUse
+  }
+  // A view reopened after an update is of the cluster it was left on: when that one is gone, the tabs.
+  var reopenedOf by rememberSaveable { mutableStateOf(restored?.cluster) }
+  LaunchedEffect(reopenedOf) {
+    val cluster = reopenedOf ?: return@LaunchedEffect
+    app.clusters.awaitLoaded()
+    if (app.clusters.selected.value?.key != cluster) {
+      while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+      panes.held = null
+      panes.dockStrip = false
+      panes.dockExpanded = false
+    }
+    reopenedOf = null
   }
   // The pane an import was asked from: its sheet opens over it. In two panes only, as every sheet.
   val importSpan = remember { mutableStateOf<Pair<Dp, Dp>?>(null) }
@@ -445,6 +463,7 @@ fun LookoutApp() {
         // The page a list shows beside it at rest is no entry of the back stack: it keeps its view
         // models in a store of its own, emptied when another page takes its place.
         val restStore: RestStore = viewModel()
+        val reopened = remember(app.lastView) { reopenedPages(app.lastView) }
         val strategy =
           remember(screen, panes, dockTookWindow, dock) {
             LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
@@ -460,7 +479,7 @@ fun LookoutApp() {
           onBack = back,
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen, PageFrames),
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), reopened, OpaqueScreen, PageFrames),
           sceneStrategies = listOf(strategy),
           transitionSpec = { push() },
           popTransitionSpec = { pop() },

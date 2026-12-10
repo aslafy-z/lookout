@@ -1825,7 +1825,21 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Android asks to confirm every install. Android then closes Lookout; from
   Android 17 it opens it again by itself. Before, it leaves the person where
   they were before Lookout, so a heads-up notification, "Lookout updated to
-  <version>", opens it again on a tap; it goes once Lookout is opened. A newer release also shows a toast over every screen but Settings, with
+  <version>", opens it again on a tap; it goes once Lookout is opened.
+  Either way, the first screen of the new build is the view the person
+  left: the cluster, the tab, the pages opened over it, the list width
+  held and the docked log as they were, behind the app lock when it is on.
+  That holds for any install over Lookout (an update from the app, a file,
+  adb), within an hour of leaving the view; a later start, or one without
+  an install since, opens on the tabs as before. The view keeps its pages
+  up to the last one the new build still has; a page whose object is gone
+  says so as it does at any other time. A shell, a Velero file (a request
+  written to the cluster) and a Secret never reopen without a tap: the view
+  stops on the page under them. A Talos file or resource type that needs
+  the device unlock reopens locked, its unlock waiting for a tap on
+  Preview or Show. Views come back, not dialogs, sheets,
+  filters, scroll positions or what was typed and not sent (a YAML edit, a
+  confirmation), and nothing revealed comes back revealed. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,

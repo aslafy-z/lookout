@@ -1170,6 +1170,10 @@ up by then: Android 17 opens Lookout about a second after the replacement,
 sometimes before the receiver runs and sometimes after, and a notification
 posted and cancelled within a second could stay over the reopened app.
 Opening Lookout removes it.
+Either way the new build opens on the view the person left
+(`navigation/LastView.kt`, see [features.md](features.md), Updates).
+An install of the same APK over itself counts as an update for that, so
+a pull request's APK installed twice with `adb install -r` checks it.
 Without the notification permission nothing shows; the launcher icon is
 then the way back.
 
