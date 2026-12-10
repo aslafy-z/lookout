@@ -13,6 +13,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -39,10 +40,13 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, timed: Boolean = true) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
+
+    /** Each batch delivered, as the screen draws it. */
+    val batches = ArrayList<List<LogLine>>()
     val tail =
       LiveTail(
         scope.backgroundScope,
@@ -54,9 +58,11 @@ class LiveTailTest {
         ended = { _, broke -> end ?: TailEnd.Closed.takeIf { closedEnds && broke == null } },
         describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
         shown = { screen.toList() },
-        deliver = { screen += it },
+        deliver = {
+          batches += it
+          screen += it
+        },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
-        timed = timed,
       )
   }
 
@@ -320,28 +326,6 @@ class LiveTailTest {
   }
 
   @Test
-  fun aSlowReplayWithoutTimesIsNotShownTwice() = runTest {
-    fun plain(t: String) = LogLine(null, t)
-    val f = Fixture(this, t0, timed = false)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..5).forEach { f.opens[0].send(plain("$it")) }
-    advanceTimeBy(LiveTail.SETTLE_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    // A slow link: the replay takes longer than SETTLE_MS, a line every 600 ms.
-    (1..5).forEach {
-      f.opens[1].send(plain("$it"))
-      advanceTimeBy(600)
-    }
-    f.opens[1].send(plain("6"))
-    // Held until the replay has stopped a whole check of SETTLE_MS.
-    advanceTimeBy(LiveTail.SETTLE_MS * 2 + 200)
-    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
-  }
-
-  @Test
   fun aFailedPodWhoseContainerRunsNowStreamsAgain() = runTest {
     // A pod joined while its image was pulling: its log was refused until its attempts ran out.
     val f = Fixture(this, t0)
@@ -404,25 +388,6 @@ class LiveTailTest {
     val resume = Resume(shown, timed = false)
     val out = (shown + line(4, "new")).flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("new"), out.map { it.text })
-  }
-
-  /** The same through LiveTail: the lines it keeps of a source end on the trace. */
-  @Test
-  fun aTalosReopenAfterARepeatedTraceShowsNothingTwice() = runTest {
-    val f = Fixture(this, t0, timed = false)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
-    val written = listOf(line(1, "panic")) + trace + line(2, "x") + line(3, "panic") + trace
-    written.forEach { f.opens[0].send(it) }
-    advanceTimeBy(LiveTail.SETTLE_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    // Talos replays its last lines, then the new one.
-    (written + line(4, "new")).forEach { f.opens[1].send(it) }
-    advanceTimeBy(LiveTail.SETTLE_MS * 3)
-    assertEquals((written + line(4, "new")).map { it.text }, f.screen.map { it.text })
   }
 
   /** A pod whose log was empty at the load, or not started yet, follows on from its container's start. */
@@ -495,28 +460,6 @@ class LiveTailTest {
     val replay = listOf(plain("ok"), plain("ok"), plain("ok"), plain("x"), plain("ok"), plain("ok"), plain("ok"), plain("new"))
     val out = replay.flatMap { resume.take(it) } + resume.settle()
     assertEquals(listOf("new"), out.map { it.text })
-  }
-
-  @Test
-  fun aMatchedReplayIsReleasedThoughLinesKeepComing() = runTest {
-    fun plain(t: String) = LogLine(null, t)
-    val f = Fixture(this, t0, timed = false)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..3).forEach { f.opens[0].send(plain("$it")) }
-    advanceTimeBy(LiveTail.SETTLE_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    (1..3).forEach { f.opens[1].send(plain("$it")) }
-    // A busy service: a new line every half second, never a second of quiet.
-    repeat(20) {
-      f.opens[1].send(plain("n$it"))
-      advanceTimeBy(500)
-    }
-    assertTrue(f.screen.map { it.text }.containsAll(listOf("n0", "n10")))
-    assertEquals(listOf("1", "2", "3"), f.screen.take(3).map { it.text })
-    assertEquals(f.screen.size, f.screen.distinct().size)
   }
 
   @Test
@@ -599,10 +542,12 @@ class LiveTailTest {
     assertEquals("a\nb", LogExport.text(merged.filter { it.marker == null }, tagged = false).lines().joinToString("\n") { it.substringAfterLast(' ') })
   }
 
-  /** A Talos service's stream: it tells nothing when the machine took it, and its lines are not timed. */
-  private class Service(scope: TestScope, start: Instant) {
+  /** A Talos log: each opening asks for the new lines ([opens]) and reads the recent ones ([read] answers the next read). */
+  private class Service(scope: TestScope, start: Instant, drifting: Boolean = false) {
     val opens = ArrayList<Channel<LogLine>>()
+    val reads = ArrayList<CompletableDeferred<List<LogLine>>>()
     val screen = ArrayList<LogLine>()
+    val batches = ArrayList<List<LogLine>>()
     val tail =
       LiveTail(
         scope.backgroundScope,
@@ -610,45 +555,29 @@ class LiveTailTest {
         ended = { _, _ -> null },
         describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
         shown = { screen.toList() },
-        deliver = { screen += it },
+        deliver = {
+          batches += it
+          screen += it
+        },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
-        silenceAnswers = true,
-        timed = false,
+        replay = { CompletableDeferred<List<LogLine>>().also { reads += it }.await() },
+        drifting = drifting,
       )
+
+    /** The last read asked for answers [lines]. */
+    fun read(lines: List<LogLine>) {
+      reads.last().complete(lines)
+    }
+
+    /** The stream of the last opening breaks; the next opening comes after its backoff. */
+    suspend fun TestScope.breakAndReopen() {
+      opens.last().close(IOException("reset"))
+      runCurrent()
+      advanceTimeBy(backoffMs(1) + 1)
+    }
   }
 
   private fun plain(t: String) = LogLine(null, t)
-
-  /** A busy service reopened after a long absence: its last lines shown left the replay, so they are never found. */
-  @Test
-  fun aBusyServiceWhoseLastLinesLeftTheReplayIsHeldFiveSecondsAtMost() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..3).forEach { f.opens[0].send(plain("old$it")) }
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    (1..50).forEach { f.opens[1].send(plain("away$it")) }
-    // A line every 500 ms: never a second of quiet.
-    repeat(10) {
-      f.opens[1].send(plain("live$it"))
-      advanceTimeBy(500)
-    }
-    advanceTimeBy(LiveTail.BATCH_MS + 50)
-    val texts = f.screen.map { if (it.marker == LogMarker.Replayed) "↺" else it.text }
-    assertEquals(listOf("old1", "old2", "old3", "↺", "away1"), texts.take(5))
-    assertEquals((1..50).map { "away$it" } + (0 until 10).map { "live$it" }, texts.drop(4))
-    assertEquals(TailState.Live, f.tail.states.value["talos"])
-    // The next reopen follows on from the lines, not the marker.
-    f.tail.reopen(all = true, force = true)
-    runCurrent()
-    listOf("live7", "live8", "live9", "next").forEach { f.opens[2].send(plain(it)) }
-    advanceTimeBy(LiveTail.SETTLE_MS * 3)
-    assertEquals("next", f.screen.last().text)
-    assertEquals(1, f.screen.count { it.text == "live9" })
-  }
 
   /** A log read again from inside a trace shown long before: its frames come before the first line with a time. */
   @Test
@@ -668,64 +597,6 @@ class LiveTailTest {
     assertEquals(emptyList<LogLine>(), out)
     assertFalse(resume.matched)
     assertEquals(listOf("b", "c", "n1", "n2"), resume.settle().map { it.text })
-  }
-
-  /** A service writing one line with a time, then many without: what follows on is the last lines, whatever their times. */
-  @Test
-  fun aMostlyUntimedServiceWhoseTimedLineLeftTheReplayShowsNothingTwice() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    val written = listOf(line(1, "started")) + (0 until 600).map { cont("u$it") }
-    written.forEach { f.opens[0].send(it) }
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    // Talos replays the last 500 lines, then 3 new ones come.
-    (written + (1..3).map { cont("n$it") }).takeLast(500).forEach { f.opens[1].send(it) }
-    advanceTimeBy(LiveTail.SETTLE_MS * 3)
-    assertEquals((written + (1..3).map { cont("n$it") }).map { it.text }, f.screen.map { it.text })
-  }
-
-  /** A trace cut by the break, its last frame sent still in the batch, the rest written while down. */
-  @Test
-  fun aTraceCutByTheBreakResumesAfterItsLastFrameSent() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    f.opens[0].send(line(1, "panic"))
-    f.opens[0].send(cont("    at A"))
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].send(cont("    at B"))
-    advanceTimeBy(50)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    listOf(line(1, "panic"), cont("    at A"), cont("    at B"), cont("    at C"), line(2, "new")).forEach { f.opens[1].send(it) }
-    advanceTimeBy(LiveTail.SETTLE_MS * 3)
-    assertEquals(listOf("panic", "    at A", "    at B", "    at C", "new"), f.screen.map { it.text })
-  }
-
-  /** A service reopened on a slow link: the replay starts after the stream counts as answered, and is still held. */
-  @Test
-  fun aReplayAfterASlowConnectIsNotShownTwice() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..5).forEach { f.opens[0].send(plain("$it")) }
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    // TLS and the first message take 4 s, then the replay trickles in.
-    advanceTimeBy(4_000)
-    (1..6).forEach {
-      f.opens[1].send(plain("$it"))
-      advanceTimeBy(300)
-    }
-    advanceTimeBy(LiveTail.SETTLE_MS * 2)
-    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
   }
 
   /**
@@ -763,48 +634,6 @@ class LiveTailTest {
     val resume = Resume(shown, timed = false)
     val out = shown.flatMap { resume.take(it) } + resume.settle()
     assertEquals(emptyList<String>(), out.map { it.text })
-  }
-
-  /** A slow connect: the replay comes 4 s after the reopen; the one new line in it is counted as written while away. */
-  @Test
-  fun aReplayAfterASlowConnectIsCountedAsWhileAway() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..5).forEach { f.opens[0].send(plain("$it")) }
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    advanceTimeBy(4_000)
-    (1..6).forEach { f.opens[1].send(plain("$it")) }
-    advanceTimeBy(LiveTail.SETTLE_MS * 3)
-    assertEquals(listOf("1", "2", "3", "4", "5", "6"), f.screen.map { it.text })
-    assertEquals(1, f.tail.reconnected.value?.away)
-  }
-
-  /** The replay ends at 0.3 s, then a line comes at 1.2 s: the 1 s pause after it ends the hold at 2.2 s. */
-  @Test
-  fun aOneSecondPauseEndsTheHold() = runTest {
-    val f = Service(this, t0)
-    f.tail.start(listOf("talos"))
-    runCurrent()
-    (1..5).forEach { f.opens[0].send(plain("$it")) }
-    advanceTimeBy(LiveTail.HEALTHY_MS + 200)
-    f.opens[0].close(IOException("reset"))
-    runCurrent()
-    advanceTimeBy(backoffMs(1) + 1)
-    (1..5).forEach { f.opens[1].send(plain("$it")) }
-    runCurrent()
-    advanceTimeBy(300)
-    f.opens[1].send(plain("6"))
-    runCurrent()
-    advanceTimeBy(900)
-    f.opens[1].send(plain("7"))
-    runCurrent()
-    // 1 s after the last line, and one batch.
-    advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS + 1)
-    assertEquals(listOf("1", "2", "3", "4", "5", "6", "7"), f.screen.map { it.text })
   }
 
   /** A klog line as a Talos service writes it: its time is in what was written, the same at every read. */
@@ -1058,4 +887,244 @@ class LiveTailTest {
     assertTrue(endedWell(TailEnd.Exited(0, null)))
     assertFalse(endedWell(TailEnd.Exited(1, null)))
   }
+
+  /** A pod's log opened on the lines read: its stream, from the second of the last one, adds only what follows. */
+  @Test
+  fun theFirstStreamOfAReadLogNeitherRepeatsNorLosesALine() = runTest {
+    val f = Fixture(this, t0)
+    // The bounded read the log opened on, its last second holding two lines.
+    f.screen += listOf(line(1, "a"), line(2, "b"), line(2, "c"))
+    f.tail.start(listOf("web"))
+    runCurrent()
+    assertEquals(t0.plusSeconds(2), f.sinces[0])
+    // The server sends that second again, then a line written while the read was on its way, then live ones.
+    listOf(line(2, "b"), line(2, "c"), line(2, "d"), line(3, "e")).forEach { f.opens[0].send(it) }
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf("a", "b", "c", "d", "e"), f.screen.map { it.text })
+    assertEquals(1, f.batches.size)
+  }
+
+
+  /** The log opens on the read of its recent lines, in one batch once the read ends, whatever came meanwhile on the stream. */
+  @Test
+  fun aTalosLogOpensOnItsReadInOneBatch() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    assertEquals(1, f.opens.size)
+    assertEquals(1, f.reads.size)
+    advanceTimeBy(LiveTail.HEALTHY_MS + 500)
+    assertFalse("a log waits for its read", f.tail.settled.value)
+    f.read((0 until 2_035).map { plain("k$it") })
+    // At once: a read drawn whole does not wait for a batch to gather.
+    runCurrent()
+    assertEquals(listOf((0 until 2_035).map { "k$it" }), f.batches.map { batch -> batch.map { it.text } })
+    assertTrue(f.tail.settled.value)
+    assertEquals(TailState.Live, f.tail.states.value["talos"])
+    f.opens[0].send(plain("live"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf(plain("live")), f.batches.last())
+  }
+
+  /** A service's stream starts with the last lines the read ends with, and lines written between the two: each shows once. */
+  @Test
+  fun theStreamAndTheReadMeetWithNothingLostOrDoubled() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    // The stream answered first: its overlap, two lines written meanwhile, and a new one, before the read ended.
+    (8..12).forEach { f.opens[0].send(plain("$it")) }
+    f.opens[0].send(plain("13"))
+    runCurrent()
+    f.read((1..12).map { plain("$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..13).map { "$it" }, f.screen.map { it.text })
+    assertEquals(1, f.batches.size)
+    // Its overlap may also come after the read ended.
+    val g = Service(this, t0)
+    g.tail.start(listOf("talos"))
+    runCurrent()
+    g.read((1..12).map { plain("$it") })
+    runCurrent()
+    (10..14).forEach { g.opens[0].send(plain("$it")) }
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..14).map { "$it" }, g.screen.map { it.text })
+  }
+
+  /** The kernel's stream starts at its end: a line written between the two calls is in both, and shows once. */
+  @Test
+  fun aKernelLineWrittenBetweenTheTwoCallsShowsOnce() = runTest {
+    val f = Service(this, t0, drifting = true)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    val read = listOf(kmsg(10_000, "a", 200), kmsg(10_050, "b", 200))
+    f.opens[0].send(kmsg(10_050, "b", 600))
+    f.opens[0].send(kmsg(12_000, "c", 600))
+    runCurrent()
+    f.read(read)
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf("a", "b", "c"), f.screen.map { it.text.substringAfter("  ") })
+  }
+
+  /** A stream line that matches the read partway and stops is new once the seam waited, not held for good. */
+  @Test
+  fun aSeamThatStopsMidwayShowsWhatItHeld() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read(listOf("a", "b", "a", "c").map(::plain))
+    runCurrent()
+    f.opens[0].send(plain("a"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf("a", "b", "a", "c"), f.screen.map { it.text })
+    advanceTimeBy(LiveTail.SETTLE_MS + LiveTail.BATCH_MS)
+    assertEquals(listOf("a", "b", "a", "c", "a"), f.screen.map { it.text })
+  }
+
+  /** Reopened, the read holds the last lines shown: only what follows them shows, and counts as written while away. */
+  @Test
+  fun aTalosReopenShowsOnlyWhatFollowsTheLastLinesShown() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read((1..5).map { plain("$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    with(f) { breakAndReopen() }
+    assertTrue(f.tail.states.value["talos"] is TailState.Reconnecting)
+    f.read((1..6).map { plain("$it") })
+    runCurrent()
+    assertEquals((1..6).map { "$it" }, f.screen.map { it.text })
+    // Back once its stream stayed open a moment.
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
+    assertEquals(TailState.Live, f.tail.states.value["talos"])
+    assertEquals(1, f.tail.reconnected.value?.away)
+  }
+
+  /** A trace repeated in the log: the read is followed on from its last copy. */
+  @Test
+  fun aTalosReopenAfterARepeatedTraceShowsNothingTwice() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    val trace = listOf(cont("    at A"), cont("    at B"), cont("    at C"))
+    val written = listOf(line(1, "panic")) + trace + line(2, "x") + line(3, "panic") + trace
+    f.read(written)
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    with(f) { breakAndReopen() }
+    f.read(written + line(4, "new"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((written + line(4, "new")).map { it.text }, f.screen.map { it.text })
+  }
+
+  /** A read that no longer holds the last lines shown (more was written while away than it holds) shows whole, after a marker. */
+  @Test
+  fun aReadWithoutTheLastLinesShownComesAfterAMarker() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read((1..3).map { plain("old$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    with(f) { breakAndReopen() }
+    f.read((1..50).map { plain("away$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    val texts = f.screen.map { if (it.marker == LogMarker.Replayed) "↺" else it.text }
+    assertEquals(listOf("old1", "old2", "old3", "↺") + (1..50).map { "away$it" }, texts)
+    // The next reopen follows on from the lines, not the marker.
+    f.tail.reopen(all = true, force = true)
+    runCurrent()
+    f.read((40..50).map { plain("away$it") } + plain("next"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals("next", f.screen.last().text)
+    assertEquals(1, f.screen.count { it.text == "away50" })
+  }
+
+  /** The screen left while the read was on its way: back, the read opens the log, none of it written while away. */
+  @Test
+  fun aReadCutByTheScreenLeavingOpensTheLogWhenBack() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.tail.stop()
+    runCurrent()
+    f.tail.reopen(all = true)
+    runCurrent()
+    f.read((1..500).map { plain("$it") })
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
+    assertEquals((1..500).map { "$it" }, f.screen.map { it.text })
+    // Nothing was shown before: no reconnect to tell.
+    assertNull(f.tail.reconnected.value)
+    assertEquals(TailState.Live, f.tail.states.value["talos"])
+  }
+
+  /** A read that fails is tried again with its stream; nothing it would have held is lost. */
+  @Test
+  fun aFailedReadOpensTheLogAgain() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.reads.last().completeExceptionally(IOException("reset"))
+    runCurrent()
+    assertTrue(f.tail.states.value["talos"] is TailState.Reconnecting)
+    advanceTimeBy(backoffMs(1) + 1)
+    f.read((1..3).map { plain("$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals(listOf("1", "2", "3"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aSeamDropsTheOverlapAtItsLongestPlace() {
+    // The read ends "a b a"; the stream repeats "a b a" and goes on: all three are the overlap.
+    val seam = Seam(listOf("x", "a", "b", "a").map(::plain), drifting = false)
+    val out = listOf("a", "b", "a", "c").flatMap { seam.take(plain(it)) }
+    assertEquals(listOf("c"), out.map { it.text })
+    // A stream with nothing in common with the read: every line is new at once.
+    val none = Seam(listOf("x", "y").map(::plain), drifting = false)
+    assertEquals(listOf("n"), none.take(plain("n")).map { it.text })
+  }
+
+
+  /** A stream whose connection comes up well after the read ended: its overlap is still the read's, and shows once. */
+  @Test
+  fun aStreamLateAfterTheReadStillMeetsIt() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read((1..12).map { plain("$it") })
+    runCurrent()
+    advanceTimeBy(LiveTail.SETTLE_MS * 3)
+    (3..12).forEach { f.opens[0].send(plain("$it")) }
+    f.opens[0].send(plain("13"))
+    advanceTimeBy(LiveTail.BATCH_MS + 10)
+    assertEquals((1..13).map { "$it" }, f.screen.map { it.text })
+  }
+
+  /** A stream that breaks again at each opening, though its read works, ends failed after its attempts. */
+  @Test
+  fun aStreamThatKeepsBreakingFailsThoughItsReadWorks() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    repeat(LiveTail.ATTEMPTS + 1) { i ->
+      f.opens.last().close(IOException("GOAWAY"))
+      f.read(listOf(plain("a")))
+      runCurrent()
+      if (i < LiveTail.ATTEMPTS) advanceTimeBy(backoffMs(i + 1) + 1)
+    }
+    assertTrue(f.tail.states.value["talos"] is TailState.Failed)
+    assertEquals(listOf("a"), f.screen.map { it.text })
+  }
+
+  /** An empty log reads nothing: no batch, and the log says it is live with no line. */
+  @Test
+  fun anEmptyReadDrawsNothing() = runTest {
+    val f = Service(this, t0)
+    f.tail.start(listOf("talos"))
+    runCurrent()
+    f.read(emptyList())
+    advanceTimeBy(LiveTail.SETTLE_MS + 10)
+    assertTrue(f.batches.isEmpty())
+    assertNull(f.tail.lastLineAt.value)
+    assertTrue(f.tail.settled.value)
+  }
+
 }

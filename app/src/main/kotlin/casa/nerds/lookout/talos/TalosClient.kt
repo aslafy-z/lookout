@@ -364,6 +364,24 @@ class TalosClient(private val grpc: Grpc) {
   fun followServiceLogs(node: String?, id: String, tail: Int = 50): Flow<String> =
     lines(grpc.follow("machine.MachineService/Logs", logsRequest(id, follow = true, tail), headersFor(node)))
 
+  /**
+   * The kernel's whole buffer as it is now, in one call that ends. The machine sends each message
+   * apart: read whole and split here, they cost no hand-over each on their way to the screen.
+   */
+  suspend fun dmesg(node: String?): List<String> =
+    split(grpc.serverStream("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(false).setTail(false).build().toByteArray(), headersFor(node)))
+
+  /** The service's last [tail] lines as they are now, in one call that ends. */
+  suspend fun serviceLogs(node: String?, id: String, tail: Int): List<String> =
+    split(grpc.serverStream("machine.MachineService/Logs", logsRequest(id, follow = false, tail), headersFor(node)))
+
+  /** Data messages read whole, split into lines; a line cut across two messages is joined. */
+  private fun split(messages: List<ByteArray>): List<String> {
+    val text = StringBuilder()
+    for (m in messages) text.append(dev.talos.api.common.Common.Data.parseFrom(m).bytes.toStringUtf8())
+    return text.split('\n').filter { it.isNotBlank() }
+  }
+
   // System services log in the "system" namespace, as talosctl logs reads them.
   private fun logsRequest(id: String, follow: Boolean, tail: Int) =
     Machine.LogsRequest.newBuilder().setNamespace("system").setId(id).setDriver(dev.talos.api.common.Common.ContainerDriver.CONTAINERD).setFollow(follow).setTailLines(tail).build().toByteArray()

@@ -28,6 +28,25 @@ class BatchingTest {
   }
 
   @Test
+  fun aWholeItemEndsItsBatchAtOnceWithWhatCameBefore() = runTest {
+    val events = flow {
+      emit(1)
+      emit(10)
+      emit(2)
+      delay(500)
+      emit(3)
+    }
+    val times = ArrayList<Long>()
+    val batches = ArrayList<List<Int>>()
+    events.batched(300) { it >= 10 }.collect {
+      times += testScheduler.currentTime
+      batches += it
+    }
+    assertEquals(listOf(listOf(1, 10), listOf(2), listOf(3)), batches)
+    assertEquals(0L, times.first())
+  }
+
+  @Test
   fun aFailureUpstreamComesThroughTheBatches() = runTest {
     val events =
       flow<Int> {

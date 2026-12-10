@@ -65,38 +65,19 @@ class Arrivals {
 }
 
 /**
- * Whether a log that opens with a replay of its recent lines (a Talos log) is past it, so a batch
- * that comes now arrived. The first batch of a stream never did: it is the replay, or starts it.
- * The replay is over once its stream settled and a batch comes [gapMs] after the one before (the
- * replay stopped), or [maxMs] after the first batch for a source that writes faster than that gap:
- * on a slow link the replay outlasts the settling. A stream opened again starts over ([reopened]).
+ * Whether a batch of a Talos log arrived, or is the read of its recent lines: a stream opened, or
+ * opened again ([reopened]), shows its read first, as one batch, and every batch after it arrived.
  */
-class OpeningReplay(private val gapMs: Long = LiveTail.SETTLE_MS, private val maxMs: Long = MAX_MS) {
-  private var first: Long? = null
-  private var last: Long? = null
-  private var over = false
+class OpeningReplay {
+  private var read = false
 
-  /** Whether a batch at [nowMs] (uptime) comes after the replay, its stream [settled] or not. */
+  /** Whether the batch coming now comes after the read. */
   @Synchronized
-  fun over(nowMs: Long, settled: Boolean): Boolean {
-    if (over) return true
-    val before = last
-    val since = first ?: nowMs.also { first = it }
-    last = nowMs
-    over = settled && before != null && (nowMs - before >= gapMs || nowMs - since >= maxMs)
-    return over
-  }
+  fun over(): Boolean = read.also { read = true }
 
-  /** The stream is opening again: what it sends first is a replay again. */
+  /** The stream is opening again: its first batch is a read again. */
   @Synchronized
   fun reopened() {
-    first = null
-    last = null
-    over = false
-  }
-
-  companion object {
-    /** The longest a replay is taken to last. */
-    const val MAX_MS = 10_000L
+    read = false
   }
 }
