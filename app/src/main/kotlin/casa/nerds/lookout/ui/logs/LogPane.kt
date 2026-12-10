@@ -269,7 +269,7 @@ fun LogPane(
   // Laid out from the bottom: the last item is the row over the oldest line, else that line.
   val items = shown.size + (if (tail != null) 1 else 0) + (if (older != null) 1 else 0)
   val olderLoading = older?.loading == true
-  LaunchedEffect(atOldest, items, olderLoading, pending) {
+  LaunchedEffect(atOldest, items, olderLoading, pending, older?.note, older?.failed) {
     if (!atOldest) return@LaunchedEffect
     if (olderLoading) readSeen = true
     if (shown.isNotEmpty()) list.scrollToItem(items - 1)
