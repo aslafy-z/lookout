@@ -61,11 +61,11 @@ import kotlinx.coroutines.launch
 data class TalosLogState(val lines: List<LogLine> = emptyList(), val held: List<LogLine> = emptyList(), val loading: Boolean = true, val follow: Boolean = true, val filter: String = "")
 
 /**
- * A Talos service's log, or the kernel's, read through the Talos API as one followed stream: it
- * starts with the recent lines (the whole kernel buffer, the service's last [LogOpening.TAIL]),
- * held until they all came and drawn at once, and goes on with new ones. The stream is kept open
- * by itself ([LiveTail]): one that breaks is opened again and replays, and what was already shown
- * is left out. Paused, the lines that come wait.
+ * A Talos service's log, or the kernel's, read through the Talos API: a stream of its new lines,
+ * and at once a read of its recent ones (the whole kernel buffer, the service's last
+ * [LogOpening.TAIL]) drawn when it ends ([LiveTail]). The stream is kept open by itself: one that
+ * breaks is opened again with a new read, and what was already shown is left out. Paused, the
+ * lines that come wait.
  */
 class TalosLogViewModel(private val app: LookoutApplication, private val key: TalosLogKey) : ViewModel() {
   private val _state = MutableStateFlow(TalosLogState())
@@ -75,21 +75,15 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private val tail =
     LiveTail(
       viewModelScope,
-      // A Talos stream starts with its replay: its first line says the machine answered.
-      open = { _, _, _ -> lines() },
+      open = { _, _, _ -> fresh() },
+      replay = { recent() },
       // A stream that closes by itself (an empty demo log) is over; one that breaks is opened again.
       ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
       describe = app::failure,
       shown = { _state.value.let { it.lines + it.held } },
       deliver = ::deliver,
-      // A Talos stream does not tell when the machine took it: one open a while without failing has.
-      silenceAnswers = true,
-      // Replayed, never read from a time. A service line's time is written in it; the kernel's is worked out again at each read.
-      timed = false,
+      // A service line's time is written in it; the kernel's is worked out again at each read.
       drifting = key.service == null,
-      // A service replays the tail asked, which tells when its replay is over (one with blank lines, which are
-      // dropped, ends on its quiet gap instead); the kernel replays all it keeps.
-      replayLines = if (key.service == null) null else LogOpening.TAIL,
     )
   val tailStates: StateFlow<Map<String, TailState>> = tail.states
   val reconnected: StateFlow<Reconnected?> = tail.reconnected
@@ -132,14 +126,27 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     tail.reopen(all = true)
   }
 
-  /** The stream, from its replay of the recent lines on, parsed off the main thread. */
-  private fun lines(): Flow<LogLine> =
+  /**
+   * The new lines, parsed off the main thread. A service's stream starts with its last
+   * [LogOpening.OVERLAP] lines, which the read holds too, whichever of the two the machine serves
+   * first: no line written between them is lost. The kernel's can only start at its end.
+   */
+  private fun fresh(): Flow<LogLine> =
     flow {
         val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
-        emitAll(if (key.service == null) c.followDmesg(key.node, replay = true) else c.followServiceLogs(key.node, key.service, tail = LogOpening.TAIL))
+        emitAll(if (key.service == null) c.followDmesg(key.node, replay = false) else c.followServiceLogs(key.node, key.service, tail = LogOpening.OVERLAP))
       }
       .map(parse)
       .flowOn(Dispatchers.Default)
+
+  /** The recent lines, read whole and parsed in one pass off the main thread. */
+  private suspend fun recent(): List<LogLine> {
+    val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
+    return withContext(Dispatchers.Default) {
+      val raw = if (key.service == null) c.dmesg(key.node) else c.serviceLogs(key.node, key.service, LogOpening.TAIL)
+      raw.map(parse)
+    }
+  }
 
   private suspend fun deliver(batch: List<LogLine>): Unit =
     withContext(Dispatchers.Default) {

@@ -6,18 +6,26 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 
-/** Items gathered for up to [ms] after the first of each batch, so a burst updates the screen once. */
-fun <T> Flow<T>.batched(ms: Long): Flow<List<T>> = channelFlow {
+/**
+ * Items gathered for up to [ms] after the first of each batch, so a burst updates the screen once.
+ * An item that is a whole burst by itself ([whole]) ends its batch at once.
+ */
+fun <T> Flow<T>.batched(ms: Long, whole: (T) -> Boolean = { false }): Flow<List<T>> = channelFlow {
   val batch = mutableListOf<T>()
   var flushing: Job? = null
   collect { item ->
     synchronized(batch) { batch += item }
+    if (whole(item)) {
+      // With what gathered before it; a flush already waiting then finds nothing, or what came after.
+      send(synchronized(batch) { batch.toList().also { batch.clear() } })
+      return@collect
+    }
     if (flushing?.isActive != true) {
       flushing =
         launch {
           delay(ms)
           val out = synchronized(batch) { batch.toList().also { batch.clear() } }
-          send(out)
+          if (out.isNotEmpty()) send(out)
         }
     }
   }

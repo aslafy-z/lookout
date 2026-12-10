@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -140,37 +141,31 @@ class ArrivalsTest {
     assertTrue(replay.over(10_500, settled = true))
   }
 
-  /** A Talos stream whose first message takes longer than it takes to settle: its replay is not tinted. */
+  /** A Talos log whose read takes longer than it takes to settle: its recent lines are not tinted. */
   @Test
-  fun aReplayAfterASlowConnectIsNotAnArrival() = runTest {
-    val opens = ArrayList<Channel<LogLine>>()
+  fun aReadAfterASlowConnectIsNotAnArrival() = runTest {
+    val read = CompletableDeferred<List<LogLine>>()
     val replay = OpeningReplay()
     val tinted = ArrayList<Boolean>()
     lateinit var tail: LiveTail
     tail =
       LiveTail(
         backgroundScope,
-        open = { _, _, _ -> Channel<LogLine>(Channel.UNLIMITED).also { opens += it }.consumeAsFlow() },
+        open = { _, _, _ -> Channel<LogLine>(Channel.UNLIMITED).consumeAsFlow() },
         ended = { _, broke -> if (broke == null) TailEnd.Closed else null },
         describe = { ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer")) },
         shown = { emptyList() },
         deliver = { tinted += replay.over(testScheduler.currentTime, tail.settled.value) },
         clock = { t0.plusMillis(testScheduler.currentTime) },
-        silenceAnswers = true,
-        timed = false,
+        replay = { read.await() },
       )
     tail.start(listOf("talos"))
     runCurrent()
-    // TLS and the first message take 2.5 s on a slow mobile link, then the replay trickles in for 3 s.
-    advanceTimeBy(2_500)
-    repeat(30) {
-      opens[0].send(LogLine(null, "replay$it"))
-      advanceTimeBy(100)
-    }
-    // Held until it stops, then drawn in one batch.
-    advanceTimeBy(LiveTail.OPENING_GAP_MS + LiveTail.BATCH_MS + 50)
-    assertEquals(1, tinted.size)
-    assertFalse("replay batches taken as arrivals: $tinted", tinted.any { it })
+    // TLS and the read take 5.5 s on a slow mobile link.
+    advanceTimeBy(5_500)
+    read.complete((0 until 30).map { LogLine(null, "replay$it") })
+    advanceTimeBy(LiveTail.BATCH_MS + 50)
+    assertEquals(listOf(false), tinted)
   }
 
   @Test

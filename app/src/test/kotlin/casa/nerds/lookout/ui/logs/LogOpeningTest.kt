@@ -43,20 +43,31 @@ class LogOpeningTest {
   }
 
   @Test
-  fun aTalosServiceLogAsksForItsTailAndTheKernelForItsWholeBuffer() = runBlocking {
+  fun aTalosLogReadsItsRecentLinesWholeBesideAStreamOfNewOnes() = runBlocking {
     val server = FakeServer("https://talos.test")
-    server.dispatcher = { MockResponse.Builder().addHeader("Content-Type", "application/grpc").addHeader("grpc-status", "0").body(Buffer().write(Grpc.frame(data("x\n")))).build() }
+    // The machine sends each kernel message apart, a line cut across two messages is joined, a blank one dropped.
+    server.dispatcher = { MockResponse.Builder().addHeader("Content-Type", "application/grpc").addHeader("grpc-status", "0").body(Buffer().write(Grpc.frame(data("a\nb"))).write(Grpc.frame(data("c\n\n"))).write(Grpc.frame(data("d\n")))).build() }
     val talos = TalosClient(Grpc("https://talos.test", server.client))
-    talos.followServiceLogs("10.5.0.2", "kubelet", tail = LogOpening.TAIL).toList()
-    val logs = Machine.LogsRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
-    assertEquals(LogOpening.TAIL, logs.tailLines)
-    assertTrue(logs.follow)
-    talos.followDmesg("10.5.0.2").toList()
-    // The kernel's stream cannot be bounded: LiveTail holds its replay and draws it once.
-    val dmesg = Machine.DmesgRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
-    assertTrue(dmesg.follow)
-    assertFalse(dmesg.tail)
+    assertEquals(listOf("a", "bc", "d"), talos.serviceLogs("10.5.0.2", "kubelet", LogOpening.TAIL))
+    val read = logs(server)
+    assertEquals(LogOpening.TAIL, read.tailLines)
+    assertFalse(read.follow)
+    talos.followServiceLogs("10.5.0.2", "kubelet", tail = LogOpening.OVERLAP).toList()
+    val stream = logs(server)
+    assertEquals(LogOpening.OVERLAP, stream.tailLines)
+    assertTrue(stream.follow)
+    assertEquals(listOf("a", "bc", "d"), talos.dmesg("10.5.0.2"))
+    val whole = dmesg(server)
+    assertFalse(whole.follow || whole.tail)
+    talos.followDmesg("10.5.0.2", replay = false).toList()
+    // The kernel's stream starts at its end: the read holds what came before.
+    val fresh = dmesg(server)
+    assertTrue(fresh.follow && fresh.tail)
   }
+
+  private fun logs(server: FakeServer) = Machine.LogsRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
+
+  private fun dmesg(server: FakeServer) = Machine.DmesgRequest.parseFrom(Grpc.unframe(server.takeRequest().body!!.toByteArray()).single())
 
   private fun data(text: String): ByteArray = Common.Data.newBuilder().setBytes(com.google.protobuf.ByteString.copyFromUtf8(text)).build().toByteArray()
 }

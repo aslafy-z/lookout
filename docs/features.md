@@ -786,7 +786,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start, the recent lines drawn at once when the log opens (a Talos log's
-  replay held until it is over), times on the device's clock (a kernel message of another day
+  read whole beside the stream of its new lines), times on the device's clock (a kernel message of another day
   carries its date, the buffer going back to the boot). On a phone every
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
