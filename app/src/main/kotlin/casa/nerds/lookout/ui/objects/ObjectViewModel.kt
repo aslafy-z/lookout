@@ -580,7 +580,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val gitOps = Owners.argoApp(labels, annotations)
     val flux = Owners.flux(labels)
-    // The Flux object that manages this one says by its spec what becomes of a live edit.
+    // The Flux object that manages this one says by its spec what becomes of a live edit, and this one's marks may take it out.
     val fluxRead =
       async {
         val owner = flux ?: return@async null
@@ -588,7 +588,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val version = versionOf(group, owner.kind) ?: return@async null
         val plural = FluxDrift.plural(owner.kind) ?: return@async null
         val namespace = owner.namespace ?: ns ?: return@async null
-        runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it) }
+        runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it, labels, annotations) }
       }
 
     var pod: KubePod? = null

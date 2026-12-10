@@ -757,6 +757,7 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
         FluxDrift.Warned -> txt(R.string.managed_drift, owner) to txt(R.string.managed_upgrade_drift_body)
         FluxDrift.NextUpgrade -> txt(R.string.managed_upgrade, owner) to txt(R.string.managed_upgrade_body)
         FluxDrift.Suspended -> txt(R.string.managed_suspended, owner) to txt(R.string.managed_suspended_body)
+        FluxDrift.Left -> txt(R.string.managed_left, owner) to txt(R.string.managed_left_body)
         null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
       }
   return Notice(Cause.MANAGED, title, body, tone = Tone.CAUTION, scope = Scope.SECTION)
@@ -765,7 +766,8 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
 /**
  * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.
  * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
- * and of a HelmRelease with drift detection on; another HelmRelease keeps it until an upgrade.
+ * and of a HelmRelease with drift detection on, unless the object is marked out of it; another
+ * HelmRelease keeps it until an upgrade.
  * A Helm release only names itself: Helm puts nothing back between two upgrades.
  */
 internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
@@ -782,5 +784,6 @@ internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
       FluxDrift.Warned -> txt(R.string.object_gitops_owner_flux_warned, owner)
       FluxDrift.NextUpgrade -> txt(R.string.object_gitops_owner_flux_upgrade, owner)
       FluxDrift.Suspended -> txt(R.string.object_gitops_owner_flux_suspended, owner)
+      FluxDrift.Left -> txt(R.string.object_gitops_owner_flux_left, owner)
       null -> txt(R.string.object_gitops_owner_unknown, owner)
     }

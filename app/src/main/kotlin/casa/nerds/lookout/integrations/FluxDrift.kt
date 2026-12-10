@@ -18,21 +18,31 @@ sealed interface FluxDrift {
   /** Suspended: Flux applies nothing until it resumes. */
   data object Suspended : FluxDrift
 
+  /**
+   * An object its Kustomization no longer applies: marked `kustomize.toolkit.fluxcd.io/reconcile:
+   * disabled`, or `kustomize.toolkit.fluxcd.io/ssa` `Ignore` or `IfNotPresent` (created once, then
+   * left). The edit stays.
+   */
+  data object Left : FluxDrift
+
   companion object {
     /**
      * The drift of what [obj], a Kustomization or a HelmRelease, manages. A Kustomization applies
      * its source again at each reconcile. A HelmRelease upgrades only when its chart or values
      * change, unless `spec.driftDetection.mode` is `enabled`; `warn` reports the drift only.
-     * Null when the spec says too little to tell.
+     * The managed object's own [labels] and [annotations] can take it out of either: Flux reads
+     * its marks in both. Null when the spec says too little to tell.
      */
-    fun of(kind: String, obj: JsonObject): FluxDrift? {
+    fun of(kind: String, obj: JsonObject, labels: Map<String, String> = emptyMap(), annotations: Map<String, String> = emptyMap()): FluxDrift? {
       val spec = obj["spec"] as? JsonObject ?: return null
+      fun marked(key: String, vararg values: String) = listOf(labels[key], annotations[key]).any { v -> values.any { it.equals(v, ignoreCase = true) } }
+      if (kind == "Kustomization" && (marked(RECONCILE, "disabled") || marked(SSA, "Ignore", "IfNotPresent"))) return Left
       if (spec.text("suspend") == "true") return Suspended
       val interval = spec.text("interval")?.takeIf { it.isNotEmpty() }
       return when (kind) {
         "Kustomization" -> interval?.let(::Reverted)
         "HelmRelease" ->
-          when ((spec["driftDetection"] as? JsonObject)?.text("mode")) {
+          when ((spec["driftDetection"] as? JsonObject)?.text("mode")?.takeUnless { marked(DRIFT_DETECTION, "disabled") }) {
             "enabled" -> interval?.let(::Reverted)
             "warn" -> Warned
             else -> NextUpgrade
@@ -40,6 +50,10 @@ sealed interface FluxDrift {
         else -> null
       }
     }
+
+    private const val RECONCILE = "kustomize.toolkit.fluxcd.io/reconcile"
+    private const val SSA = "kustomize.toolkit.fluxcd.io/ssa"
+    private const val DRIFT_DETECTION = "helm.toolkit.fluxcd.io/driftDetection"
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 

@@ -45,6 +45,7 @@ class ObjectOwnerTest {
     assertEquals("Owned by owner. Live edits show as drift until the next upgrade.", line(FluxDrift.Warned))
     assertEquals("Owned by owner. Live edits stay until the next upgrade.", line(FluxDrift.NextUpgrade))
     assertEquals("Owned by owner, suspended. Live edits stay until it resumes.", line(FluxDrift.Suspended))
+    assertEquals("Owned by owner, which leaves it as it is. Live edits stay.", line(FluxDrift.Left))
   }
 
   @Test
@@ -78,6 +79,8 @@ class ObjectOwnerTest {
     assertEquals("Kustomization apps will show this as drift", caution(FluxDrift.Warned).title.en())
     assertEquals("Kustomization apps undoes this at its next upgrade", caution(FluxDrift.NextUpgrade).title.en())
     assertEquals("Kustomization apps is suspended", caution(FluxDrift.Suspended).title.en())
+    assertEquals("Kustomization apps leaves this object as it is", caution(FluxDrift.Left).title.en())
+    assertEquals("The change stays, and Git no longer says what runs. Make it in Git too.", caution(FluxDrift.Left).body?.en())
     assertEquals("Kustomization apps may undo this", caution(null).title.en())
   }
 
