@@ -293,27 +293,30 @@ object Namespaces {
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
    * ([held], kind to count, from Search's index), each opening Search on it, and its limit
    * ranges summed up. A namespace being deleted says what holds it, in the words of its
-   * conditions, and needs a look.
+   * conditions, and needs a look. [pods] is null when the credentials may not list them: the
+   * figures that count them are left out, not shown as none.
    */
-  fun page(ns: JsonObject, pods: List<KubePod>, held: Map<String, Int>, limitRanges: List<JsonObject>): KindPage {
+  fun page(ns: JsonObject, pods: List<KubePod>?, held: Map<String, Int>, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val live = pods.filter { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
-    // A pod that runs a crashing container is not ready: it counts among the failing, not here.
-    val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready } }
-    val failing = pods.count { it.problem != null }
     val holding =
       (ns.at("status", "conditions") as? JsonArray).orEmpty()
         .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
         .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val stats =
-      listOf(
-        stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
-        stat("$failing", R.string.stat_failing, failing > 0),
-        stat("${held.values.sum() + pods.size}", R.string.stat_objects),
-      )
+      pods?.let {
+        val live = it.filter { p -> p.status.phase != "Succeeded" && p.status.phase != "Failed" }
+        // A pod that runs a crashing container is not ready: it counts among the failing, not here.
+        val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { c -> c.ready } }
+        val failing = it.count { p -> p.problem != null }
+        listOf(
+          stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
+          stat("$failing", R.string.stat_failing, failing > 0),
+          stat("${held.values.sum() + it.size}", R.string.stat_objects),
+        )
+      }.orEmpty()
     val rows = limitRanges.flatMap(::limits)
-    val counts = (held + ("Pod" to pods.size)).filterValues { it > 0 }
+    val counts = (held + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
     val entries =
       counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
         Entry(kind, plural(R.plurals.ns_objects, n, n), search = "ns:$name kind:${Search.short(kind)} ")

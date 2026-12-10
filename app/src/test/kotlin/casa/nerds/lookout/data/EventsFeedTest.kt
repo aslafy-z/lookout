@@ -3,7 +3,10 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.ObjectMeta
 import java.time.Instant
+import java.net.ConnectException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EventsFeedTest {
@@ -35,5 +38,15 @@ class EventsFeedTest {
     // Never followed since the list (or the saved snapshot): as old as the list.
     assertEquals(10_000L, lostSince(null, connected = false, listedAt = 10_000, now = 12_000))
     assertEquals(null, lostSince(null, connected = false, listedAt = null, now = 12_000))
+  }
+
+  @Test
+  fun aListThatAnsweredWithNothingKeptBeforeHasAnswered() {
+    // Nothing kept on disk and nothing listed in this process: the first list that answers starts the watch, stale on nothing.
+    assertTrue(EventsFeedState(events = emptyList(), connected = true).answered)
+    assertTrue(EventsFeedState(problem = ReadFailure.of(ConnectException("Connection refused"))).answered)
+    assertTrue(EventsFeedState(events = emptyList(), stale = true, asOf = 10_000).answered)
+    // Before the first list answered or failed.
+    assertFalse(EventsFeedState(stale = true).answered)
   }
 }

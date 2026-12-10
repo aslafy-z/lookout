@@ -47,7 +47,11 @@ data class EventsFeedState(
   val generation: Int = 0,
   /** Watch events the app could not read and passed over, since the process started. */
   val skipped: Int = 0,
-)
+) {
+  /** Whether a list told something: it answered (the watch runs, or what it read is kept from before) or failed. */
+  val answered: Boolean
+    get() = connected || asOf != null || problem != null
+}
 
 /**
  * The events of one cluster for every screen that shows them: those kept on disk at once, then a

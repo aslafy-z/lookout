@@ -48,6 +48,7 @@ import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.data.recoveries
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -290,11 +291,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             integrations(data, { followed = it }, ::update)
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
-              var failing = false
-              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.distinctUntilChanged().collect { now ->
-                val back = failing && !now
-                failing = now
-                if (back) data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
+                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
               }
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
@@ -434,7 +432,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     launch {
       // A list refused across the cluster is learned when it is first read: what the access said before every list Now
       // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
-      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.asOf != null || it.problem != null }) { it.all { a -> a } }.first { it }
+      combine(coreReads.map { r -> r.state.map { it.value != null || it.error != null } } + data.events.state.map { it.answered }) { it.all { a -> a } }.first { it }
       val after = System.currentTimeMillis()
       data.access.stale(Priority.BACKGROUND)
       // While the nodes or the pods fail (offline, say), what the access tells is not taken: the saved headline stays.
@@ -445,7 +443,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // The access is looked at again after each read.
-      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { it.asOf to it.problem }
+      val reads = coreReads.map { r -> r.state.map { it.fetchedAt to it.error } } + data.events.state.map { Triple(it.connected, it.asOf, it.problem) }
       combine(reads) { it.toList() }
         .distinctUntilChanged()
         .collect { data.refresh(data.access, priority = Priority.BACKGROUND) }

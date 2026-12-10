@@ -1102,7 +1102,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
-  found". Each designed page, screen, Now item and action of an
+  found"; one that failed is made again once the cluster's nodes and pods
+  answer, so the cluster page stops saying why it could not be read. Each
+  designed page, screen, Now item and action of an
   integration knows the CRD versions it was written for, and reads the
   newest of them the cluster serves, so an operator upgrade that adds a
   version changes nothing until Lookout knows it. A kind served only at
@@ -1659,7 +1661,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   actions that need no pod (Edit, Delete and its sheet, Restart and Scale
   where the kind has them; Logs, Shell and port forwarding need one), and
   says under Pods (Pods covered for a budget), in a gray notice with See access, that these
-  credentials may not list the pods in its namespace.
+  credentials may not list the pods in its namespace. So do the pages
+  whose pods are a part of them: a Namespace (without its figures of pods
+  ready, failing and objects), a PersistentVolumeClaim (under Mounted by,
+  without its count of pods that mount it; its Files says the machine that
+  holds its files is not known), a VerticalPodAutoscaler
+  (whose containers then show no requests of running pods), and a
+  Prometheus, PrometheusAgent, Alertmanager or ThanosRuler of the
+  Prometheus operator and a VMAlertmanager.
   On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
   says "Not allowed" in place of a count, and the other lists are still
   looked at. When any list Now reads was refused across the cluster (nodes,
@@ -1669,9 +1678,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   "Nothing needs you", and a gray note under it ("These credentials may not
   read everything") opens the cluster's access. Reads
   made through a service or a kubelet (alert rules, volume fill) are not
-  counted. Until the access was read after the core lists answered, an
-  empty Now says "Checking…"; while the nodes or the pods fail (offline,
-  say), the headline last saved stays. A read made of several lists
+  counted. Until the access was read after the core lists and the events
+  answered (a list that answers and starts their watch counts, even with
+  nothing kept from before), an empty Now says "Checking…"; while the
+  nodes or the pods fail (offline, say), the headline last saved stays. A read made of several lists
   (Flux, Velero, Kopiur, the scrapes of the monitoring operators, Helm's
   two storages, the workloads short of pods) keeps the lists it may read
   and fails as refused only when no kind the cluster serves answered;
