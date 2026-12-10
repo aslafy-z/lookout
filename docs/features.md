@@ -799,8 +799,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   followed log, and reads the log back to the start of what the node, the
   machine, the kernel's buffer or the store gives, 5,000 lines at most, then
   says that nothing is older or that the limit is reached; a scroll near the
-  oldest line of a paused log reads 1,000 more. A previous run or a history
-  has a square to its newest line while scrolled away from it. In a pane of a large screen the pods and containers end the title
+  oldest line of a paused log or a previous run reads 1,000 more. A previous
+  run or a history has a square to its newest line. In a pane of a large screen the pods and containers end the title
   row; in the dock they share its header row, or two rows under it when
   the dock is narrow. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
