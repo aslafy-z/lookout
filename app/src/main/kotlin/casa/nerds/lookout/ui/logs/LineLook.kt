@@ -34,9 +34,9 @@ data class LineLook(
   val runStart: Boolean = true,
   /** The first line of its minute: where a minute rule goes when lines show their second only. */
   val newMinute: Boolean = false,
-  /** The day of the first line with a time, and of the first line of each other day: where a day rule goes when lines show their full time. */
+  /** The day of the first line with an instant, and of the first line of each other day: where a day rule goes when lines show their full time. */
   val day: LocalDate? = null,
-  /** The first line of the log with a time: its day needs no rule when it is today. */
+  /** The first line of the log with an instant: its day needs no rule when it is today. */
   val firstDay: Boolean = false,
   /** An error line, or a line its source wrote with one (a stack, a traceback): the bar is red. */
   val block: Boolean = false,
@@ -86,24 +86,32 @@ object LineLooks {
    * follow [runKey], what tells the sources apart; with none, a log is one run. What a line shows
    * of itself is read once per filter and kept in [read], by line, so a followed log reads its
    * new lines only; the runs, minutes, days and blocks are worked out again, in one cheap pass.
-   * A line's day is that of its instant in [zone], [today] for a line without one.
+   * A line's day is that of its instant in [zone]; a line without one has none.
    */
-  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?, read: MutableMap<LogLine, LineLook>? = null, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): List<LineLook> {
+  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?, read: MutableMap<LogLine, LineLook>? = null, zone: ZoneId = ZoneId.systemDefault()): List<LineLook> {
     val match = filter.takeIf { it.isNotBlank() }?.let(::Match)
     var lastRun: Any? = NONE
     var lastMinute: String? = null
-    // The day a line's time carries ("12-09"), empty for today's: read from the text, a line's instant only where a day starts.
-    var lastDay: String? = null
+    // The day of the last line with an instant, and its bounds in epoch milliseconds: a line within them is of that day, unconverted.
+    var lastDay: LocalDate? = null
+    var dayFrom = Long.MAX_VALUE
+    var dayTo = Long.MIN_VALUE
     // The error line that opened each source's block: what its source writes within BLOCK_MS of it belongs to it.
     val blocks = HashMap<Pair<String?, String?>, Instant>()
     return lines.map { line ->
       val minute = line.time?.let(::minuteOf)
       val newMinute = minute != null && minute != lastMinute
       if (minute != null) lastMinute = minute
-      val dayPart = line.time?.let(::dayPartOf)
-      val firstDay = dayPart != null && lastDay == null
-      val day = if (dayPart != null && dayPart != lastDay) line.instant?.atZone(zone)?.toLocalDate() ?: today else null
-      if (dayPart != null) lastDay = dayPart
+      val instant = line.instant
+      var day: LocalDate? = null
+      val firstDay = instant != null && lastDay == null
+      if (instant != null && instant.toEpochMilli().let { it < dayFrom || it >= dayTo }) {
+        val of = instant.atZone(zone).toLocalDate()
+        if (of != lastDay) day = of
+        lastDay = of
+        dayFrom = of.atStartOfDay(zone).toInstant().toEpochMilli()
+        dayTo = of.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+      }
       if (line.marker != null) {
         lastRun = NONE
         blocks.keys.removeAll { it.first == line.source }
@@ -167,9 +175,6 @@ object LineLooks {
 
   /** The minute of a time as a line shows it (`08:14:03`, `12-09 08:14:03`): all but its seconds. */
   fun minuteOf(time: String): String = time.dropLast(3)
-
-  /** The day a time carries (`12-09` of `12-09 08:14:03`), empty for a clock alone. */
-  private fun dayPartOf(time: String): String = if (clockPart(time).length == time.length) "" else time.dropLast(CLOCK_CHARS + 1)
 
   private val NONE = Any()
 

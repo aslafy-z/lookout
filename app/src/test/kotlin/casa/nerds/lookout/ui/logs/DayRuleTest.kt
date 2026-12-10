@@ -26,7 +26,7 @@ class DayRuleTest {
   private val full = LineFrame(7f, 52, full = true, timeChars = 8)
   private val seconds = LineFrame(7f, 52, full = false, timeChars = 3)
 
-  private fun looks(lines: List<LogLine>) = LineLooks.of(lines, "", null, zone = zone, today = today)
+  private fun looks(lines: List<LogLine>) = LineLooks.of(lines, "", null, zone = zone)
 
   /** The rules drawn over [lines] in a full-time frame: the line's text and its day, where one goes. */
   private fun rules(lines: List<LogLine>, frame: LineFrame = full): List<Pair<String, LocalDate>> =
@@ -95,6 +95,23 @@ class DayRuleTest {
     // A line without an instant (a Talos service's clock) is today's.
     assertTrue(rules(listOf(LogLine("08:14:03", "a"))).isEmpty())
     assertEquals(listOf(true, false), looks(lines).map { it.day != null })
+  }
+
+  @Test
+  fun aLogFollowedPastMidnightGetsItsDayRuleFromTheInstants() {
+    // Parsed the day before: neither line's time carries a day, yet they are of two days.
+    val before = today.minusDays(1)
+    val late = LogLine.parse("2026-12-09T23:59:58Z late", zone = zone, today = before)
+    val early = LogLine.parse("2026-12-10T00:00:05Z early", zone = zone, today = today)
+    assertEquals(listOf("23:59:58", "00:00:05"), listOf(late.time, early.time))
+    assertEquals(listOf("late" to before, "early" to today), rules(listOf(late, early)))
+  }
+
+  @Test
+  fun aLineWithoutAnInstantHasNoDayAndBreaksNone() {
+    val old = LogLine.parse("2026-12-09T23:00:00Z a", zone = zone, today = today)
+    val l = looks(listOf(old, LogLine("23:00:01", "service clock"), LogLine.parse("2026-12-09T23:00:02Z b", zone = zone, today = today)))
+    assertEquals(listOf(today.minusDays(1), null, null), l.map { it.day })
   }
 
   @Test
