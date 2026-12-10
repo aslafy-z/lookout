@@ -45,6 +45,7 @@ holds every pair, light and dark.
 | Role | Token | Light | Dark | Says |
 |---|---|---|---|---|
 | Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | `#16191C`, `#454C54`, `#59616A` | `#ECEEF0`, `#A3ABB3`, `#8A939C` | What is read first, second, last |
+| Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab, as Material draws a dimmed button (the first text color at 38 % on the page) |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
 | Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
@@ -231,6 +232,8 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 - 8: between two rows of a list that has no hairline, two buttons, two
   chips.
 - 4 and 2: between two lines of the same row or the same card.
+- One exception: the room around the labels of a row of tabs, 8 to
+  24 dp, its gutter included when six tabs need it to fit ("Tabs").
 
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
@@ -1513,17 +1516,59 @@ shown"), so the filter keeps its width while the lines scroll.
 
 ### Tabs
 
-The tabs of a page follow its headline. The selected tab is blue, the
-others in the secondary color. A tab that counts its rows ("Events 3",
-"Pods 12" on a machine) is disabled once they are read and there are
-none: it keeps its place and its "0", in `textTertiary` unless it is
-the one shown, and a tap does nothing (`PageTab.enabled`). While they
-are read, and when the read failed (the tab then says "Events" and
-tells the failure), it takes a tap. A reader already on the
-tab when it empties stays there and reads its note; a swipe still
-reaches it. A page remembers its tab by what the tab is, not by its
-position: coming back from a page it opened lands on the tab that was
-left, also when the list of tabs changed meanwhile.
+The tabs of a page follow its headline, in one row (`PageTabRow`,
+`ui/components/Tabs.kt`) for every page with more than one view: an
+object's, a machine's, a Talos resource's, a Helm release's. Their labels
+are in the Label slot; the selected tab is blue, the others in the
+secondary color.
+
+**Disabled.** A tab that counts its rows ("Events 3", "Pods 12" on a
+machine) is disabled once they are read and there are none: it keeps its
+place and its "0", in `textDisabled` unless it is the one shown, a tap
+does nothing, and a screen reader says "disabled" (`PageTab.enabled`).
+It takes the room of its label, as any tab. While they are read, and
+when the read failed (the tab then says "Events" and tells the failure),
+it takes a tap. A reader already on the tab when it empties stays there
+and reads its note; a swipe still reaches it.
+
+**Fit, then scroll** (`TabFit`, `ui/components/TabFit.kt`). No tab is
+hidden or moved to fit:
+
+1. The first label starts on the 16 dp gutter and the last ends 16 dp
+   from the edge. The room on each side of the labels between grows from
+   Material's 16 dp to 24 dp at most; what is left stays at the end of
+   the row, so a wide pane keeps its tabs from its start.
+2. When that room would drop under 16 dp, every room, the gutter
+   included, shrinks alike, down to 8 dp: two labels then stand 16 dp
+   apart, about four spaces of their words.
+3. Under 8 dp the row scrolls, with the gutter at its edges, and shows
+   that it does: each edge with a tab hidden past it cuts through a word
+   of three glyphs or more (never a count such as "0"), at least a glyph
+   of it on each side and 16 dp of its label on each side; an edge with
+   no tab past it stands at its end of the row, the gutter whole. The
+   room between labels is chosen from 8 to 24 dp, closest to 16, so that
+   whichever tab is selected has such a place, the cut words of tabs
+   that take a tap where that can be; else so that the row at rest cuts
+   such a word. The selected tab is scrolled whole into view at the place
+   nearest to centered among those whose cut words are of tabs that take
+   a tap, when there are any, else among the others. Where no place cuts
+   such a word (a narrow window), an edge cuts any word a glyph in; else
+   the tab is centered. Where no room cuts at all (the first label wider
+   than the row), the room is 16 dp and nothing else says the row
+   scrolls. Nothing fades ("Never").
+
+When a count comes ("Pods" becomes "Pods 24"), the row is fitted again
+and the selected tab kept in view. At font 1.0 on a device 411 dp wide,
+an object's four tabs (Overview, Metrics, Events, YAML) fit with 24 dp
+between labels, a machine's five (Overview, Pods, System, Events, YAML)
+with about 15 dp, and its six (with Metrics) with about 8 dp, the gutter
+too; at font 2.0 those five and four scroll. At rest the machine's row
+then cuts its disabled "Events 0": with the gutter kept, no other word
+falls under its edge.
+
+A page remembers its tab by what the tab is, not by its position: coming
+back from a page it opened lands on the tab that was left, also when the
+list of tabs changed meanwhile.
 
 ### Where actions go
 

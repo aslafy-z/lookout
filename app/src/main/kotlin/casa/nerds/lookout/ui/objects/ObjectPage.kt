@@ -4,9 +4,10 @@ import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.page.pageColumns
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.PrimaryScrollableTabRow
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.PageTabItem
+import casa.nerds.lookout.ui.components.PageTabRow
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,9 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,7 +79,6 @@ import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -208,25 +206,11 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
   LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
   if (keys.size > 1) {
-    val tabs =
-      @Composable {
-        labels.forEachIndexed { i, label ->
-          val enabled = keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)
-          Tab(
-            selected = pager.currentPage == i,
-            enabled = enabled,
-            unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
-            onClick = {
-              restoring = false
-              scope.launch { pager.animateScrollToPage(i) }
-            },
-            text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-          )
-        }
-      }
-    // In a pane the tabs keep their own width from the start: no label is cut in a narrow one, none is stranded in a wide one.
-    if (LocalPane.current.large) PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex), edgePadding = 8.dp) { tabs() }
-    else PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) { tabs() }
+    val items = labels.mapIndexed { i, label -> PageTabItem(label, keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)) }
+    PageTabRow(items, pager.currentPage) { i ->
+      restoring = false
+      scope.launch { pager.animateScrollToPage(i) }
+    }
   }
   // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
