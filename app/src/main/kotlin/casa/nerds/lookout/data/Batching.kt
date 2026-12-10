@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.launch
  */
 fun <T> Flow<T>.batched(ms: Long, whole: (T) -> Boolean = { false }): Flow<List<T>> = channelFlow {
   val batch = mutableListOf<T>()
+  val flushes = ArrayList<Job>()
   fun take(): List<T> = synchronized(batch) { batch.toList().also { batch.clear() } }
   collect { item ->
     // A batch starts with its first item, though the flush of the one before still waits to send it.
@@ -19,12 +21,16 @@ fun <T> Flow<T>.batched(ms: Long, whole: (T) -> Boolean = { false }): Flow<List<
       // With what gathered before it; the flush of that batch then finds nothing, or what came after.
       send(take())
     } else if (first) {
-      launch {
-        delay(ms)
-        take().takeIf { it.isNotEmpty() }?.let { send(it) }
-      }
+      flushes.removeAll { !it.isActive }
+      flushes +=
+        launch {
+          delay(ms)
+          take().takeIf { it.isNotEmpty() }?.let { send(it) }
+        }
     }
   }
+  // The flushes on their way first: what they took goes out before what is left.
+  flushes.forEach { it.join() }
   take().takeIf { it.isNotEmpty() }?.let { send(it) }
 }
 

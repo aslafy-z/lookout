@@ -186,7 +186,7 @@ class Seam(private val read: List<LogLine>, private val drifting: Boolean) {
   }
 }
 
-/** Lines sent on together, never split across batches; a [whole] one is a batch of its own. */
+/** Lines sent on together, never split across batches; a [whole] one ends its batch at once. */
 private class Run(val lines: List<LogLine>, val whole: Boolean)
 
 /** How long to wait before the [attempt]th opening of a broken stream: 1 s, then twice as long each time. */
@@ -418,7 +418,10 @@ class LiveTail(
                 _settled.value = true
                 attempt = 0
                 // Opened again before any line was shown (the screen left during the first read): no reconnect to tell.
-                if (reopening && !resume.opening) cameBack(source, caughtUp) else set(source, TailState.Live)
+                if (reopening && !resume.opening) cameBack(source, caughtUp) else {
+                  set(source, TailState.Live)
+                  settleReconnect()
+                }
                 reopening = false
               }
               val read = replay
@@ -547,7 +550,7 @@ class LiveTail(
 
   /**
    * Sends [lines] of [source] on to the batch in one run, after the markers [before], and keeps
-   * them as the last ones [source] sent. A [whole] run is a batch by itself, shown at once.
+   * them as the last ones [source] sent. A [whole] run ends its batch at once.
    */
   private suspend fun send(incoming: Channel<Run>, source: String, lines: List<LogLine>, before: List<LogLine> = emptyList(), whole: Boolean = false) {
     val last = sent.getOrPut(source) { ArrayDeque() }
