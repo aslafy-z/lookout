@@ -2,6 +2,8 @@ package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.store.StoredCluster
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NowRefreshTest {
   private val lab = StoredCluster("f1", "lab", "https://10.0.0.1:6443", null)
   private val prod = StoredCluster("f2", "prod", "https://10.0.0.2:6443", null)
@@ -55,5 +58,32 @@ class NowRefreshTest {
     run.join()
     assertEquals(emptySet<String>(), reading.value)
     assertEquals(listOf(emptySet<String>()), drawn)
+  }
+
+  @Test
+  fun aRunStoppedBeforeItsReadsStartLeavesNoClusterMarked() = runTest {
+    val reading = MutableStateFlow(emptySet<String>())
+    // Runs up to its first suspension, the reads launched but not started, then is stopped.
+    val run = launch(start = CoroutineStart.UNDISPATCHED) { NowRefresh.readEach(listOf(lab, prod), reading, { delay(60_000); null }, { _, _ -> }) {} }
+    run.cancel()
+    run.join()
+    assertEquals(emptySet<String>(), reading.value)
+  }
+
+  @Test
+  fun aClusterAnotherRunIsReadingIsLeftToIt() = runTest {
+    val reading = MutableStateFlow(emptySet<String>())
+    val read = mutableListOf<String>()
+    val first = launch { NowRefresh.readEach(listOf(lab), reading, { read += it.key; delay(60_000); null }, { _, _ -> }) {} }
+    advanceTimeBy(1_000)
+    val second = launch { NowRefresh.readEach(listOf(lab, prod), reading, { read += it.key; delay(500); null }, { _, _ -> }) {} }
+    advanceTimeBy(1_000)
+    second.join()
+    // The second run's end leaves the first run's cluster marked.
+    assertEquals(listOf(lab.key, prod.key), read)
+    assertEquals(setOf(lab.key), reading.value)
+    advanceUntilIdle()
+    first.join()
+    assertEquals(emptySet<String>(), reading.value)
   }
 }
