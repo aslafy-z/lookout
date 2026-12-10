@@ -75,9 +75,11 @@ The grammar, in the order a screen is checked against it:
    gray ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
-   setting (auto-sync) has no glyph. Green is kept for one thing: what a
-   write answered (the notice above the action bar, the result in a
-   sheet).
+   setting (auto-sync) has no glyph. A broken pill is gray too, its words
+   in the first text color: only its red diamond marks it broken. An
+   amber pill keeps its fill until the pills are looked at again as one.
+   Green is kept for one thing: what a write answered (the notice above
+   the action bar, the result in a sheet).
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
@@ -118,7 +120,7 @@ The grammar, in the order a screen is checked against it:
    be read for the way or the credentials, only that place says it, and
    the other sections keep what they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip in a row. A
+   what Now puts first and for a banner; never for a chip or a pill. A
    notice takes a wash of its tone instead (`NoticeColors`): a quarter of
    the strength of a status fill, under words in the neutral text colors,
    so it says the status without being the loudest thing on the page. A
@@ -1128,7 +1130,10 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
   pauses a log: Pause, or a scroll away from the newest line. A stream that
   breaks, a reconnect or new lines never do. Paused, the streams stay open and
-  their lines wait, shown when the log is followed again.
+  their lines wait, shown when the log is followed again. A log paused by a
+  scroll follows again once a scroll comes back to rest on the newest line (on
+  a log the filters leave too short to scroll, any drag); one paused with
+  Pause waits for Follow.
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
