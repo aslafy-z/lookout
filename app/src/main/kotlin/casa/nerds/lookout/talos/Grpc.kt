@@ -63,7 +63,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
   /** The messages [call] answers with, each as it arrives; cancelling the collection cancels the call. */
   private fun received(method: String, call: Call): Flow<ByteArray> = callbackFlow {
-    launch(Dispatchers.IO) {
+    launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
@@ -137,6 +137,13 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   }
 
   companion object {
+    /**
+     * Where an open stream blocks on its next message, one thread each for as long as it is open:
+     * a view of Dispatchers.IO beyond its 64 threads, so the streams of machines that never answer
+     * hold none of the threads every read of every cluster needs.
+     */
+    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
     internal val GRPC = "application/grpc".toMediaType()
 
     /** How often a stream's connection is pinged: one that does not answer fails within twice this. Over apid's 5 min minimum. */
