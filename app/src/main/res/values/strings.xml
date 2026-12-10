@@ -742,10 +742,6 @@
     <string name="tail_pod_failed">%1$s failed</string>
     <string name="tail_pod_ended">%1$s ended</string>
     <string name="tail_pod_deleted_short">%1$s deleted</string>
-    <plurals name="logs_errors_only">
-        <item quantity="one">Errors only · %1$d</item>
-        <item quantity="other">Errors only · %1$d</item>
-    </plurals>
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
     <string name="logs_structured">Structured</string>
@@ -758,7 +754,6 @@
     <string name="logs_save">Save to…</string>
     <string name="logs_saved">Log saved</string>
     <string name="logs_export_failed">Could not write the log: %1$s</string>
-    <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
     <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
@@ -777,10 +772,7 @@
     <string name="logs_follow">Follow</string>
     <string name="logs_following_streams">Following %1$d of %2$d pods, failing and newest first, %3$d containers at most. Tap another pod to follow it.</string>
     <string name="logs_all_containers">All containers</string>
-    <string name="logs_about_all_containers">all containers</string>
     <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
-    <string name="logs_history">History</string>
-    <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
     <string name="logs_history_reading">Asking %1$s for the last %2$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
@@ -795,6 +787,39 @@
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>
     <string name="logs_gone_workload">No pod of it runs now: these are the lines %1$s kept.</string>
     <string name="logs_pause">Pause</string>
+    <string name="logs_filter_short">Filter</string>
+    <string name="logs_copy">Copy the lines shown</string>
+    <string name="logs_time">Live, previous run or history</string>
+    <string name="logs_live">Live</string>
+    <string name="logs_history_window">Last %1$s</string>
+    <string name="logs_previous_of">Previous run · %1$s</string>
+    <string name="logs_history_of">History from %1$s</string>
+    <string name="logs_choice_selected">Selected</string>
+    <plurals name="logs_errors_described">
+        <item quantity="one">Errors only, %1$d line</item>
+        <item quantity="other">Errors only, %1$d lines</item>
+    </plurals>
+    <plurals name="logs_errors_count">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
+    <string name="logs_pods_followed">%1$d of %2$d pods</string>
+    <plurals name="logs_pods_count">
+        <item quantity="one">%1$d pod</item>
+        <item quantity="other">%1$d pods</item>
+    </plurals>
+    <string name="logs_pods_title">Pods</string>
+    <plurals name="logs_pods_all">
+        <item quantity="one">All %1$d pod</item>
+        <item quantity="other">All %1$d pods</item>
+    </plurals>
+    <plurals name="logs_pods_all_followed">
+        <item quantity="one">The %1$d followed pod</item>
+        <item quantity="other">All %1$d followed pods</item>
+    </plurals>
+    <string name="logs_pods_not_followed">Not followed</string>
+    <string name="logs_about_history">history from %1$s, last %2$s</string>
+    <string name="logs_about_previous">previous run</string>
 
     <string name="search_placeholder">Name, kind: or ns:</string>
     <string name="search_indexing">Indexing the objects of %1$s…</string>

@@ -1,16 +1,13 @@
 package casa.nerds.lookout.ui.logs
 
-import casa.nerds.lookout.ui.components.Health
-import casa.nerds.lookout.ui.components.HealthGlyph
 import kotlinx.coroutines.delay
 import java.time.Instant
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -19,14 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,9 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,43 +37,13 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DockActions
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.LocalPageReads
-import casa.nerds.lookout.integrations.MetricWindow
-import casa.nerds.lookout.kube.ContainerRole
-import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
-import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.clusterFixes
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-
-/** The last part of a pod name (`jclkh`, or the ordinal of a StatefulSet pod), which tells replicas apart. */
-private fun shortPod(pod: String) = pod.substringAfterLast('-')
-
-/** The word a container chip carries after its name when it is not a regular container. */
-private fun roleLabel(role: ContainerRole): Int? =
-  when (role) {
-    ContainerRole.REGULAR -> null
-    ContainerRole.SIDECAR -> R.string.container_sidecar
-    ContainerRole.INIT -> R.string.container_init
-    ContainerRole.DEBUG -> R.string.container_debug
-  }
-
-@Composable
-private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
-
-/** The mark a chip leads with: a glyph for a source whose streams are down, else its color. */
-@Composable
-private fun SourceMark(state: TailState?, color: Color) {
-  when (state) {
-    is TailState.Failed -> HealthGlyph(Health.WARN)
-    // A container that ended well (a Job's run) is no failure: it keeps its color.
-    is TailState.Ended -> if (endedWell(state.end)) Box(Modifier.size(8.dp).background(color, CircleShape)) else HealthGlyph(Health.FAIL)
-    else -> Box(Modifier.size(8.dp).background(color, CircleShape))
-  }
-}
 
 @Composable
 fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? = null) {
@@ -110,14 +69,21 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   }
   val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
 
-  val docked = LocalDock.current?.expanded == false
+  val place = logPlace()
+  val docked = place == LogPlace.DOCK
   val pods = if (state.history) state.shownPods else state.allPods
   val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
-  val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
-  val reading = if (state.all && state.allContainers.size > 1) stringResource(R.string.logs_about_all_containers) else state.container
-  val about = listOfNotNull(what, key.namespace, reading, from).joinToString(" · ")
-  // More pods than are followed: which ones are, why, and how to read another.
-  val some =
+  val run =
+    when {
+      state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, state.window.label) }
+      state.previous -> stringResource(R.string.logs_about_previous)
+      else -> null
+    }
+  // What is read has its own place, the selector: the line under the name says what the page is, and which run.
+  val single = state.containers.singleOrNull()?.name ?: state.container.takeIf { state.containers.size <= 1 }
+  val about = listOfNotNull(what, key.namespace, single, run).joinToString(" · ")
+  // More pods than are followed: which ones are, why, and how to read another, in the list of pods.
+  val capped =
     when {
       state.history || state.allPods.size <= state.pods.size -> null
       state.streamCapped -> stringResource(R.string.logs_following_streams, state.pods.size, state.allPods.size, PodLogs.MAX_STREAMS)
@@ -125,53 +91,63 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     }
   // Why there is no live log to go back to.
   val gone = if (state.gone) stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()) else null
+  val shownPods = state.shownPods
+  val selector = logSelector(place, pods = pods.size, containers = state.containers.size)
+  val picks =
+    LogPicks(
+      shown = shownPods,
+      all = pods,
+      only = state.onlyPod,
+      history = state.history,
+      capped = capped,
+      containers = state.containers,
+      allContainers = state.allContainers,
+      choice = state.containerChoice,
+      read = state.read.toSet(),
+      podLog = !tagged(key),
+      states = tailStates,
+      onPod = viewModel::onlyPod,
+      onReadPod = viewModel::readPod,
+      onContainer = viewModel::showContainer,
+    )
+  val picker = @Composable { m: Modifier -> SourcePicker(selector, picks, m) }
+  // Only a container that restarted has a previous run to read.
+  val ranBefore = state.read.filter { it in state.restarted }
+  val time =
+    LogTime(
+      now = if (state.history) LogRun.HISTORY else if (state.previous) LogRun.PREVIOUS else LogRun.LIVE,
+      window = state.window,
+      previous = ranBefore.takeIf { it.isNotEmpty() }?.joinToString(", "),
+      store = state.store,
+      // What is gone has no live log to go back to: its history is the screen, not a choice.
+      live = !state.gone,
+      onLive = { viewModel.readRun(LogRun.LIVE) },
+      onPrevious = { viewModel.readRun(LogRun.PREVIOUS) },
+      onHistory = { w -> viewModel.readRun(LogRun.HISTORY, w) },
+    )
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    // In the dock the name, the controls and the filter share one header row, which the dock is dragged by.
+    // In the dock the name shares the dock's one header row with the controls.
     if (!docked) {
-      Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        PageBack(onBack)
-        Column(Modifier.weight(1f)) {
-          Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
-          Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          some?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          gone?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
+      BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The selector takes up to most of the row: the name is cut in its middle before a container chip turns into a menu.
+        val pickerMax = maxWidth * PANE_PICKER_SHARE
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          PageBack(onBack)
+          Column(Modifier.weight(1f)) {
+            Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+            Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            gone?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
+          }
+          // In a pane reach does not count and the title row has the room: the selector ends it.
+          if (place == LogPlace.PANE) picker(Modifier.widthIn(max = pickerMax))
+          DockActions()
         }
-        DockActions()
       }
     }
-    val shownPods = state.shownPods
     val window = state.window.label
     // A pod's lines are told apart by container, a workload's by pod: the color follows what varies most.
     val byPod = shownPods.size > 1 && state.onlyPod == null
     val byContainer = state.byContainer && state.onlyContainer == null
-    val allChip: @Composable () -> Unit = { FilterChip(selected = state.all, onClick = { viewModel.setAll(!state.all) }, label = { Text(stringResource(R.string.logs_all_containers)) }) }
-    val containerChip: @Composable (LogContainer) -> Unit = { c ->
-      val read = state.all && c.name in state.allContainers
-      FilterChip(
-        selected = if (state.all) c.name == state.onlyContainer else c.name == state.container,
-        onClick = { viewModel.pickContainer(c.name) },
-        // In a pod's log, read with the others: its color, or a glyph when its stream is down. A workload's log colors its pods, not its containers.
-        leadingIcon =
-          if (!read || tagged(key)) null
-          else {
-            { SourceMark(state.pods.singleOrNull()?.let { pod -> tailStates[LogStream(pod, c.name).key] }, podColor(state.containers.indexOf(c))) }
-          },
-        label = {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(c.name, fontFamily = Mono)
-            roleLabel(c.role)?.let { Text(stringResource(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          }
-        },
-      )
-    }
-    // Containers get their own line: which ones are read matters more than the other filters. In the dock they lead the chips.
-    val severalContainers = state.allContainers.size > 1
-    if (state.containers.size > 1 && !docked) {
-      LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        if (severalContainers) item(key = "c-all") { allChip() }
-        items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
-      }
-    }
     val tailFixes = clusterFixes(navigate, viewModel::reconnect)
     LogPane(
       lines = state.fromPod,
@@ -202,6 +178,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       onPause = viewModel::toggleFollow,
       arrival = viewModel.arrival,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, fixes = tailFixes, podName = { source -> streamName(source, tagged(key), state.byContainer) }, containers = state.byContainer) } },
+      selector = if (selector.shown && place != LogPlace.PANE) picker else null,
+      time = time,
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
@@ -228,47 +206,14 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       head =
         if (!docked) null
         else {
-          { DockTitle(key.name, listOfNotNull(gone ?: about, some).joinToString(" · "), subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
+          { DockTitle(key.name, gone ?: about, subtitleColor = if (gone != null) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant) }
         },
-      chips = {
-        if (docked && state.containers.size > 1) {
-          if (severalContainers) item(key = "c-all") { allChip() }
-          items(state.containers, key = { "c-${it.name}" }) { containerChip(it) }
-        }
-        // What is gone has no live log to go back to: its history is the screen, not a choice.
-        if (state.store != null && !state.gone) {
-          item(key = "history") { FilterChip(selected = state.history, onClick = { viewModel.setHistory(!state.history) }, label = { Text(stringResource(R.string.logs_history)) }) }
-        }
-        if (state.history) {
-          items(MetricWindow.entries, key = { "window-$it" }) { w -> FilterChip(selected = w == state.window, onClick = { viewModel.setWindow(w) }, label = { Text(w.label) }) }
-        } else {
-          // Only a container that restarted has a previous run to read.
-          val hasPrevious = state.read.any { it in state.restarted }
-          item(key = "previous") {
-            FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
-          }
-        }
-        if (shownPods.size > 1) {
-          items(shownPods, key = { "pod-$it" }) { pod ->
-            FilterChip(
-              selected = state.onlyPod == pod,
-              onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
-              // A pod whose streams are down says so on its chip, not over the lines of the others.
-              leadingIcon = { SourceMark(podState(tailStates, pod), podColor(shownPods.indexOf(pod))) },
-              label = { Text(shortPod(pod), fontFamily = Mono) },
-            )
-          }
-        }
-        // The pods not followed, after those that are, without a color: a tap follows one.
-        if (!state.history) {
-          items(state.allPods.filter { it !in state.pods }, key = { "other-$it" }) { pod ->
-            FilterChip(selected = false, onClick = { viewModel.readPod(pod) }, label = { Text(shortPod(pod), fontFamily = Mono) })
-          }
-        }
-      },
     )
   }
 }
+
+/** The share of a pane's title row the selector may take: the name keeps the rest. */
+private const val PANE_PICKER_SHARE = 0.6f
 
 /** A workload's log tags its lines with their pod; a pod's log is its own. */
 private fun tagged(key: LogsKey) = key.kind != "Pod"

@@ -785,12 +785,16 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
-  start (Follow floats over the lines), times on the phone's clock (a kernel
-  message of another day carries its date, the buffer going back to the
-  boot), one chip row
-  (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy and the menu (Share…, Save to…, Colors from the log, Wrap long
-  lines). Long lines wrap; with Wrap long lines off, for every log, each
+  start, times on the phone's clock (a kernel message of another day
+  carries its date, the buffer going back to the boot). On a phone every
+  control is in one bar at the foot of the screen, over the keyboard when
+  it is open: the pods and containers to read, then the filter, the errors
+  chip (its count; a tap shows the error lines alone), the clock (live,
+  previous run, or the store's history over 1 h to 7 d, with a dot when a
+  container ran before), the Log options menu (Copy the lines shown,
+  Share…, Save to…, Colors from the log, Wrap long lines, Structured) and
+  Pause. In a pane of a large screen the pods and containers end the title
+  row; in the dock everything shares its header row. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
   time and tag that stay while there is room, and a tap shows a long
   line whole. Copy, Share and
@@ -825,17 +829,20 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   by its label selector (a ReplicaSet's by its own pods, a Job's finished
   pods included), and at most 20 of them are read and followed, the
   failing ones first, then those that restarted or are not ready, the
-  newest first within each; a line under the title says "Following 20 of
-  N pods", and the chip of a pod not followed swaps it in for the last
-  one and shows it alone. A CronJob's Logs opens its latest Job's.
-  Containers: every container of the pod has a chip, init containers,
+  newest first within each; the pods chip says "15 of 24 pods" and opens
+  the list of pods, each with its mark, then the pods not followed and why:
+  a tap on one shows it alone, a tap on one not followed swaps it in for the
+  last one and shows it alone. A CronJob's Logs opens its latest Job's.
+  Containers: every container of the pod is a choice, init containers,
   sidecars and debug containers included, each marked by what it is (init,
-  sidecar, debug). With several, an **All containers** chip leads them:
+  sidecar, debug): a chip each while they fit the row, else one chip that
+  opens a short menu of them (always on a phone for a workload, whose row
+  holds the pods chip). With several, **All containers** leads them:
   every container streams at once, each on its own stream, interleaved by
   time, and each line is tagged with its container (and its pod in a
   workload's log, `jclkh/app`), colored by container in a pod's log and by
-  pod in a workload's. The container chips then filter, as pod chips do: a
-  tap shows one container's lines, a second tap all of them again. All
+  pod in a workload's. Picking one container then shows its lines alone,
+  and All containers all of them again. All
   containers reads the regular containers, the sidecars and the init
   containers that had run when the log was read (one that ended well is
   read, not followed: it has no more to write); debug containers stay out
@@ -849,9 +856,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   which `kubectl logs` reads and a service mesh such as Istio sets, so a
   proxy's access log does not bury the application's. At most 30 streams
   are followed, a stream being one container of one pod: 24 pods of 2
-  containers follow 15 pods, and the line under the title says so
-  ("Following 15 of 24 pods, failing and newest first, 30 containers at
-  most"). Previous run reads the run before of every container read that
+  containers follow 15 pods, and the list of pods says so ("Following 15
+  of 24 pods, failing and newest first, 30 containers at most"). Previous run reads the run before of every container read that
   restarted (the previous run of an init container reads like any other),
   History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
   as above. Logs on a failing pod or workload of Now, and on the page of a

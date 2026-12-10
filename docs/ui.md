@@ -421,12 +421,13 @@ of the panes, the dock is its strip; a filter typed in the dock itself
 keeps it open.
 
 **The dock** holds one log. Another log replaces it. Its page has no header
-of its own: one row holds what it reads, Follow, and three controls: the whole window,
-one line, Close; under 1100 dp of width the chips, the filter, Copy and the
-menu are a second row, from 1100 dp the same row. That header row is the
+of its own: one row holds what it reads, Pause, and three controls: the whole window,
+one line, Close; under 840 dp of width the pods and containers and the
+tools of the log's bar (the filter, the errors chip, the clock, the menu)
+are a second row, from 840 dp the same row ("The log's bar"). That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
-under the last line: Follow is in the header, not over the lines. Over an
+under the last line: Pause is in the header, not over the lines. Over an
 open dock Now's list leaves its tiles out, so its items keep the height;
 they come back with the strip or once the dock closes. The
 panes above a dock leave the navigation bar to it, which keeps its last
@@ -546,9 +547,9 @@ its room once the cluster answers and fades out, so the list does not move
 up either. An Overview, a machine's too, has two columns from 600 dp of pane and
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
 keeps the first, the sections share the others in order, and each column
-scrolls by itself; the columns start level. A log puts its chips and its
-filter on one line from 840 dp, and a log shorter than its pane starts at
-its top.
+scrolls by itself; the columns start level. A log in a pane ends its
+title row with its pods and containers and keeps its tools at its foot
+("The log's bar"), and a log shorter than its pane starts at its top.
 
 **Sheets** are 560 dp wide at most and open over the pane that asked
 (`Sheet`, `ui/components/Sheet.kt`); in a window without room for two
@@ -1122,13 +1123,14 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   exited with code 0 (a Job's run) has no glyph: it ended as expected.
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
   down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
-  stream failed or ended in error has a glyph on its chip in place of its
-  color.
+  stream failed or ended in error has a glyph in place of its color on
+  its row of the list of pods, and the pods chip carries the glyph of the
+  worst.
 - **Several containers**: with All containers, each container of each pod
   is a stream of its own, reconnected and resumed apart, and the row counts
-  them: "5 of 6 containers live · jclkh/app reconnecting". A pod's chip
-  takes the glyph when one of its streams failed or all of them ended; in a
-  pod's log, a container's chip does.
+  them: "5 of 6 containers live · jclkh/app reconnecting". A pod takes the
+  glyph when one of its streams failed or all of them ended; in a pod's
+  log, a container's chip does.
 - **No line yet**: a live log that is open and holds no line at all shows
   only this row, "Live · no lines yet", in place of its skeleton. The row
   never says so over lines.
@@ -1202,6 +1204,60 @@ the end of every line behind a tap; the scroll keeps all of it in reach
 and the tap is for the one line that matters. The setting is in the menu,
 not the chip row, which holds what filters the lines, nor Settings, far
 from the line that makes a person want it.
+
+### The log's bar
+
+A log is read on call, often with one hand, by the newest line, which is
+at the bottom. So its controls are one set, a selector of what is read and
+a row of tools, placed by the window (`LogPlace`, `ui/logs/LogBar.kt`):
+
+- **Phone**: everything in one bar at the foot (`LogBarFrame`), the
+  selector row over the tools row, over the gesture bar and over the
+  keyboard when it is open. The title row holds the name and one line of
+  what the page is (kind, pods, namespace, the run read), nothing to tap but
+  Back. Nothing floats over the lines.
+- **Pane** of a large screen: the selector ends the title row, where there
+  is room and reach does not count; the tools stay in the bar at the foot.
+- **Dock**: its header row, which it is dragged by, holds the name, the
+  selector, the tools and Pause from 840 dp; narrower, the selector and the
+  tools are a second row under it. The dock is at the foot already.
+
+The bar reads as one designed set, laid out as the page's action bar
+(`ActionBar`): a hairline over it, the 16 dp gutter, 8 dp around and
+between its rows and between two controls, and every control 48 dp high,
+the action bar's buttons and a tap target, at any font scale (the filter
+keeps one line, centred). One family per role, each the same shape, the
+corners of a control:
+
+| Control | Component | Role, and why |
+|---|---|---|
+| Pods: "6 pods", "15 of 24 pods", or the pod shown alone | `BarChip` with a chevron, opens the list of pods (`PodsSheet`, `ui/logs/LogSelector.kt`) | A choice of what is read. Pods are many and their names end in a hash: a list with full names and marks, not a chip each. Filled once one pod is shown alone; the mark of the worst pod leads it |
+| Containers | A `BarChip` each while they fit the row, else one `BarChip` with a chevron that opens a short menu of them; on a phone a workload's row always has the menu | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
+| Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
+| Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room); a check once on | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 lines" with its state |
+| Clock | `ClockButton`: live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices. A dot in the accent when a container ran before. At a font scale of 1.5 and more its choices lead the menu and the dot moves to the menu |
+| Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured) | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip |
+| Pause, Follow | `BarButton` | Acts on the log |
+
+- **Chips** (`BarChip`) choose or narrow what the lines are: outlined while
+  they narrow nothing, filled once they do. **Square buttons**
+  (`BarButton`) open a menu or act: the tonal square of the action bar's
+  menu, an icon with its name for a screen reader. **The field** is the one
+  input.
+- **One loud control.** A square button fills with the accent while the
+  log is not live, as the way back: Follow once paused, the clock on a
+  previous run or a history (the menu, when the clock is in it). The rest
+  of the bar is quiet, so at rest it shows no hue but the tonal squares.
+- **Nothing to pick, nothing shown**: a pod of one container and a Talos
+  log have no selector row, and a log with no other run and no store has no
+  clock.
+
+Rules this breaks, and why: the errors chip and the containers are chips
+under the lines they filter, not above them ("Filters and choices stay with
+the content they change" still holds: the bar touches the newest line);
+Copy is a menu item, not a button next to what it copies ("Where actions
+go", row controls); the selector chips are 48 dp high where Material's are
+32 dp, so every control of a row is one height.
 
 ### Tabs
 
@@ -1348,9 +1404,11 @@ What stays out of the bar:
   on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
-  every copy button, which sits next to what it copies (the log view's
-  menu, with Share…, Save to…, Colors from the log and Wrap long lines,
-  sits next to its Copy).
+  every copy button, which sits next to what it copies. The log is the
+  exception: Copy the lines shown is the first item of its Log options
+  menu, with Share… and Save to…, two taps away, as the bar keeps its
+  width for the filter ("The log's bar"); a long press on the lines still
+  selects and copies a part of them.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its

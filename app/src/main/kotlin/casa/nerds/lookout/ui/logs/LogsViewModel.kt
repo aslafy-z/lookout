@@ -353,6 +353,25 @@ internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
 /** A previous run is read only of a container that ran before: otherwise back to the live log, followed. */
 internal fun LogsUiState.runChecked(): LogsUiState = if (!previous || read.any { it in restarted }) this else copy(previous = false, follow = true)
 
+/** What the containers picker shows as picked: a container's name, or null for All containers. */
+val LogsUiState.containerChoice: String?
+  get() = if (all) onlyContainer else container
+
+/**
+ * [choice] picked among the containers, null for All containers: reading them all, one of them
+ * is shown alone and the others stay read (a history reads the one shown again); a container All containers leaves out (a debug one),
+ * or any while one is read alone, is read instead. With the state, whether the streams are read
+ * again.
+ */
+internal fun LogsUiState.choose(choice: String?): Pair<LogsUiState, Boolean> =
+  when {
+    choice == null && all -> copy(onlyContainer = null) to false
+    choice == null -> copy(all = true, onlyContainer = null).runChecked() to true
+    // A history asks the store for any container, gone ones included.
+    all && (choice in allContainers || history) -> copy(onlyContainer = choice) to false
+    else -> copy(all = false, container = choice, onlyContainer = null).runChecked() to true
+  }
+
 /**
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
  * [status], running: the stream ended with a container that exited (this one is its restart), or
@@ -462,9 +481,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** The streams whose container had not started at the load: the container's start replaces the pod's once it runs. */
   private val waiting = HashSet<String>()
 
-  /** The container a log reads alone when All containers is turned off and none was picked: the one the pods name, else the first. */
-  private var single: String? = null
-
   /** Each pod as last read. */
   private val lastRead = HashMap<String, KubePod>()
 
@@ -517,7 +533,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         pods.forEach { lastRead[it.metadata.name] = it }
         val containers = PodLogs.containers(pods)
         val opening = PodLogs.opening(pods, key.container)
-        single = PodLogs.named(pods) ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
         // A run before the current one is read only where there was one.
         _state.update {
@@ -555,27 +570,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** Whether [ref] is [pod]'s controller itself: a ReplicaSet of a Deployment, which [KubePod.workload] names instead. */
   private fun ownedBy(pod: KubePod, ref: WorkloadRef): Boolean = pod.metadata.ownerReferences.any { it.controller == true && it.kind == ref.kind && it.name == ref.name }
 
-  /**
-   * A container chip tapped. Reading every container, one that is read shows its lines alone, or
-   * all of them again; one All containers leaves out (a debug container) is read alone. Reading
-   * one container, the one tapped is read instead.
-   */
-  fun pickContainer(name: String) {
+  /** [choice] picked among the containers, null for All containers ([choose]). */
+  fun showContainer(choice: String?) {
     val s = _state.value
-    if (s.all && (name in s.allContainers || s.history)) {
-      _state.update { it.copy(onlyContainer = name.takeIf { n -> n != it.onlyContainer }) }
-      // A history asks the store for the container shown.
-      if (s.history) loadHistory(asked = true)
-      return
-    }
-    _state.update { it.copy(all = false, container = name, onlyContainer = null).runChecked() }
-    if (s.history) loadHistory(asked = true) else reload(asked = true)
-  }
-
-  /** Reads every container, or the one shown alone (else the one the pods name, else the first) when [all] is off. */
-  fun setAll(all: Boolean) {
-    _state.update { (if (all) it.copy(all = true, onlyContainer = null) else it.copy(all = false, container = it.onlyContainer ?: it.container ?: single ?: it.allContainers.firstOrNull(), onlyContainer = null)).runChecked() }
-    if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
+    val (next, read) = s.choose(choice)
+    _state.value = next
+    // A history asks the store for the container shown.
+    if (s.history) loadHistory(asked = true) else if (read) reload(asked = true)
   }
 
   /** Shows what the log store kept, or goes back to the live log, followed; [asked] as for [loadHistory]. */
@@ -595,6 +596,23 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   fun setWindow(window: MetricWindow) {
     _state.update { it.copy(window = window) }
     loadHistory(asked = true)
+  }
+
+  /** The clock's choice: the live log, followed; the previous run; or what the store kept over [window]. */
+  fun readRun(run: LogRun, window: MetricWindow = _state.value.window) {
+    val s = _state.value
+    when (run) {
+      LogRun.LIVE -> if (s.history) setHistory(false) else if (s.previous) setPrevious(false)
+      LogRun.PREVIOUS ->
+        if (s.history) {
+          _state.update { it.copy(history = false, previous = true, follow = false, onlyPod = null, lines = emptyList(), held = emptyList()) }
+          reload(asked = true)
+        } else if (!s.previous) setPrevious(true)
+      LogRun.HISTORY -> if (s.history) setWindow(window) else {
+        _state.update { it.copy(window = window) }
+        setHistory(true)
+      }
+    }
   }
 
   /**
