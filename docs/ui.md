@@ -119,11 +119,11 @@ The grammar, in the order a screen is checked against it:
    they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
    what Now puts first and for a banner; never for a chip in a row. A
-   condition of an Argo CD app is a notice like every other problem
-   (`ArgoConditions`), red for an error and amber for a warning. A notice takes a wash of
-   its tone instead (`NoticeColors`): a quarter of the strength of a status
-   fill, under words in the neutral text colors, so it says the status
-   without being the loudest thing on the page.
+   notice takes a wash of its tone instead (`NoticeColors`): a quarter of
+   the strength of a status fill, under words in the neutral text colors,
+   so it says the status without being the loudest thing on the page. A
+   condition of an Argo CD app is such a notice, like every other problem
+   (`ArgoConditions`): red for an error, amber for a warning.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
