@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -89,7 +90,8 @@ val Entry.tap: RowTap
  * the headline when the page tells it (amber: it answers but asks for a look); without it a
  * problem marks the headline broken. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
- * there is no entry. [limits] are the caps of the object against what it uses (a Karpenter
+ * there is no entry; [failed] is told there instead when what the entries are read from could
+ * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a Karpenter
  * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
  * the page's details leave the phase out.
  */
@@ -107,6 +109,7 @@ data class KindPage(
   val health: PageHealth? = null,
   val search: String? = null,
   val empty: Txt? = null,
+  val failed: ReadFailure? = null,
   val limits: List<QuotaUse> = emptyList(),
   val phaseTold: Boolean = false,
 )

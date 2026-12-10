@@ -238,7 +238,7 @@ class UnknownFieldsTest {
       Triple("calico-global", NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy"),
     ).forEach { (file, group, kind) ->
       items(file).forEach { obj ->
-        val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
+        val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, Result.success(pods), namespaces) }
         assertEquals("$kind ${obj["metadata"]}", page(obj), page(extended(obj)))
       }
     }

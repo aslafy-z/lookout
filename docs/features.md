@@ -662,7 +662,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   an incoming rule shows the number it stands for on the selected pods
   (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
   show under their line, and a peer that picks pods lists the first three it
-  matches, or opens the pod when it matches one. Calico selectors are read
+  matches, or opens the pod when it matches one. When the pods cannot be
+  read, the list of pods says so where its pods would be and the tile of
+  selected pods is left out:
+  credentials that may not list them get the gray notice with See access
+  that other pages give their pods, any other failure the failed read with
+  Retry where asking again may help; the rules then name no pod they match
+  and no number for a named port. Calico selectors are read
   in their common forms (`==`, `!=`, `has()`, `in {}`, `all()`, joined by
   `&&`); any other expression is shown as written and matches no pod on the
   page. A policy is read in the version listed above even when the cluster

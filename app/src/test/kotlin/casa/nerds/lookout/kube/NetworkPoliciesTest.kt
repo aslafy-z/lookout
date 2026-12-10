@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailedException
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -8,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,7 +33,7 @@ class NetworkPoliciesTest {
 
   private fun policy(file: String, group: String, kind: String, name: String) = NetworkPolicies.read(group, kind, obj(file, name))!!
 
-  private fun page(p: Policy) = NetworkPolicyPages.page(p, pods, namespaces).en()
+  private fun page(p: Policy) = NetworkPolicyPages.page(p, Result.success(pods), namespaces).en()
 
   private fun k8s(name: String) = policy("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy", name)
 
@@ -175,10 +179,22 @@ class NetworkPoliciesTest {
   }
 
   @Test
-  fun podsThatCannotBeReadAreSaidSo() {
-    val page = NetworkPolicyPages.page(k8s("api"), null, namespaces).en()
-    assertEquals("The pods could not be read.", page.empty)
-    assertTrue(page.stats.none { it.label == "pods selected" })
+  fun podsThatCannotBeReadAreAFailedReadNotAnEmptyList() {
+    val refused = KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in the namespace \"shop\"")
+    val page = NetworkPolicyPages.page(k8s("api"), Result.failure(refused), namespaces)
+    // Told as the read that failed, never as a list that holds no pod; refused, in the words other pages give their pods (it reaches other namespaces: the pods of the cluster are read).
+    assertEquals(FailureKind.FORBIDDEN, page.failed?.kind)
+    assertEquals("These credentials may not list the pods of the cluster.", page.failed?.sentence?.en())
+    assertNull(page.empty)
+    assertTrue(page.en().stats.none { it.label == "pods selected" })
+    // A policy that looks at its namespace alone read the pods of that namespace.
+    val own = all.first { it.namespace != null && !NetworkPolicyPages.needsAllPods(it) }
+    assertEquals("These credentials may not list the pods in ${own.namespace}.", NetworkPolicyPages.page(own, Result.failure(refused), namespaces).failed?.sentence?.en())
+    // A failure the view model already put in its kind is kept as it is.
+    val timedOut = ReadFailure.of(java.net.SocketTimeoutException("timeout"))
+    assertSame(timedOut, NetworkPolicyPages.page(k8s("api"), Result.failure(ReadFailedException(timedOut)), namespaces).failed)
+    // Read, a list with no pod is empty.
+    assertNull(NetworkPolicyPages.page(k8s("api"), Result.success(emptyList()), namespaces).failed)
   }
 
   private val all by lazy {

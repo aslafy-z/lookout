@@ -2169,6 +2169,7 @@
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
     <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
     <string name="claim_use_failed">Not read: %1$s</string>
+    <string name="entries_not_read">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
@@ -3311,7 +3312,7 @@
     <string name="netpol_no_incoming_rule">No rule: all incoming traffic is denied.</string>
     <string name="netpol_no_outgoing_rule">No rule: all outgoing traffic is denied.</string>
     <string name="netpol_selects_no_pod">No pod matches its selector.</string>
-    <string name="netpol_pods_unreadable">The pods could not be read.</string>
+    <string name="netpol_pods_not_allowed_cluster">These credentials may not list the pods of the cluster.</string>
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
     <string name="netpol_pod_open">Not restricted</string>

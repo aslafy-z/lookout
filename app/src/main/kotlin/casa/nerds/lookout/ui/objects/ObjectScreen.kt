@@ -142,6 +142,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
@@ -385,6 +386,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
               projectApps = projectApps,
+              onRetry = viewModel::pull,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
@@ -520,6 +522,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
  * What only this object's kind shows at the top of its Overview, above the sections every page
  * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
  * AppProject ([projectApps] once read), its containers, its pods, the endpoints of a Service.
+ * [onRetry] reads the page again, for a list whose read failed.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
@@ -532,6 +535,7 @@ private fun LazyListScope.kindOverview(
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
   projectApps: List<ArgoApp>?,
+  onRetry: () -> Unit,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -575,6 +579,15 @@ private fun LazyListScope.kindOverview(
       // A namespace lists every kind it holds: Search lists the objects themselves.
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
+    } else if (page.failed != null) {
+      // What the list is read from could not be read: a failed read of the section, never an empty list. Credentials
+      // that may not read it are a gray fact with See access, as the pods of other pages tell it.
+      val failed = page.failed
+      page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
+      item(key = "entries-failed") {
+        if (failed.kind == FailureKind.FORBIDDEN) NoticeView(failed.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null))
+        else ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry)
+      }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }

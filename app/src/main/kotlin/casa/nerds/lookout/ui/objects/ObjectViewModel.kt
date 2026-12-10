@@ -986,14 +986,25 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /**
    * The page of a network policy, with the pods it picks and reaches: those of its namespace, or
    * of the whole cluster when it looks past it, and the labels of namespaces when it picks them.
-   * Pods that cannot be read leave its lists of pods empty, which the page says.
+   * Pods that cannot be read are a failed read the page tells in place of its list of pods.
    */
   private suspend fun policyPage(client: KubeClient, policy: Policy): KindPage = coroutineScope {
     val all = NetworkPolicyPages.needsAllPods(policy) || policy.namespace == null
-    val pods = async { runCatching { client.raw(if (all) "/api/v1/pods" else "/api/v1/namespaces/${policy.namespace}/pods") }.getOrNull()?.let(PodInfo::of) }
-    val namespaces = async { if (NetworkPolicyPages.needsNamespaces(policy)) runCatching { client.raw("/api/v1/namespaces") }.getOrNull() else null }
+    val pods = async { kept { PodInfo.of(client.raw(if (all) "/api/v1/pods" else "/api/v1/namespaces/${policy.namespace}/pods")) } }
+    // A role bound in one namespace may not list namespaces: the pods a selection picks by plain labels are still told.
+    val namespaces = async { if (NetworkPolicyPages.needsNamespaces(policy)) kept { client.raw("/api/v1/namespaces") }.getOrNull() else null }
     NetworkPolicyPages.page(policy, pods.await(), NetworkPolicyPages.namespaceLabels(namespaces.await()))
   }
+
+  /** What [read] answers, or its failure put in its kind here, where the cluster's diagnosis is at hand; cancellation goes on. */
+  private suspend fun <T> kept(read: suspend () -> T): Result<T> =
+    try {
+      Result.success(read())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(ReadFailedException(app.failure(e)))
+    }
 
   /**
    * The kinds of network policy this cluster serves in a version Lookout reads, for a pod's page.
