@@ -39,6 +39,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -53,8 +57,11 @@ object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
   private const val READ_TIMEOUT = 60_000L
 
+  /** One run at a time: the periodic job and a read soon after a setup may overlap, and would read the same clusters twice. */
+  private val running = Mutex()
+
   /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, drawing the widgets as each read ends. */
-  suspend fun run(app: LookoutApplication) {
+  suspend fun run(app: LookoutApplication) = running.withLock {
     app.clusters.awaitLoaded()
     val settings = WidgetSettings(app)
     val statuses = ReadStatuses(app)
@@ -63,8 +70,8 @@ object NowRefresh {
     val interval = settings.interval.millis.takeIf { it > 0 } ?: RefreshInterval.DEFAULT.millis
     val now = System.currentTimeMillis()
     val due = clusters.filter { RefreshSchedule.due(statuses[it.key], now, interval) }
-    if (due.isEmpty()) return NowWidgets.draw(app)
-    readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
+    if (due.isEmpty()) NowWidgets.draw(app)
+    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
   }
 
   private val _reading = MutableStateFlow(emptySet<String>())
@@ -75,7 +82,8 @@ object NowRefresh {
   /**
    * Reads [clusters] all at once, each in [reading] until its read ends, then [save]s how it went
    * and [draw]s the widgets: a cluster that does not answer (up to [READ_TIMEOUT]) holds back no
-   * other's row.
+   * other's row. A run stopped on the way (Android stops the job when the network goes) draws once
+   * more, so no row stays marked as being read.
    */
   internal suspend fun readEach(
     clusters: List<StoredCluster>,
@@ -83,19 +91,25 @@ object NowRefresh {
     read: suspend (StoredCluster) -> FailureKind?,
     save: (StoredCluster, FailureKind?) -> Unit,
     draw: suspend () -> Unit,
-  ) = coroutineScope {
-    reading.update { it + clusters.map(StoredCluster::key) }
-    for (cluster in clusters) {
-      launch {
-        try {
-          val trouble = read(cluster)
-          reading.update { it - cluster.key }
-          save(cluster, trouble)
-          draw()
-        } finally {
-          reading.update { it - cluster.key }
+  ) {
+    try {
+      coroutineScope {
+        reading.update { it + clusters.map(StoredCluster::key) }
+        for (cluster in clusters) {
+          launch {
+            try {
+              save(cluster, read(cluster))
+              reading.update { it - cluster.key }
+              draw()
+            } finally {
+              reading.update { it - cluster.key }
+            }
+          }
         }
       }
+    } catch (e: CancellationException) {
+      withContext(NonCancellable) { draw() }
+      throw e
     }
   }
 

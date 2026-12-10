@@ -58,15 +58,21 @@ data class ClusterReport(
   val notice: Notice?
     get() = trouble?.toNotice()?.let { n -> savedAt?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n }
 
-  /** What the widget says after the age of what it shows: that it is being read again, or why the last read failed. */
-  val status: Txt?
-    get() = if (checking) txt(R.string.now_checking) else notice?.title
-
-  /** This cluster on the line of a widget that reports on several: its count, or that it is being read, or why it was not read. */
+  /**
+   * This cluster on the line of a widget that reports on several: its count, or why it was not
+   * read. Being read, in Now's words: what it shows is refreshing, and one never read is checked.
+   */
   val line: Txt
-    get() =
-      status?.let { txt(R.string.widget_cluster_trouble, cluster, it) }
-        ?: if (savedAt == null) txt(R.string.widget_cluster_not_read, cluster) else txt(R.string.widget_cluster_count, cluster, count)
+    get() {
+      val n = notice
+      return when {
+        checking && savedAt != null -> txt(R.string.widget_cluster_refreshing, cluster, count)
+        checking -> txt(R.string.widget_cluster_trouble, cluster, txt(R.string.now_checking))
+        n != null -> txt(R.string.widget_cluster_trouble, cluster, n.title)
+        savedAt == null -> txt(R.string.widget_cluster_not_read, cluster)
+        else -> txt(R.string.widget_cluster_count, cluster, count)
+      }
+    }
 }
 
 /** What a widget shows. */

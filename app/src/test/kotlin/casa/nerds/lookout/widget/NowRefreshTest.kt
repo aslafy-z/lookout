@@ -19,8 +19,8 @@ class NowRefreshTest {
   fun aClusterThatDoesNotAnswerHoldsBackNoOtherRow() = runTest {
     val reading = MutableStateFlow(emptySet<String>())
     val saved = mutableListOf<Pair<String, FailureKind?>>()
-    // What was being read at each drawing.
-    val drawn = mutableListOf<Set<String>>()
+    // At each drawing: what was being read, and what was saved by then.
+    val drawn = mutableListOf<Pair<Set<String>, List<Pair<String, FailureKind?>>>>()
     val run = launch {
       NowRefresh.readEach(
         listOf(lab, prod),
@@ -31,27 +31,29 @@ class NowRefreshTest {
         },
         save = { c, trouble -> saved += c.key to trouble },
       ) {
-        drawn += reading.value
+        drawn += reading.value to saved.toList()
       }
     }
     advanceTimeBy(1_000)
-    assertEquals(listOf(prod.key to null), saved)
-    assertEquals(listOf(setOf(lab.key)), drawn)
+    assertEquals(listOf(setOf(lab.key) to listOf(prod.key to null)), drawn)
     advanceUntilIdle()
     run.join()
-    assertEquals(listOf(prod.key to null, lab.key to FailureKind.NO_ANSWER), saved)
-    assertEquals(listOf(setOf(lab.key), emptySet<String>()), drawn)
+    assertEquals(setOf(lab.key) to listOf(prod.key to null), drawn[0])
+    assertEquals(emptySet<String>() to listOf(prod.key to null, lab.key to FailureKind.NO_ANSWER), drawn[1])
+    assertEquals(2, drawn.size)
     assertEquals(emptySet<String>(), reading.value)
   }
 
   @Test
-  fun aReadCancelledLeavesNoClusterMarkedAsBeingRead() = runTest {
+  fun aRunStoppedOnTheWayDrawsWithNoClusterMarkedAsBeingRead() = runTest {
     val reading = MutableStateFlow(emptySet<String>())
-    val run = launch { NowRefresh.readEach(listOf(lab, prod), reading, { delay(60_000); null }, { _, _ -> }) {} }
+    val drawn = mutableListOf<Set<String>>()
+    val run = launch { NowRefresh.readEach(listOf(lab, prod), reading, { delay(60_000); null }, { _, _ -> }) { drawn += reading.value } }
     advanceTimeBy(1_000)
     assertEquals(setOf(lab.key, prod.key), reading.value)
     run.cancel()
     run.join()
     assertEquals(emptySet<String>(), reading.value)
+    assertEquals(listOf(emptySet<String>()), drawn)
   }
 }

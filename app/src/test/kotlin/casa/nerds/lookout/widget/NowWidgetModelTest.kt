@@ -252,8 +252,10 @@ class NowWidgetModelTest {
         ),
         namesHidden = false,
       ) as NowWidgetModel.Report
-    assertEquals(listOf("admin@lab 1", "prod: Checking…"), model.clusters.map { it.line.en() })
+    assertEquals(listOf("admin@lab 1", "prod 0 · refreshing…"), model.clusters.map { it.line.en() })
     assertEquals(1, model.count)
+    // One never read is checked, as Now's headline says it.
+    assertEquals("prod: Checking…", model.clusters[1].copy(savedAt = null).line.en())
   }
 
   @Test
@@ -261,14 +263,6 @@ class NowWidgetModelTest {
     val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to null, troubles = mapOf(prod.key to FailureKind.NO_ANSWER))
     assertEquals(listOf("admin@lab 1", "prod: Connection timed out"), model.clusters.map { it.line.en() })
     assertEquals("prod not read", several(cluster to null, prod to null).clusters[1].line.en())
-  }
-
-  @Test
-  fun oneClusterBeingReadSaysCheckingAfterItsAge() {
-    val report = NowWidgetModels.report(cluster, snapshot(emptyList()), emptyMap(), false, NOW, trouble = FailureKind.NO_ANSWER, checking = true)
-    assertEquals("Checking…", report.status?.en())
-    assertEquals("Connection timed out", report.copy(checking = false).status?.en())
-    assertEquals(null, report.copy(checking = false, trouble = null).status)
   }
 
   @Test
