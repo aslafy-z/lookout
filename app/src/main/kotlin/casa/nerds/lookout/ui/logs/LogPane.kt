@@ -89,15 +89,20 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.txt
 
 /** How a source (a pod of a workload) is tagged on its lines. */
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
 
 /**
  * What is past the oldest line of a log read a page at a time: [more] asks for the next page
- * and is null when there is none to ask for, [note] says why or that it is being read.
+ * and is null when there is none to ask for, [note] says why or that it is being read. A page
+ * that could not be read is [failed], and [retry] asks for it again.
  */
-class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
+class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?, val failed: ReadFailure? = null, val retry: (() -> Unit)? = null)
+
+/** The failure of a page of older lines, told at the log's older edge: with no line to keep, the log's room tells it. */
+internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean): ReadFailure? = error.takeIf { older == Older.FAILED && hasLines }
 
 /**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
@@ -109,7 +114,7 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
  * can be copied, shared or saved as a file named from [exportName]. Until the first lines are in,
  * it shows [LogSkeleton] with [reading], what is being read. A failed read says so with a notice
- * ([NoticeView]), and [onRetry] reads it again. A live log ends with [tail], the row that says how
+ * ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends with [tail], the row that says how
  * its streams stand; the reader's scroll away from the newest line calls [onPause].
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
@@ -130,7 +135,7 @@ fun LogPane(
   followEnabled: Boolean = true,
   empty: String? = null,
   reading: String? = null,
-  onRetry: (() -> Unit)? = null,
+  fixes: Map<Fix, () -> Unit> = emptyMap(),
   onPause: (() -> Unit)? = null,
   arrival: StateFlow<Arrival?>? = null,
   tail: (@Composable () -> Unit)? = null,
@@ -253,13 +258,9 @@ fun LogPane(
       }
       Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
-    // A failure after lines arrived (a dropped stream) sits above them, so no line hides under it.
-    if (error != null && shown.isNotEmpty()) {
-      NoticeView(error.toNotice(Scope.SECTION), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty())
-    }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty())) {
-        LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = onRetry?.let { mapOf(Fix.RETRY to it) }.orEmpty()) }
+        LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
         LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -282,7 +283,8 @@ fun LogPane(
               contentPadding = PaddingValues(top = 8.dp, bottom = if (dock != null || !following && LocalPane.current.large) 8.dp else 72.dp),
             ) {
               // Laid out from the bottom, so this comes after the newest line.
-              if (tail != null) item(key = "tail") { tail() }
+              // The row says how the streams stand; a selection of lines runs past it.
+              if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
@@ -292,6 +294,14 @@ fun LogPane(
                     // Older lines come in at this edge: the spinner is where they will show.
                     if (older.loading) Reading(stringResource(R.string.logs_older_reading))
                     older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                    older.failed?.let { failure ->
+                      NotSelectable {
+                        NoticeView(
+                          failure.toNotice(Scope.SECTION).copy(title = txt(R.string.logs_older_failed)),
+                          fixes = older.retry?.let { mapOf(Fix.RETRY to it) }.orEmpty(),
+                        )
+                      }
+                    }
                   }
                 }
               }

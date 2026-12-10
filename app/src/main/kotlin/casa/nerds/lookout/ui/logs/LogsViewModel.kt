@@ -512,6 +512,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob = viewModelScope.launch { page() }
   }
 
+  /** Asks again for the page of older lines that could not be read, keeping the lines shown. */
+  fun retryOlder() {
+    if (!_state.value.history || _state.value.older != Older.FAILED) return
+    _state.update { it.copy(older = Older.LOADING, error = null) }
+    loadJob = viewModelScope.launch { page() }
+  }
+
   private suspend fun page() {
     val d = data ?: return
     val s = _state.value
@@ -535,6 +542,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           // A pod that is gone tells its containers by the lines it left.
           containers = if (it.gone && it.container == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
           loading = false,
+          error = null,
           older = if (step.before == null) Older.START else if (step.lines.size >= HISTORY_LINES) Older.CAP else Older.MORE,
         )
       }

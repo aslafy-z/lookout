@@ -419,7 +419,7 @@ fun LookoutApp() {
                   }
               }
             }
-            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key)) } }
+            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
@@ -432,7 +432,7 @@ fun LookoutApp() {
             entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<TalosLogKey> { key -> Dockable(key) { TalosLogScreen(key, onBack = backFrom(key)) } }
+            entry<TalosLogKey> { key -> Dockable(key) { TalosLogScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
             entry<VeleroFileKey> { key -> Dockable(key) { VeleroFileScreen(key, onBack = backFrom(key)) } }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }

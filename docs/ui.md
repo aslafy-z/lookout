@@ -835,8 +835,9 @@ editor names them for the person to set.
   its failed read as an expanded notice where its content would be, and
   the Node of a machine page that stands on Talos and a chart or the
   numbers of a metrics panel as inline ones; a log tells it as a notice
-  too (in its room when it has no line, over its lines when its stream
-  dropped, in its tail row when the stream could not be opened again);
+  too (in its room when it has no line, at its older edge, "Older lines
+  not read", when a page of older lines could not be read, in its tail row
+  when the stream could not be opened again);
   another part of a page (a section) tells it with `ReadFailed`
   (`ui/components/ReadFailed.kt`), a glyph, the sentence of the kind
   (`ReadFailure.line()`, which names the source once), the failure in its
@@ -1053,8 +1054,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   behind a proxy without HTTP/2), which has no ping, a log quiet for 2 min
   is opened again, quietly, as is one a proxy closes after 10 s or more of
   quiet (its idle timeout).
-- **Failed**: after those attempts, an inline notice with Retry in this
-  row, where the missing lines would be, never over the lines. It leaves
+- **Failed**: after those attempts, an inline notice in this row with
+  Retry and the fix its cause asks for (Cluster settings, Talos settings
+  for a Talos log), where the missing lines would be, never over the lines. It leaves
   as soon as a stream is open again.
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one

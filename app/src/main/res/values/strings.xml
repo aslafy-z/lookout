@@ -742,6 +742,7 @@
         <item quantity="other">Connecting to %1$d pods…</item>
     </plurals>
     <string name="logs_older_reading">Reading older lines…</string>
+    <string name="logs_older_failed">Older lines not read</string>
     <plurals name="logs_pods">
         <item quantity="one">%1$s, %2$d pod</item>
         <item quantity="other">%1$s, %2$d pods</item>
