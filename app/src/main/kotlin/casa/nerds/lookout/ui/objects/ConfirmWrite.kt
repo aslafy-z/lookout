@@ -113,7 +113,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
               // After a send with no answer: an object changed, or a name taken, may be that send's own doing.
               unconfirmed && e is ObjectChangedException -> changedSince()
               unconfirmed && (e as? KubeApiException)?.code == CONFLICT -> existsSince()
-              else -> changeNotice(app, e, dryRun = true)
+              else -> changeNotice(app, e, dryRun = true, name = action.name)
             }
           passed = false
         }
@@ -233,7 +233,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
-              rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false).let { n ->
+              rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, name = confirmed.name).let { n ->
                 error = n
                 unconfirmed = n.cause == Cause.FAILED
               }
@@ -295,8 +295,8 @@ internal fun CheckLine(passed: Boolean?, failed: Notice?) {
  * Lookout's own refusal, which says where the text is. [recheck]: the sheet's button reads the
  * live state again.
  */
-internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean, recheck: Boolean = true): Notice =
-  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), txt(R.string.yaml_conflict), scope = Scope.OPERATION) else operationNotice(e, app.failure(e), dryRun, recheck)
+internal fun changeNotice(app: LookoutApplication, e: Throwable, dryRun: Boolean, recheck: Boolean = true, name: String? = null): Notice =
+  if (e is ObjectChangedException) Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), txt(R.string.yaml_conflict), scope = Scope.OPERATION) else operationNotice(e, app.failure(e), dryRun, recheck, name)
 
 /** A check after a send that got no answer finds the object changed: maybe by that send. */
 internal fun changedSince(): Notice = Notice(Cause.INFO, txt(R.string.notice_op_changed), txt(R.string.notice_op_changed_body), tone = Tone.CAUTION, scope = Scope.OPERATION)

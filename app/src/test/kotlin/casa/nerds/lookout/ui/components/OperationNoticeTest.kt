@@ -21,7 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class OperationNoticeTest {
-  private fun notice(e: Throwable, dryRun: Boolean = false) = operationNotice(e, ReadFailure.of(e), dryRun)
+  private fun notice(e: Throwable, dryRun: Boolean = false, name: String? = null) = operationNotice(e, ReadFailure.of(e), dryRun, name = name)
 
   @Test
   fun aChangeTheServerTurnsDownIsRejectedInItsWords() {
@@ -40,7 +40,7 @@ class OperationNoticeTest {
 
   @Test
   fun aRoleThatMayNotChangeItIsAGrayFactWithItsAccess() {
-    val n = notice(KubeApiException(403, "deployments.apps \"shop\" is forbidden: User \"viewer\" cannot patch"))
+    val n = notice(KubeApiException(403, "deployments.apps \"shop\" is forbidden: User \"viewer\" cannot patch resource \"deployments\" in API group \"apps\" in the namespace \"shop\""))
     assertEquals(Cause.DENIED, n.cause)
     assertEquals(Tone.NEUTRAL, n.tone)
     assertEquals(listOf(Fix.SEE_ACCESS), n.fixes)
@@ -186,9 +186,11 @@ class OperationNoticeTest {
 
   @Test
   fun anObjectGoneIsNotARejection() {
-    val n = notice(KubeApiException(404, "deployments.apps \"shop\" not found"), dryRun = true)
+    val n = notice(KubeApiException(404, "deployments.apps \"shop\" not found"), dryRun = true, name = "shop")
     assertEquals("Not found", n.title.en())
     assertEquals("It was deleted since this page read it. Nothing was changed.", n.body?.en())
+    // Another object the change needs (a pruned revision of a rollback) is named in the server's words.
+    assertEquals("replicasets.apps \"shop-7d87f6cd77\" not found", notice(KubeApiException(404, "replicasets.apps \"shop-7d87f6cd77\" not found"), name = "shop").body?.en())
     assertEquals(Tone.NEUTRAL, n.tone)
     assertEquals(emptyList<Fix>(), n.fixes)
   }
@@ -197,5 +199,28 @@ class OperationNoticeTest {
   fun aRoleThatMayNotSaysWhatItMayNotDo() {
     val n = notice(KubeApiException(403, "deployments.apps \"shop\" is forbidden: User \"system:serviceaccount:helm-demo:helm-viewer\" cannot patch resource \"deployments/scale\" in API group \"apps\" in the namespace \"helm-demo\""))
     assertEquals("These credentials may not patch deployments/scale in helm-demo.", n.body?.en())
+  }
+
+  @Test
+  fun aForbiddenThatIsNoRoleIsATurnDown() {
+    val gatekeeper = notice(KubeApiException(403, "admission webhook \"validation.gatekeeper.sh\" denied the request: [deny-privileged] privileged containers are not allowed"))
+    assertEquals(Cause.REJECTED, gatekeeper.cause)
+    assertEquals("[deny-privileged] privileged containers are not allowed. Nothing was changed.", gatekeeper.body?.en())
+    val quota = notice(KubeApiException(403, "jobs.batch \"backup-1\" is forbidden: exceeded quota: compute, requested: pods=1, used: pods=10, limited: pods=10"))
+    assertEquals(Cause.REJECTED, quota.cause)
+    assertEquals("exceeded quota: compute, requested: pods=1, used: pods=10, limited: pods=10. Nothing was changed.", quota.body?.en())
+  }
+
+  @Test
+  fun aRoleAtTheClusterScopeAndAnInvalidFieldAreNamed() {
+    assertEquals("These credentials may not patch nodes.", notice(KubeApiException(403, "nodes \"n1\" is forbidden: User \"viewer\" cannot patch resource \"nodes\" in API group \"\" at the cluster scope")).body?.en())
+    assertEquals("spec.selector: Invalid value: field is immutable. Nothing was changed.", notice(KubeApiException(422, "Deployment.apps \"shop\" is invalid: spec.selector: Invalid value: field is immutable")).body?.en())
+  }
+
+  @Test
+  fun aServiceBehindTheProxyTurningItDownIsToldInItsWords() {
+    val n = notice(KubeApiException(400, "bad matcher format", proxied = true))
+    assertEquals(Cause.REJECTED, n.cause)
+    assertEquals("bad matcher format", n.body?.en())
   }
 }
