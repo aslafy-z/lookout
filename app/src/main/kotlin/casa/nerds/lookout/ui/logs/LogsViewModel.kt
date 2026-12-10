@@ -430,6 +430,21 @@ internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: St
   return down && revivedFor != revivedFor(status)
 }
 
+/**
+ * Where the marker of a restart goes, between the last lines of the run that ended and the first
+ * of the new one: at the start of the second the new run [started] (the API gives it to the
+ * second), unless the run that ended wrote its last line, [lastOld], within that second (a restart
+ * at once): then at that line, which the marker follows. Without a start, at the end of the second
+ * the old run [finished]; without either, [now].
+ */
+internal fun restartAt(started: Instant?, finished: Instant?, lastOld: Instant?, now: Instant): Instant {
+  if (started == null) return finished?.plusMillis(SECOND_END) ?: now
+  return lastOld?.takeIf { !it.isBefore(started) && it.isBefore(started.plusSeconds(1)) } ?: started
+}
+
+/** A time the API gives to the second, plus this, is the end of that second: a marker there follows the lines written within it, which carry their nanoseconds. */
+private const val SECOND_END = 999L
+
 /** The start of [status]'s container a stream is opened again for: its time, or one mark for a container that does not tell it. */
 internal fun revivedFor(status: ContainerStatus): String = status.state.running?.startedAt ?: "?"
 
@@ -911,12 +926,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.update { it.copy(allPods = it.allPods - stream.pod) }
   }
 
-  /**
-   * [time], a status time the API server gives to the second, as the end of that second: a marker
-   * at it comes after the lines its pod wrote within it, which carry their nanoseconds.
-   */
-  private fun endOfSecond(time: String): Instant? = runCatching { Instant.parse(time).plusMillis(SECOND_END) }.getOrNull()
-
   /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
   private fun watchPods() {
     watchJob?.cancel()
@@ -959,8 +968,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val revive = reopens(state, status, revived[source])
         val ranAgain = revive && state is TailState.Ended
         if (status != null && (ranAgain || before != null && count != null && count > before)) {
-          // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
-          val at = startOf(status) ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
+          // Between the old container's last lines and the new one's first.
+          val at = restartAt(startOf(status), status.lastState.terminated?.finishedAt?.let(::instant), tail.stoppedAfter(source), Instant.now())
           markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
           // It has a run before now: the clock offers it, and its marker opens it.
           container?.let { ran -> _state.update { if (ran in it.restarted) it else it.copy(restarted = it.restarted + ran) } }
@@ -1141,8 +1150,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     fun waitFor(asked: Boolean): CoroutineContext = if (asked) Waiting(Wait.PERSON) else EmptyCoroutineContext
 
     const val MAX_LINES = LogOpening.MAX_LINES
-
-    private const val SECOND_END = 999L
 
     /** How often the pods of a live log are read again, for the ones that join, leave or restart. */
     const val WATCH_MS = 5_000L

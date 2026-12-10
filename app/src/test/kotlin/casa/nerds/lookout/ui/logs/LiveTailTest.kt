@@ -89,6 +89,26 @@ class LiveTailTest {
   }
 
   @Test
+  fun aStreamThatStopsKeepsTheTimeOfItsLastLine() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    assertNull(f.tail.stoppedAfter("web"))
+    f.opens[0].send(line(1, "a"))
+    f.opens[0].send(line(2, "b"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // Its container exited and runs again: the stream closes and opens again on the new run.
+    f.opens[0].close()
+    runCurrent()
+    advanceTimeBy(backoffMs(1) + 1)
+    f.opens[1].send(line(3, "c"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(listOf("a", "b", "c"), f.screen.map { it.text })
+    // The run that ended wrote its last line at 2 s: a restart marker goes after it.
+    assertEquals(t0.plusSeconds(2), f.tail.stoppedAfter("web"))
+  }
+
+  @Test
   fun aStreamThatCannotOpenFailsAfterItsAttemptsAndARetryClearsTheFailure() = runTest {
     val f = Fixture(this, t0)
     f.tail.start(listOf("web"))

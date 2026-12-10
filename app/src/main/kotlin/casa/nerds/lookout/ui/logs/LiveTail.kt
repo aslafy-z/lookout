@@ -277,6 +277,9 @@ class LiveTail(
    */
   private val sentAt = HashMap<String, Instant>()
 
+  /** [sentAt] of each source when its stream last stopped ([stoppedAfter]). */
+  private val lastBeforeStop = HashMap<String, Instant>()
+
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
@@ -324,6 +327,7 @@ class LiveTail(
     synchronized(jobs) { jobs.remove(source)?.cancel() }
     sent.remove(source)
     sentAt.remove(source)
+    lastBeforeStop.remove(source)
     unopened.remove(source)
     _states.update { it - source }
   }
@@ -336,6 +340,7 @@ class LiveTail(
     incoming.close()
     sent.clear()
     sentAt.clear()
+    lastBeforeStop.clear()
     unopened.clear()
     stoppedAt = null
     away = 0
@@ -502,6 +507,7 @@ class LiveTail(
           }
           // Quiet longer than a connection with no ping can be trusted: opened again at once, as it stood; a dead one fails there.
           if (broke is StreamIdleException && healthy) continue
+          sentAt[source]?.let { lastBeforeStop[source] = it }
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
           val end =
@@ -537,6 +543,12 @@ class LiveTail(
       }
     synchronized(jobs) { jobs[source] = job }
   }
+
+  /**
+   * The time of the last line [source] sent before its stream last stopped (it ended, broke or
+   * closed), null before it ever did: where a container's run ended when it stopped for a restart.
+   */
+  fun stoppedAfter(source: String): Instant? = lastBeforeStop[source]
 
   /** The last lines [source] sent; at its first opening, the ones shown of it. */
   private fun sentBy(source: String): List<LogLine> =
