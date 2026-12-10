@@ -36,7 +36,7 @@ class LastViewTest {
     val stack =
       listOf(
         Tabs, SettingsKey, LicensesKey, ClusterKey("c"), TalosKey, ObjectKey("CephBlockPool", "rook", "pool", "ceph.rook.io"), LogsKey("ns", "web", kind = "Deployment", history = true),
-        SearchKey("web"), AlertsKey, AlertKey("f1"), AlertLinkKey("f2"), SilencesKey, SilenceKey("s"), ArgoAppsKey, HelmReleasesKey, HelmReleaseKey("ns", "r"), CephKey,
+        SearchKey("web"), AlertsKey, AlertKey("f1"), SilencesKey, SilenceKey("s"), ArgoAppsKey, HelmReleasesKey, CephKey,
         MachineKey(null, "n1"), TalosFilesKey("10.0.0.1", "n1", "/var/log"), TalosLogKey(null, "n1", "kubelet"), EtcdKey(null), TalosTypesKey(null, "n1"),
         TalosResourcesKey(null, "n1", "Members.cluster.talos.dev"), TalosResourceKey(null, "n1", "Members.cluster.talos.dev", "m1"), TalosFleetTypesKey, TalosFleetKey("t", "f"),
       )
@@ -86,6 +86,21 @@ class LastViewTest {
   }
 
   @Test
+  fun aHelmReleaseIsNotReopened() {
+    // Its page reads the release's Secret.
+    val text = ViewFile.text(view.copy(stack = listOf(Tabs, HelmReleasesKey, HelmReleaseKey("shop", "web"))), before, savedAt)
+    assertEquals(listOf(Tabs, HelmReleasesKey), reopen(text)?.stack)
+  }
+
+  @Test
+  fun anAlertLinkReopensAsTheAlertList() {
+    // The list a link opens pushes its alert once read: reopened as such, Back from the alert would push it again.
+    val alert = AlertKey("f1")
+    val text = ViewFile.text(view.copy(stack = listOf(Tabs, AlertLinkKey("f1"), alert)), before, savedAt)
+    assertEquals(listOf(Tabs, AlertsKey, alert), reopen(text)?.stack)
+  }
+
+  @Test
   fun whatDoesNotReadBeginsOnTheTabs() {
     assertNull(reopen(null))
     assertNull(reopen(""))
@@ -130,10 +145,13 @@ class LastViewTest {
     try {
       val lastView = LastView(file, { after }, { savedAt + 5_000 }, scope)
       assertFalse(lastView.reopens(pod))
-      lastView.take()
-      assertTrue(lastView.reopens(pod))
-      // The same page opened again by the person asks as it opens.
+      val reopened = lastView.take()!!.stack
+      // The same page opened by the person asks as it opens, even before the reopened one was drawn.
       assertFalse(lastView.reopens(pod))
+      assertTrue(lastView.reopens(reopened[2]))
+      assertFalse(lastView.reopens(reopened[2]))
+      assertTrue(lastView.reopens(reopened[3]))
+      assertFalse(lastView.reopens(Tabs))
       assertFalse(lastView.reopens(ObjectKey("Pod", "shop", "other")))
     } finally {
       scope.cancel()
@@ -144,10 +162,10 @@ class LastViewTest {
   @Test
   fun everyScreenIsKeptOrNamedAsNotReopened() {
     val sources = MainSources.kotlin
-    val declared = sources.values.flatMap { source -> Regex("""data (?:object|class) (\w+)(?:\([^()]*\))? : NavKey""").findAll(source).map { it.groupValues[1] } }.toSet()
+    val declared = sources.values.flatMap { source -> Regex("""data (?:object|class) (\w+)\b(?:(?!data (?:object|class) |\n\n)[\s\S])*? : NavKey\b""").findAll(source).map { it.groupValues[1] } }.toSet()
     val kept = Regex("""subclass\((\w+)::class\)""").findAll(sources.getValue("casa/nerds/lookout/navigation/LastView.kt")).map { it.groupValues[1] }.toSet()
     assertTrue(declared.size > 20)
     // OwnedLog is handed to navigate and never on the back stack.
-    assertEquals(declared - setOf("ShellKey", "VeleroFileKey", "OwnedLog"), kept)
+    assertEquals(declared - setOf("ShellKey", "VeleroFileKey", "HelmReleaseKey", "OwnedLog"), kept)
   }
 }

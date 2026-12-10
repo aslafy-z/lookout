@@ -230,7 +230,7 @@ package `casa.nerds.lookout`).
   after it was written. Keys are written by their serial names, which R8
   leaves alone, under a discriminator of their own (`screen`); the stack
   stops at the first key the build cannot read, and before a shell, a
-  Velero file or a Secret (`ViewFile.restorable`). Pages it reopened read
+  Velero file, a Secret or a Helm release (`ViewFile.restorable`). Pages it reopened read
   `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
   only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.

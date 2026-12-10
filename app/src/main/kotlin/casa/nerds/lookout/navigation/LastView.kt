@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,7 +54,8 @@ class LastView(private val file: File, installedAt: () -> Long, private val now:
   private val installedAt by lazy(installedAt)
   private val shown = MutableStateFlow<ShownView?>(null)
   private var taken = false
-  private val reopening = mutableSetOf<NavKey>()
+  // By identity: a page the person opens is another instance, even when its key is equal.
+  private val reopening = Collections.newSetFromMap(IdentityHashMap<NavKey, Boolean>())
 
   /** Once per process: the view to open on, or null to start on the tabs. The file is gone after. */
   @Synchronized
@@ -62,7 +65,7 @@ class LastView(private val file: File, installedAt: () -> Long, private val now:
     if (!file.exists()) return null
     val text = runCatching { file.readText() }.getOrNull()
     file.delete()
-    return ViewFile.restore(text, installedAt, now())?.also { reopening += it.stack }
+    return ViewFile.restore(text, installedAt, now())?.also { view -> reopening += view.stack.drop(1) }
   }
 
   /** Whether the page of [key] is one [take] reopened, asked once for each such page. */
@@ -170,7 +173,6 @@ object ViewFile {
       subclass(SilenceKey::class)
       subclass(ArgoAppsKey::class)
       subclass(HelmReleasesKey::class)
-      subclass(HelmReleaseKey::class)
       subclass(CephKey::class)
       subclass(MachineKey::class)
       subclass(TalosFilesKey::class)
@@ -199,15 +201,20 @@ object ViewFile {
   /**
    * Whether the view may reopen on [key] without a tap. A shell is a session in a container,
    * opened after the unlock; a Velero file is a request written to the cluster; a Secret is never
-   * read without a tap (as at rest beside a list). The view stops before the first of them.
+   * read without a tap (as at rest beside a list), nor is a Helm release, whose page reads the
+   * Secret that stores it. The view stops before the first of them.
    */
-  fun restorable(key: NavKey): Boolean = key !is ShellKey && key !is VeleroFileKey && !(key is ObjectKey && key.kind == "Secret" && key.group.isNullOrEmpty())
+  fun restorable(key: NavKey): Boolean =
+    key !is ShellKey && key !is VeleroFileKey && key !is HelmReleaseKey && !(key is ObjectKey && key.kind == "Secret" && key.group.isNullOrEmpty())
+
+  /** The key [key] is written as: the alert list a link opened pushes its alert once read, so it reopens as the plain list. */
+  private fun written(key: NavKey): NavKey = if (key is AlertLinkKey) AlertsKey else key
 
   /** The text that keeps [view], written at [savedAt] by the build installed at [installedAt]; null when there is no cluster to reopen. */
   fun text(view: ShownView, installedAt: Long, savedAt: Long): String? {
     if (view.cluster == null) return null
     val stack = mutableListOf<JsonElement>()
-    for (next in view.stack) stack += next.takeIf(::restorable)?.let { runCatching { json.encodeToJsonElement(key, it) }.getOrNull() } ?: break
+    for (next in view.stack) stack += next.takeIf(::restorable)?.let { runCatching { json.encodeToJsonElement(key, written(it)) }.getOrNull() } ?: break
     return json.encodeToString(Saved.serializer(), Saved(savedAt, installedAt, view.cluster, view.tab.name, stack, view.panes))
   }
 

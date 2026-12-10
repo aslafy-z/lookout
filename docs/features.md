@@ -1834,8 +1834,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   an install since, opens on the tabs as before. The view keeps its pages
   up to the last one the new build still has; a page whose object is gone
   says so as it does at any other time. A shell, a Velero file (a request
-  written to the cluster) and a Secret never reopen without a tap: the view
-  stops on the page under them. A Talos file or resource type that needs
+  written to the cluster), a Secret and a Helm release (read from its
+  Secret) never reopen without a tap: the view stops on the page under
+  them. A Talos file or resource type that needs
   the device unlock reopens locked, its unlock waiting for a tap on
   Preview or Show. Views come back, not dialogs, sheets,
   filters, scroll positions or what was typed and not sent (a YAML edit, a
