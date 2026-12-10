@@ -38,7 +38,7 @@ import casa.nerds.lookout.text.Txt
  * - a gate of Lookout or of the phone: the cluster is read-only, the screen lock was cancelled
  *   or is not set. A fact, nothing was sent: a gray note.
  */
-fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck: Boolean = true): Notice {
+fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck: Boolean = true, name: String? = null): Notice {
   val api = generateSequence(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KubeApiException }
   val said = failure.said
   return when {
@@ -48,12 +48,19 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     // A service behind the API server's proxy refusing says nothing of the credentials of the kubeconfig.
     api != null && api.byService && api.code in 401..403 ->
       Notice(Cause.DENIED, txt(R.string.notice_forbidden), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION)
-    failure.kind == FailureKind.FORBIDDEN -> Notice(Cause.DENIED, txt(R.string.notice_forbidden), mayNot(api?.message), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
+    // A role, when the API server says what it may not do; another 403 (a policy, a quota, a namespace ending) is a turn-down.
+    failure.kind == FailureKind.FORBIDDEN && (api == null || MAY_NOT.containsMatchIn(api.message.orEmpty())) ->
+      Notice(Cause.DENIED, txt(R.string.notice_forbidden), mayNot(api?.message), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
+    api != null && api.code == FORBIDDEN -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)
     // Refused credentials or certificates are told as a read's: the same page mends them.
     failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
     // Only a check that is a dry run of the API server says so; a sheet without one prepares its request alone.
     // Gone since the page read it: a fact, not a turn-down.
-    api != null && api.code == NOT_FOUND -> Notice(Cause.REJECTED, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_body), said, tone = Tone.NEUTRAL, recovery = Recovery.NONE, scope = Scope.OPERATION)
+    api != null && api.code == NOT_FOUND ->
+      if (name != null && api.message.orEmpty().contains("\"$name\" not found")) Notice(Cause.INFO, txt(R.string.notice_op_gone), txt(R.string.notice_op_gone_body), said, scope = Scope.OPERATION)
+      else Notice(Cause.INFO, txt(R.string.notice_op_gone), said, scope = Scope.OPERATION)
+    // A service behind the API server's proxy (Alertmanager) turning it down speaks for itself.
+    api != null && rejected(api.code) && api.byService -> Notice(Cause.REJECTED, txt(R.string.notice_op_rejected), said, scope = Scope.OPERATION)
     api != null && rejected(api.code) -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)
     api != null && dryRun -> Notice(Cause.FAILED, txt(R.string.notice_op_check_failed), said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
@@ -82,7 +89,7 @@ private fun mayNot(said: String?): Txt {
   return if (namespace.isEmpty()) txt(R.string.notice_op_denied_what, verb, resource) else txt(R.string.notice_op_denied_what_in, verb, resource, namespace)
 }
 
-private val DENIED = listOf("denied the request:", "denied request:")
+private val DENIED = listOf("denied the request:", "denied request:", "is forbidden:", "is invalid:")
 
 private val MAY_NOT = Regex("""cannot (\w+) resource "([^"]+)"(?:[^"]*"[^"]*")?(?: in the namespace "([^"]+)")?""")
 
