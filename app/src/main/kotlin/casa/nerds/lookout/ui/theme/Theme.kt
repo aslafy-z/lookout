@@ -40,6 +40,12 @@ data class LookoutColors(
   val noticeCaution: NoticeColors,
   val noticeCritical: NoticeColors,
   /**
+   * The faint wash of an error line of a log: the critical notice's wash, a fifth of the way to
+   * its edge in dark, where the wash alone vanishes on the log; no further, so the faint gray of
+   * the time keeps 4.5:1 on it.
+   */
+  val logErrorWash: Color,
+  /**
    * The sixteen ANSI colors a log line asks for with escape codes ([ansiColors]): black, red,
    * green, yellow, blue, magenta, cyan, white, then their bright half.
    */
@@ -62,18 +68,18 @@ private fun noticeColors(p: Palette, glyph: Color) =
 /**
  * The ANSI colors of a log from the theme, readable on the log in light and dark: the hues are
  * the ones the app already gives a meaning (red the fail color, yellow the warn color, cyan the
- * OK color, green the green of the series), blue and magenta its two layer hues, and the bright
+ * OK color, green its own green), blue and magenta its two layer hues, and the bright
  * half repeats them. Black and bright black, which a terminal on a dark page shows as a dim gray,
  * are the faintest text; white is the second text, bright white the strongest. The terminal
  * takes them too, black aside.
  */
 private fun ansiColors(p: Palette): List<Color> {
-  val hues = listOf(p.healthFail, p.series[GREEN_SERIES], p.healthWarn, p.kube, p.machine, p.healthOk)
+  val hues = listOf(p.healthFail, p.ansiGreen, p.healthWarn, p.kube, p.machine, p.healthOk)
   return listOf(p.textTertiary) + hues + p.textSecondary + listOf(p.textTertiary) + hues + p.textPrimary
 }
 
-/** Where the palettes keep their green among the series colors. */
-private const val GREEN_SERIES = 4
+/** How far toward the critical notice's edge an error line's wash goes in dark. */
+private const val ERROR_WASH_DARK = 0.2f
 
 /** How much of an ANSI background shows over the log: faint, so text of any of the sixteen stays readable on it. */
 private const val ANSI_WASH = 0.12f
@@ -101,6 +107,7 @@ private fun lookoutColors(p: Palette) =
     noticePositive = noticeColors(p, p.healthOk),
     noticeCaution = noticeColors(p, p.glyphWarn),
     noticeCritical = noticeColors(p, p.glyphFail),
+    logErrorWash = noticeColors(p, p.glyphFail).let { if (p.dark) lerp(it.wash, it.edge, ERROR_WASH_DARK) else it.wash },
     ansi = ansiColors(p),
     ansiWash = ansiColors(p).map { lerp(p.surfaceLowest, it, ANSI_WASH) },
   )

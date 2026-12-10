@@ -59,6 +59,10 @@ private fun roleLabel(role: ContainerRole): Int? =
     ContainerRole.DEBUG -> R.string.container_debug
   }
 
+/**
+ * The color of the [i]th source of a log (a pod, or a container of a pod's log): the one place a
+ * log picks its sources' colors, for its lines, its markers and the marks of its selector.
+ */
 @Composable
 internal fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
 

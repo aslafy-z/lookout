@@ -102,13 +102,18 @@ class ContrastTest {
     // and the text of the line and every one of them on each background a code can ask for.
     assertEquals("$theme: sixteen ANSI colors", 16, c.ansi.size)
     assertEquals("$theme: sixteen ANSI backgrounds", 16, c.ansiWash.size)
-    val logInks = c.ansi.mapIndexed { i, color -> "ANSI $i" to color } + listOf("onSurface" to s.onSurface, "onErrorContainer" to s.onErrorContainer)
-    for ((surface, bg) in mapOf("the log" to s.surfaceContainerLowest, "an arrival tint" to s.surfaceContainerHighest, "an error line" to s.errorContainer)) {
+    val logInks = c.ansi.mapIndexed { i, color -> "ANSI $i" to color } + listOf("onSurface" to s.onSurface)
+    for ((surface, bg) in mapOf("the log" to s.surfaceContainerLowest, "an arrival tint" to s.surfaceContainerHighest, "an error line" to c.logErrorWash)) {
       c.ansi.forEachIndexed { i, fg -> check(theme, "ANSI $i on $surface", fg, bg, TEXT) }
     }
     c.ansiWash.forEachIndexed { w, wash ->
-      for ((text, fg) in logInks) if (text != "onErrorContainer") check(theme, "$text on ANSI background $w", fg, wash, TEXT)
+      for ((text, fg) in logInks) check(theme, "$text on ANSI background $w", fg, wash, TEXT)
     }
+    // An error line's words on its wash: its text, a sidecar's, the time, the level words, the red of what was thrown, a source's name.
+    val errorInks = listOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant, "textTertiary" to c.textTertiary, "healthWarn" to c.healthWarn, "healthFail" to c.healthFail) + c.series.mapIndexed { i, color -> "series $i" to color }
+    for ((text, fg) in errorInks) check(theme, "$text on an error line", fg, c.logErrorWash, TEXT)
+    // The fail glyph on the wash.
+    check(theme, "fail glyph on an error line", c.glyphFail, c.logErrorWash, GLYPH)
     check(theme, "onSurface on technical details", s.onSurface, s.surfaceContainerLowest, TEXT)
     // The tonal button of an expanded notice.
     check(theme, "onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, TEXT)

@@ -63,6 +63,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -110,11 +113,11 @@ import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.text.txt
 
 /**
- * How the lines of several sources are tagged: [label] names a line's pod, container or both,
- * [color] tells them apart. What a copy or a file keeps of the tag: the pod with [pods], the
- * container with [containers].
+ * How the lines of several sources are told apart: [label] names a line's pod, container or both,
+ * [color] is its source's, and a [sidecar]'s lines draw a dashed bar and recede. What a copy or a
+ * file keeps of the source: the pod with [pods], the container with [containers].
  */
-class LogSources(val label: (LogLine) -> String?, val color: @Composable (LogLine) -> Color, val pods: Boolean = true, val containers: Boolean = false)
+class LogSources(val label: (LogLine) -> String?, val color: @Composable (LogLine) -> Color, val pods: Boolean = true, val containers: Boolean = false, val sidecar: (LogLine) -> Boolean = { false })
 
 /**
  * What is past the oldest line of a log read a page at a time: [more] asks for the next page
@@ -190,8 +193,8 @@ fun LogPane(
   // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
   var viewFor by remember { mutableStateOf<Any?>(null) }
   val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
-  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly) {
-    val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly) }
+  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly, sources) {
+    val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly, runKey = sources?.label) }
     viewFor = listOf(filter, raw, errorsOnly, logNow)
     value = worked
   }
@@ -200,13 +203,12 @@ fun LogPane(
   val shown = view.shown
   // Taken with the lines shown: the key lambda runs at measure, when a newer view may be out.
   val keys = view.keys
+  val looks = view.looks
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
   val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
-  val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
-  // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
-  val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
+  val longestTime = remember(shown) { timeChars(shown) }
   // With animations off (the system's "Remove animations"), arrivals get no tint.
   val motion = animationsOn()
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
@@ -220,9 +222,15 @@ fun LogPane(
   val reach = remember { LineReach() }
   // Other lines (once the filters' lines are in, another log, its previous run), or another way to lay them out: back to their start, the reach learnt anew.
   LaunchedEffect(wrap, viewFor) { reach.reset() }
+  // What the reader opened or folded, by line: it stays as lines come and rows scroll away, until the lines wrap or stop wrapping.
+  val opened = remember { mutableStateMapOf<Long, Boolean>() }
+  LaunchedEffect(wrap) { opened.clear() }
   val sideways = rememberScrollableState { reach.scrollBy(it) }
   val charPx = monoAdvance()
   val list = rememberLazyListState()
+  // A line that opens or folds away from the newest one grows or shrinks downward: the list scrolls by its change. At the newest line, it stays there.
+  val scope = rememberCoroutineScope()
+  val keepTop: (Int) -> Unit = { change -> if (change != 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.scrollBy(change.toFloat()) } }
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
   val newest = remember { mutableStateOf<LogLine?>(null) }
@@ -273,14 +281,16 @@ fun LogPane(
   }
 
   BoxWithConstraints(modifier) {
-  // A phone keeps the message most of the row; the tag is cut in its middle, so a pod and its container's suffix stay.
-  val tagWidth = labelWidth.coerceAtMost(if (maxWidth < COMPACT_BELOW) LABEL_MAX_COMPACT else LABEL_MAX)
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
+  // A row holds this many characters between the gutters; where it holds enough, every line shows its full time.
+  val rowChars = with(LocalDensity.current) { if (charPx > 0f) ((maxWidth - ROW_START * 2).toPx() / charPx).toInt() else 0 }
+  val full = fullTime(rowChars)
+  val frame = remember(charPx, rowChars, full, longestTime) { LineFrame(charPx, rowChars, full, timeColumnChars(full, longestTime)) }
   // A structured log keeps a level's room on every line, so the messages start level with each other.
-  val levelWidth = timeColumn(LEVEL_CHARS).takeIf { structured && !raw }
-  val messagePx = with(LocalDensity.current) { (messageWidth(maxWidth, timeWidth.takeIf { it > 0.dp }, tagWidth.takeIf { sources != null }) - (levelWidth?.plus(COLUMN_GAP) ?: 0.dp)).coerceAtLeast(0.dp).toPx() }
+  val levelChars = (LEVEL_CHARS + 1).takeIf { structured && !raw }
+  val messagePx = with(LocalDensity.current) { ((maxWidth - ROW_START).toPx() - (frame.prefixChars + (levelChars ?: 0)) * charPx).coerceAtLeast(0f) }
   // Remembered, so a batch of lines leaves the rows shown as they are.
-  val noWrap = remember(wrap, messagePx, charPx, levelWidth) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelWidth) }
+  val noWrap = remember(wrap, messagePx, charPx, levelChars) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelChars != null) }
   // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   val place = if (dock != null) LogPlace.DOCK else if (LocalPane.current.large) LogPlace.PANE else LogPlace.PHONE
@@ -289,7 +299,7 @@ fun LogPane(
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
   val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow)
   // With room, the errors chip says what it counts.
-  val long = maxWidth >= COMPACT_BELOW
+  val long = maxWidth >= LONG_ERRORS_FROM
   val field =
     @Composable { m: Modifier ->
       InsetField(filter, onFilter, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
@@ -379,6 +389,9 @@ fun LogPane(
           }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
+          Box(Modifier.fillMaxSize()) {
+          // A selection copies the lines without the places drawn in them for a long token to break.
+          CopiesWithoutBreaks {
           Selectable(Modifier.fillMaxSize()) {
             LazyColumn(
               state = list,
@@ -395,7 +408,7 @@ fun LogPane(
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors, onRestart?.takeIf { line.seq in newestRestarts }) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, keepTop) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -408,6 +421,10 @@ fun LogPane(
                 }
               }
             }
+          }
+          }
+          // Lines that show their second keep the minute of the top one, and its source, pinned over them.
+          if (!frame.full && frame.timeChars > 0) PinnedRule(list, remember(keys, shown) { keys.indices.associate { keys[it] to shown[it] } }, sources)
           }
       }
     }
@@ -423,13 +440,8 @@ fun LogPane(
   }
 }
 
-/** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut in the middle at the most. */
-private val LABEL_MIN = 48.dp
-private val LABEL_MAX = 112.dp
-private val LABEL_MAX_COMPACT = 96.dp
-
-/** Below this width of pane, a phone's, the tag column is held to [LABEL_MAX_COMPACT]. */
-private val COMPACT_BELOW = 600.dp
+/** From this width, wider than a phone's, the errors chip says what it counts. */
+private val LONG_ERRORS_FROM = 600.dp
 
 /** From this width a dock holds its name, the selector, the tools and its own controls on one row, the name and the filter still readable. */
 private val DOCK_ONE_ROW_FROM = 1000.dp
@@ -494,18 +506,6 @@ const val LOG_LINES = "log_lines"
 /** The longest time of [lines], in characters: a clock, or a clock with its day. */
 internal fun timeChars(lines: List<LogLine>): Int = lines.maxOfOrNull { it.time?.length ?: 0 } ?: 0
 
-/**
- * The width of the time column: [chars] digits of the time's Mono type, measured, so the
- * longest time stays on one line at any font scale.
- */
-@Composable
-private fun timeColumn(chars: Int): Dp {
-  val measurer = rememberTextMeasurer()
-  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
-  val density = LocalDensity.current
-  return remember(chars, style, density) { with(density) { measurer.measure("0".repeat(chars), style, softWrap = false).size.width.toDp() } }
-}
-
 /** The width of one character of the lines' Mono type at this font scale. */
 @Composable
 private fun monoAdvance(): Float {
@@ -515,19 +515,16 @@ private fun monoAdvance(): Float {
   return remember(style, density) { measurer.measure("0".repeat(ADVANCE_SAMPLE), style, softWrap = false).size.width.toFloat() / ADVANCE_SAMPLE }
 }
 
-/** The room above and under the text of a line's row. */
-private val ROW_PADDING = 4.dp
-
 /** How many characters are measured for [monoAdvance], so rounding to a pixel is spread over them. */
 private const val ADVANCE_SAMPLE = 100
 
 /**
  * How the lines are laid out when they do not wrap: each message on one row, moved by [reach],
  * in a column [widthPx] wide, [charPx] a character, so a line can tell whether it runs past it;
- * the time, tag and level stay in place while [pinned], else they move with the message. The
- * level takes [levelWidth] on every line of a structured log.
+ * the time and level stay in place while [pinned], else they move with the message. The level
+ * takes its column on every line of a structured log ([levelApart]).
  */
-private class NoWrap(val reach: LineReach, val widthPx: Float, val charPx: Float, val pinned: Boolean, val levelWidth: Dp?)
+internal class NoWrap(val reach: LineReach, val widthPx: Float, val charPx: Float, val pinned: Boolean, val levelApart: Boolean)
 
 /** Whether the system's animations are on (an animator duration scale above 0), followed while shown: the setting can change with the screen open. */
 @Composable
@@ -557,167 +554,10 @@ private const val NOTICE_MS = 4_000L
 /** How many lines before the oldest one the next page is asked for. */
 private const val OLDER_AHEAD = 40
 
-@Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean, onRestart: ((String?, String?) -> Unit)?) {
-  line.marker?.let { return MarkerLine(line, it, sources, timeWidth, onRestart) }
-  // Open, a structured line shows all its fields; unwrapped, a line also shows whole, wrapped, until tapped again. Folded again when the lines wrap or stop wrapping.
-  var open by remember(noWrap == null) { mutableStateOf(false) }
-  val sliding = noWrap?.takeIf { !open }
-  val whole = sliding == null
-  val opens = line.fields.isNotEmpty() || noWrap != null && (open || runsPast(line, noWrap.charPx, noWrap.widthPx, levelApart = noWrap.levelWidth != null))
-  // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
-  // shows. It is watched, not read in composition, and drawn, so a batch recomposes no line.
-  val fade = remember(line) { Animatable(0f) }
-  LaunchedEffect(line) {
-    snapshotFlow { arrived.value?.takeIf { line in it } }
-      .filterNotNull()
-      .distinctUntilChanged { a, b -> a.id == b.id }
-      .collectLatest { arrival ->
-        // A row that comes into view after its batch came fades from where the batch is now.
-        val left = Arrivals.FADE_MS - (SystemClock.uptimeMillis() - arrival.at)
-        if (left <= 0) return@collectLatest
-        fade.snapTo(left.toFloat() / Arrivals.FADE_MS)
-        fade.animateTo(0f, tween(left.toInt()))
-      }
-  }
-  val tint = MaterialTheme.colorScheme.surfaceContainerHighest
-  val error = line.isError
-  val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-  val palette = LookoutTheme.colors
-  // Built once per line shown (and theme), never at each recomposition: the codes were read where the line was made.
-  val styled = if (colors && line.styles.isNotEmpty()) remember(line, palette, error) { styledText(line.text, line.styles, palette, washes = !error) } else null
-  val time = @Composable { if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth)) }
-  val tag =
-    @Composable {
-      sources?.label(line)?.let { label ->
-        Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
-      }
-    }
-  val level = @Composable { line.level?.let { Text(it.uppercase().take(LEVEL_CHARS), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = levelColor(it, ink)) } }
-  val message =
-    @Composable { m: Modifier, leveled: Boolean ->
-      Column(m) {
-        if (leveled && line.level != null || line.text.isNotEmpty()) {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (leveled) level()
-            if (styled != null) Text(styled, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
-            else if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
-          }
-        }
-        if (line.fields.isNotEmpty()) {
-          Text(
-            line.fieldText,
-            fontFamily = Mono,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (error) ink else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (open) Int.MAX_VALUE else if (whole) 2 else 1,
-            softWrap = whole,
-            overflow = if (whole) TextOverflow.Ellipsis else TextOverflow.Clip,
-          )
-        }
-      }
-    }
-  val cut = MaterialTheme.colorScheme.outlineVariant
-  Row(
-    Modifier.fillMaxWidth()
-      .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
-      .drawBehind { if (fade.value > 0f) drawRect(tint, alpha = fade.value) }
-      .clickable(enabled = opens, onClickLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)) { open = !open }
-      // Unwrapped, a message runs to the edge of the log, where it is cut.
-      .padding(start = ROW_START, end = if (whole) ROW_START else 0.dp, top = ROW_PADDING, bottom = ROW_PADDING),
-    horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
-  ) {
-    // Unwrapped, what moves is laid out on one row and only its part in the column shows, cut by a hairline once scrolled.
-    val moves = { m: Modifier ->
-      sliding?.let { s ->
-        // Drawn past the row's padding, so the hairlines of the rows join into one line.
-        m.drawWithContent {
-          drawContent()
-          if (s.reach.offset > 0f) drawRect(cut, topLeft = Offset(0f, -ROW_PADDING.toPx()), size = Size(1.dp.toPx(), size.height + 2 * ROW_PADDING.toPx()))
-        }.clipToBounds().slides(s.reach, end = ROW_START)
-      } ?: m
-    }
-    // What moves is laid out left to right, as the lines read, so it opens on their start in any locale.
-    val ltr = @Composable { content: @Composable () -> Unit -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content) }
-    if (sliding != null && !sliding.pinned) {
-      // Too narrow to keep the time and tag in place: they move with the message, as in a terminal.
-      ltr {
-        Row(moves(Modifier.weight(1f)), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-          time()
-          tag()
-          sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } }
-          message(Modifier, sliding.levelWidth == null)
-        }
-      }
-    } else {
-      time()
-      tag()
-      // Kept in place with the time and the tag, so a line scrolled sideways keeps its level.
-      if (sliding != null) sliding.levelWidth?.let { Box(Modifier.width(it)) { level() } } ?: level()
-      if (sliding != null) ltr { message(moves(Modifier.weight(1f)), false) } else message(Modifier.weight(1f), true)
-    }
-  }
-}
-
-/**
- * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
- * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
- * reader, which hears the pod's whole name and its container's. The marker of a restart opens
- * the run before it on a tap ([onRestart]), which its end says in the accent.
- */
-@Composable
-private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp, onRestart: ((String?, String?) -> Unit)?) {
-  val pod = listOfNotNull(line.source, line.container).joinToString("/")
-  val name = sources?.label?.invoke(line) ?: line.container ?: pod
-  val text =
-    when (marker) {
-      LogMarker.Joined -> stringResource(R.string.logs_marker_joined, name)
-      is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
-      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
-      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed)
-    }
-  val described =
-    when (marker) {
-      LogMarker.Joined -> stringResource(R.string.logs_marker_joined_described, pod, line.time.orEmpty())
-      is LogMarker.Left ->
-        line.container?.let { c -> stringResource(R.string.logs_marker_left_container_described, c, line.source.orEmpty(), leftWhy(marker.end), line.time.orEmpty()) }
-          ?: stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
-      is LogMarker.Restarted ->
-        line.container?.let { c -> stringResource(R.string.logs_marker_restarted_container_described, c, line.source.orEmpty(), marker.attempt, line.time.orEmpty()) }
-          ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
-      LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
-    }
-  val opens = onRestart.takeIf { marker is LogMarker.Restarted }
-  val openLabel = stringResource(R.string.logs_marker_open_previous)
-  NotSelectable {
-    Row(
-      Modifier.fillMaxWidth()
-        .then(if (opens != null) Modifier.clickable(onClickLabel = stringResource(R.string.logs_marker_open_previous_described)) { opens(line.source, line.container) }.heightIn(min = 48.dp) else Modifier)
-        // The tap keeps its action and label: only the text is replaced by the whole sentence.
-        .clearAndSetSemantics { contentDescription = described }
-        .padding(horizontal = 16.dp, vertical = 4.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
-      if (opens != null) Text(openLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
-    }
-  }
-}
-
-@Composable
-private fun leftWhy(end: TailEnd): String =
-  when (end) {
-    TailEnd.Deleted -> stringResource(R.string.logs_marker_deleted)
-    TailEnd.Closed -> stringResource(R.string.logs_marker_ended)
-    is TailEnd.Exited -> end.code?.let { stringResource(R.string.logs_marker_exited_code, it) } ?: stringResource(R.string.logs_marker_exited)
-  }
-
 /**
  * [text] with the [runs] its codes styled, in the theme's ANSI colors ([palette]): a color, the
  * faint text for dim, the semibold cut for bold, italic, underline, and the faint wash of a
- * background where [washes] (not on an error line, whose fill already says the most).
+ * background where [washes] (not on an error line, whose wash already says the most).
  */
 internal fun styledText(text: String, runs: List<AnsiRun>, palette: LookoutColors, washes: Boolean): AnnotatedString =
   buildAnnotatedString {
@@ -738,13 +578,4 @@ internal fun styledText(text: String, runs: List<AnsiRun>, palette: LookoutColor
         run.end,
       )
     }
-  }
-
-@Composable
-private fun levelColor(level: String, otherwise: Color): Color =
-  when (level.lowercase()) {
-    "warn", "warning" -> LookoutTheme.colors.healthWarn
-    "info" -> LookoutTheme.colors.healthOk
-    "debug", "trace" -> LookoutTheme.colors.textTertiary
-    else -> otherwise
   }
