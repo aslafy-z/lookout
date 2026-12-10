@@ -41,8 +41,10 @@ class AnsiText(val text: String, val runs: List<AnsiRun>) {
  * code (OSC, DCS) never closed runs to the end of the line, as in a terminal.
  *
  * The bare form, `[32m` with its escape byte lost on the way (a collector that drops control
- * characters), is read only in a line without an escape byte that holds a bare reset `[0m`:
- * elsewhere `[5m]` is a duration or an index.
+ * characters), is read only in a line without an escape byte that holds a bare reset `[0m`,
+ * and never where the escape is written out as text (`\u001b[`, `\x1b[` in a JSON or quoted
+ * string, which a structured reading decodes) nor right before a `]`: elsewhere `[5m]` is a
+ * duration or an index.
  *
  * 256 colors and 24-bit colors take the slot of the nearest of the sixteen by hue and lightness,
  * so the theme's colors, made readable on the log, are the only ones a line can show.
@@ -55,12 +57,15 @@ object Ansi {
   private const val ST8 = '\u009c'
   private const val BARE_RESET = "[0m"
 
+  /** An escape byte written out as text before a `[`: `\u001b[`, `\x1b[`, `\033[`, `\e[`. */
+  private val WRITTEN_ESC = Regex("""\\(?:u001[bB]|x1[bB]|033|e)\[""")
+
   /** The longest bare code read: more is not a code. */
   private const val BARE_MAX = 32
 
   fun parse(raw: String): AnsiText {
     if (!needsWork(raw)) return AnsiText(raw, emptyList())
-    val bare = raw.indexOf(ESC) < 0 && raw.indexOf(CSI8) < 0 && raw.contains(BARE_RESET)
+    val bare = raw.indexOf(ESC) < 0 && raw.indexOf(CSI8) < 0 && raw.contains(BARE_RESET) && !WRITTEN_ESC.containsMatchIn(raw)
     val out = StringBuilder(raw.length)
     val runs = ArrayList<AnsiRun>()
     var style = AnsiStyle.PLAIN
@@ -93,7 +98,7 @@ object Ansi {
         c == OSC8 || c == '\u0090' || c == '\u0098' || c == '\u009e' || c == '\u009f' -> i = stringEnd(raw, i + 1)
         bare && c == '[' -> {
           val end = bareEnd(raw, i + 1)
-          if (end > 0) {
+          if (end > 0 && raw.getOrNull(end + 1) != ']') {
             restyle(sgr(raw.substring(i + 1, end), style))
             i = end + 1
           } else {

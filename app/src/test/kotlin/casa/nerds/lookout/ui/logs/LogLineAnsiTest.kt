@@ -126,6 +126,18 @@ class LogLineAnsiTest {
   }
 
   @Test
+  fun aJsonLineWithEscapedCodesReadFromThePodIsReadClean() {
+    // zap's colored level encoder in a JSON encoder: the codes reach the phone escaped, as text.
+    val wire = """2026-12-10T10:00:00Z {"level":"\u001b[31merror\u001b[0m","msg":"\u001b[1mlost\u001b[0m leader"}"""
+    val read = LogLine.parse(wire)
+    assertTrue(read.styles.isEmpty())
+    val l = StructuredLog.apply(read)
+    assertEquals("error", l.level)
+    assertEquals("lost leader", l.text)
+    assertTrue(l.isError)
+  }
+
+  @Test
   fun aStructuredLineDropsTheStylesOfTheLineAsWritten() {
     val l = StructuredLog.apply(LogLine.parse("$e[36mlevel=info$e[0m msg=started"))
     assertEquals("started", l.text)

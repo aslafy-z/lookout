@@ -177,6 +177,21 @@ class AnsiTest {
   }
 
   @Test
+  fun aBareCodeBeforeABracketIsText() {
+    val a = Ansi.parse("[32mINFO[0m retry in [5m] then [1m]")
+    assertEquals("INFO retry in [5m] then [1m]", a.text)
+    assertEquals(listOf("INFO" to style(fg = 2)), runs(a))
+  }
+
+  @Test
+  fun anEscapeWrittenAsTextIsNotABareCode() {
+    for (written in listOf("\\u001b", "\\u001B", "\\x1b", "\\033", "\\e")) {
+      val raw = "{\"level\":\"$written[31merror$written[0m\"}"
+      assertEquals(raw, Ansi.parse(raw).text)
+    }
+  }
+
+  @Test
   fun dropMovesTheRunsWithTheText() {
     val a = Ansi.parse("prefix $e[31mred$e[0m tail").drop(7)
     assertEquals("red tail", a.text)
