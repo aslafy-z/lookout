@@ -39,4 +39,15 @@ class RestartMarkerTest {
     assertEquals(second.plusMillis(999), restartAt(started = null, finished = second, lastOld = null, now = now))
     assertEquals(now, restartAt(started = null, finished = null, lastOld = null, now = now))
   }
+
+  @Test
+  fun aRestartSeenBeforeItsStreamStoppedWaitsOneReadOfThePods() {
+    // The count came first: the stream still reads the run that ended, its last line is not that run's last yet.
+    assertEquals(true, restartWaits(ranAgain = false, stopped = false, waited = false))
+    // The next read: the stream stopped meanwhile, or it waited once already.
+    assertEquals(false, restartWaits(ranAgain = false, stopped = true, waited = true))
+    assertEquals(false, restartWaits(ranAgain = false, stopped = false, waited = true))
+    // A stream that ended with its container has stopped.
+    assertEquals(false, restartWaits(ranAgain = true, stopped = false, waited = false))
+  }
 }

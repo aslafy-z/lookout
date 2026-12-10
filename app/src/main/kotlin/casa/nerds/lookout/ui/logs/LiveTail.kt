@@ -280,6 +280,9 @@ class LiveTail(
   /** [sentAt] of each source when its stream last stopped ([stoppedAfter]). */
   private val lastBeforeStop = HashMap<String, Instant>()
 
+  /** How many times the stream of each source stopped ([stops]). */
+  private val stopCounts = HashMap<String, Int>()
+
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
 
@@ -328,6 +331,7 @@ class LiveTail(
     sent.remove(source)
     sentAt.remove(source)
     lastBeforeStop.remove(source)
+    stopCounts.remove(source)
     unopened.remove(source)
     _states.update { it - source }
   }
@@ -341,6 +345,7 @@ class LiveTail(
     sent.clear()
     sentAt.clear()
     lastBeforeStop.clear()
+    stopCounts.clear()
     unopened.clear()
     stoppedAt = null
     away = 0
@@ -508,6 +513,7 @@ class LiveTail(
           // Quiet longer than a connection with no ping can be trusted: opened again at once, as it stood; a dead one fails there.
           if (broke is StreamIdleException && healthy) continue
           sentAt[source]?.let { lastBeforeStop[source] = it }
+          stopCounts[source] = (stopCounts[source] ?: 0) + 1
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
           val end =
@@ -545,10 +551,14 @@ class LiveTail(
   }
 
   /**
-   * The time of the last line [source] sent before its stream last stopped (it ended, broke or
-   * closed), null before it ever did: where a container's run ended when it stopped for a restart.
+   * The time of the last line [source] sent before its stream last stopped on its own (it ended,
+   * broke, or closed other than for quiet), null before it ever did: where a container's run ended
+   * when it stopped for a restart. A stream closed here ([stop], a forced reopen) does not count.
    */
   fun stoppedAfter(source: String): Instant? = lastBeforeStop[source]
+
+  /** How many times the stream of [source] stopped as [stoppedAfter] counts it: a reader tells whether it stopped since it last looked. */
+  fun stops(source: String): Int = stopCounts[source] ?: 0
 
   /** The last lines [source] sent; at its first opening, the ones shown of it. */
   private fun sentBy(source: String): List<LogLine> =

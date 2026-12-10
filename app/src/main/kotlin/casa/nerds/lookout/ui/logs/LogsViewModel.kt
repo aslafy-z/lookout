@@ -421,6 +421,14 @@ internal fun restartAt(started: Instant?, finished: Instant?, lastOld: Instant?,
   return lastOld?.takeIf { !it.isBefore(started) && it.isBefore(started.plusSeconds(1)) } ?: started
 }
 
+/**
+ * Whether the marker of a restart the count shows waits for the next read of the pods: while the
+ * stream of the run that ended has not stopped since the last read ([stopped]), the line it last
+ * sent is not known to be that run's last ([restartAt]). It waits once ([waited]); a stream that
+ * ended with its container ([ranAgain]) has stopped.
+ */
+internal fun restartWaits(ranAgain: Boolean, stopped: Boolean, waited: Boolean): Boolean = !ranAgain && !stopped && !waited
+
 /** A time the API gives to the second, plus this, is the end of that second: a marker there follows the lines written within it, which carry their nanoseconds. */
 private const val SECOND_END = 999L
 
@@ -504,6 +512,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The restarts of each container followed, by stream, as last seen. */
   private val restarts = HashMap<String, Int>()
+
+  /** [LiveTail.stops] of each stream at the last read of the pods. */
+  private val stopsRead = HashMap<String, Int>()
+
+  /** Streams whose restart waits one read of the pods for the stream of the run that ended to stop. */
+  private val restartHeld = HashSet<String>()
 
   /** The pods deleted while the log was followed, left out of the pods read when it is read again. */
   private val deleted = HashSet<String>()
@@ -897,6 +911,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       starts.remove(k)
       waiting.remove(k)
       restarts.remove(k)
+      stopsRead.remove(k)
+      restartHeld.remove(k)
       revived.remove(k)
     }
     if (!deleted.add(stream.pod)) return
@@ -909,6 +925,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private fun watchPods() {
     watchJob?.cancel()
     restarts.clear()
+    stopsRead.clear()
+    restartHeld.clear()
     revived.clear()
     watchJob =
       viewModelScope.launch {
@@ -946,7 +964,15 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         // A restart the count missed (between the load and the first read of the pods): the stream ended with the old container, and a new one runs.
         val revive = reopens(state, status, revived[source])
         val ranAgain = revive && state is TailState.Ended
-        if (status != null && (ranAgain || before != null && count != null && count > before)) {
+        val stops = tail.stops(source)
+        val stopped = stopsRead.put(source, stops) != stops
+        val restarted = status != null && (ranAgain || before != null && count != null && count > before)
+        // The count can come before the end of the stream of the run that ended: the marker waits one read for it, so it knows that run's last line.
+        if (restarted && restartWaits(ranAgain, stopped, source in restartHeld)) {
+          restartHeld += source
+          before?.let { restarts[source] = it }
+        } else if (status != null && restarted) {
+          restartHeld.remove(source)
           // Between the old container's last lines and the new one's first.
           val at = restartAt(startOf(status), status.lastState.terminated?.finishedAt?.let(::instant), tail.stoppedAfter(source), Instant.now())
           markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
