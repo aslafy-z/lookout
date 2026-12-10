@@ -240,8 +240,9 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
-              // A Stop tapped in the frame where the attempt ended by itself, or once the reboot is on its way, changes nothing.
-              job?.takeIf { it.isActive && !sending }?.let {
+              // A Stop tapped in the frame where the attempt ended by itself, while the next one waits for its unlock, or once
+              // the reboot is on its way, changes nothing.
+              job?.takeIf { it.isActive && !unlocking && !sending }?.let {
                 stopped = true
                 it.cancel()
               }

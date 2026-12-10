@@ -101,7 +101,7 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
     /** Some pods left the node, others are still there; or every pod left was turned away for now, by a budget or a busy API server. */
     PARTIAL,
 
-    /** No pod left the node, or the run stopped before the cordon. */
+    /** No pod left the node, or the run failed before the cordon. */
     FAILED,
 
     /** The person stopped the run before it ended: before every pod was off the node, or before the reboot it came before. */

@@ -170,8 +170,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           Text(stringResource(R.string.drain_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
-              // A Stop tapped in the frame where the run ended by itself changes nothing.
-              job?.takeIf { it.isActive }?.let {
+              // A Stop tapped in the frame where the run ended by itself, or while the next run waits for its unlock, changes nothing.
+              job?.takeIf { it.isActive && !unlocking }?.let {
                 stopped = true
                 it.cancel()
               }

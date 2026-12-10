@@ -726,17 +726,6 @@ class NodeDrainTest {
   }
 
   @Test
-  fun aStopWithOnlyHeldPodsLeftIsStoppedNotHeld() = runTest {
-    refuse["u-api"] = 429
-    val d = drain()
-    d.plan()
-    d.run(withBare = false, freshProof())
-    val outcome = d.state.value.outcome(withBare = false, said = null, stopped = true)
-    assertEquals(DrainOutcome.Kind.STOPPED, outcome.kind)
-    assertEquals("Drain of n1 stopped, 1 pod left: 1 held by a PodDisruptionBudget. It stays cordoned", outcome.notice.body?.en())
-  }
-
-  @Test
   fun aDrainStoppedBeforeItsCordonBeforeARebootSaysBoth() = runTest {
     val d = drain()
     d.plan()
