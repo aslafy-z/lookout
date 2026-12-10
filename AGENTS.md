@@ -31,9 +31,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 
 - Every cluster read goes through `data/ClusterData.kt`: shared `Resource`s
   (polled only while a screen collects them), keyed reads (`read(key)`), and
-  the priority `FetchQueue`. Screens never create Kubernetes or Talos
-  clients. Long-lived streams (logs, watch, exec) get the client from
-  `ClusterData`.
+  the priority `FetchQueue` of its cluster. Screens never create Kubernetes
+  or Talos clients. Long-lived streams (logs, watch, exec) get the client
+  from `ClusterData`.
 - A page's progress line comes from the reads it collects
   (`data/PageReads.kt`), never from a flag of the screen: a view model takes
   the page's `PageReads` in its scope (`ViewModel(pageScope(page))`, `page`

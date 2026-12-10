@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.ConcurrentHashMap
 
 /** Who waits for a read: a person who pulled, a screen on show, or nobody in particular. */
 enum class Priority {
@@ -11,9 +12,20 @@ enum class Priority {
 }
 
 /**
- * Lets at most [slots] list calls run at once, so a slow link is not split between a dozen
- * reads. Waiting calls start by priority, then in arrival order; a waiting call can be promoted
- * when a person asks for what it reads.
+ * The turns of the list calls of every cluster: each cluster has a [FetchQueue] of its own, so an
+ * API server that holds its calls without an answer holds its own cluster's turns only.
+ */
+class FetchQueues(private val slots: Int = 3) {
+  private val queues = ConcurrentHashMap<String, FetchQueue>()
+
+  /** The queue of the cluster [key]: the same one for every read of it. */
+  fun of(key: String): FetchQueue = queues.computeIfAbsent(key) { FetchQueue(slots) }
+}
+
+/**
+ * Lets at most [slots] list calls of one cluster run at once, so a slow link is not split
+ * between a dozen reads. Waiting calls start by priority, then in arrival order; a waiting call
+ * can be promoted when a person asks for what it reads.
  */
 class FetchQueue(private val slots: Int = 3) {
   private val lock = Any()
