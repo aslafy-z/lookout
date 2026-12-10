@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
@@ -117,10 +118,10 @@ private fun Head(health: Health, title: String, end: String?) {
 }
 
 @Composable
-private fun Line(text: String, failing: Boolean = false, data: Boolean = false) {
+private fun Line(text: String, failing: Boolean = false, data: Boolean = false, modifier: Modifier = Modifier) {
   val color = if (failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-  if (data) Selectable(Modifier.padding(horizontal = 12.dp)) { Text(text, style = MaterialTheme.typography.bodySmall, color = color) }
-  else Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(horizontal = 12.dp))
+  if (data) Selectable(modifier.padding(horizontal = 12.dp)) { Text(text, style = MaterialTheme.typography.bodySmall, color = color) }
+  else Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier.padding(horizontal = 12.dp))
 }
 
 @Composable
@@ -168,7 +169,17 @@ private fun SyncBlock(sync: ArgoSyncProgress, now: Instant, navigate: (NavKey) -
       )
     }
   if (summary.isNotEmpty()) Line(summary.joinToString(" · "))
-  sync.message?.let { Line(it, failing = sync.stage == ArgoOpStage.FAILED || sync.stage == ArgoOpStage.ERROR, data = true) }
+  // The message of a sync that failed is an error a person pastes elsewhere; one that went well is not.
+  sync.message?.let { message ->
+    if (sync.stage == ArgoOpStage.FAILED || sync.stage == ArgoOpStage.ERROR) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Line(message, failing = true, data = true, modifier = Modifier.weight(1f))
+        CopyButton(stringResource(R.string.argo_last_op)) { message }
+      }
+    } else {
+      Line(message, data = true)
+    }
+  }
   // Once it ended, what it did to each object is the list of its results, lower down.
   val tasks = if (sync.stage.running) sync.tasks else emptyList()
   if (tasks.isNotEmpty()) {

@@ -171,7 +171,11 @@ data class ArgoStatus(
   val operationState: ArgoOperation? = null,
   /** When the controller last compared the app with its source, to the second. */
   val reconciledAt: String? = null,
+  val summary: ArgoSummary = ArgoSummary(),
 )
+
+/** The [images] the controller found in the app's live manifests, as they are written there. */
+@Serializable data class ArgoSummary(val images: List<String> = emptyList())
 
 /** The revision the live state was compared with; an app with several sources has one of [revisions] per source. */
 @Serializable data class ArgoSync(val status: String? = null, val revision: String? = null, val revisions: List<String> = emptyList())

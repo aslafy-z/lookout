@@ -49,6 +49,7 @@ import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
 import casa.nerds.lookout.integrations.ArgoCondition
 import casa.nerds.lookout.integrations.ArgoHistory
+import casa.nerds.lookout.integrations.ArgoImage
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.SyncBlock
@@ -73,6 +74,11 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.ui.objects.WorkloadPods
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
 
@@ -85,8 +91,10 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * The Overview of an Argo CD app's page, above the sections every object has: the operation
  * under way and whether auto-sync is on, what its health check says, whether its project's sync
  * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, the
+ * images it runs (each pinned to the digest its pods run, from the pods of its workloads), the
  * resources it manages by kind and what the last sync did to each object (that one first when
- * it failed on some), and its history. What is
+ * it failed on some), and its history. Copy is offered for what a person pastes elsewhere (a
+ * revision, an image, an error), never for a warning or a sync that went well. What is
  * under way ([follow]: a refresh asked from the page, an operation) leads it. Its two
  * states are the page's headline. The AppProjects of the app's project name are read here. A
  * history row opens a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it
@@ -99,6 +107,16 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val projects =
     rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
       ?.let { it.collectOnPage().value.value }
+  val podNamespaces = Argo.podNamespaces(a)
+  val pods =
+    if (podNamespaces.isEmpty()) null
+    else
+      rememberRead("argo-pods|${podNamespaces.joinToString(",")}", poll = ClusterData.WORKLOAD_POLL) {
+          // A namespace whose pods cannot be read leaves its images without digests; the others keep theirs.
+          coroutineScope { podNamespaces.map { ns -> async { WorkloadPods.readOrNone { kube().listPods(ns).items }.pods.orEmpty() } }.awaitAll().flatten() }
+        }
+        ?.let { it.collectOnPage().value.value }
+  val images = remember(a, pods) { Argo.images(a, pods.orEmpty()) }
   val now = Instant.now()
   val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
   val allResults = rememberSaveable { mutableStateOf(false) }
@@ -132,15 +150,19 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> ConditionCard(c, now) }
       if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
+      if (images.isNotEmpty()) {
+        item(key = "argo-images") { SectionTitle(stringResource(R.string.argo_images, images.size)) }
+        itemsIndexed(images, key = { _, i -> "argo-i-${i.image}|${i.digest}" }) { _, i -> ImageRow(i) }
+      }
       a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
       // While a sync runs its results so far are the block's; they are listed here once it ended.
       val results = {
         if (v.results.isNotEmpty() && told?.sync?.stage?.running != true) {
           val quiet = v.results.size - v.failed
           item(key = "argo-results") {
-            CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
-              Argo.resultsText(v.results)
-            }
+            val title = if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size)
+            val copy = Argo.resultsCopy(v.results)
+            if (copy == null) SectionTitle(title) else CopySectionTitle(title, stringResource(R.string.argo_sync_results_copy)) { copy }
           }
           // The failed ones always show; the rest only say that they went well, so they wait behind a row.
           val all = allResults.value
@@ -241,7 +263,7 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
         }
         Selectable { Text(c.message, style = MaterialTheme.typography.bodySmall, color = content) }
       }
-      CopyButton(c.type) { c.message }
+      Argo.conditionCopy(c)?.let { message -> CopyButton(c.type) { message } }
     }
   }
 }
@@ -282,8 +304,22 @@ private fun OperationCard(op: ArgoOperation, now: Instant) {
         }
         op.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       }
-      if (!op.message.isNullOrBlank()) CopyButton(stringResource(R.string.argo_last_op)) { op.message.orEmpty() }
+      Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_last_op)) { message } }
     }
+  }
+}
+
+/** One image the app runs, its digest under it cut short, and a button that copies it pinned to the digest whole. */
+@Composable
+private fun ImageRow(i: ArgoImage) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Selectable(Modifier.weight(1f).padding(vertical = 4.dp)) {
+      Column {
+        Text(i.image, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        i.digest?.takeIf { '@' !in i.image }?.let { Text(Argo.short(it), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
+    }
+    CopyButton(stringResource(R.string.argo_image)) { i.reference }
   }
 }
 

@@ -402,8 +402,9 @@ Each line opens on its detail. The full description of every screen is in
 - Argo CD apps, filtered by state (In progress among them), project or
   text, a sync under way told live on its row: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source, which opens in the browser), its resources by kind, each opening
-  its object, and its history,
+  source, which opens in the browser), the images it runs, each copied
+  pinned to the digest its pods run when they run on the cluster, its
+  resources by kind, each opening its object, and its history,
   with a refresh or a sync under way followed live (hooks, waves, what
   waits or fails, how it ended), on its object page with Events and YAML, as a CephCluster and a Ceph
   pool have.
