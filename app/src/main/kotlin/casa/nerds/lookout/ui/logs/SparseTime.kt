@@ -98,8 +98,8 @@ internal fun keepFoot(items: List<LazyListItemInfo>, key: Any, foot: Int): Float
 
 /**
  * The words of the minute rule over a line that shows its second, at [time]: its minute,
- * `08:14`, after its day where the day changes as [dayRuled] marks it (the first line of each
- * day, and the first of the log when not [today]): `yesterday 23:58`, `today 00:00`, `Tue 08:14`.
+ * `08:14`, after its day where the day changes ([namesDay]: the first line of each day, and the
+ * first of the log when not [today]): `yesterday 23:58`, `today 00:00`, `Tue 08:14`.
  * The rule over the next minute of that day says `08:15` alone, so a log over days spends no row
  * more than one of a day.
  */

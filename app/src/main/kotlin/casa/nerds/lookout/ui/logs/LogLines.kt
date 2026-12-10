@@ -120,8 +120,9 @@ private val DASH_GAP = 4.dp
 
 /**
  * One row of the log: a marker, or a line, under the rule of its minute when it is the first of
- * it and lines show their second, or of its day when it is the first of it and lines show their
- * full time ([dayRuled], against [today]). [opened] holds what the reader unfolded or folded, by
+ * it and lines show their second (with its day when it is the first of that day, [minuteRule]),
+ * or of its day when it is the first of it and lines show their full time ([dayRuled], against
+ * [today]). [opened] holds what the reader unfolded or folded, by
  * line, so it stays as lines come and rows scroll out of view.
  */
 @Composable
