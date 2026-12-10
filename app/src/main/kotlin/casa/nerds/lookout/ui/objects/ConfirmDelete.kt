@@ -54,6 +54,13 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Notice
+import androidx.compose.runtime.mutableIntStateOf
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.data.Cause
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -69,30 +76,44 @@ import kotlinx.coroutines.launch
 fun ConfirmDelete(
   action: WriteAction.Delete,
   cluster: String,
-  gitOpsOwner: String?,
+  managed: Notice?,
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val coroutines = rememberCoroutineScope()
-  var check by remember { mutableStateOf<String?>(null) }
-  var checkFailed by remember { mutableStateOf(false) }
+  // Counts the checks asked again ("Check again"), each a new dry run.
+  var checks by remember { mutableIntStateOf(0) }
+  var passed by remember(checks) { mutableStateOf<Boolean?>(null) }
+  var checkNotice by remember(checks) { mutableStateOf<Notice?>(null) }
   var request by remember { mutableStateOf<Sent?>(null) }
   var goes by remember { mutableStateOf<DeleteScope?>(null) }
   var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
-  var error by remember { mutableStateOf<String?>(null) }
+  var error by remember { mutableStateOf<Notice?>(null) }
+  // The last delete got no answer: the next check may find the object gone, deleted by it.
+  var unconfirmed by remember { mutableStateOf(false) }
   // An Argo CD app's name is typed while its delete may take what it deployed: until the read says it does not.
   val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
 
-  LaunchedEffect(action) {
+  LaunchedEffect(action, checks) {
     runCatching { write(action, true, null) }
-      .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
-      .onFailure { check = said(context, it); checkFailed = true }
+      .onSuccess { request = it; passed = true }
+      .onFailure {
+        // Gone after a delete that got no answer: that delete went through.
+        if (unconfirmed && (it as? KubeApiException)?.code == NOT_FOUND) onDone(context.getString(R.string.delete_done, action.name))
+        else {
+          checkNotice = changeNotice(app, it, dryRun = true, action = action)
+          passed = false
+        }
+      }
   }
+  // What the sheet's button does next: read the live state again when that is the way on, else delete.
+  val recheck = nextIsRecheck(error, checkNotice)
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
 
@@ -117,7 +138,7 @@ fun ConfirmDelete(
         } else {
           Goes(action, goes, goesFailed)
         }
-        if (gitOpsOwner != null) Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
@@ -133,8 +154,7 @@ fun ConfirmDelete(
           }
         }
       }
-      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (error == null) CheckLine(passed, checkNotice)
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -147,11 +167,17 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && check != null && !checkFailed && (!typing || typed == action.name),
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
+        colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
+          if (recheck) {
+            // Reads the object again with a new dry run: a delete goes only from a check that passed.
+            error = null
+            checks++
+            return@Button
+          }
           busy = true
           error = null
           coroutines.launch {
@@ -159,7 +185,7 @@ fun ConfirmDelete(
               val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
-              error = said(context, e)
+              error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
             } finally {
               busy = false
             }
@@ -167,7 +193,7 @@ fun ConfirmDelete(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(R.string.write_confirm))
+        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
@@ -223,3 +249,5 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
     else -> R.string.delete_effect
   }
 }
+
+private const val NOT_FOUND = 404
