@@ -51,6 +51,14 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
     call(method, request, headers)
 
+  /**
+   * Where the calls of this endpoint block, one thread each: until a unary call answers or times
+   * out, for as long as a stream is open. A view of Dispatchers.IO of this client's own, beyond
+   * its 64 threads: machines that never answer hold none of the threads the reads of another
+   * cluster need, nor its own view.
+   */
+  private val blocking = Dispatchers.IO.limitedParallelism(BLOCKING_THREADS)
+
   /** A server-streaming call that stays open: each message as it arrives, until cancelled. */
   fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> =
     received(method, streamHttp.newCall(request(method, request, headers)))
@@ -63,7 +71,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
   /** The messages [call] answers with, each as it arrives; cancelling the collection cancels the call. */
   private fun received(method: String, call: Call): Flow<ByteArray> = callbackFlow {
-    launch(STREAMS) {
+    launch(blocking) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
@@ -97,7 +105,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     val call = http.newCall(request(method, request, headers))
     if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
     return cancelling(call) {
-      withContext(Dispatchers.IO) {
+      withContext(blocking) {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
           val body = response.body.bytes()
@@ -137,12 +145,8 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   }
 
   companion object {
-    /**
-     * Where an open stream blocks on its next message, one thread each for as long as it is open:
-     * a view of Dispatchers.IO beyond its 64 threads, so the streams of machines that never answer
-     * hold none of the threads every read of every cluster needs.
-     */
-    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+    /** How many calls of one endpoint may block a thread at once: streams of every machine and their reads. */
+    private const val BLOCKING_THREADS = 256
 
     internal val GRPC = "application/grpc".toMediaType()
 

@@ -13,13 +13,15 @@ package `casa.nerds.lookout`).
   the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
-- No limit on calls is shared between clusters: each cluster has its own
-  `FetchQueue` (three list calls at once, `FetchQueues`) and its
-  connection its own OkHttp `Dispatcher` (`KubeTls.client`), and open
-  streams, Kubernetes and Talos, block threads of their own, not those of
-  `Dispatchers.IO`. An API server that takes calls and never answers holds
-  its own cluster's turns until the read timeout (60 s), and another
-  cluster reads meanwhile.
+- A call that waits for an answer holds nothing another cluster needs:
+  each cluster has its own `FetchQueue` (three list calls at once,
+  `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`
+  (`KubeTls.client`), and its Talos client its own view of
+  `Dispatchers.IO` for the calls that block a thread (`Grpc.blocking`).
+  Kubernetes streams block threads of a view all clusters share
+  (`KubeClient.STREAMS`, 256), which only the pages on show open. An API
+  server that takes calls and never answers holds its own cluster's turns
+  until the read timeout (60 s), and another cluster reads meanwhile.
 - A change makes stale what it touched (`Resource.stale`: read again now
   where shown, else by the next screen that shows it), in `ClusterData`, so
   every screen that shows it gets it, not only the one that sent it.
