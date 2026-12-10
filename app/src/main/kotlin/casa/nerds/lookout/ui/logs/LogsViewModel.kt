@@ -96,7 +96,7 @@ data class LogLine(
   override fun hashCode(): Int = java.util.Objects.hash(time, text, instant, source, container, severe, level, fields, marker)
 
   /** Worked out once, where the line is made: a list asks every line at each pass. */
-  val isError: Boolean = severe || ERROR.containsMatchIn(text)
+  val isError: Boolean = severe || ERROR.containsMatchIn(text) || ERROR_LEVEL.containsMatchIn(text)
 
   /** The fields as one line, `key=value key=value`. */
   val fieldText: String = if (fields.isEmpty()) "" else fields.joinToString(" ") { (k, v) -> "$k=$v" }
@@ -109,6 +109,13 @@ data class LogLine(
     private val SEQ = java.util.concurrent.atomic.AtomicLong()
 
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The short level words console loggers write, in capitals only: zerolog (`ERR`, `FTL`,
+     * `PNC`), logrus (`ERRO`, `FATA`, `PANI`), zap (`DPANIC`), Python (`CRITICAL`), syslog
+     * (`CRIT`, `EMERG`) and java.util.logging (`SEVERE`). In lower case they are words of a sentence.
+     */
+    private val ERROR_LEVEL = Regex("""\b(ERR|ERRO|FTL|FATA|PNC|PANI|DPANIC|CRIT|CRITICAL|EMERG|SEVERE)\b""")
 
     private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
 

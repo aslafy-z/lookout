@@ -80,6 +80,47 @@ class LogLineTest {
     assertEquals(null, LogLine.parseService("plain text").time)
   }
 
+  /** The short level words console loggers write: zerolog, logrus, zap, Python, syslog, java.util.logging. */
+  @Test
+  fun shortErrorLevelsMakeALineAnError() {
+    val errors =
+      listOf(
+        "2026-12-04T10:00:05Z ERR failed to reach the store",
+        "2026-12-04T10:00:05Z FTL cannot start",
+        "2026-12-04T10:00:05Z PNC nil map",
+        "ERRO[0042] failed to pull image",
+        "FATA[0000] cannot read the config",
+        "PANI[0000] nil map",
+        // zap's console encoder, behind the time the API adds.
+        "2026-12-04T10:00:06Z 2026-12-04T10:00:05.123Z\tDPANIC\tserver/run.go:12\tbad state",
+        "CRITICAL:root:disk full",
+        "<2>CRIT disk full",
+        // java.util.logging writes its level at the start of the second line of a record.
+        "SEVERE: connection lost",
+        "[EMERG] system unusable",
+      )
+    for (raw in errors) assertTrue(raw, LogLine.parse(raw).isError)
+    assertTrue(LogLine.parseService("10:00:05 ERR lost leader").isError)
+    val fine =
+      listOf(
+        "2026-12-04T10:00:05Z INF ready",
+        "2026-12-04T10:00:05Z WRN slow disk",
+        "WARN[0001] slow disk",
+        "INFO[0001] ready",
+        // The short words are level words in capitals only: in a sentence they are other words.
+        "the err field is empty",
+        "a critical section was entered",
+        "Errored jobs: 0",
+      )
+    for (raw in fine) assertEquals(raw, false, LogLine.parse(raw).isError)
+  }
+
+  @Test
+  fun shortErrorLevelsInAFieldMakeALineAnError() {
+    for (level in listOf("ERR", "erro", "FTL", "fata", "pnc", "crit", "severe")) assertTrue(level, StructuredLog.apply(LogLine(null, "level=$level msg=\"sync failed\"")).isError)
+    assertEquals(false, StructuredLog.apply(LogLine(null, "level=WRN msg=slow")).isError)
+  }
+
   /** A JSON "ts" shorter than a clock (minutes only) keeps what it has instead of throwing. */
   @Test
   fun aShortJsonTsDoesNotThrow() {

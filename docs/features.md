@@ -786,7 +786,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the phone until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
-  lines until tapped. A line written with escape codes (a colored console
+  lines until tapped. Errors only, and the fill of an error line, take a
+  line that says error, fatal, panic, exception or traceback, one with a
+  level word of a console logger in capitals (zerolog `ERR`, `FTL`, `PNC`;
+  logrus `ERRO`, `FATA`, `PANI`; zap `DPANIC`; `CRIT`, `CRITICAL`, `EMERG`,
+  `SEVERE`), a structured line of such a level, a kernel message from `err`
+  up and a klog `E` or `F` line. A line written with escape codes (a colored console
   logger) shows the colors and styles of its SGR codes in the theme's sixteen
   ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
   moves, erasing, titles and a link's address are dropped (a link keeps its

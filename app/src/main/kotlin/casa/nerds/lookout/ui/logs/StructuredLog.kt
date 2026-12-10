@@ -15,7 +15,8 @@ data class Structured(val level: String?, val message: String?, val fields: List
     listOfNotNull(level?.uppercase(), message, fields.joinToString(" ") { (k, v) -> "$k=$v" }.ifEmpty { null }).joinToString("  ")
 
   companion object {
-    private val SEVERE = setOf("error", "err", "fatal", "panic", "dpanic", "crit", "critical", "alert", "emerg", "emergency")
+    // Long and short forms: zerolog writes err, ftl and pnc, logrus erro, fata and pani, java.util.logging severe.
+    private val SEVERE = setOf("error", "err", "erro", "fatal", "ftl", "fata", "panic", "pnc", "pani", "dpanic", "crit", "critical", "alert", "emerg", "emergency", "severe")
   }
 }
 
