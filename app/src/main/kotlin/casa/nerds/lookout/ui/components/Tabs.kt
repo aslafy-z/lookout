@@ -54,7 +54,7 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
   val density = LocalDensity.current
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val labels =
-    remember(tabs.map { it.label }, style, density, rtl) {
+    remember(tabs, style, density, rtl) {
       tabs.map { tab ->
         val layout = measurer.measure(tab.label, style, maxLines = 1, softWrap = false)
         val width = layout.size.width / density.density
@@ -65,15 +65,16 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
             val b = layout.getHorizontalPosition(m.range.last + 1, true) / density.density
             if (rtl) (width - maxOf(a, b))..(width - minOf(a, b)) else minOf(a, b)..maxOf(a, b)
           }.toList()
-        TabFit.Label(width, words)
+        TabFit.Label(width, words, tab.enabled)
       }
     }
   val at = selected.coerceIn(0, tabs.lastIndex)
   BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
     val row = constraints.maxWidth
     val fit = remember(labels, row) { TabFit.fit(labels, row / density.density) }
-    // Whole pixels that never add up to more than the row, unless it scrolls.
-    val widths = remember(fit) { fit.widths.map { (it * density.density).toInt() } }
+    // Whole pixels that never add up to more than the row, unless it scrolls; the room after a label takes what rounding leaves.
+    val widths = remember(fit, density) { fit.widths.map { (it * density.density).toInt() } }
+    val befores = remember(fit, density) { fit.rooms.map { (it.first * density.density).toInt() } }
     val scroll = rememberScrollState()
     var placed by remember { mutableStateOf(false) }
     LaunchedEffect(at, fit, row) {
@@ -81,7 +82,7 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
       if (placed) scroll.animateScrollTo(to, tween(MOTION, easing = FastOutSlowInEasing)) else scroll.scrollTo(to)
       placed = true
     }
-    val start = widths.take(at).sum() + (fit.rooms[at].first * density.density).roundToInt()
+    val start = widths.take(at).sum() + befores[at]
     val indicatorStart by animateDpAsState(with(density) { start.toDp() }, tween(MOTION, easing = FastOutSlowInEasing), label = "tab indicator start")
     val indicatorWidth by animateDpAsState(labels[at].width.dp, tween(MOTION, easing = FastOutSlowInEasing), label = "tab indicator width")
     Column {
@@ -96,8 +97,7 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
               selectedContentColor = MaterialTheme.colorScheme.primary,
               unselectedContentColor = if (tab.enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textDisabled,
             ) {
-              val (before, after) = fit.rooms[i]
-              Text(tab.label, Modifier.padding(start = before.dp, end = after.dp), style = style, maxLines = 1, softWrap = false)
+              Text(tab.label, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
             }
           }
         }

@@ -232,9 +232,8 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 - 8: between two rows of a list that has no hairline, two buttons, two
   chips.
 - 4 and 2: between two lines of the same row or the same card.
-- The one value between them: the room around the labels of a row of
-  tabs, from 8 to 24 dp, which fills the row or cuts a word at its edge
-  ("Tabs").
+- One exception: the room around the labels of a row of tabs, 8 to
+  24 dp, its gutter included when six tabs need it to fit ("Tabs").
 
 A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
@@ -1536,27 +1535,32 @@ and reads its note; a swipe still reaches it.
 hidden or moved to fit:
 
 1. The first label starts on the 16 dp gutter and the last ends 16 dp
-   from the edge; the room on each side of a label between them grows
-   from Material's 16 dp up to 24 dp, and what is left stays at the end
-   of the row, so a wide pane keeps its tabs from its start.
-2. Short of 16 dp, every room shrinks alike, the gutter too, down to
-   8 dp: two labels then stand 16 dp apart, four spaces of their words.
-3. Short of 8 dp, the row scrolls with the gutter at its edges, and shows
-   that it does: at each edge with a tab past it, a word is cut, at least
-   a glyph of it shown and a glyph hidden, with 16 dp of its label in
-   view. The room between labels is the one nearest 16 dp, from 8 to
-   24 dp, for which every tab, selected, has such a place; else for which
-   the first tab has. The selected tab is scrolled whole into view, at
-   that place nearest to centered, else centered. Where no room cuts a
-   word (one long label), the room is 16 dp and nothing else says it
-   scrolls. Nothing fades ("Never").
+   from the edge. The room on each side of the labels between grows from
+   Material's 16 dp to 24 dp at most; what is left stays at the end of
+   the row, so a wide pane keeps its tabs from its start.
+2. When that room would drop under 16 dp, every room, the gutter
+   included, shrinks alike, down to 8 dp: two labels then stand 16 dp
+   apart, about four spaces of their words.
+3. Under 8 dp the row scrolls, with the gutter at its edges, and shows
+   that it does: each edge with a tab hidden past it cuts through a word
+   of three glyphs or more (never a count such as "0"), at least a glyph
+   of it on each side and 16 dp of its label on each side. The room
+   between labels is chosen from 8 to 24 dp, closest to 16, so that
+   whichever tab is selected its edges cut like this, and, first, so that
+   at rest and at its end the row keeps its gutter and the words cut are
+   of tabs that take a tap. The selected tab is scrolled whole into view,
+   where its edges cut nearest to centered, else centered. Where no room
+   cuts a word (one label wider than the row), the room is 16 dp and
+   nothing else says the row scrolls. Nothing fades ("Never").
 
 When a count comes ("Pods" becomes "Pods 24"), the row is fitted again
 and the selected tab kept in view. At font 1.0 on a device 411 dp wide,
 an object's four tabs (Overview, Metrics, Events, YAML) fit with 24 dp
 between labels, a machine's five (Overview, Pods, System, Events, YAML)
-with about 15 dp and its six (with Metrics) with about 8 dp; at font 2.0
-those five and four scroll.
+with about 15 dp, and its six (with Metrics) with about 8 dp, the gutter
+too; at font 2.0 those five and four scroll. At rest the machine's row
+then cuts its disabled "Events 0": with the gutter kept, no other word
+falls under its edge.
 
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
