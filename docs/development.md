@@ -839,32 +839,53 @@ another screen's file; the callers around it tell which screen it is.
 
 ### Numbers of 2026-12-10: opening a log
 
-A Talos log is one followed stream that starts with a replay (the kernel's
-whole buffer, a service's last 500 lines); it was drawn as it came, a batch
-every 150 ms, and the followed log moved with each batch. The replay a log
-opens on is now held and drawn once (`LiveTail`, `LogOpening`).
+A Talos log was one followed stream that starts with a replay (the kernel's
+whole buffer, a service's last 500 lines), drawn as it came, a batch every
+150 ms, the followed log moving with each batch. It now reads its recent
+lines in one call that ends, beside a stream of its new lines, and draws
+the read in one batch (`LiveTail`, `Seam`, `LogOpening`).
 
-Emulator `medium_phone` on a loaded laptop (load average 11 to 29), a Docker
-Talos cluster of one control plane and one worker, `adb reverse` to its
-APIs. Large changes of the lines area in a screen recording, after the
-skeleton shows; the CI APK of `main` and of the change:
+Where the time of a kernel log went, a `profile` build with timing logs,
+its baseline profile compiled, emulator `medium_phone`, a Docker Talos
+cluster of one control plane and one worker, 2,035 kernel messages:
+
+| Step | Stream (before) | Read (now) |
+| --- | --- | --- |
+| Answer, and the bytes | first message at 4 to 62 ms | 216 KB in at 67 to 82 ms |
+| gRPC frames read | 10 ms in all (2,029 frames, one a message) | one body |
+| Decode and split into lines | 5 to 12 ms | 8 to 60 ms, in one pass |
+| Parse (`LogLine.parseDmesg`) | 67 to 103 ms | 75 to 122 ms |
+| Main thread, per line | 19 to 35 ms in all | none |
+| Waiting on the hand-offs between threads | 321 to 717 ms (the reader blocked) | none |
+| All lines handled | 350 to 810 ms after the first frame | 172 to 278 ms after the call |
+
+Each line crossed three coroutine hand-offs (the frame channel, the parser
+on `Dispatchers.Default`, the main thread): their cost, not the bytes or the
+parsing, set the pace, 2,500 to 5,800 lines a second; in a debug build, about
+1,500 (parse 539 ms, main thread 521 ms). `talosctl` on the host gets the
+same buffer in 15 ms. A service's log comes in a few messages (117 for 500
+kubelet lines) and was handled in 39 ms already.
+
+On screen, the CI APK of `main` (edge) and of the change, same emulator and
+cluster, the lines area of a screen recording: when the first lines replace
+the skeleton, and how many times the lines are drawn anew in the 3 s after
+(1 s for a pod, whose live lines come every 0.2 s). Two runs of `main`,
+three of the change:
 
 | Log | `main` | Change |
 | --- | --- | --- |
-| Kernel, 2,035 lines | 9 draws, first at 0.50 s, last at 2.71 s | 1 draw at 3.2 to 3.9 s |
-| kubelet, 500 lines | 3 draws, 0.52 to 0.98 s | 1 draw at 1.13 s |
-| etcd, 86 lines | 1 draw at 0.79 s | 1 draw at 1.10 s |
-| Pod, 500 lines read | 1 draw at 0.71 s | 1 draw at 0.49 s |
-| Deployment of 3 pods, 1,500 lines | 1 draw at 0.89 s | 1 draw at 1.06 s |
+| Kernel, 2,035 lines | 4 to 5 draws: first at 0.34 to 0.41 s, last at 0.82 to 1.01 s | 1 draw at 0.19 to 0.29 s (0.82 s the first time after the install) |
+| kubelet, 500 lines | 2 draws: 0.24 to 0.35 s, then 0.42 to 0.51 s | 1 draw at 0.22 to 0.25 s |
+| etcd, 86 lines | 1 draw at 0.19 to 0.28 s | 1 draw at 0.11 to 0.20 s, once before a skeleton showed |
+| Pod, 500 lines | 1 draw at 0.30 to 0.38 s | 1 draw at 0.29 to 0.53 s |
+| Deployment of 3 pods, 1,500 lines | 1 draw at 0.35 to 0.45 s | 1 draw at 0.29 to 0.39 s |
 
-A debug build with timing logs gave the pace: the kernel's replay reaches
-the screen at about 850 lines a second (2.2 s for 2,035 lines) where
-`talosctl` on the host gets it in 15 ms, so the device sets it. Through a
-proxy of 1 Mbit/s and 100 ms the pace was the same, and the longest pause
-inside a replay was 259 ms (kernel) and 133 ms (kubelet): a replay of
-unknown length is over after 500 ms of quiet (`LiveTail.OPENING_GAP_MS`).
-A Kubernetes log was already drawn once: a read of 500 lines a stream took
-0.35 to 0.53 s.
+The two calls are asked for at once. A service's stream starts with its last
+100 lines, which the read ends with too, so whichever the machine serves
+first no line written between them is lost or shown twice. The kernel's
+stream can only start at its end, and gRPC sends no headers before a first
+message, so a kernel line written between the read and the stream's start
+can be missed.
 
 ### Numbers of 2026-12-07: a return with the app lock on
 
