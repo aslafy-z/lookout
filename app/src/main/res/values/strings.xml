@@ -267,8 +267,13 @@
     <string name="notice_fix_talos">Talos settings</string>
     <string name="notice_fix_access">See access</string>
     <string name="notice_fix_open">Open %1$s</string>
-    <string name="notice_op_denied">Not allowed</string>
     <string name="notice_op_denied_body">These credentials may not make this change.</string>
+    <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
+    <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
+    <string name="notice_op_rejected_generic">The API server turned this change down. Nothing was changed.</string>
+    <string name="notice_op_nothing_changed">Nothing was changed.</string>
+    <string name="notice_op_gone">Not found</string>
+    <string name="notice_op_gone_body">It was deleted since this page read it. Nothing was changed.</string>
     <string name="notice_op_rejected">Change rejected</string>
     <string name="notice_op_rejected_check">Change rejected by the dry run</string>
     <string name="notice_op_failed">Change failed</string>
