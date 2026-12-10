@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates Lookout's release key and the rotation lineage that lets it take
 # over from dev/debug.keystore.
-# Run once, by the owner of the repository. See docs/releasing.md.
+# Run once, by the owner of the repository. See docs/development.md, "Signing".
 set -euo pipefail
 
 dir="${LOOKOUT_RELEASE_DIR:-$HOME/.local/share/lookout-release}"
