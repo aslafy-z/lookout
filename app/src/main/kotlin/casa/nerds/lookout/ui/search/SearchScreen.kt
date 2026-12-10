@@ -406,7 +406,7 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
         if (state.talos) {
           Text(stringResource(R.string.search_none_talos), style = MaterialTheme.typography.bodySmall, color = quiet)
           if (compact) {
-            ListRow(onTalos, edge = COMPACT_TEXT + 4.dp, inset = 0.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }) {
+            ListRow(onTalos, edge = COMPACT_TEXT + 4.dp, inset = 0.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }) {
               Text(stringResource(R.string.fleet_talos_resources), style = MaterialTheme.typography.labelLarge)
             }
           } else LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
@@ -456,7 +456,7 @@ private fun LinkChip(label: String, onClick: () -> Unit) {
   AssistChip(
     onClick = onClick,
     label = { Text(label) },
-    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp)) },
   )
 }
 
