@@ -1788,6 +1788,12 @@
     <string name="drain_reboot_not_sent">Drained %1$s; it stays cordoned. The reboot was not sent: %2$s</string>
     <string name="drain_partial_reboot">Drain not finished, reboot not sent</string>
     <string name="drain_failed_reboot">Drain failed, reboot not sent</string>
+    <string name="drain_stopped_title">Drain stopped</string>
+    <string name="drain_stopped_reboot">Drain stopped, reboot not sent</string>
+    <string name="drain_stopped_notice">Drain of %1$s stopped, %2$s: %3$s. It stays cordoned</string>
+    <string name="drain_stopped_uncordoned">Drain of %1$s stopped before its cordon was answered: no pod was evicted, and the node may be cordoned</string>
+    <string name="drain_reboot_stopped">Stopped, reboot not sent</string>
+    <string name="drain_reboot_stopped_next">The machine was not rebooted: reboot again, with or without the drain.</string>
     <string name="drain_reboot_next">The machine was not rebooted: reboot again with the drain to finish it, or without the drain.</string>
     <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
     <string name="write_run_now">Run now</string>
