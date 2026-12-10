@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -84,8 +85,9 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
- * headline amber: the state answers but asks for a look. [search] lists the entries in Search
+ * [listTitle]. [lists] come after [entries], each under its own title. [health] is the state of
+ * the headline when the page tells it (amber: it answers but asks for a look); without it a
+ * problem marks the headline broken. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
  * there is no entry. [limits] are the caps of the object against what it uses (a Karpenter
  * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
@@ -102,7 +104,7 @@ data class KindPage(
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
   val lists: List<EntryList> = emptyList(),
-  val needsLook: Boolean = false,
+  val health: PageHealth? = null,
   val search: String? = null,
   val empty: Txt? = null,
   val limits: List<QuotaUse> = emptyList(),

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -152,7 +153,7 @@ object VeleroPages {
           schedule?.let { txt(R.string.link_velero_schedule) to Ref("Schedule", ns, it, GROUP) },
           location?.let { txt(R.string.link_velero_location) to Ref("BackupStorageLocation", ns, it, GROUP) },
         ) + spec.list("volumeSnapshotLocations").mapNotNull { it.text() }.map { txt(R.string.link_velero_snapshot_location) to Ref("VolumeSnapshotLocation", ns, it, GROUP) },
-      needsLook = phase?.contains("PartiallyFailed") == true,
+      health = PageHealth.WARN.takeIf { phase?.contains("PartiallyFailed") == true },
     )
   }
 
@@ -266,7 +267,7 @@ object VeleroPages {
           backup?.let { txt(R.string.link_velero_backup) to Ref("Backup", ns, it, GROUP) },
           schedule?.let { txt(R.string.link_velero_schedule) to Ref("Schedule", ns, it, GROUP) },
         ),
-      needsLook = phase?.contains("PartiallyFailed") == true,
+      health = PageHealth.WARN.takeIf { phase?.contains("PartiallyFailed") == true },
     )
   }
 
@@ -400,7 +401,7 @@ object VeleroPages {
           newest?.let { txt(R.string.link_velero_last_backup) to Ref("Backup", ns, it.text("metadata", "name").orEmpty(), GROUP) },
           location?.let { txt(R.string.link_velero_location) to Ref("BackupStorageLocation", ns, it, GROUP) },
         ),
-      needsLook = trouble != null && !trouble.failing,
+      health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
     )
   }
 

@@ -1,11 +1,15 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -45,6 +49,8 @@ data class Rollout(
   val said: Txt? = null,
   /** Every pod is updated and some are not available yet: the end of a rollout that has no condition to tell it. */
   val settling: Boolean = false,
+  /** Why a failed rollout stopped, told in the block: [said] cut under Lookout's words, whole in the details. */
+  val failure: Notice? = null,
 ) {
   /** There is something to show: a rollout under way, held or failed. */
   val running: Boolean
@@ -114,6 +120,9 @@ object Rollouts {
         .mapNotNull { c -> listOfNotNull(c.text("reason"), c.text("message")).joinToString(": ").ifEmpty { null }?.let(::raw) }
         .takeIf { it.isNotEmpty() }
         ?.joined("\n")
+    // A Deployment fails a rollout only past its progress deadline, 10 min unless its spec says.
+    val deadline = Duration.ofSeconds((obj.int("spec", "progressDeadlineSeconds") ?: 600).toLong())
+    val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, scope = Scope.SECTION) }
     return Rollout(
       phase,
       txt(R.string.rollout_new_ready, ready, desired),
@@ -122,6 +131,7 @@ object Rollouts {
       listOfNotNull(new?.let { side(R.string.rollout_side_new, it, it.int("spec", "replicas") ?: 0) }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
       listOfNotNull(txt(R.string.rollout_not_observed).takeIf { !observed }),
       said,
+      failure = failure,
     )
   }
 

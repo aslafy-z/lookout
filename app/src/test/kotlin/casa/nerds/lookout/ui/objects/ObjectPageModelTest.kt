@@ -6,13 +6,14 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -82,10 +83,10 @@ class ObjectPageModelTest {
   }
 
   @Test
-  fun aHeadlineThatNeedsALookKeepsItsMark() {
+  fun aHeadlineKeepsTheStateOfItsObject() {
     val detail = detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{}}""")
-    assertFalse(detail.model(null).needsLook)
-    assertTrue(detail.copy(needsLook = true).model(null).needsLook)
+    assertNull(detail.model(null).glyph)
+    for (health in PageHealth.entries) assertEquals(health, detail.copy(health = health).model(null).glyph)
   }
 
   @Test

@@ -100,6 +100,7 @@ import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
+import casa.nerds.lookout.ui.objects.PageHeadline
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
@@ -245,7 +246,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
                     else -> txt(R.string.machine_no_node)
                   }
-                headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                headline?.let { PageHeadline(it.text(), detail?.health) }
                 detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                 // The Talos version is told here and nowhere else on the page: by the machine itself
                 // when it answers, else as its Node names its image.

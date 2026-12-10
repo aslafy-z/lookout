@@ -33,6 +33,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -44,7 +45,7 @@ import java.time.Instant
 /**
  * The rollout of a workload, one block at the top of its Overview while there is one to tell:
  * where it stands and how far it is, the new pods against the old ones, what holds it, and what
- * the workload's conditions say when it does not go as expected.
+ * the workload's conditions say when it does not go as expected: as a notice when it failed.
  */
 @Composable
 internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
@@ -71,10 +72,11 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
       }
       if (rollout.sides.isNotEmpty()) Column { rollout.sides.forEach { SideRow(it, navigate) } }
       rollout.notes.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp)) }
-      rollout.said?.let { said ->
-        Selectable(Modifier.padding(horizontal = 12.dp)) {
-          Text(said.text(), style = MaterialTheme.typography.bodySmall, color = if (rollout.phase == RolloutPhase.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+      // A failure in the conditions' words is a notice in the block; what a rollout under way says stays gray.
+      val failure = rollout.failure
+      if (failure != null) NoticeView(failure, Modifier.padding(horizontal = 12.dp))
+      else rollout.said?.let { said ->
+        Selectable(Modifier.padding(horizontal = 12.dp)) { Text(said.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
   }

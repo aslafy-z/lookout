@@ -4,6 +4,8 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
 import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
@@ -157,8 +159,8 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
-  /** The headline needs a look: the page marks it amber (a pod stuck terminating). */
-  val needsLook: Boolean = false,
+  /** The state of the headline when it is not as expected: its glyph stands before it. */
+  val health: PageHealth? = null,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
   /** What that app does with a live edit; null when the app could not be read. */
@@ -641,7 +643,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
     var problem: Txt? = null
-    var needsLook = false
+    var health: PageHealth? = null
+    var underWay = false
+    var coming = false
     var replicas: Int? = null
     var volume: ClaimVolume? = null
     var facts: List<Pair<Txt, Txt>> = emptyList()
@@ -670,12 +674,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         // facts, room refused with what is wrong.
         if (p.isUnschedulable) {
           ScaleUpEvents.last(about)?.let { ScaleUpEvents.said(it.reason, it.message) }?.let { word ->
+            coming = word.coming
             if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
           }
         }
         val now = Instant.now()
         headline = PodDeletion.said(p, now) ?: containersReady(p)
-        needsLook = PodDeletion.stuck(p, now)
+        // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring.
+        health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming }
+        underWay = PageHealth.underWay(p, now)
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -706,14 +713,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+        underWay = ready < want
         // A Job that ended has no pod to be ready: its headline is how it ended.
         if (key.kind == "Job") {
           val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
+          underWay = ended == null
           when (ended?.path("type")?.str()) {
-            "Complete" -> headline = txt(R.string.object_job_complete)
+            "Complete" -> {
+              headline = txt(R.string.object_job_complete)
+              // A try that failed before the one that completed is no problem of the Job any more.
+              problem = null
+            }
             "Failed" -> {
               headline = txt(R.string.state_failed)
+              health = PageHealth.FAIL
               problem = problem ?: ended.path("message")?.str()?.let(::raw)
             }
           }
@@ -743,6 +757,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
         headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
         if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
         raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
           Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
           links += Link(txt(R.string.link_node_pool), pool, ObjectKey("NodePool", null, pool, Karpenter.GROUP))
@@ -757,6 +772,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
         headline = page.stats.first().value
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
+        // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
+        if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
         val own =
@@ -785,7 +802,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           page = it
           it.headline?.let { h -> headline = h }
           problem = it.problem
-          needsLook = it.needsLook
+          health = it.health
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
       }
@@ -796,7 +813,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         own?.let {
           headline = it.headline ?: headline
           problem = it.problem
-          needsLook = it.needsLook
+          health = it.health
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
       }
@@ -829,6 +846,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline =
           ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
+        // A condition that is not known yet is under way, its reason under a ring; one that is False is broken.
+        if (ready?.path("status")?.str() == "Unknown") health = PageHealth.PENDING
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
@@ -868,7 +887,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             headline = h
             problem = it.problem
           }
-          needsLook = it.needsLook
+          health = it.health
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
@@ -876,7 +895,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when (val d = designedObject) {
           is DesignedObject.Application -> {
             headline = DesignedObjects.argoHeadline(d.app)
-            needsLook = Argo.rank(d.app) < Argo.UNDER_WAY
+            health = Argo.pageHealth(d.app)
           }
           // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
           is DesignedObject.CephPool -> {
@@ -891,18 +910,30 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
     val finalizers = listOfNotNull(raw.path("metadata", "finalizers"), raw.path("spec", "finalizers").takeIf { namespaced }).flatMap { (it as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { f -> (f as? JsonPrimitive)?.contentOrNull } }
-    if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, finalizers, java.time.Instant.now())
+    if (deleting != null && key.kind != "Pod") {
+      val now = java.time.Instant.now()
+      headline = ObjectFacts.deleting(deleting, finalizers, now)
+      runCatching { java.time.Instant.parse(deleting) }.getOrNull()?.let { health = PageHealth.deletion(it, finalizers.isNotEmpty(), now) }
+    }
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null
+    // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
+    when (rollout?.told) {
+      RolloutPhase.FAILED -> health = health ?: PageHealth.FAIL
+      RolloutPhase.PAUSED -> if (problem == null) health = health ?: PageHealth.WARN
+      RolloutPhase.RUNNING -> underWay = true
+      else -> Unit
+    }
     val detail = ObjectDetail(
       key = key,
       headline = headline,
       problem = problem,
-      needsLook = needsLook,
+      health = PageHealth.of(health, problem, underWay),
       gitOpsOwner = gitOps,
       fluxOwner = flux,
       fluxDrift = fluxRead.await(),
@@ -925,7 +956,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
       urls = urls,
-      rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
+      rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
