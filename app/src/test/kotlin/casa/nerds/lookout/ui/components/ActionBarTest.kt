@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.components
 
+import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Glyph
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,5 +44,16 @@ class ActionBarTest {
       assertEquals(Tone.CAUTION, it.tone)
     }
     assertEquals(Tone.CRITICAL, actionNotice("Drain failed", failed = true, partial = false, working = false).tone)
+  }
+
+  @Test
+  fun aFailedAnswerIsTitledFailedAndAFactOfThePhoneIsAGrayNote() {
+    // "Not done" reads as "not finished yet" beside a sync that runs.
+    assertEquals("Failed", actionNotice("Sync of shop failed", failed = true, partial = false, working = false).title.en())
+    actionNotice("No browser on this phone. Copy the address instead.", failed = false, partial = false, working = false, aside = true).let {
+      assertEquals(Presentation.NOTE, it.presentation)
+      assertEquals(Tone.NEUTRAL, it.tone)
+      assertEquals(Cause.INFO, it.cause)
+    }
   }
 }

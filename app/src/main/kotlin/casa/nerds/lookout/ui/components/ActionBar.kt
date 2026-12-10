@@ -72,18 +72,19 @@ class PageAction(val label: String, val role: ActionRole, val primary: Boolean =
  * sit apart at the end in the error color. Each has a button as long as the row has room, in
  * that order; the others are in the menu at the end. [reason] says why some are dimmed,
  * [notice] what the last one did ([actionNotice]): a note when it worked or is still [working],
- * an inline notice when it [failed] or did only [partial]ly what was asked. A page without
+ * a gray note when a fact of the phone kept it [aside] (no browser), an inline notice when it
+ * [failed] or did only [partial]ly what was asked. A page without
  * actions has no bar.
  */
 @Composable
-fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, partial: Boolean = false, working: Boolean = false) {
+fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, partial: Boolean = false, working: Boolean = false, aside: Boolean = false) {
   if (actions.isEmpty()) return
   val ordered = actions.filterNot { it.menu }.sortedBy { it.role }
   val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      notice?.let { NoticeView(actionNotice(it, failed, partial, working)) }
+      notice?.let { NoticeView(actionNotice(it, failed, partial, working, aside)) }
       // In a pane the buttons gather at the end: why some are dimmed goes in the room they leave at the start.
       val beside = LocalPane.current.large
       if (!beside) reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -216,13 +217,13 @@ private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 /**
  * What the last action of a page answered, as a notice: a green note when it worked, a gray one
- * while what it started is still [working], red when it [failed], amber when it did only
- * [partial]ly what was asked.
+ * while what it started is still [working] or when a fact of the phone kept it [aside], red when
+ * it [failed], amber when it did only [partial]ly what was asked. [text] names the action.
  */
-internal fun actionNotice(text: String, failed: Boolean, partial: Boolean, working: Boolean): Notice =
+internal fun actionNotice(text: String, failed: Boolean, partial: Boolean, working: Boolean, aside: Boolean = false): Notice =
   when {
     failed -> Notice(Cause.FAILED, txt(R.string.notice_action_failed), raw(text), tone = Tone.CRITICAL, recovery = Recovery.NONE, scope = Scope.SECTION)
     partial -> Notice(Cause.FAILED, txt(R.string.notice_action_partial), raw(text), tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
-    working -> Notice(Cause.INFO, raw(text), scope = Scope.SECTION)
+    working || aside -> Notice(Cause.INFO, raw(text), scope = Scope.SECTION)
     else -> Notice(Cause.SUCCESS, raw(text), scope = Scope.SECTION)
   }

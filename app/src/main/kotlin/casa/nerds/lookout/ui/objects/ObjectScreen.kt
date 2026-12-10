@@ -167,11 +167,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var veleroCommand by remember { mutableStateOf<VeleroFile?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
-  // Whether the notice says an action could not run (no browser for a published host) rather than what it did.
-  var noticeFailed by remember { mutableStateOf(false) }
-  val tell = { text: String?, failed: Boolean ->
+  // Whether the notice says a fact of the phone kept an action aside (no browser for a published host) rather than what it did.
+  var noticeAside by remember { mutableStateOf(false) }
+  val tell = { text: String?, aside: Boolean ->
     notice = text
-    noticeFailed = failed
+    noticeAside = aside
   }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
@@ -398,7 +398,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         ) {
           // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
           val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
-          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed ?: noticeFailed, working = argoShown?.working == true)
+          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed == true, working = argoShown?.working == true, aside = argoShown == null && noticeAside)
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
