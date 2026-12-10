@@ -110,6 +110,22 @@ object RefreshSchedule {
   fun after(status: ReadStatus?, now: Long, trouble: FailureKind?): ReadStatus =
     if (trouble == null) ReadStatus(now) else ReadStatus(now, (status?.failures ?: 0) + 1, trouble)
 
+  /**
+   * A failure stored by a version that kept six coarser kinds, as the kind that says it without
+   * claiming more, until the next read: one that did not answer is a read that failed, a
+   * certificate is a secure connection that failed. What waited on the person still does.
+   */
+  fun stored(name: String): FailureKind? =
+    when (name) {
+      "UNREACHABLE" -> FailureKind.OTHER
+      "SIGN_IN" -> FailureKind.SIGN_IN
+      "OFFLINE" -> FailureKind.OFFLINE
+      "CREDENTIALS" -> FailureKind.CREDENTIALS
+      "CERTIFICATE" -> FailureKind.TLS
+      "FORBIDDEN" -> FailureKind.FORBIDDEN
+      else -> null
+    }
+
   /** Every cluster some widget reports on, each once, in the order the widgets name them. */
   fun clusters(widgets: List<WidgetClusters>, stored: List<StoredCluster>, selected: StoredCluster?): List<StoredCluster> =
     widgets.flatMap { it.resolve(stored, selected) }.distinctBy { it.key }

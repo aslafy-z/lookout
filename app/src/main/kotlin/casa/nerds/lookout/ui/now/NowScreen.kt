@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +52,6 @@ import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.ui.components.clockOf
-import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Freshness
@@ -413,10 +413,14 @@ private fun NowContent(
         color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
-      // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole
-      // notice. A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
-      val failure = if (signedOut) null else NowNotices.failure(s.problem, s.notReadSince)
-      val fixes = clusterFixes(navigate, onRetry)
+      // Why the cluster was not read: over what Now still shows, a strip that dates it, signed out too (the date is
+      // Now's own fact); with nothing read, the whole notice, but for a cluster nobody is signed in to, whose sign-in says it.
+      val failure = NowNotices.failure(s.problem, s.notReadSince)?.takeUnless { signedOut && it.freshness !is Freshness.Stale }
+      // The fixes open this cluster's page, even while the cluster in use switches.
+      val fixes = remember(s.key, onRetry, navigate) {
+        val page = { navigate(ClusterKey(s.key)) }
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) })
+      }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
         when {
@@ -430,7 +434,7 @@ private fun NowContent(
       // When the cluster page shows beside the list it says why: the headline is enough here.
       if (failure != null && failure.freshness !is Freshness.Stale && !isSelected(ClusterKey(s.key))) NoticeView(failure, Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
       // Kubernetes is silent and Talos is not: where to go from here.
-      if (failure != null && s.talosAnswers) NoticeView(NowNotices.talosAnswers(), Modifier.padding(horizontal = side, vertical = 4.dp), mapOf(Fix.OPEN to { openTab(TopLevel.ORBIT) }))
+      if (!signedOut && s.problem != null && s.talosAnswers) NoticeView(NowNotices.talosAnswers(), Modifier.padding(horizontal = side, vertical = 4.dp), mapOf(Fix.OPEN to { openTab(TopLevel.ORBIT) }))
     }
     // A compact list is its rows: the tiles, the ports and the pins belong to the full width.
     if (!pane.compact) {

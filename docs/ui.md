@@ -998,8 +998,11 @@ offered: the cluster's access is Kubernetes roles.
 
 Now tells its own states with the same model: why the cluster was not
 read (the strip over what it shows, or the whole notice under "Cluster not
-read" when it showed nothing, left to the cluster page when that page
-shows beside the list), credentials that may not read everything (a gray
+read" when it showed nothing). When the cluster page shows beside the list
+it tells the failure: the whole notice is left to it, the strip stays,
+since the time of what Now shows is Now's own fact; a cluster nobody is
+signed in to keeps the strip too, and its sign-in card stands for the
+whole notice. Then credentials that may not read everything (a gray
 note with See access) and a Talos API that still answers (a note that
 opens Machines). The snapshot's time while the first read runs ("As of
 14:02 · refreshing…") is no notice: nothing went wrong.
@@ -1007,10 +1010,10 @@ opens Machines). The snapshot's time while the first read runs ("As of
 The home-screen widget draws with views and cannot hold a `NoticeView`; it
 takes what it can of the notice of the last background read
 (`ClusterReport.notice`): its title after the age ("As of Mon 14:02 ·
-Connection timed out"), the stale icon beside the age in the tone of the
-cause (`widget_stale_*`, in the widget's own colors), the title after a
-cluster's name when it reports on several, and the sentence of its kind
-under "Cluster not read" when it was never read.
+Connection timed out"), the stale icon beside the age in the tone of Now's
+strip, amber or red (`widget_stale_*`, in the widget's own colors), the
+title after a cluster's name when it reports on several, and the title with
+where to go under "Cluster not read" when it was never read.
 
 Field validation keeps Material's own supporting text and is not a notice.
 

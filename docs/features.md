@@ -234,8 +234,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the headline says "Cluster not read" (not "Checking…") and a notice under
   it says why: a short title ("Connection timed out", "Credentials
   refused"), one plain sentence with the next step, the server's own words
-  under Technical details, and what helps (Retry while asking again may
-  pass, Cluster settings or Sign in when a person has to mend the
+  under Technical details, and what helps (Retry while the way or the
+  server fails, Cluster settings or Sign in when a person has to mend the
   credentials). The words are the same wherever a read fails (Machines,
   Events, Search, an object's page, logs, a machine's page, the widget):
   the phone is offline, the server's
@@ -326,8 +326,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   A cluster that does not answer keeps its last state with its age, Now's
   stale icon in the tone of the cause, and the title Now gives the failure
   ("As of Mon 14:02 · Connection timed out", "· Signed out", "· Credentials
-  refused", "· Access denied"); one never read says "Cluster not read" with
-  the sentence of its kind. It is asked less often after each failure (up
+  refused", "· Access denied"); one never read says "Cluster not read" and
+  the title under it, with where to go ("Credentials refused. Open Lookout
+  to see why."). It is asked less often after each failure (up
   to every 4 h); a lapsed sign-in and refused credentials are asked at the
   longest wait, as only the person can end them, in the app.
   Several clusters (all of them, or a chosen few, in the setup) make one

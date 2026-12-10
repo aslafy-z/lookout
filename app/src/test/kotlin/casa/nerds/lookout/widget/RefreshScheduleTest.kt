@@ -77,6 +77,19 @@ class RefreshScheduleTest {
   }
 
   @Test
+  fun aStatusStoredByTheVersionBeforeKeepsItsWaitUntilTheNextRead() {
+    assertEquals(FailureKind.OTHER, RefreshSchedule.stored("UNREACHABLE"))
+    assertEquals(FailureKind.TLS, RefreshSchedule.stored("CERTIFICATE"))
+    assertEquals(FailureKind.FORBIDDEN, RefreshSchedule.stored("FORBIDDEN"))
+    assertEquals(FailureKind.OFFLINE, RefreshSchedule.stored("OFFLINE"))
+    // What waited on the person waits still; the rest backs off as it did.
+    assertTrue(RefreshSchedule.stored("SIGN_IN")!!.waitsOnPerson)
+    assertTrue(RefreshSchedule.stored("CREDENTIALS")!!.waitsOnPerson)
+    for (other in listOf("UNREACHABLE", "OFFLINE", "CERTIFICATE", "FORBIDDEN")) assertFalse(other, RefreshSchedule.stored(other)!!.waitsOnPerson)
+    assertNull(RefreshSchedule.stored("SOMETHING"))
+  }
+
+  @Test
   fun aReadThatWorksClearsTheFailures() {
     val failed = RefreshSchedule.after(null, NOW, FailureKind.NO_ANSWER)
     assertEquals(ReadStatus(NOW, 1, FailureKind.NO_ANSWER), failed)

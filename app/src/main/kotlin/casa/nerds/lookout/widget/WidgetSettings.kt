@@ -40,22 +40,11 @@ class ReadStatuses(context: Context) {
 
   operator fun get(cluster: String): ReadStatus? {
     val triedAt = prefs.getLong("$cluster.tried", 0).takeIf { it > 0 } ?: return null
-    val trouble = prefs.getString("$cluster.failure", null)?.let { runCatching { FailureKind.valueOf(it) }.getOrNull() } ?: prefs.getString("$cluster.trouble", null)?.let(::before)
+    val trouble = prefs.getString("$cluster.failure", null)?.let { runCatching { FailureKind.valueOf(it) }.getOrNull() } ?: prefs.getString("$cluster.trouble", null)?.let(RefreshSchedule::stored)
     return ReadStatus(triedAt, prefs.getInt("$cluster.failures", 0), trouble)
   }
 
   operator fun set(cluster: String, status: ReadStatus) =
     prefs.edit().putLong("$cluster.tried", status.triedAt).putInt("$cluster.failures", status.failures).putString("$cluster.failure", status.trouble?.name).remove("$cluster.trouble").apply()
 
-  /** A failure stored by a version that kept fewer kinds, as the kind that says it best, until the next read. */
-  private fun before(stored: String): FailureKind? =
-    when (stored) {
-      "UNREACHABLE" -> FailureKind.NO_ANSWER
-      "SIGN_IN" -> FailureKind.SIGN_IN
-      "OFFLINE" -> FailureKind.OFFLINE
-      "CREDENTIALS" -> FailureKind.CREDENTIALS
-      "CERTIFICATE" -> FailureKind.TLS
-      "FORBIDDEN" -> FailureKind.FORBIDDEN
-      else -> null
-    }
 }

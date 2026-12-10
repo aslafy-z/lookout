@@ -17,6 +17,7 @@ import androidx.annotation.StringRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.navigation.LinkTarget
@@ -114,7 +115,7 @@ object NowWidgetViews {
     if (!model.read) {
       val trouble = single?.trouble
       views.setTextViewText(R.id.widget_headline, res.getString(if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
-      trouble?.let { views.caption(res.getString(neverText(it))) }
+      if (trouble != null) views.caption(res.getString(neverText(trouble), trouble.toNotice().title.resolve(res)))
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
@@ -144,21 +145,13 @@ object NowWidgetViews {
 
   /** The glyph beside the age of content kept from before a read that failed: Now's stale icon in the tone of the cause. */
   @DrawableRes
-  internal fun staleGlyph(tone: Tone): Int =
-    when (tone) {
-      Tone.CRITICAL -> R.drawable.widget_stale_critical
-      Tone.CAUTION -> R.drawable.widget_stale_caution
-      Tone.NEUTRAL, Tone.POSITIVE -> R.drawable.widget_stale_neutral
-    }
+  internal fun staleGlyph(tone: Tone): Int = if (tone == Tone.CRITICAL) R.drawable.widget_stale_critical else R.drawable.widget_stale_caution
 
-  /** Why the one cluster of a widget was never read, as the caption under "Cluster not read": the next step of its kind. */
+  /** Why the one cluster of a widget was never read, as the caption under "Cluster not read": the title Now gives it, and where to go. */
   @StringRes
   private fun neverText(trouble: FailureKind): Int =
-    when (trouble) {
-      // Also nobody signed in yet, before any read: the cluster refused nothing.
-      FailureKind.SIGN_IN -> R.string.widget_never_sign_in
-      else -> trouble.sentence ?: R.string.widget_never_other
-    }
+    // Also nobody signed in yet, before any read: the cluster refused nothing.
+    if (trouble == FailureKind.SIGN_IN) R.string.widget_never_sign_in else R.string.widget_never
 
   /** One cluster of several: its count, or why it was not read. */
   private fun clusterLine(res: Resources, c: ClusterReport): String {

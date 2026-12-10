@@ -28,6 +28,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 
 /**
  * One item on the widget: its glyph, what it goes by, its kind and namespace, the link a tap
@@ -51,9 +52,9 @@ data class ClusterReport(
   val summary: NowSummary?,
   val trouble: FailureKind? = null,
 ) {
-  /** Why the cluster was not read, as Now tells it: its title and tone. */
+  /** Why the cluster was not read, as Now tells it over the content it keeps: its title, and its tone, never quieter than a caution. */
   val notice: Notice?
-    get() = trouble?.toNotice()
+    get() = trouble?.toNotice()?.let { n -> savedAt?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n }
 }
 
 /** What a widget shows. */

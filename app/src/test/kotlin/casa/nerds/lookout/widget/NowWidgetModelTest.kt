@@ -2,6 +2,7 @@ package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
@@ -237,10 +238,17 @@ class NowWidgetModelTest {
     assertEquals("Credentials refused", refused.title.en())
     assertEquals(Tone.CRITICAL, refused.tone)
     assertEquals("Connection timed out", model.clusters.single { it.cluster == "admin@lab" }.notice!!.title.en())
-    // Old content keeps the stale glyph in the tone of its cause.
-    assertEquals(R.drawable.widget_stale_critical, NowWidgetViews.staleGlyph(Tone.CRITICAL))
-    assertEquals(R.drawable.widget_stale_caution, NowWidgetViews.staleGlyph(Tone.CAUTION))
-    assertEquals(R.drawable.widget_stale_neutral, NowWidgetViews.staleGlyph(Tone.NEUTRAL))
+    assertEquals(R.drawable.widget_stale_critical, NowWidgetViews.staleGlyph(refused.tone))
+  }
+
+  @Test
+  fun oldContentIsNeverQuieterThanNowsStrip() {
+    // A role that may not read is gray on a page with nothing, amber over content kept from before, as on Now.
+    val model = several(cluster to snapshot(emptyList()), prod to null, troubles = mapOf(cluster.key to FailureKind.FORBIDDEN, prod.key to FailureKind.FORBIDDEN))
+    val kept = model.clusters.single { it.cluster == "admin@lab" }.notice!!
+    assertEquals(FailureKind.FORBIDDEN.toNotice().stale(java.time.Instant.ofEpochMilli(SAVED)).tone, kept.tone)
+    assertEquals(R.drawable.widget_stale_caution, NowWidgetViews.staleGlyph(kept.tone))
+    assertEquals(Tone.NEUTRAL, model.clusters.single { it.cluster == "prod" }.notice!!.tone)
   }
 
   @Test
