@@ -14,6 +14,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
@@ -47,14 +48,22 @@ class CollapsingHeader {
       }
     }
 
-  // Clipped to the space it keeps, so while it slides away it never draws over what is above it.
+  /**
+   * Clipped to the space it keeps, so while it slides away it never draws over what is above it.
+   * It shows at most what leaves [KEPT_UNDER_HEADER] of the height it is given under it: in a
+   * short window (a phone on its side) the rest of it shows as the content scrolls it away.
+   */
   fun Modifier.header(): Modifier = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
     height = placeable.height
-    val shown = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
+    val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - KEPT_UNDER_HEADER.roundToPx()).coerceAtLeast(0) else placeable.height
+    val shown = (placeable.height + offset).roundToInt().coerceIn(0, minOf(placeable.height, room))
     layout(placeable.width, shown) { placeable.place(0, offset.roundToInt()) }
   }
 }
 
 @Composable
 fun rememberCollapsingHeader(): CollapsingHeader = remember { CollapsingHeader() }
+
+/** What a header leaves under it in a short window: the tab row and a row of content. */
+private val KEPT_UNDER_HEADER = 120.dp

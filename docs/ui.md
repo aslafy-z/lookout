@@ -303,7 +303,11 @@ From top to bottom, each part only when the page has it:
    its own pane when there are two.
 
 The order never changes, so the eye finds the same thing at the same
-place on every page. The page of an object is one component,
+place on every page. The parts above the tabs scroll away with a tab's
+content, and the action bar always keeps its height: in a short window (a
+phone on its side) they show only what leaves the tab row and a row of
+content above the action bar, and the rest of them as the content
+scrolls them away (`CollapsingHeader`, `ui/components/Collapsing.kt`). The page of an object is one component,
 `PageHeader` and `PageBody` (`ui/objects/ObjectPage.kt`), for a Kubernetes
 object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
 (`ui/machines/TalosResourceScreen.kt`) alike. It draws a `PageModel`
