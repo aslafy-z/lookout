@@ -55,8 +55,9 @@ class CollapsingHeader {
    */
   fun Modifier.header(): Modifier = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-    height = placeable.height
     val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - KEPT_UNDER_HEADER.roundToPx()).coerceAtLeast(0) else placeable.height
+    // With no room it never shows: a scroll goes to the content at once.
+    height = if (room == 0) 0 else placeable.height
     val shown = (placeable.height + offset).roundToInt().coerceIn(0, minOf(placeable.height, room))
     layout(placeable.width, shown) { placeable.place(0, offset.roundToInt()) }
   }
