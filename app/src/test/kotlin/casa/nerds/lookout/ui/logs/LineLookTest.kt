@@ -71,6 +71,9 @@ class LineLookTest {
     assertEquals(10, elsewhere.match)
     // A regex reads the same way.
     assertEquals(l.text, shown(l, looks(l, filter = "T08:1\\d").single()))
+    // A match in the stamp and in what shows: the stamp stays out.
+    val klog = line("I1210 08:14:02.118123       1 cart.go:88] cache miss for cart:4412")
+    assertEquals("I cart.go:88] cache miss for cart:4412", shown(klog, looks(klog, filter = "12").single()))
   }
 
   @Test
@@ -83,10 +86,19 @@ class LineLookTest {
     assertEquals(LevelTone.ERROR, tone("ERROR job 4411 failed"))
     assertEquals(LevelTone.ERROR, tone("time=x level=fatal msg=boom"))
     assertEquals(LevelTone.QUIET, tone("INF listening"))
-    assertNull(tone("INFORMATION is not a level"))
+    assertNull(tone("INFORMATIONAL is not a level"))
     assertNull(tone("handled GET /api/cart"))
     val look = looks(line("WARN  slow")).single()
     assertEquals(0..3, look.level)
+  }
+
+  @Test
+  fun aLevelWordItDoesNotKnowTakesTheLineInk() {
+    assertEquals(LevelTone.QUIET, toneOf("Information"))
+    assertEquals(LevelTone.QUIET, toneOf("30"))
+    assertEquals(LevelTone.WARN, toneOf("40"))
+    assertEquals(LevelTone.ERROR, toneOf("severe"))
+    assertNull(toneOf("audit"))
   }
 
   @Test
@@ -117,6 +129,23 @@ class LineLookTest {
   }
 
   @Test
+  fun aBlockEndsTwentyMillisecondsAfterItsErrorWhateverTheSourceWritesAfter() {
+    val err = line("ERROR upstream reset", instant = at)
+    val fast = (1..5).map { line("GET /api/cart 200", instant = at.plusMillis(it * 8L)) }
+    assertEquals(listOf(true, true, true, false, false, false), looks(err, *fast.toTypedArray()).map { it.block })
+  }
+
+  @Test
+  fun whatALineShowsOfItselfIsReadOnce() {
+    val l = line("WARN slow")
+    val read = HashMap<LogLine, LineLook>()
+    LineLooks.of(listOf(l), "", null, read)
+    val kept = read.getValue(l)
+    LineLooks.of(listOf(l, line("INFO next")), "", null, read)
+    assertTrue(kept === read.getValue(l))
+  }
+
+  @Test
   fun aJavaCauseClosesABlockToo() {
     val err = line("Exception in thread \"main\" java.lang.IllegalStateException: no config", instant = at)
     val frame = line("\tat shop.Main.main(Main.java:12)", instant = at)
@@ -132,6 +161,7 @@ class LineLookTest {
     assertEquals("inbound|​8080||,​a/​b c, d&​e;​f", broken)
     assertEquals(text, LineBreaks.strip(broken))
     assertEquals("no break here", LineBreaks.insert("no break here"))
+    assertEquals("1,234,567 rows", LineBreaks.insert("1,234,567 rows"))
     // A filter's match keeps its place in the text drawn.
     assertEquals(broken.indexOf('8'), LineBreaks.at(broken, text.indexOf('8')))
     assertEquals(broken.indexOf('f'), LineBreaks.at(broken, text.indexOf('f')))

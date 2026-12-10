@@ -149,22 +149,22 @@ internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier:
 
 /**
  * The rule of the top line's minute and source, pinned over the lines while older ones are above
- * them: the minute and who wrote the top line stay on screen. [tail] tells whether the list's
- * first item is the last row of a live log rather than a line.
+ * them: the minute and who wrote the top line stay on screen. [byKey] finds the line of a row of
+ * the list by its key, which stays right while a batch of lines and the layout are out of step.
  */
 @Composable
-internal fun PinnedRule(list: LazyListState, newestFirst: List<LogLine>, tail: Boolean, sources: LogSources?) {
+internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?) {
   val density = LocalDensity.current
   val under = with(density) { PINNED_UNDER.toPx() }
   val top by
-    remember(list, newestFirst, tail) {
+    remember(list, byKey) {
       derivedStateOf {
         if (!list.canScrollForward) return@derivedStateOf null
         val info = list.layoutInfo
         // Laid out from the bottom: an item's offset is how far its foot is from the bottom of the list.
         val edge = info.viewportEndOffset - under
         val hit = info.visibleItemsInfo.lastOrNull { it.offset <= edge } ?: return@derivedStateOf null
-        newestFirst.getOrNull(hit.index - if (tail) 1 else 0)?.takeIf { it.time != null }
+        byKey[hit.key]?.takeIf { it.time != null }
       }
     }
   val line = top ?: return
@@ -236,7 +236,7 @@ private fun Line(
   val shownText = remember(line, look) { look.shown(line.text) }
   val message = remember(line, look, palette, colors, whole) { message(line, look, palette, colors, breaks = whole) }
   val level = line.level?.let { it.uppercase().take(LEVEL_CHARS).padEnd(LEVEL_CHARS) + " " }
-  val levelStyle = line.level?.let { levelStyle(toneOf(it)) }
+  val levelStyle = line.level?.let { toneOf(it) }?.let { levelStyle(it) }
   val name = if (inline) label + " ".repeat(NAME_GAP) else ""
   val style = MaterialTheme.typography.bodySmall
   val density = LocalDensity.current
@@ -265,7 +265,8 @@ private fun Line(
         }
         if (look.error) drawFailGlyph(fail, Offset(BAR_X.toPx() + BAR_WIDTH.toPx() / 2, glyphY), GLYPH.toPx())
       }
-      .clickable(enabled = taps, onClickLabel = actionLabel) { toggle() }
+      // Only a line with more to show takes a tap: a plain line is not read out as a disabled button.
+      .then(if (taps) Modifier.clickable(onClickLabel = actionLabel) { toggle() } else Modifier)
       // Read whole: the full time and source a row shows only in part.
       .clearAndSetSemantics {
         contentDescription = described
@@ -277,7 +278,7 @@ private fun Line(
     if (nameRow) Text(label, fontFamily = Mono, style = style, color = source!!, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = prefixDp))
     if (sliding == null) {
       val text =
-        remember(message, frame.full, frame.timeChars, name, level, palette) {
+        remember(message, frame.full, frame.timeChars, name, label, source, level, palette) {
           buildAnnotatedString {
             withStyle(SpanStyle(color = palette.textTertiary)) { append(frame.time(line)) }
             if (frame.prefixChars > 0) append(" ")
@@ -285,7 +286,7 @@ private fun Line(
               withStyle(SpanStyle(color = source)) { append(label!!) }
               append(" ".repeat(NAME_GAP))
             }
-            if (level != null && levelStyle != null) withStyle(levelStyle(palette)) { append(level) }
+            if (level != null) withStyle(levelStyle?.invoke(palette) ?: SpanStyle()) { append(level) }
             append(message)
           }
         }
@@ -347,7 +348,7 @@ private fun SlidingLine(line: LogLine, frame: LineFrame, noWrap: NoWrap, name: S
   val prefixDp = with(density) { (frame.prefixChars * frame.charPx).toDp() }
   val levelDp = with(density) { ((LEVEL_CHARS + 1) * frame.charPx).toDp() }
   val time = @Composable { if (frame.prefixChars > 0) Text(frame.time(line), fontFamily = Mono, style = style, color = palette.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(prefixDp)) }
-  val levelText = @Composable { if (level != null && levelStyle != null) Text(AnnotatedString(level, levelStyle(palette)), fontFamily = Mono, style = style, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.width(levelDp)) }
+  val levelText = @Composable { if (level != null) Text(AnnotatedString(level, levelStyle?.invoke(palette) ?: SpanStyle()), fontFamily = Mono, style = style, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.width(levelDp)) }
   val body =
     remember(message, name, source) {
       buildAnnotatedString {

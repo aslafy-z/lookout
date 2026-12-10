@@ -1232,7 +1232,9 @@ is drawn, with the lines around it, is worked out off the main thread,
 - **Long tokens break after punctuation**: a row may break after `,` `/`
   `|` `&` `;`, so `cluster.local` or `"18.40"` is not cut in its middle.
   The places are zero-width spaces in what is drawn only; a selection's
-  copy drops them (`CopiesWithoutBreaks`).
+  copy drops them (`CopiesWithoutBreaks`). A selection copies what shows
+  (`:03` and the message, without a timestamp left out); Copy, Share and
+  Save to… in the menu take the lines whole, with their full time.
 - **A long line folds** to three rows, a chevron at the end of its last
   row in the end gutter, pointing down. A tap anywhere on the line opens
   it, and folds it again; a long press still selects, and a restart marker

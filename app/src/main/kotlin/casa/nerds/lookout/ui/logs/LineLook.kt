@@ -45,17 +45,22 @@ data class LineLook(
   fun shown(text: String): String = if (from == 0 && lead.isEmpty()) text else lead + text.substring(from)
 }
 
+/** Where a filter first matches a text from an offset. */
+private typealias Match = (String, Int) -> Int?
+
 /** Works out the [LineLook] of each line of a log as shown. */
 object LineLooks {
   /**
    * The looks of [lines], the lines shown in their order, for [filter], the text filter. Runs
-   * follow [runKey], what tells the sources apart; with none, a log is one run.
+   * follow [runKey], what tells the sources apart; with none, a log is one run. What a line shows
+   * of itself is read once per filter and kept in [read], by line, so a followed log reads its
+   * new lines only; the runs, minutes and blocks are worked out again, in one cheap pass.
    */
-  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?): List<LineLook> {
+  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?, read: MutableMap<LogLine, LineLook>? = null): List<LineLook> {
     val match = firstMatch(filter)
     var lastRun: Any? = NONE
     var lastMinute: String? = null
-    // The newest line of each source's open error block.
+    // The error line that opened each source's block: what its source writes within BLOCK_MS of it belongs to it.
     val blocks = HashMap<Pair<String?, String?>, Instant>()
     return lines.map { line ->
       val minute = line.time?.let(::minuteOf)
@@ -71,24 +76,25 @@ object LineLooks {
       lastRun = run
       val key = line.source to line.container
       val error = line.isError
-      val previous = blocks[key]
-      val block = error || previous != null && line.instant != null && abs(line.instant.toEpochMilli() - previous.toEpochMilli()) <= BLOCK_MS
-      if (block && line.instant != null) blocks[key] = line.instant else blocks.remove(key)
-      var look = repeated(line)
-      // A filter that matches only in what is left out shows it.
-      val at = match?.invoke(line.text)
-      if (at != null && at < look.from) look = LineLook()
-      if (look.tone == null && line.level == null) look = leveled(line.text, look)
-      val shown = look.shown(line.text)
-      look.copy(
-        runStart = runStart,
-        newMinute = newMinute,
-        block = block,
-        closing = block && EXCEPTION.containsMatchIn(shown),
-        error = error,
-        match = match?.invoke(shown),
-      )
+      val opened = blocks[key]
+      val block = error || opened != null && line.instant != null && abs(line.instant.toEpochMilli() - opened.toEpochMilli()) <= BLOCK_MS
+      when {
+        error && line.instant != null -> blocks[key] = line.instant
+        !block -> blocks.remove(key)
+      }
+      val own = read?.getOrPut(line) { itself(line, match) } ?: itself(line, match)
+      own.copy(runStart = runStart, newMinute = newMinute, block = block, closing = block && own.closing, error = error)
     }
+  }
+
+  /** What [line] shows of itself, whatever the lines around it: [LineLook.closing] says it names what was thrown, kept in a block only. */
+  private fun itself(line: LogLine, match: Match?): LineLook {
+    var look = repeated(line)
+    // A filter that matches only in what is left out shows it.
+    if (match != null && look.from > 0 && match(line.text, 0) != null && match(line.text, look.from) == null) look = LineLook()
+    if (look.tone == null && line.level == null) look = leveled(line.text, look)
+    val shown = look.shown(line.text)
+    return look.copy(closing = EXCEPTION.containsMatchIn(shown), match = match?.invoke(shown, 0))
   }
 
   /** What a line's leading timestamp or klog header says again of its time, left out within [REPEAT_MS]. */
@@ -119,10 +125,10 @@ object LineLooks {
   }
 
   /** Where [filter] first matches a text, read as a regex when it is one, as [LogLine.filter] reads it; null without a filter. */
-  private fun firstMatch(filter: String): ((String) -> Int?)? {
+  private fun firstMatch(filter: String): Match? {
     if (filter.isBlank()) return null
     val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-    return if (regex != null) { text -> regex.find(text)?.range?.first } else { text -> text.indexOf(filter, ignoreCase = true).takeIf { it >= 0 } }
+    return if (regex != null) { text, from -> regex.find(text, from)?.range?.first } else { text, from -> text.indexOf(filter, from, ignoreCase = true).takeIf { it >= 0 } }
   }
 
   /** The minute of a time as a line shows it (`08:14:03`, `12-09 08:14:03`): all but its seconds. */
@@ -161,12 +167,16 @@ object LineLooks {
   private val EXCEPTION = Regex("""^(?:Caused by: )?[A-Za-z_][\w.$]*(?:Error|Exception)(?::|$)""")
 }
 
-/** How a level word is drawn. */
-fun toneOf(level: String): LevelTone =
+/**
+ * How a level word is drawn, null for one it does not know, which takes the line's ink. Numbers
+ * are pino's and bunyan's levels.
+ */
+fun toneOf(level: String): LevelTone? =
   when (level.uppercase()) {
-    "TRACE", "TRC", "DEBUG", "DBG", "INFO", "INF", "NOTICE" -> LevelTone.QUIET
-    "WARNING", "WARN", "WRN" -> LevelTone.WARN
-    else -> LevelTone.ERROR
+    "TRACE", "TRC", "DEBUG", "DBG", "INFO", "INF", "INFORMATION", "NOTICE", "VERBOSE", "DEFAULT", "FINE", "FINER", "FINEST", "CONFIG", "10", "20", "30" -> LevelTone.QUIET
+    "WARNING", "WARN", "WRN", "40" -> LevelTone.WARN
+    "ERROR", "ERRO", "ERR", "FATAL", "FATA", "FTL", "PANIC", "PNC", "DPANIC", "CRITICAL", "CRIT", "ALERT", "EMERG", "EMERGENCY", "SEVERE", "50", "60" -> LevelTone.ERROR
+    else -> null
   }
 
 /**
@@ -187,7 +197,9 @@ object LineBreaks {
     val s = text.text
     var places: MutableList<Int>? = null
     for (i in 0 until s.length - 1) {
-      if (s[i] in AFTER && !s[i + 1].isWhitespace() && s[i + 1] !in AFTER) (places ?: ArrayList<Int>().also { places = it }) += i + 1
+      // Not inside a number written with commas (`1,234,567`).
+      val inNumber = s[i] == ',' && i > 0 && s[i - 1].isDigit() && s[i + 1].isDigit()
+      if (s[i] in AFTER && !s[i + 1].isWhitespace() && s[i + 1] !in AFTER && !inNumber) (places ?: ArrayList<Int>().also { places = it }) += i + 1
     }
     val at = places ?: return text
     val out = StringBuilder(s.length + at.size)

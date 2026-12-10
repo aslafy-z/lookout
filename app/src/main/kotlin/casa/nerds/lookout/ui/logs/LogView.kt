@@ -39,6 +39,10 @@ class LogView(
 class LogReader {
   private var read = IdentityHashMap<LogLine, LogLine>()
 
+  /** What each line shows of itself ([LineLooks]), for [lookFilter]. */
+  private var looked = IdentityHashMap<LogLine, LineLook>()
+  private var lookFilter = ""
+
   @Synchronized
   fun view(lines: List<LogLine>, filter: String, raw: Boolean, errorsOnly: Boolean, runKey: ((LogLine) -> Any?)? = null): LogView {
     val kept = IdentityHashMap<LogLine, LogLine>(lines.size * 2)
@@ -50,7 +54,13 @@ class LogReader {
     val matching = LogLine.filter(readable, filter)
     val errors = matching.count { it.isError }
     val shown = if (errorsOnly) matching.filter { it.isError } else matching
-    return LogView(lines, shown, errors, structured, looks = LineLooks.of(shown, filter, runKey))
+    // What a line shows of itself is kept while the filter is the same.
+    if (filter != lookFilter) looked = IdentityHashMap()
+    lookFilter = filter
+    val looks = LineLooks.of(shown, filter, runKey, looked)
+    // Only the lines still in the log are kept.
+    if (looked.size > shown.size * 2) looked = IdentityHashMap<LogLine, LineLook>().also { kept -> shown.forEach { l -> looked[l]?.let { kept[l] = it } } }
+    return LogView(lines, shown, errors, structured, looks = looks)
   }
 
   private companion object {

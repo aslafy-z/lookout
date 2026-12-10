@@ -386,7 +386,7 @@ fun LogPane(
           }
           }
           // Lines that show their second keep the minute of the top one, and its source, pinned over them.
-          if (!frame.full && frame.timeChars > 0) PinnedRule(list, newestFirst, tail = tail != null, sources)
+          if (!frame.full && frame.timeChars > 0) PinnedRule(list, remember(keys, shown) { keys.indices.associate { keys[it] to shown[it] } }, sources)
           }
       }
     }
