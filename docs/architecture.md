@@ -105,7 +105,7 @@ package `casa.nerds.lookout`).
   results) is a `WriteAction.VeleroDownload`: its dry run is the
   DownloadRequest's, and its send, in `ClusterData.write`, is one operation
   under one proof that creates the request, waits for Velero's link, reads
-  the file (from the phone, through the service proxy, or over a
+  the file (from the device, through the service proxy, or over a
   port-forward to the store's pod) and deletes the request; what it read
   stays in `ClusterData.veleroFiles` for the screen that shows it
   (`ui/integrations/VeleroFileScreen.kt`).
@@ -153,7 +153,7 @@ package `casa.nerds.lookout`).
   and open descriptors (`/proc/*/fd/*`) are refused. The reads that are kept
   (`ClusterData.talosPath`) never hold what such a file says: a page reads
   it once after the unlock (`ClusterData.talosReveal`) and shows it behind
-  `SecureWindow`. A file leaves the phone through
+  `SecureWindow`. A file leaves the device through
   `ClusterData.talosDownload` and `TalosTransfer.receive` only: a text is
   judged whole on the way and waits for the unlock where credentials show,
   and bytes that cannot be judged wait for it too

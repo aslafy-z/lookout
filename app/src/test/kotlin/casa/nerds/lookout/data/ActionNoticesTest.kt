@@ -22,7 +22,7 @@ class ActionNoticesTest {
   fun aFailedAnswerIsTitledFailedAndAFactOfThePhoneIsAGrayNote() {
     // "Not done" reads as "not finished yet" beside a sync that runs.
     assertEquals("Failed", ActionNotices.failed(raw("Sync of shop failed")).title.en())
-    ActionNotices.info(raw("No browser on this phone. Copy the address instead.")).let {
+    ActionNotices.info(raw("No browser on this device. Copy the address instead.")).let {
       assertEquals(Presentation.NOTE, it.presentation)
       assertEquals(Tone.NEUTRAL, it.tone)
       assertEquals(Cause.INFO, it.cause)

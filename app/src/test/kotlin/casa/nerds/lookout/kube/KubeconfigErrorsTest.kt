@@ -42,7 +42,7 @@ class KubeconfigErrorsTest {
       Triple("files", "token-file", "Line 22: User \"filed-token\" reads its token from a file on the computer: /var/run/secrets/kubernetes.io/serviceaccount/token" to "Put the token itself under token; flattening does not copy it."),
       Triple("files", "basic", "Line 25: User \"basic\" signs in with a username and a password, which Kubernetes no longer accepts" to credentials),
       Triple("files", "nothing", "Line 28: User \"nothing\" has no credentials Lookout can use" to credentials),
-      Triple("auth", "teleport", "Line 12: User \"teleport\" signs in with the exec plugin \"/usr/local/bin/tsh\", which a phone cannot run" to "A token or a client certificate embedded in the kubeconfig works."),
+      Triple("auth", "teleport", "Line 12: User \"teleport\" signs in with the exec plugin \"/usr/local/bin/tsh\", which this device cannot run" to "A token or a client certificate embedded in the kubeconfig works."),
       Triple("auth", "legacy-oidc", "Line 22: User \"legacy-oidc\" uses the legacy oidc auth-provider, which Lookout does not run" to "Switch it to the kubelogin exec plugin (kubectl oidc-login): Lookout signs in at the issuer itself."),
       Triple("auth", "legacy-azure", "Line 29: User \"legacy-azure\" uses the legacy azure auth-provider, which Lookout does not run" to "Convert it with kubelogin convert-kubeconfig: Lookout signs in at Microsoft Entra ID itself."),
       Triple("auth", "openstack", "Line 40: User \"openstack\" uses the auth-provider \"openstack\", which Lookout does not run" to credentials),
