@@ -1250,17 +1250,22 @@ is drawn, with the lines around it, is worked out off the main thread,
   dp between two lines, 8 dp before a new run. A line of one row is 20 dp.
 - **An error is marked at the edge, not filled**: the fail glyph sits on
   the bar of an error line, a faint wash covers that line alone
-  (`logErrorWash`, a little stronger in dark, where the light one vanishes), the bar turns red from it down the lines its source
-  wrote with it (within 20 ms: a stack, a traceback), and the line that
-  names what was thrown (`AttributeError: …`, `Caused by: …`) is red. A
-  klog `E` or `F` header is an error line.
+  (`logErrorWash`, a little stronger in dark, where the light one
+  vanishes), the bar turns red from it down the lines its source wrote
+  within 20 ms of it (a stack, a traceback), and the line that names what
+  was thrown (`AttributeError: …`, `Caused by: …`) is red. One failure has
+  one mark: an error line inside its source's block (a `Traceback` under
+  its `ERROR`) keeps the red lane only. A klog `E` or `F` header is an
+  error line. Wrapped rows keep the message's own indent, so a frame's
+  wrapped row stays under the frame.
 - **What repeats the time is left out.** A leading timestamp with its zone
   (envoy's `[…Z]`, RFC 3339) within 2 s of the line's time is not drawn,
   and a klog header (`I1210 08:14:02.118123       1 `) gives way to its
   level letter. Copy, Share, Save and the filter keep the line as written,
   and a line the filter matches only there shows it.
 - **Long tokens break after punctuation**: a row may break after `,` `/`
-  `|` `&` `;`, so `cluster.local` or `"18.40"` is not cut in its middle.
+  `|` `&` `;` and after a dot between two letters, so `cluster.local` or
+  `"18.40"` is not cut in its middle.
   The places are zero-width spaces in what is drawn only; a selection's
   copy drops them (`CopiesWithoutBreaks`). A selection copies what shows
   (`:03` and the message, without a timestamp left out); Copy, Share and
@@ -1269,9 +1274,14 @@ is drawn, with the lines around it, is worked out off the main thread,
   row in the end gutter, pointing down. A tap anywhere on the line opens
   it, and folds it again; a long press still selects, and a restart marker
   keeps its own tap. What was opened stays open as lines come and as it
-  scrolls away. An error line and its block never fold. A line whose
-  filter match lies past its third row shows whole: it is the filter's
-  answer, and a fold would hide why it is there.
+  scrolls away, and a line opened or folded away from the newest one keeps
+  its top in place. An error line and its block never fold.
+- **The filter marks its matches** in the lines, every one, as the find of
+  a YAML marks its occurrences (`primaryContainer` behind the text), never
+  in a timestamp left out, and one mark across a break place. A line whose
+  match runs past its third row shows unfolded, so the match is in view.
+  Once the filter is cleared, the lines it unfolded fold again; those the
+  reader unfolded stay open.
 - **A screen reader hears a line whole**: its full time, its pod and
   container, its level and what it shows.
 

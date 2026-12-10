@@ -64,6 +64,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -226,6 +228,9 @@ fun LogPane(
   val sideways = rememberScrollableState { reach.scrollBy(it) }
   val charPx = monoAdvance()
   val list = rememberLazyListState()
+  // A line that opens or folds away from the newest one grows or shrinks downward: the list scrolls by its change. At the newest line, it stays there.
+  val scope = rememberCoroutineScope()
+  val keepTop: (Int) -> Unit = { change -> if (change != 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.scrollBy(change.toFloat()) } }
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
   val newest = remember { mutableStateOf<LogLine?>(null) }
@@ -403,7 +408,7 @@ fun LogPane(
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, keepTop) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {

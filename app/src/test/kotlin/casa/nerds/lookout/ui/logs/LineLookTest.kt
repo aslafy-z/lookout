@@ -146,6 +146,31 @@ class LineLookTest {
   }
 
   @Test
+  fun anErrorInsideItsSourcesBlockIsNotMarkedAgain() {
+    val err = line("ERROR job 4411 failed", instant = at)
+    val traceback = line("Traceback (most recent call last):", instant = at.plusMillis(1))
+    val l = looks(err, traceback)
+    assertEquals(listOf(true, false), l.map { it.error })
+    assertEquals(listOf(true, true), l.map { it.block })
+  }
+
+  @Test
+  fun everyMatchOfTheFilterIsFoundInWhatShows() {
+    val l = line("[2026-12-10T08:14:02.117Z] GET /api/cart then /api/cart again")
+    val look = looks(l, filter = "cart").single()
+    val shown = shown(l, look)
+    assertEquals(listOf("cart", "cart"), look.matches.map { shown.substring(it) })
+    // A regex, in any case; nothing in the stamp left out.
+    val regex = looks(l, filter = "API/\\w+").single()
+    assertEquals(listOf("api/cart", "api/cart"), regex.matches.map { shown.substring(it) })
+    // A match across a break place is one range of the text drawn, the break inside it.
+    val text = "outbound|8080|checkout"
+    val broken = LineBreaks.insert(text)
+    val drawn = LineBreaks.range(broken, text.indexOf("8080|check") until text.indexOf("8080|check") + "8080|check".length)
+    assertEquals("8080|\u200Bcheck", broken.substring(drawn.first, drawn.last + 1))
+  }
+
+  @Test
   fun aJavaCauseClosesABlockToo() {
     val err = line("Exception in thread \"main\" java.lang.IllegalStateException: no config", instant = at)
     val frame = line("\tat shop.Main.main(Main.java:12)", instant = at)
@@ -162,6 +187,8 @@ class LineLookTest {
     assertEquals(text, LineBreaks.strip(broken))
     assertEquals("no break here", LineBreaks.insert("no break here"))
     assertEquals("1,234,567 rows", LineBreaks.insert("1,234,567 rows"))
+    // A dot breaks between letters, never inside a number.
+    assertEquals("checkout.\u200Bshop.\u200Bsvc 18.40 v1.2", LineBreaks.insert("checkout.shop.svc 18.40 v1.2"))
     // A filter's match keeps its place in the text drawn.
     assertEquals(broken.indexOf('8'), LineBreaks.at(broken, text.indexOf('8')))
     assertEquals(broken.indexOf('f'), LineBreaks.at(broken, text.indexOf('f')))
@@ -220,6 +247,16 @@ class LineLookTest {
     // The filter's match past the third row opens it, and a tap folds it again.
     assertFalse(folds(opened = null, longer = true, whole = false, matchPastFold = true))
     assertTrue(folds(opened = false, longer = true, whole = false, matchPastFold = true))
+  }
+
+  @Test
+  fun aLineTheFilterOpenedFoldsAgainOnceClearedUnlessTheReaderOpenedIt() {
+    // Matched past its fold: open.
+    assertFalse(folds(opened = null, longer = true, whole = false, matchPastFold = true))
+    // The filter cleared: no match, folded again.
+    assertTrue(folds(opened = null, longer = true, whole = false, matchPastFold = false))
+    // Opened by hand: open whatever the filter.
+    assertFalse(folds(opened = true, longer = true, whole = false, matchPastFold = false))
   }
 
   @Test

@@ -25,6 +25,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -126,12 +129,13 @@ internal fun LogRow(
   colors: Boolean,
   opened: SnapshotStateMap<Long, Boolean>,
   onRestart: ((String?, String?) -> Unit)?,
+  keepTop: (Int) -> Unit = {},
 ) {
   val rule = !frame.full && look.newMinute && line.time != null && frame.timeChars > 0
   Column(Modifier.fillMaxWidth()) {
     if (rule) MinuteRule(LineLooks.minuteOf(line.time), null, null)
     val marker = line.marker
-    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule)
+    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule, keepTop)
   }
 }
 
@@ -155,7 +159,8 @@ internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier:
 @Composable
 internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?) {
   val density = LocalDensity.current
-  val under = with(density) { PINNED_UNDER.toPx() }
+  // The rule's height: the line whose foot is under it is the one it names, not one it hides.
+  val under = with(density) { (PINNED_ROOM + 1.dp).toPx() + MaterialTheme.typography.labelSmall.lineHeight.toPx() }
   val top by
     remember(list, byKey) {
       derivedStateOf {
@@ -170,11 +175,15 @@ internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: 
   val line = top ?: return
   val label = sources?.label?.invoke(line)
   val color = if (label != null) sources.color(line) else null
-  MinuteRule(LineLooks.minuteOf(line.time!!), label, color, Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(bottom = 4.dp))
+  Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    MinuteRule(LineLooks.minuteOf(line.time!!), label, color, Modifier.padding(bottom = 4.dp))
+    // Where the lines are cut under it, so a row sliced there reads as cut on purpose.
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+  }
 }
 
-/** About the height of the pinned rule: the line under it is the one it names. */
-private val PINNED_UNDER = 24.dp
+/** The room of the pinned rule besides its text: 8 dp over it, 4 dp under it. */
+private val PINNED_ROOM = 12.dp
 
 /**
  * A line of the log. The bar of its source runs down the gutter, broken before a new run; the
@@ -196,6 +205,7 @@ private fun Line(
   colors: Boolean,
   opened: SnapshotStateMap<Long, Boolean>,
   ruled: Boolean,
+  keepTop: (Int) -> Unit,
 ) {
   val palette = LookoutTheme.colors
   val label = sources?.label?.invoke(line)
@@ -245,7 +255,13 @@ private fun Line(
   val gap = if (runStart) RUN_GAP else 0.dp
   val described = listOfNotNull(line.time, listOfNotNull(line.source, line.container).joinToString("/").takeIf { label != null }, line.level?.uppercase(), shownText).joinToString(", ")
   val actionLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)
-  val toggle = { opened[line.seq] = !open }
+  // A line opened or folded by the reader keeps its top where it was: the list is laid out from the bottom, so its height change is given back.
+  var toggled by remember { mutableStateOf(false) }
+  var height by remember { mutableIntStateOf(0) }
+  val toggle = {
+    toggled = true
+    opened[line.seq] = !open
+  }
   val cut = MaterialTheme.colorScheme.outlineVariant
   Column(
     Modifier.fillMaxWidth()
@@ -264,6 +280,11 @@ private fun Line(
           } else bar(lane, from, size.height, dashed)
         }
         if (look.error) drawFailGlyph(fail, Offset(BAR_X.toPx() + BAR_WIDTH.toPx() / 2, glyphY), GLYPH.toPx())
+      }
+      .onSizeChanged {
+        if (toggled) keepTop(it.height - height)
+        toggled = false
+        height = it.height
       }
       // Only a line with more to show takes a tap: a plain line is not read out as a disabled button.
       .then(if (taps) Modifier.clickable(onClickLabel = actionLabel) { toggle() } else Modifier)
@@ -291,34 +312,63 @@ private fun Line(
           }
         }
       // Where the filter matches in the text drawn, past what comes before the message and the break places.
-      val matchAt = look.match?.let { m -> text.length - message.length + LineBreaks.at(message.text, m) }
-      val indent = with(density) { (frame.prefixChars * frame.charPx).toSp() }
+      val marks = remember(text, message, look.matches) { look.matches.map { LineBreaks.range(message.text, it).let { r -> (r.first + text.length - message.length)..(r.last + text.length - message.length) } } }
+      // Wrapped rows keep the message's own indent (a frame of a traceback), up to half the row.
+      val ownIndent = remember(shownText) { shownText.takeWhile { it == ' ' }.length }.coerceAtMost(frame.rowChars / 2)
+      val indent = with(density) { ((frame.prefixChars + ownIndent) * frame.charPx).toSp() }
+      var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
       Box(Modifier.fillMaxWidth()) {
         Text(
           text,
           color = ink,
           style = style.copy(fontFamily = Mono, textIndent = TextIndent(restLine = indent)),
           maxLines = if (capped) FOLD_ROWS else Int.MAX_VALUE,
+          modifier = Modifier.filterMarks(marks) { laid },
           onTextLayout = { layout: TextLayoutResult ->
+            laid = layout
             if (capped) {
               longer = layout.hasVisualOverflow
-              if (matchAt != null && layout.lineCount >= FOLD_ROWS && matchAt >= layout.getLineEnd(FOLD_ROWS - 1, visibleEnd = true)) matchPast = true
+              // A match that runs past the fold, all of it or its end, opens the line.
+              if (marks.isNotEmpty() && layout.lineCount >= FOLD_ROWS && marks.any { it.last >= layout.getLineEnd(FOLD_ROWS - 1, visibleEnd = true) }) matchPast = true
             } else longer = layout.lineCount > FOLD_ROWS
           },
         )
         // In the gutter at the end of its last row shown: the line takes the tap, the chevron says it unfolds.
-        if (foldable) FoldChevron(open, Modifier.align(Alignment.BottomEnd).offset(x = ROW_START, y = (CHEVRON - lineDp) / 2), describe = false)
+        if (foldable) FoldChevron(open, Modifier.align(Alignment.BottomEnd).offset(x = ROW_START + CHEVRON_OUT, y = (CHEVRON - lineDp) / 2), describe = false)
       }
       if (line.fields.isNotEmpty()) Fields(line, open, whole = true, Modifier.padding(start = prefixDp))
     } else {
-      SlidingLine(line, frame, sliding, label.takeIf { inline }, source, level, levelStyle, message, ink, cut)
+      SlidingLine(line, look, frame, sliding, label.takeIf { inline }, source, level, levelStyle, message, ink, cut)
       if (line.fields.isNotEmpty()) Fields(line, open = false, whole = false, Modifier.padding(start = prefixDp))
+    }
+  }
+}
+
+/**
+ * Marks [ranges] of a text behind it, the matches of the log's filter, as the find of a YAML
+ * marks its occurrences ([casa.nerds.lookout.ui.objects.yamlFindMarks]): drawn, not styled into
+ * the text, so the lines are not laid out again as the filter is typed.
+ */
+@Composable
+private fun Modifier.filterMarks(ranges: List<IntRange>, layout: () -> TextLayoutResult?): Modifier {
+  if (ranges.isEmpty()) return this
+  val mark = MaterialTheme.colorScheme.primaryContainer
+  return drawBehind {
+    val l = layout() ?: return@drawBehind
+    // What a folded line shows: the rest is laid out past its last row and not drawn.
+    val end = l.getLineEnd(l.lineCount - 1)
+    for (r in ranges) {
+      if (r.first >= end) break
+      drawPath(l.getPathForRange(r.first, minOf(r.last + 1, end)), mark)
     }
   }
 }
 
 /** The size of the fold chevron, as [FoldChevron] draws it. */
 private val CHEVRON = 20.dp
+
+/** How far the chevron's box runs past the log's edge, so the arrow it draws, inset in its box, sits in the end gutter clear of the text. */
+private val CHEVRON_OUT = 4.dp
 
 /** The fields of a structured line, two rows of them until it is opened, one unwrapped. */
 @Composable
@@ -330,7 +380,7 @@ private fun Fields(line: LogLine, open: Boolean, whole: Boolean, modifier: Modif
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = if (open) Int.MAX_VALUE else if (whole) 2 else 1,
     softWrap = whole,
-    overflow = if (whole) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip,
+    overflow = if (whole) TextOverflow.Ellipsis else TextOverflow.Clip,
     modifier = modifier,
   )
 }
@@ -341,7 +391,7 @@ private fun Fields(line: LogLine, open: Boolean, whole: Boolean, modifier: Modif
  * with it, as in a terminal.
  */
 @Composable
-private fun SlidingLine(line: LogLine, frame: LineFrame, noWrap: NoWrap, name: String?, source: Color?, level: String?, levelStyle: ((casa.nerds.lookout.ui.theme.LookoutColors) -> SpanStyle)?, message: AnnotatedString, ink: Color, cut: Color) {
+private fun SlidingLine(line: LogLine, look: LineLook, frame: LineFrame, noWrap: NoWrap, name: String?, source: Color?, level: String?, levelStyle: ((casa.nerds.lookout.ui.theme.LookoutColors) -> SpanStyle)?, message: AnnotatedString, ink: Color, cut: Color) {
   val palette = LookoutTheme.colors
   val style = MaterialTheme.typography.bodySmall
   val density = LocalDensity.current
@@ -359,6 +409,9 @@ private fun SlidingLine(line: LogLine, frame: LineFrame, noWrap: NoWrap, name: S
         append(message)
       }
     }
+  val marks = remember(body, message, look.matches) { look.matches.map { (it.first + body.length - message.length)..(it.last + body.length - message.length) } }
+  var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+  val marked = Modifier.filterMarks(marks) { laid }
   val moves = { m: Modifier ->
     // Drawn past the row's padding, so the hairlines of the rows join into one line.
     m.drawWithContent {
@@ -372,12 +425,12 @@ private fun SlidingLine(line: LogLine, frame: LineFrame, noWrap: NoWrap, name: S
       if (noWrap.pinned) {
         time()
         levelText()
-        Text(body, color = ink, style = style.copy(fontFamily = Mono), maxLines = 1, softWrap = false, modifier = moves(Modifier.weight(1f)))
+        Text(body, color = ink, style = style.copy(fontFamily = Mono), maxLines = 1, softWrap = false, onTextLayout = { laid = it }, modifier = moves(Modifier.weight(1f)).then(marked))
       } else {
         Row(moves(Modifier.weight(1f))) {
           time()
           levelText()
-          Text(body, color = ink, style = style.copy(fontFamily = Mono), maxLines = 1, softWrap = false)
+          Text(body, color = ink, style = style.copy(fontFamily = Mono), maxLines = 1, softWrap = false, onTextLayout = { laid = it }, modifier = marked)
         }
       }
     }

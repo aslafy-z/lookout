@@ -38,15 +38,41 @@ data class LineLook(
   /** The line of a block that names what was thrown (`AttributeError: …`), set in red. */
   val closing: Boolean = false,
   val error: Boolean = false,
-  /** Where the filter first matches in what shows, when it does. */
-  val match: Int? = null,
+  /** Where the filter matches in what shows, each match once, in order. */
+  val matches: List<IntRange> = emptyList(),
 ) {
+  /** Where the filter first matches in what shows. */
+  val match: Int?
+    get() = matches.firstOrNull()?.first
+
   /** What shows of [text], the text of its line. */
   fun shown(text: String): String = if (from == 0 && lead.isEmpty()) text else lead + text.substring(from)
 }
 
-/** Where a filter first matches a text from an offset. */
-private typealias Match = (String, Int) -> Int?
+/** A text filter as [LogLine.filter] reads it: a regex when it is one, else plain text, in any case. */
+internal class Match(filter: String) {
+  private val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
+  private val plain = filter
+
+  /** Where it first matches [text] from [from], or null. */
+  fun first(text: String, from: Int = 0): Int? = if (regex != null) regex.find(text, from)?.range?.first else text.indexOf(plain, from, ignoreCase = true).takeIf { it >= 0 }
+
+  /** Every match in [text] that holds a character, at most [MAX_MARKS]. */
+  fun all(text: String): List<IntRange> =
+    if (regex != null) regex.findAll(text).map { it.range }.filter { !it.isEmpty() }.take(MAX_MARKS).toList()
+    else buildList {
+      var at = text.indexOf(plain, 0, ignoreCase = true)
+      while (at >= 0 && size < MAX_MARKS) {
+        add(at until at + plain.length)
+        at = text.indexOf(plain, at + plain.length, ignoreCase = true)
+      }
+    }
+
+  private companion object {
+    /** A line marks this many matches at most: a filter of one letter would mark most of it. */
+    const val MAX_MARKS = 200
+  }
+}
 
 /** Works out the [LineLook] of each line of a log as shown. */
 object LineLooks {
@@ -57,7 +83,7 @@ object LineLooks {
    * new lines only; the runs, minutes and blocks are worked out again, in one cheap pass.
    */
   fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?, read: MutableMap<LogLine, LineLook>? = null): List<LineLook> {
-    val match = firstMatch(filter)
+    val match = filter.takeIf { it.isNotBlank() }?.let(::Match)
     var lastRun: Any? = NONE
     var lastMinute: String? = null
     // The error line that opened each source's block: what its source writes within BLOCK_MS of it belongs to it.
@@ -75,9 +101,11 @@ object LineLooks {
       val runStart = lastRun === NONE || run != lastRun
       lastRun = run
       val key = line.source to line.container
-      val error = line.isError
       val opened = blocks[key]
-      val block = error || opened != null && line.instant != null && abs(line.instant.toEpochMilli() - opened.toEpochMilli()) <= BLOCK_MS
+      val inBlock = opened != null && line.instant != null && abs(line.instant.toEpochMilli() - opened.toEpochMilli()) <= BLOCK_MS
+      // One failure, one mark: an error line inside its source's block (a `Traceback` under its `ERROR`) keeps the red lane only.
+      val error = line.isError && !inBlock
+      val block = error || inBlock
       when {
         error && line.instant != null -> blocks[key] = line.instant
         !block -> blocks.remove(key)
@@ -91,10 +119,10 @@ object LineLooks {
   private fun itself(line: LogLine, match: Match?): LineLook {
     var look = repeated(line)
     // A filter that matches only in what is left out shows it.
-    if (match != null && look.from > 0 && match(line.text, 0) != null && match(line.text, look.from) == null) look = LineLook()
+    if (match != null && look.from > 0 && match.first(line.text) != null && match.first(line.text, look.from) == null) look = LineLook()
     if (look.tone == null && line.level == null) look = leveled(line.text, look)
     val shown = look.shown(line.text)
-    return look.copy(closing = EXCEPTION.containsMatchIn(shown), match = match?.invoke(shown, 0))
+    return look.copy(closing = EXCEPTION.containsMatchIn(shown), matches = match?.all(shown).orEmpty())
   }
 
   /** What a line's leading timestamp or klog header says again of its time, left out within [REPEAT_MS]. */
@@ -122,13 +150,6 @@ object LineLooks {
     val shown = look.shown(text)
     val word = LEVEL_WORD.find(shown)?.groups?.get(1) ?: LEVEL_FIELD.find(shown)?.groups?.get(1) ?: return look
     return look.copy(level = word.range, tone = toneOf(word.value))
-  }
-
-  /** Where [filter] first matches a text, read as a regex when it is one, as [LogLine.filter] reads it; null without a filter. */
-  private fun firstMatch(filter: String): Match? {
-    if (filter.isBlank()) return null
-    val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-    return if (regex != null) { text, from -> regex.find(text, from)?.range?.first } else { text, from -> text.indexOf(filter, from, ignoreCase = true).takeIf { it >= 0 } }
   }
 
   /** The minute of a time as a line shows it (`08:14:03`, `12-09 08:14:03`): all but its seconds. */
@@ -189,18 +210,25 @@ object LineBreaks {
 
   private const val AFTER = ",/|&;"
 
-  /** [text] with a break place after each mark of punctuation that is followed by neither a space nor another mark. */
+  /** Whether a row may break after [i] in [s]: after [AFTER], or a dot between two letters (`cluster.local`, not `18.40`). */
+  private fun breaksAfter(s: String, i: Int): Boolean {
+    val c = s[i]
+    val next = s[i + 1]
+    if (next.isWhitespace()) return false
+    if (c == '.') return i > 0 && s[i - 1].isLetter() && next.isLetter()
+    // Not inside a number written with commas (`1,234,567`).
+    if (c == ',' && i > 0 && s[i - 1].isDigit() && next.isDigit()) return false
+    return c in AFTER && next !in AFTER
+  }
+
+  /** [text] with a break place after each mark of punctuation followed by neither a space nor another mark, and after a dot between two letters. */
   fun insert(text: String): String = insert(AnnotatedString(text)).text
 
   /** [text] with its break places, its styles kept on their characters. */
   fun insert(text: AnnotatedString): AnnotatedString {
     val s = text.text
     var places: MutableList<Int>? = null
-    for (i in 0 until s.length - 1) {
-      // Not inside a number written with commas (`1,234,567`).
-      val inNumber = s[i] == ',' && i > 0 && s[i - 1].isDigit() && s[i + 1].isDigit()
-      if (s[i] in AFTER && !s[i + 1].isWhitespace() && s[i + 1] !in AFTER && !inNumber) (places ?: ArrayList<Int>().also { places = it }) += i + 1
-    }
+    for (i in 0 until s.length - 1) if (breaksAfter(s, i)) (places ?: ArrayList<Int>().also { places = it }) += i + 1
     val at = places ?: return text
     val out = StringBuilder(s.length + at.size)
     var from = 0
@@ -228,6 +256,9 @@ object LineBreaks {
     }
     return broken.length
   }
+
+  /** Where [range] of a text is in [broken], the same text with its break places: one range, break places inside it included. */
+  fun range(broken: String, range: IntRange): IntRange = at(broken, range.first) until at(broken, range.last + 1)
 
   /** [text] without the break places drawn in it. */
   fun strip(text: String): String = if (MARK in text) text.replace(MARK.toString(), "") else text
