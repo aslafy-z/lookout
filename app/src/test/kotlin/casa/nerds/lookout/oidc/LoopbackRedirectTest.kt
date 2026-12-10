@@ -2,7 +2,11 @@ package casa.nerds.lookout.oidc
 
 import casa.nerds.lookout.text.raw
 import java.io.IOException
+import java.net.ConnectException
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -10,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,10 +30,10 @@ class LoopbackRedirectTest {
 
   @Test
   fun takesTheFirstFreePortOnLoopback() {
-    val taken = ServerSocket(0)
-    LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertTrue(it.uri.removePrefix("http://localhost:").toInt() !in setOf(0, taken.localPort)) }
-    assertThrows(IOException::class.java) { LoopbackRedirect.open(listOf(taken.localPort), "app:/back") }
-    taken.close()
+    ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { taken ->
+      LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertNotEquals("http://localhost:${taken.localPort}", it.uri) }
+      assertThrows(IOException::class.java) { LoopbackRedirect.open(listOf(taken.localPort), "app:/back") }
+    }
   }
 
   @Test
@@ -54,10 +59,13 @@ class LoopbackRedirectTest {
 
   @Test
   fun stopsListeningWhenTheWaitIsCancelled() = runBlocking<Unit> {
-    val loopback = LoopbackRedirect.open(anyPort, "app:/back")
-    val answer = async(Dispatchers.IO) { loopback.await(request) }
-    answer.cancelAndJoin()
-    assertTrue(answer.isCancelled)
-    assertThrows(IOException::class.java) { get(loopback.uri + "/?code=c1&state=st") }
+    LoopbackRedirect.open(anyPort, "app:/back").use { loopback ->
+      // Started at once, so the wait is under way, its close registered, when it is cancelled.
+      val answer = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { loopback.await(request) }
+      answer.cancelAndJoin()
+      assertTrue(answer.isCancelled)
+      // Nothing listens any more: the connection is refused, not accepted and left unanswered.
+      assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), loopback.uri.substringAfterLast(':').toInt()).close() }
+    }
   }
 }
