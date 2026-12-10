@@ -31,9 +31,10 @@ import kotlinx.serialization.json.intOrNull
  * time move by the time since the capture, as the Kubernetes side does. Every call that changes
  * a machine is refused with [DemoApi.READ_ONLY]; the kernel log is empty: it is the host's in
  * Docker, and stays out of the data set. A type that holds secrets ([TalosGate.locked]) is
- * refused too: the data set holds none, and a read of one gets nothing even if it did.
+ * refused too: the data set holds none, and a read of one gets nothing even if it did. On the
+ * day of a [down], the machines answer as [DemoDown] says, and its one change is played.
  */
-class DemoTalos(private val root: JsonObject, private val clock: () -> Instant = Instant::now) {
+class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? = { null }, private val clock: () -> Instant = Instant::now) {
 
   /** The messages of one answer, its gRPC status, and whether the stream stays open after them, as a follow does. */
   data class Answer(val messages: List<ByteArray>, val status: Int = OK, val message: String? = null, val stays: Boolean = false)
@@ -53,8 +54,15 @@ class DemoTalos(private val root: JsonObject, private val clock: () -> Instant =
   private val addresses: Map<String, String> = nodes.mapNotNull { (address, node) -> ((node as JsonObject)["hostname"] as? JsonPrimitive)?.contentOrNull?.let { it to address } }.toMap()
 
   fun answer(method: String, nodeHeader: String?, request: ByteArray): Answer {
-    if (method !in READS) return Answer(emptyList(), PERMISSION_DENIED, Words.say(DemoApi.READ_ONLY))
     val address = nodeHeader?.let { addresses[it] ?: it } ?: endpoint
+    val day = down()
+    if (day != null && day.plays(method, address, request)) return Answer(listOf(day.played()))
+    if (method !in READS) return Answer(emptyList(), PERMISSION_DENIED, Words.say(DemoApi.READ_ONLY))
+    return day?.answer(method, address, request) { captured(method, address, request).messages } ?: captured(method, address, request)
+  }
+
+  /** What the machine at [address] answered at the capture. */
+  private fun captured(method: String, address: String, request: ByteArray): Answer {
     val node = nodes[address] as? JsonObject ?: return Answer(emptyList(), UNAVAILABLE, Words.say(txt(R.string.demo_talos_no_machine, address)))
     val shift = Duration.ofSeconds(Duration.between(capturedAt, clock()).seconds)
     return when (method) {
@@ -162,9 +170,9 @@ class DemoTalos(private val root: JsonObject, private val clock: () -> Instant =
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun parse(text: String, clock: () -> Instant = Instant::now): DemoTalos = DemoTalos(json.parseToJsonElement(text) as JsonObject, clock)
+    fun parse(text: String, down: () -> DemoDown? = { null }, clock: () -> Instant = Instant::now): DemoTalos = DemoTalos(json.parseToJsonElement(text) as JsonObject, down, clock)
 
-    fun read(input: InputStream, clock: () -> Instant = Instant::now): DemoTalos = input.bufferedReader().use { parse(it.readText(), clock) }
+    fun read(input: InputStream, down: () -> DemoDown? = { null }, clock: () -> Instant = Instant::now): DemoTalos = input.bufferedReader().use { parse(it.readText(), down, clock) }
 
     private fun decode(element: JsonElement?): ByteArray = Base64.getDecoder().decode((element as JsonPrimitive).content)
 

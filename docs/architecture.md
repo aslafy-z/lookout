@@ -281,7 +281,11 @@ package `casa.nerds.lookout`).
   The one exception is the day of a `DemoStory` (the `demo_story` extra,
   for the film of a README journey): the gate then lets a confirmed
   operation through, and `DemoApi` plays the one change of the story (it
-  answers it as sent and its day moves on) and refuses every other. The demo's
+  answers it as sent and its day moves on) and refuses every other. The
+  day of a `DemoDown` (the `demo_down` extra) is the same exception on the
+  Talos side: `DemoApi` answers nothing, as a server that is not there,
+  `DemoTalos` answers as machines whose etcd has no quorum, and plays one
+  restart of etcd, after which both answer whole. The demo's
   machines use the same seam one layer down: `TalosClient` runs over any
   `Grpc` channel, and `DemoHttp.talos` gives it one whose interceptor
   answers each gRPC call from `DemoTalos` (status in the headers, frames in

@@ -29,7 +29,8 @@ import okhttp3.HttpUrl
  * refused with [READ_ONLY]: nothing is ever written. While [quiet] says so, the answers are
  * those of [DemoQuiet]. With [machines] above zero the node list holds that many made-up nodes
  * more. With a [story], the answers are those of its day, and the one change of its journey is
- * played: answered as sent, and the day moves to its after ([DemoStory]).
+ * played: answered as sent, and the day moves to its after ([DemoStory]). On the day of a
+ * [down], no call is answered until the cluster is restored, then the quiet day's ([DemoDown]).
  */
 class DemoApi(
   private val data: DemoData,
@@ -37,6 +38,7 @@ class DemoApi(
   private val machines: () -> Int = { 0 },
   private val clock: () -> Instant = Instant::now,
   private val story: () -> DemoStory? = { null },
+  private val down: () -> DemoDown? = { null },
 ) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
@@ -59,6 +61,8 @@ class DemoApi(
   data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false, val more: (() -> String?)? = null)
 
   fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean, contentType: String? = null): Answer {
+    // On the day the API server is down, nothing listens where it was.
+    if (down()?.restored == false) throw java.net.ConnectException("Connection refused")
     val path = url.pathSegments.filter { it.isNotEmpty() }
     if (method == "POST" && path == REVIEWS + "selfsubjectaccessreviews") return ok(review(body, allowed = true))
     if (method == "POST" && path == REVIEWS + "selfsubjectrulesreviews") return ok(rules(body))
@@ -98,12 +102,12 @@ class DemoApi(
   /** The objects of a list as the day has them: the story's, the quiet day's, or the capture's. */
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
-    val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet()) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
     return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
   }
 
   /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */
-  private fun calm(): Boolean = quiet() || story() != null
+  private fun calm(): Boolean = quiet() || story() != null || down() != null
 
   /**
    * A change: a dry run is answered with the object as the change would leave it, the change a

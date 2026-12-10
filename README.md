@@ -92,6 +92,23 @@
   the one you explore refuses every change.
 </p>
 
+## Kubernetes is down, Talos still answers
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-talos-dark.gif">
+    <img src="docs/assets/journey-talos-light.gif" width="800" alt="On a tablet, at 03:41, Now says the cluster is not read: nothing answers at the server's address, and Talos answers. Machines lists six machines from the Talos API alone: cp-2 does not answer and cp-3 is flagged for etcd. The page of cp-3 opens beside the list, without its Kubernetes node. Its services show etcd failed, and the log of etcd ends on a write that was given up. Restart shows what it does to the quorum, the call, that Talos has no dry run, and the screen lock confirms. etcd runs again, with three members and a quorum of two, and Now reads the cluster: nothing needs you.">
+  </picture>
+</p>
+
+<p align="center">
+  On a tablet, a list and what it opens side by side: <b>Now</b> without
+  Kubernetes, <b>Machines</b> from the Talos API alone, a control plane's
+  services and the log of etcd, then <b>Restart</b> behind the quorum guard
+  and the screen lock. Filmed on the demo cluster, on a day made up for the
+  film, which plays the restart; the demo you explore refuses every change.
+</p>
+
 ## From Now to the logs in one tap
 
 <p align="center">

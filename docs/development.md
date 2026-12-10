@@ -270,7 +270,7 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
-Any build honours `demo_now`, `demo_quiet` and `demo_story`, release builds
+Any build honours `demo_now`, `demo_quiet`, `demo_story` and `demo_down`, release builds
 too: they only change what the demo cluster answers, which a real cluster
 never reads, so another app sending them changes nothing else.
 
@@ -359,6 +359,57 @@ bounds. It needs, besides what the loop needs:
   recorder removes the file, the debug app and the port when it ends. The
   forge tells its own server where it drew its buttons, which is how the
   recorder taps them: a web page is not in the screen's own description.
+
+The README's Talos journey (`docs/assets/journey-talos-*.gif`) is filmed
+on a tablet, on another day made up for a film, the down day:
+
+```bash
+ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> mise run screenshots:journey:talos   # docs/assets/journey-talos-light.gif and journey-talos-dark.gif
+```
+
+The app started with the `demo_down` extra (`--ez demo_down true`; `false`
+ends it) answers as `demo/DemoDown.kt` says. Until its one change is
+played:
+
+- every call to the Kubernetes API fails as a server that is not there
+  (a refused connection), so Lookout reads no node, no pod, nothing;
+- the Talos API answers on five machines. `cp-2` is restarting and does
+  not answer. On `cp-3` the etcd service is "Failed", and its log ends on
+  three lines that say why (a disk too slow, then a write given up);
+- etcd has no quorum: the member of `cp-1` answers without a leader, and
+  the list of members fails with "etcdserver: no leader".
+
+**None of this was captured from a broken cluster.** It is written over the
+one capture the demo holds (`assets/demo/talos.json`): the recorded
+answers are changed in code, and the three log lines and the failure
+message are made up. The shapes are those a Docker Talos cluster gave when
+it was broken that way for real, which is how the app's side was checked
+(the member list failing after a few seconds with "no leader", each
+member's own status with leader 0, a silent machine). `DemoDownTest`
+holds the day.
+
+**The film plays one change**: the restart of etcd on `cp-3`. The gate
+lets it through behind the screen lock, the demo answers the call as a
+machine answers one, and from then on the cluster is whole: the Talos API
+as captured, `cp-2` back, and the Kubernetes API on the quiet day. Why a
+restart cures that etcd is not told, because nothing was cured: it is a
+film of where Lookout takes a person, not of a repair. Every other change
+is refused as ever.
+
+`dev/screenshots/journey_talos.py` is the journey's recorder, on the same
+helpers (`film.py`), twice as wide as a phone's film. It needs a tablet
+emulator, wider than high, with a PIN of its own given as `LOOKOUT_PIN`
+(`avdmanager create avd -d pixel_tablet`, then `adb shell locksettings
+set-pin`). The README's films are taken at 2000x1500 pixels and 320 dpi
+(`adb shell wm size 2000x1500`), a 4:3 tablet of 1000x750 dp: two panes
+beside the rail, and text that still reads at the 800 pixels the README
+shows the film at. Under the notice of the refused connection the row of
+etcd can start below the fold, so the recorder scrolls the machine's page to
+it. After the restart, Now can stay on "Checking…" for more than a
+minute; the recorder pulls it then, which reads the cluster again. It
+clears what Lookout kept of the demo cluster first (the cluster's Clear
+cache), so Now starts with nothing saved, as on a cluster
+never read: with a saved state Now would show it, dated, over the failure.
 
 The README's demo loop (`docs/assets/loop-*.gif`) comes from the same demo
 cluster:
