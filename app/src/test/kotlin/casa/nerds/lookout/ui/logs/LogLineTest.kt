@@ -80,7 +80,7 @@ class LogLineTest {
     assertEquals(null, LogLine.parseService("plain text").time)
   }
 
-  /** The short level words console loggers write: zerolog, logrus, zap, Python, syslog, java.util.logging. */
+  /** The short level words console loggers write: zerolog, logrus, zap, Python, Monolog, supervisord, java.util.logging, nginx. */
   @Test
   fun shortErrorLevelsMakeALineAnError() {
     val errors =
@@ -94,10 +94,15 @@ class LogLineTest {
         // zap's console encoder, behind the time the API adds.
         "2026-12-04T10:00:06Z 2026-12-04T10:00:05.123Z\tDPANIC\tserver/run.go:12\tbad state",
         "CRITICAL:root:disk full",
-        "<2>CRIT disk full",
+        "2026-12-04 10:00:05,123 CRIT Supervisor is running as root",
+        "[2026-12-04 10:00:05] production.EMERGENCY: database down",
+        // zerolog's console writer colors its level by default.
+        "\u001b[90m10:00AM\u001b[0m \u001b[31mERR\u001b[0m failed to reach the store",
         // java.util.logging writes its level at the start of the second line of a record.
         "SEVERE: connection lost",
-        "[EMERG] system unusable",
+        "2026/12/04 10:00:05 [emerg] 1#1: unknown directive \"foo\" in /etc/nginx/nginx.conf:3",
+        "2026/12/04 10:00:05 [crit] 7#7: *1 open() failed",
+        "2026-12-04 10:00:05.123 [ERR] mon.a: health check failed",
       )
     for (raw in errors) assertTrue(raw, LogLine.parse(raw).isError)
     assertTrue(LogLine.parseService("10:00:05 ERR lost leader").isError)
@@ -111,6 +116,10 @@ class LogLineTest {
         "the err field is empty",
         "a critical section was entered",
         "Errored jobs: 0",
+        // A scanner's severity further in the line is a value, not the line's level.
+        "Total: 3 (UNKNOWN: 0, LOW: 1, MEDIUM: 1, HIGH: 1, CRITICAL: 0)",
+        "│ libssl3 │ CVE-2026-0001 │ CRITICAL │ fixed │ 3.0.13 │",
+        "[notice] 1#1: start worker processes",
       )
     for (raw in fine) assertEquals(raw, false, LogLine.parse(raw).isError)
   }
