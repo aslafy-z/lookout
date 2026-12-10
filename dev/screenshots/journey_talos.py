@@ -34,7 +34,7 @@ OUT = ROOT / "build/journey"
 NOW = "2026-12-08T03:41:00Z"
 DOWN = ("--ez", "demo_down", "true")
 # The rail names the cluster in use; a tablet's Now has no line for it.
-IN_USE = "Cluster lookout-demo"
+IN_USE = "Cluster lookout-demo."
 MACHINE = "cp-3"
 SERVICE = "etcd"
 # A tablet's film is twice a phone's width, its caption and marks half as large again.
@@ -63,15 +63,16 @@ def touch(point):
 
 
 def shown(text):
-    """Scrolls the page of the right pane until [text] is on screen above its action bar, and gives the screen."""
+    """Scrolls the page of the right pane until [text] is in that pane above its action bar, and gives where it is with the screen."""
+    width, height = map(int, adb("shell", "wm", "size").split()[-1].split("x"))
     for _ in range(6):
         screen = texts()
-        bar = min((bounds[1] for seen, bounds in screen if seen == "More actions"), default=10**6)
-        if any(seen == text and bounds[3] < bar for seen, bounds in screen):
-            return screen
-        width = film.adb("shell", "wm", "size").split()[-1].split("x")
-        x = int(width[0]) * 3 // 4
-        adb("shell", "input", "swipe", str(x), "1100", str(x), "850", "400")
+        bar = min((bounds[1] for seen, bounds in screen if seen == "More actions"), default=height)
+        found = [bounds for seen, bounds in screen if seen == text and bounds[0] >= width // 3 and bounds[3] < bar]
+        if found:
+            return found[0], screen
+        x, y = width * 3 // 4, bar - 150
+        adb("shell", "input", "swipe", str(x), str(y), str(x), str(y - 250), "400")
         time.sleep(1)
     sys.exit(f"no '{text}' in the right pane after scrolling")
 
@@ -119,10 +120,10 @@ def record(theme, pin):
     shots["on_system"] = exact("System")
     wait("Services")
     # Under the notice of the refused connection, the row of etcd can start below the fold.
-    screen = shown("Failed")
+    failed, _ = shown("Failed")
     shots["system"] = still()
     # The row of the service that failed: its name opens its log, its Restart is at its end.
-    row = middle(next(bounds for seen, bounds in screen if seen == "Failed"))[1]
+    row = middle(failed)[1]
     shots["on_service"] = touch(at(SERVICE, near=row, right_of=shots["now"].width // 3))
     screen = wait("failed to save Raft hard state")
     shots["log"] = still()
@@ -130,10 +131,10 @@ def record(theme, pin):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # Back on System, the page is at its top again.
     wait("Services")
-    screen = shown("Failed")
+    failed, _ = shown("Failed")
     shots["back"] = still()
-    row = middle(next(bounds for seen, bounds in screen if seen == "Failed"))[1]
-    shots["on_restart"] = touch(at("Restart", near=row))
+    row = middle(failed)[1]
+    shots["on_restart"] = touch(at("Restart", near=row, right_of=shots["now"].width // 3))
     wait("Restart this service?", "has no dry run", "Unlock and restart")
     shots["sheet"] = still()
     shots["on_unlock"] = exact("Unlock and restart")
