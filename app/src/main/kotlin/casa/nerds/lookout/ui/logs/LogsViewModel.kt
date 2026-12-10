@@ -353,10 +353,6 @@ internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState =
 /** A previous run is read only of a container that ran before: otherwise back to the live log, followed. */
 internal fun LogsUiState.runChecked(): LogsUiState = if (!previous || read.any { it in restarted }) this else copy(previous = false, follow = true)
 
-/** What the containers picker shows as picked: a container's name, or null for All containers. */
-val LogsUiState.containerChoice: String?
-  get() = if (all) onlyContainer else container
-
 /**
  * [choice] picked among the containers, null for All containers: reading them all, one of them
  * is shown alone and the others stay read (a history reads the one shown again); a container All containers leaves out (a debug one),
@@ -584,11 +580,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** [choice] picked among the containers, null for All containers ([choose]). */
   fun showContainer(choice: String?) {
-    val s = _state.value
-    val (next, read) = s.choose(choice)
-    _state.value = next
+    var read = false
+    // In one update: a batch of lines delivered meanwhile is kept.
+    _state.update { s -> s.choose(choice).also { read = it.second }.first }
     // A history asks the store for the container shown.
-    if (s.history) loadHistory(asked = true) else if (read) reload(asked = true)
+    if (_state.value.history) loadHistory(asked = true) else if (read) reload(asked = true)
   }
 
   /** The previous run of [container] of [pod], from the marker of its restart ([previousOf]). */
@@ -710,7 +706,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
 
-  fun onlyPod(pod: String?) = _state.update { it.copy(onlyPod = pod) }
+  fun onlyPod(pod: String?) {
+    val was = _state.value.onlyPod
+    _state.update { it.copy(onlyPod = pod) }
+    // A previous run was read of the pod shown alone: another, or all of them, are read now.
+    if (_state.value.previous && was != null && pod != was) reload(asked = true)
+  }
 
   /** Reads and follows [pod], which is not read yet, in place of the last of the pods read, and shows its lines alone. */
   fun readPod(pod: String) {
@@ -827,8 +828,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           val at = startOf(status) ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
           markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
           // It has a run before now: the clock offers it, and its marker opens it.
-          val ran = container ?: status.name
-          if (ran !in _state.value.restarted) _state.update { it.copy(restarted = it.restarted + ran) }
+          container?.let { ran -> _state.update { if (ran in it.restarted) it else it.copy(restarted = it.restarted + ran) } }
         }
         // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
         if (revive && status != null) {
@@ -878,8 +878,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val plan = LogStreams.plan(candidates, if (s0.all) s0.allContainers else listOf(s0.container), s0.all)
     _state.update { it.copy(pods = plan.pods.sorted(), streamCapped = plan.pods.size < minOf(candidates.size, PodLogs.MAX_FOLLOWED), loading = true, error = null) }
     val s = _state.value
-    // A previous run is read of the containers that ran before.
-    val streams = if (s.previous) plan.read.filter { it.container == null || it.container in s.restarted } else plan.read
+    // A previous run is read of the containers that ran before, of the pod shown alone when there is one: the kubelet keeps one run before each.
+    val streams = if (s.previous) plan.read.filter { (it.container == null || it.container in s.restarted) && (s.onlyPod == null || it.pod == s.onlyPod) } else plan.read
     loadJob = viewModelScope.launch(waitFor(asked)) {
       try {
         // As many lines a stream as the screen keeps of them all: a stream whose lines were all cut would read its whole run again when it opens.

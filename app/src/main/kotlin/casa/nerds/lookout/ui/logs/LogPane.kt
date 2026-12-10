@@ -38,6 +38,9 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -124,7 +128,8 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * the screen holds the [selector] (the pods and containers to read, given by the screen) over the
  * tools (the filter, the errors chip, the clock of [time], the Log options menu and Pause), over
  * the gesture bar and the keyboard; in a pane the tools stay at the foot and the screen puts its
- * selector in its title row; in the dock everything shares the dock's header row. The lines get
+ * selector in its title row; in the dock everything shares its header row from 1000 dp, and the
+ * selector and tools are rows under it below that. The lines get
  * the rest. It opens on the newest line, at the bottom, and new lines keep it there; a reader
  * scrolled up keeps the lines they read in place. A structured line shows its level and message,
  * its fields folded to two lines until tapped. With [older], the log is read back a page at a time
@@ -139,6 +144,7 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogPane(
   lines: List<LogLine>,
@@ -165,6 +171,8 @@ fun LogPane(
   head: (@Composable () -> Unit)? = null,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
+  // The filter has the focus.
+  var typing by remember { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
   var raw by rememberSaveable { mutableStateOf(false) }
   // What the last share or save says, for a few seconds under the filter.
@@ -188,6 +196,7 @@ fun LogPane(
   // Lines that are there but not worked out yet are still loading, not an empty log.
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
+  val newestRestarts = remember(shown) { LogMarker.newestRestarts(shown) }
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
   // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
   val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
@@ -242,14 +251,14 @@ fun LogPane(
   val noWrap = remember(wrap, messagePx, charPx, levelWidth) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx), levelWidth) }
   // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
   LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
-  val place = if (dock != null) LogPlace.DOCK else logPlace()
+  val place = if (dock != null) LogPlace.DOCK else if (LocalPane.current.large) LogPlace.PANE else LogPlace.PHONE
   val following = onFollow != null && followEnabled
   val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale)
   // With room, the errors chip says what it counts.
   val long = maxWidth >= COMPACT_BELOW
   val field =
     @Composable { m: Modifier ->
-      InsetField(filter, onFilter, m, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
+      InsetField(filter, onFilter, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
     }
   val menu =
     @Composable {
@@ -279,27 +288,31 @@ fun LogPane(
       menu()
     }
   val gap = Arrangement.spacedBy(8.dp)
+  // Where the newest line sits: at the bottom, over the bar, but at the top of a large pane, as the lines start there.
+  val newestEdge = if (LocalPane.current.large) Alignment.TopStart else Alignment.BottomStart
   // A wide dock holds every control on its header row.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
   Column(Modifier.fillMaxSize()) {
     if (dock != null && head != null) {
-      // The dock is the foot of the window already: its one header row, which it is dragged by, holds the controls.
+      // The dock is the foot of the window already: its header row, which it is dragged by, holds the controls.
       Row(dock.handle.fillMaxWidth().padding(top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Box(Modifier.weight(if (oneRow) 0.6f else 1f)) { head() }
         if (oneRow) {
           selector?.invoke(Modifier.weight(1f, fill = false))
           toolRow(Modifier.weight(0.8f))
-        }
-        if (tools.pause) {
-          VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
           pauseButton()
         }
+        // The log's controls, then the window's: a hairline between them.
+        VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Row { DockActions() }
       }
       if (!oneRow) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = gap) {
           selector?.invoke(Modifier.fillMaxWidth())
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) { toolRow(Modifier.weight(1f)) }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            toolRow(Modifier.weight(1f))
+            pauseButton()
+          }
         }
       }
     }
@@ -307,14 +320,16 @@ fun LogPane(
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
-        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it.
-        LogBody.EMPTY -> if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it; where the newest line would be.
+        LogBody.EMPTY -> Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) { if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
         LogBody.HIDDEN ->
-          Column {
-            Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-            older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
-            tail?.invoke()
+          Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) {
+            Column {
+              Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+              older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
+              tail?.invoke()
+            }
           }
         LogBody.LINES ->
           // One selection for the log: it runs across lines.
@@ -326,14 +341,15 @@ fun LogPane(
               reverseLayout = true,
               // On a large screen a log shorter than its pane starts at its top, under the title.
               verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
-              // Nothing floats over the lines: the newest one sits right over the bar.
+              // The newest line sits right over the bar.
               contentPadding = PaddingValues(vertical = 8.dp),
             ) {
               // Laid out from the bottom, so this comes after the newest line.
               // The row says how the streams stand; a selection of lines runs past it.
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors, onRestart) }
+              // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors, onRestart?.takeIf { line.seq in newestRestarts }) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -359,7 +375,8 @@ fun LogPane(
     }
     if (place != LogPlace.DOCK) {
       LogBarFrame {
-        if (place == LogPlace.PHONE) selector?.invoke(Modifier.fillMaxWidth())
+        // While the filter is typed in, the keyboard takes the room: the tools stay, the pods and containers wait.
+        if (place == LogPlace.PHONE && !(typing && WindowInsets.isImeVisible)) selector?.invoke(Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
           toolRow(Modifier.weight(1f))
           pauseButton()
@@ -379,8 +396,8 @@ private val LABEL_MAX_COMPACT = 96.dp
 /** Below this width of pane, a phone's, the tag column is held to [LABEL_MAX_COMPACT]. */
 private val COMPACT_BELOW = 600.dp
 
-/** From this width a dock holds its name, the selector, the tools and its own controls on one row. */
-private val DOCK_ONE_ROW_FROM = 840.dp
+/** From this width a dock holds its name, the selector, the tools and its own controls on one row, the name and the filter still readable. */
+private val DOCK_ONE_ROW_FROM = 1000.dp
 
 /** What the lines area of a [LogPane] shows. */
 internal enum class LogBody {

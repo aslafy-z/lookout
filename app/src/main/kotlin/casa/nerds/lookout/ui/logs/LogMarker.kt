@@ -20,5 +20,12 @@ sealed interface LogMarker {
   companion object {
     /** [marker] of [pod] at [at], as a line of the log, so it takes its place among them; of its [container] when it is of one. */
     fun line(pod: String, marker: LogMarker, at: Instant, container: String? = null): LogLine = LogLine(LogLine.clock(at), "", at, source = pod, marker = marker, container = container)
+
+    /**
+     * The [LogLine.seq] of the newest restart marker of each pod and container among [lines]: the
+     * kubelet keeps one run before each container, the one that ended at that restart.
+     */
+    fun newestRestarts(lines: List<LogLine>): Set<Long> =
+      lines.filter { it.marker is Restarted }.groupBy { it.source to it.container }.values.mapTo(HashSet()) { same -> same.maxBy { (it.marker as Restarted).attempt }.seq }
   }
 }

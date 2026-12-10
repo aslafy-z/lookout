@@ -1,17 +1,13 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -29,13 +25,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +43,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Corners
 
 /**
@@ -93,10 +93,11 @@ data class LogSelector(val pods: Boolean, val containers: ContainerPick) {
  * The selector of a log of [pods] pods (followed or not) and [containers] containers, drawn at
  * [place]. A pod's name ends in a hash, so pods are a list behind one chip; containers are few and
  * named, so each has a chip while they fit. On a phone a workload's row holds the pods chip, so
- * its containers are one chip with a short menu: never two chips opening the same list.
+ * its containers are one chip with a short menu: never two chips opening the same list. A pod
+ * shown [alone] keeps the pods chip, the way back to the others, even once it is the last one.
  */
-fun logSelector(place: LogPlace, pods: Int, containers: Int): LogSelector {
-  val several = pods > 1
+fun logSelector(place: LogPlace, pods: Int, containers: Int, alone: Boolean = false): LogSelector {
+  val several = pods > 1 || alone
   val pick =
     when {
       containers <= 1 -> ContainerPick.NONE
@@ -144,7 +145,11 @@ class LogTime(
   val onLive: () -> Unit,
   val onPrevious: () -> Unit,
   val onHistory: (MetricWindow) -> Unit,
-)
+) {
+  /** Not live while live can be gone back to: the clock is then the way back, filled. */
+  val notLive: Boolean
+    get() = now != LogRun.LIVE && live
+}
 
 /** The height of every control of a log's bar: the action bar's buttons, and a tap target. */
 val BAR_HEIGHT = 48.dp
@@ -152,11 +157,12 @@ val BAR_HEIGHT = 48.dp
 /**
  * The bar at the foot of a log, laid out as the page's [casa.nerds.lookout.ui.components.ActionBar]:
  * a hairline over it, the gutter of the page, 8 dp around and between its rows. It stays over the
- * gesture bar and over the keyboard when one is open.
+ * gesture bar and right over the keyboard when one is open, whether a bar of tabs is under the
+ * page or not.
  */
 @Composable
 fun LogBarFrame(content: @Composable ColumnScope.() -> Unit) {
-  Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+  Column(Modifier.fillMaxWidth().keyboardPadding(navigationBar = true)) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
   }
@@ -164,7 +170,10 @@ fun LogBarFrame(content: @Composable ColumnScope.() -> Unit) {
 
 /**
  * A chip of the bar: what narrows the lines or picks what is read. Outlined while it narrows
- * nothing, filled once it does; [BAR_HEIGHT] high, as every control of the bar.
+ * nothing; filled once it does, led by a check, so "on" never rests on the fill alone; [BAR_HEIGHT]
+ * high, as every control of the bar. One that [opens] a list or a menu ends with the chevron of
+ * what unfolds and is read out as a drop-down named [opens], with [state] for what it holds;
+ * any other is a filter, checked or not. [mark] leads a chip at rest (a pod's color, its glyph).
  */
 @Composable
 fun BarChip(
@@ -173,20 +182,32 @@ fun BarChip(
   label: @Composable () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
-  leadingIcon: (@Composable () -> Unit)? = null,
-  opens: Boolean = false,
+  mark: (@Composable () -> Unit)? = null,
+  opens: String? = null,
+  state: String? = null,
 ) {
   FilterChip(
     selected = selected,
     onClick = onClick,
     label = label,
-    modifier = modifier.height(BAR_HEIGHT),
+    // Set outside the chip's own semantics, so it names a drop-down rather than a check box.
+    modifier = modifier.height(BAR_HEIGHT).then(
+      if (opens == null) Modifier
+      else
+        Modifier.semantics {
+          role = Role.DropdownList
+          contentDescription = opens
+          if (state != null) stateDescription = state
+        }
+    ),
     enabled = enabled,
-    leadingIcon = leadingIcon,
-    // A chip that opens a list or a menu says so with the chevron of what unfolds.
-    trailingIcon = if (opens) { { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(16.dp).rotate(90f)) } } else null,
+    leadingIcon = if (selected) { { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(CHIP_ICON)) } } else mark,
+    trailingIcon = if (opens != null) { { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(CHIP_ICON).rotate(90f)) } } else null,
   )
 }
+
+/** The size of an icon in a chip, as in a row or a button. */
+private val CHIP_ICON = 20.dp
 
 /**
  * A button of the bar, for what opens a menu or acts on the log (the clock, the options, Pause):
@@ -195,6 +216,7 @@ fun BarChip(
  */
 @Composable
 fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, dot: Boolean = false, state: String? = null) {
+  // The squares keep the action bar's 24 dp icon, as its menu does.
   val icon =
     @Composable {
       BadgedBox(badge = { if (dot && !on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) { Icon(painter, contentDescription = null) }
@@ -208,8 +230,10 @@ fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifi
 }
 
 /**
- * Errors only, as a chip that is its count: the number reads without a tap, a tap shows the
- * error lines alone. With room ([long]) it says what it counts. Read out with its state.
+ * Errors only, as a chip that is its count: the error glyph names it, the number reads without a
+ * tap, a tap shows the error lines alone. With room ([long]) it says what it counts. A count takes
+ * no status color: the glyph stays in the chip's text color, the error lines carry the red. Read
+ * out with its state.
  */
 @Composable
 fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
@@ -219,11 +243,12 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
     onClick = onClick,
     enabled = count > 0 || on,
     modifier = Modifier.semantics { contentDescription = described },
-    leadingIcon = {
-      if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp))
-      else Icon(painterResource(R.drawable.ic_notice_failed), contentDescription = null, tint = if (count > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    label = {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(painterResource(R.drawable.ic_notice_failed), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
+        Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else count.toString(), maxLines = 1, softWrap = false)
+      }
     },
-    label = { Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else count.toString(), maxLines = 1, softWrap = false) },
   )
 }
 
@@ -232,19 +257,22 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
 fun ClockButton(time: LogTime) {
   var open by remember { mutableStateOf(false) }
   Box {
-    BarButton(painterResource(R.drawable.ic_notice_stale), stringResource(R.string.logs_time), { open = true }, on = time.now != LogRun.LIVE, dot = time.previous != null, state = runName(time))
+    BarButton(painterResource(R.drawable.ic_notice_stale), stringResource(R.string.logs_time), { open = true }, on = time.notLive, dot = time.previous != null, state = runState(time))
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) { TimeItems(time) { open = false } }
   }
 }
 
-/** What the clock says is read, for a screen reader. */
+/** What the clock says is read, for a screen reader, and that a run before can be read. */
 @Composable
-private fun runName(time: LogTime): String =
-  when (time.now) {
-    LogRun.LIVE -> stringResource(R.string.logs_live)
-    LogRun.PREVIOUS -> stringResource(R.string.logs_previous)
-    LogRun.HISTORY -> stringResource(R.string.logs_history_window, time.window.label)
-  }
+fun runState(time: LogTime): String {
+  val now =
+    when (time.now) {
+      LogRun.LIVE -> stringResource(R.string.logs_live)
+      LogRun.PREVIOUS -> time.previous?.let { stringResource(R.string.logs_previous_of, it) } ?: stringResource(R.string.logs_previous)
+      LogRun.HISTORY -> stringResource(R.string.logs_history_window, time.window.label)
+    }
+  return if (time.now == LogRun.LIVE && time.previous != null) stringResource(R.string.logs_run_previous_there, now) else now
+}
 
 /** The choices of the clock, in its menu or in the options menu: live, the previous run, then the windows of the store. */
 @Composable

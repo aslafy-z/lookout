@@ -789,7 +789,10 @@
     <string name="logs_pause">Pause</string>
     <string name="logs_filter_short">Filter</string>
     <string name="logs_copy">Copy the lines shown</string>
-    <string name="logs_time">Live, previous run or history</string>
+    <string name="logs_time">Run read</string>
+    <string name="logs_run_previous_there">%1$s, previous run available</string>
+    <string name="logs_pick_pods">Pods</string>
+    <string name="logs_pick_containers">Containers</string>
     <string name="logs_live">Live</string>
     <string name="logs_history_window">Last %1$s</string>
     <string name="logs_previous_of">Previous run · %1$s</string>

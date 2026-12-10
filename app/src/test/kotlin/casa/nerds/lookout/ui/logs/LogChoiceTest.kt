@@ -15,7 +15,7 @@ class LogChoiceTest {
     val (next, read) = pod.choose("istio-proxy")
     assertTrue(next.all)
     assertEquals("istio-proxy", next.onlyContainer)
-    assertEquals("istio-proxy", next.containerChoice)
+    assertEquals("istio-proxy", next.shownContainer)
     assertFalse(read)
   }
 
@@ -24,7 +24,7 @@ class LogChoiceTest {
     val (next, read) = pod.copy(onlyContainer = "app").choose(null)
     assertTrue(next.all)
     assertNull(next.onlyContainer)
-    assertNull(next.containerChoice)
+    assertNull(next.shownContainer)
     assertFalse(read)
   }
 
@@ -41,7 +41,7 @@ class LogChoiceTest {
     val (next, read) = pod.choose("debugger")
     assertFalse(next.all)
     assertEquals("debugger", next.container)
-    assertEquals("debugger", next.containerChoice)
+    assertEquals("debugger", next.shownContainer)
     assertTrue(read)
   }
 
@@ -76,5 +76,16 @@ class LogChoiceTest {
   @Test
   fun aMarkerOfAContainerWithoutARunBeforeOpensNothing() {
     assertNull(pod.previousOf(pod = "web-0", container = "istio-proxy", tagged = false))
+  }
+
+  @Test
+  fun onlyTheNewestRestartOfAContainerOpensItsRunBefore() {
+    val at = java.time.Instant.parse("2026-12-10T08:00:00Z")
+    val fifth = LogMarker.line("web-a", LogMarker.Restarted(5), at, "app")
+    val sixth = LogMarker.line("web-a", LogMarker.Restarted(6), at.plusSeconds(60), "app")
+    val other = LogMarker.line("web-b", LogMarker.Restarted(2), at, "app")
+    val sidecar = LogMarker.line("web-a", LogMarker.Restarted(1), at, "proxy")
+    val joined = LogMarker.line("web-c", LogMarker.Joined, at)
+    assertEquals(setOf(sixth.seq, other.seq, sidecar.seq), LogMarker.newestRestarts(listOf(fifth, other, sidecar, joined, sixth)))
   }
 }

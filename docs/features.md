@@ -837,7 +837,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   sidecars and debug containers included, each marked by what it is (init,
   sidecar, debug): a chip each while they fit the row, else one chip that
   opens a short menu of them (always on a phone for a workload, whose row
-  holds the pods chip). With several, **All containers** leads them:
+  holds the pods chip). With several, **All containers** is the first choice
+  of the menu, and the chips show it by none of them being filled:
   every container streams at once, each on its own stream, interleaved by
   time, and each line is tagged with its container (and its pod in a
   workload's log, `jclkh/app`), colored by container in a pod's log and by

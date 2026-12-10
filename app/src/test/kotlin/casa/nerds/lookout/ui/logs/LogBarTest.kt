@@ -35,6 +35,12 @@ class LogBarTest {
   }
 
   @Test
+  fun aPodShownAloneKeepsThePodsChipOnceItIsTheLastOne() {
+    // A rollout or a scale down left one pod: the chip is the way back to the others.
+    assertTrue(logSelector(LogPlace.PHONE, pods = 1, containers = 1, alone = true).pods)
+  }
+
+  @Test
   fun aWorkloadOfOneContainerHasThePodsChipAlone() {
     assertEquals(LogSelector(pods = true, containers = ContainerPick.NONE), logSelector(LogPlace.PHONE, pods = 3, containers = 1))
   }

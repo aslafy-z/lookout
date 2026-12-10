@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,38 +101,44 @@ class LogPicks(
 /**
  * The pods and containers of a log, as [selector] says: the pods behind one chip, then the
  * containers, a chip each while they all fit the row ([ContainerPick.CHIPS]), else one chip that
- * opens their menu. No chip is ever cut by the edge.
+ * opens their menu. No chip is ever cut by the edge. The list of pods and the menu are held here,
+ * not by a chip: the row is laid out twice to find what fits, and one that stops fitting keeps
+ * them open.
  */
 @Composable
 fun SourcePicker(selector: LogSelector, sources: LogPicks, modifier: Modifier = Modifier) {
   if (!selector.shown) return
-  if (selector.containers != ContainerPick.CHIPS) return PickerRow(selector, sources, modifier)
-  SubcomposeLayout(modifier) { constraints ->
-    val chips = subcompose("chips") { PickerRow(selector, sources) }.single().measure(Constraints())
-    val row = if (chips.width <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources) }.single().measure(constraints.copy(minWidth = 0))
-    layout(row.width.coerceIn(constraints.minWidth, constraints.maxWidth), row.height) { row.placeRelative(0, 0) }
-  }
+  var pods by rememberSaveable { mutableStateOf(false) }
+  val menu = remember { mutableStateOf(false) }
+  val openPods = { pods = true }
+  if (selector.containers != ContainerPick.CHIPS) PickerRow(selector, sources, openPods, menu, modifier)
+  else
+    SubcomposeLayout(modifier) { constraints ->
+      val chips = subcompose("chips") { PickerRow(selector, sources, openPods, menu) }.single().measure(Constraints())
+      val row = if (chips.width <= constraints.maxWidth) chips else subcompose("menu") { PickerRow(selector.copy(containers = ContainerPick.MENU), sources, openPods, menu) }.single().measure(constraints.copy(minWidth = 0))
+      layout(row.width.coerceIn(constraints.minWidth, constraints.maxWidth), row.height) { row.placeRelative(0, 0) }
+    }
+  if (pods) PodsSheet(sources) { pods = false }
 }
 
 @Composable
-private fun PickerRow(selector: LogSelector, s: LogPicks, modifier: Modifier = Modifier) {
+private fun PickerRow(selector: LogSelector, s: LogPicks, openPods: () -> Unit, menu: MutableState<Boolean>, modifier: Modifier = Modifier) {
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (selector.pods) PodsChip(s)
+    if (selector.pods) PodsChip(s, openPods)
     when (selector.containers) {
       ContainerPick.NONE -> {}
       // At a large font the row is short of room even for two chips: the menu's chip gives way, with an ellipsis.
-      ContainerPick.MENU -> ContainersChip(s, Modifier.weight(1f, fill = false))
+      ContainerPick.MENU -> ContainersChip(s, menu, Modifier.weight(1f, fill = false))
       ContainerPick.CHIPS -> {
+        // No chip filled is all of them: a chip shows its container alone, a second tap all of them again.
         val several = s.allContainers.size > 1
-        if (several) BarChip(selected = s.choice == null, onClick = { s.onContainer(null) }, label = { Text(stringResource(R.string.logs_all_containers), maxLines = 1, softWrap = false) })
         s.containers.forEach { c ->
           val selected = s.choice == c.name
           BarChip(
             selected = selected,
-            // A second tap shows them all again.
             onClick = { s.onContainer(if (selected && several && c.name in s.allContainers) null else c.name) },
             // In a pod's log, read with the others: its color, or a glyph when its stream is down. A workload's log colors its pods.
-            leadingIcon = if (!s.podLog || c.name !in s.read || !several) null else { { SourceMark(s.shown.singleOrNull()?.let { pod -> s.states[LogStream(pod, c.name).key] }, podColor(s.containers.indexOf(c))) } },
+            mark = if (!s.podLog || c.name !in s.read || !several) null else { { SourceMark(s.shown.singleOrNull()?.let { pod -> s.states[LogStream(pod, c.name).key] }, podColor(s.containers.indexOf(c))) } },
             label = { ContainerLabel(c) },
           )
         }
@@ -150,26 +157,18 @@ private fun ContainerLabel(c: LogContainer) {
 
 /** The pods as one chip: how many are read with the mark of the worst, or the one shown alone. A tap opens their list. */
 @Composable
-private fun PodsChip(s: LogPicks) {
-  var open by rememberSaveable { mutableStateOf(false) }
+private fun PodsChip(s: LogPicks, open: () -> Unit) {
   val worst = remember(s.states, s.shown) { s.shown.mapNotNull { podState(s.states, it) }.firstOrNull { it is TailState.Failed || it is TailState.Ended && !endedWell(it.end) } }
+  val count = if (s.shown.size < s.all.size && !s.history) stringResource(R.string.logs_pods_followed, s.shown.size, s.all.size) else pluralStringResource(R.plurals.logs_pods_count, s.shown.size, s.shown.size)
   BarChip(
     selected = s.only != null,
-    onClick = { open = true },
-    opens = true,
-    leadingIcon =
-      if (s.only != null) { { SourceMark(podState(s.states, s.only), podColor(s.shown.indexOf(s.only))) } }
-      else worst?.let { { SourceMark(it, Color.Unspecified) } },
-    label = {
-      Text(
-        s.only?.let(::shortPod) ?: if (s.shown.size < s.all.size && !s.history) stringResource(R.string.logs_pods_followed, s.shown.size, s.all.size) else pluralStringResource(R.plurals.logs_pods_count, s.shown.size, s.shown.size),
-        fontFamily = if (s.only != null) Mono else null,
-        maxLines = 1,
-        softWrap = false,
-      )
-    },
+    onClick = open,
+    opens = stringResource(R.string.logs_pick_pods),
+    // A screen reader hears the whole name of the pod shown alone.
+    state = s.only ?: count,
+    mark = worst?.let { { SourceMark(it, Color.Unspecified) } },
+    label = { Text(s.only?.let(::shortPod) ?: count, fontFamily = if (s.only != null) Mono else null, maxLines = 1, softWrap = false) },
   )
-  if (open) PodsSheet(s) { open = false }
 }
 
 /** Every pod with its mark, the one shown alone checked, then the pods not followed and why: a tap shows one alone, or follows it. */
@@ -221,26 +220,27 @@ private fun PodRow(name: String, mono: Boolean, selected: Boolean, mark: (@Compo
   }
 }
 
-/** The containers as one chip, named by the one shown or All containers, that opens a short menu of them. */
+/** The containers as one chip, named by the one shown or All containers, that opens a short menu of them ([open]). */
 @Composable
-private fun ContainersChip(s: LogPicks, modifier: Modifier) {
-  var open by remember { mutableStateOf(false) }
+private fun ContainersChip(s: LogPicks, open: MutableState<Boolean>, modifier: Modifier) {
   val several = s.allContainers.size > 1
+  val shown = s.choice ?: stringResource(R.string.logs_all_containers)
   Box(modifier) {
     BarChip(
       selected = s.choice != null && several,
-      onClick = { open = true },
-      opens = true,
-      label = { Text(s.choice ?: stringResource(R.string.logs_all_containers), fontFamily = if (s.choice != null) Mono else null, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+      onClick = { open.value = true },
+      opens = stringResource(R.string.logs_pick_containers),
+      state = shown,
+      label = { Text(shown, fontFamily = if (s.choice != null) Mono else null, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
     )
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    DropdownMenu(expanded = open.value, onDismissRequest = { open.value = false }) {
       if (several) ContainerItem({ Text(stringResource(R.string.logs_all_containers)) }, selected = s.choice == null) {
-        open = false
+        open.value = false
         s.onContainer(null)
       }
       s.containers.forEach { c ->
         ContainerItem({ ContainerLabel(c) }, selected = s.choice == c.name) {
-          open = false
+          open.value = false
           s.onContainer(c.name)
         }
       }

@@ -92,7 +92,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   // Why there is no live log to go back to.
   val gone = if (state.gone) stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()) else null
   val shownPods = state.shownPods
-  val selector = logSelector(place, pods = pods.size, containers = state.containers.size)
+  val selector = logSelector(place, pods = pods.size, containers = state.containers.size, alone = state.onlyPod != null)
   val picks =
     LogPicks(
       shown = shownPods,
@@ -102,7 +102,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       capped = capped,
       containers = state.containers,
       allContainers = state.allContainers,
-      choice = state.containerChoice,
+      choice = state.shownContainer,
       read = state.read.toSet(),
       podLog = !tagged(key),
       states = tailStates,
