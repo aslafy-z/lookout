@@ -1254,9 +1254,15 @@ is drawn, with the lines around it, is worked out off the main thread,
 `LineLooks`, `ui/logs/LineLook.kt`).
 
 - **The time is a column.** On a phone it is the second alone, `:03`, and a
-  rule above the first line of each minute says `08:14`; while older lines
+  rule above the first line of each minute says `08:14`. The rule over the
+  first line of each day, and over the first line of the log when it is not
+  today, names the day before the minute, in the words of the app's other
+  times (`yesterday 23:58`, `today 00:00`, `Tue 08:14`, `3 Dec 08:14`): a
+  log that spans days spends no row more on them, and its other rules stay
+  `08:15`. While older lines
   are above the top one, the rule of the top line's minute stays pinned
-  over the lines, so the minute and who wrote the top line are always on
+  over the lines, with its day when that is not today (`yesterday 23:59`),
+  so the minute and who wrote the top line are always on
   screen. It names the source (`08:14 jclkh/app`) only while the top line
   does not show its own name, inside a run scrolled past its first line.
   The first line of a run names itself (a minute rule on a phone, a day

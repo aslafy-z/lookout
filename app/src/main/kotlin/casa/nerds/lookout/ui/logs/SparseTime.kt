@@ -1,8 +1,12 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.ui.components.dayOf
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Whether a log's lines are sparse, so every line shows its full time and no minute rule: a
@@ -62,12 +66,12 @@ internal object SparseTime {
  * Whether a line shows under a rule of its day: where lines show their full time, the first line
  * of each day, and the first line of the log when its day is not [today].
  */
-internal fun dayRuled(frame: LineFrame, look: LineLook, today: LocalDate): Boolean = frame.full && frame.timeChars > 0 && look.day != null && (!look.firstDay || look.day != today)
+internal fun dayRuled(frame: LineFrame, look: LineLook, today: LocalDate): Boolean = frame.full && frame.timeChars > 0 && namesDay(look, today)
 
 /** The day the pinned rule names over lines that show their full time: the top [line]'s, when it is not [today]. */
 internal fun pinnedDay(line: LogLine, zone: ZoneId, today: LocalDate): LocalDate? = line.instant?.atZone(zone)?.toLocalDate()?.takeIf { it != today }
 
-/** Whether [line] shows under a rule of its minute: the first line of it, where lines show their second. */
+/** Whether [line] shows under a rule of its minute: the first line of it, or of its day, where lines show their second. */
 internal fun ruled(frame: LineFrame, look: LineLook, line: LogLine): Boolean = !frame.full && look.newMinute && line.time != null && frame.timeChars > 0
 
 /** Whether [line] shows the name of its source: the first line of its run, or under a rule of its minute or its day, which starts one. */
@@ -91,3 +95,24 @@ internal fun topRow(items: List<LazyListItemInfo>, edge: Int, counts: (Any) -> B
  * the bottom again: a positive scroll moves its rows down. Null while that row is not laid out.
  */
 internal fun keepFoot(items: List<LazyListItemInfo>, key: Any, foot: Int): Float? = items.firstOrNull { it.key == key }?.let { (it.offset - foot).toFloat() }
+
+/**
+ * The words of the minute rule over a line that shows its second, at [time]: its minute,
+ * `08:14`, after its day where the day changes as [dayRuled] marks it (the first line of each
+ * day, and the first of the log when not [today]): `yesterday 23:58`, `today 00:00`, `Tue 08:14`.
+ * The rule over the next minute of that day says `08:15` alone, so a log over days spends no row
+ * more than one of a day.
+ */
+internal fun minuteRule(look: LineLook, time: String, today: LocalDate, locale: Locale = Locale.getDefault()): Txt {
+  val minute = raw(LineLooks.minuteOf(clockPart(time)))
+  return if (namesDay(look, today)) Txt.Join(listOf(dayOf(look.day!!, today, locale), minute), " ") else minute
+}
+
+/** What the pinned rule names over [line], the top one, where lines show their second: its minute, after its day when that is not [today]. */
+internal fun pinnedMinute(line: LogLine, zone: ZoneId, today: LocalDate, locale: Locale = Locale.getDefault()): Txt? {
+  val minute = raw(LineLooks.minuteOf(clockPart(line.time ?: return null)))
+  return pinnedDay(line, zone, today)?.let { Txt.Join(listOf(dayOf(it, today, locale), minute), " ") } ?: minute
+}
+
+/** Whether a rule over the line of [look] names its day: the first line of each day, and the first of the log when its day is not [today]. */
+private fun namesDay(look: LineLook, today: LocalDate): Boolean = look.day != null && (!look.firstDay || look.day != today)

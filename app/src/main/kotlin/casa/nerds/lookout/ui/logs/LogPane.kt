@@ -532,7 +532,7 @@ fun LogPane(
           // Lines that show their second keep the minute of the top one pinned over them, lines that show their full time its day when it is not today; with the top line's source while that line does not show its name.
           if (frame.timeChars > 0)
             PinnedRule(list, remember(keys, shown, looks) { keys.indices.associate { keys[it] to (shown[it] to looks[it]) } }, sources, frame, today) { line ->
-              if (frame.full) pinnedDay(line, zone, today)?.let { dayOf(it, today).text() } else line.time?.let(LineLooks::minuteOf)
+              if (frame.full) pinnedDay(line, zone, today)?.let { dayOf(it, today).text() } else pinnedMinute(line, zone, today)?.text()
             }
           }
       }

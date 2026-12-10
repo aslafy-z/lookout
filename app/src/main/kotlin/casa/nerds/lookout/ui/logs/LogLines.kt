@@ -142,7 +142,7 @@ internal fun LogRow(
   val dayRule = dayRuled(frame, look, today)
   val named = namesItsSource(frame, look, line, today)
   Column(Modifier.fillMaxWidth()) {
-    if (rule) line.time?.let { MinuteRule(LineLooks.minuteOf(it), null, null) }
+    if (rule) line.time?.let { MinuteRule(minuteRule(look, it, today).text(), null, null) }
     if (dayRule) look.day?.let { MinuteRule(dayOf(it, today).text(), null, null) }
     val marker = line.marker
     if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop)
