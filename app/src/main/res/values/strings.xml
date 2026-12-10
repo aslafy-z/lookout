@@ -399,6 +399,8 @@
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
     <string name="object_pods">Pods (%1$d)</string>
+    <string name="object_pods_unread">Pods</string>
+    <string name="object_pods_not_allowed">These credentials may not list the pods in %1$s.</string>
     <string name="object_see_all">See all</string>
     <string name="object_see_all_count">See all (%1$d)</string>
     <string name="object_show_fewer">Show fewer</string>

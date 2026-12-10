@@ -1646,6 +1646,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace (nodes, namespaces, storage classes) or one no namespace lets
   read, is refused, never empty: its read fails as not allowed, as any
   page that reads it says. Machines says once that nodes cannot be listed.
+  The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
+  Job) or of a PodDisruptionBudget whose pods may not be listed shows the
+  rest of what it read (the Services in front of its pods too) and the
+  actions that need no pod (Edit, Delete and its sheet, Restart and Scale
+  where the kind has them; Logs, Shell and port forwarding need one), and
+  says under Pods (Pods covered for a budget), in a gray notice with See access, that these
+  credentials may not list the pods in its namespace.
   On Now a refused list's tile (nodes, pods, warnings, Argo CD apps, Ceph)
   says "Not allowed" in place of a count, and the other lists are still
   looked at. When any list Now reads was refused across the cluster (nodes,

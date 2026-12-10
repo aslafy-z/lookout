@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
@@ -173,6 +174,8 @@ data class ObjectDetail(
   /** The containers of a Pod, each with what its spec says and how it runs. */
   val containers: List<PodContainer> = emptyList(),
   val pods: List<KubePod>,
+  /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
+  val podsRefused: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
   val events: List<EventRow>,
@@ -229,6 +232,25 @@ data class ObjectDetail(
   /** The network policies that pick a Pod; null where none could be read. */
   val policies: PodPolicies? = null,
 )
+
+/** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
+data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
+  companion object {
+    /**
+     * The pods [list] reads, or its refusal: credentials that may read a workload but not the pods
+     * of its namespace still get its page. Any other failure fails the read of the page.
+     */
+    suspend fun read(list: suspend () -> List<KubePod>): WorkloadPods =
+      try {
+        WorkloadPods(list(), null)
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        val failure = ReadFailure.of(e)
+        if (failure.kind == FailureKind.FORBIDDEN) WorkloadPods(null, failure) else throw e
+      }
+  }
+}
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
 data class ClaimVolume(val name: String?, val users: List<VolumeUser>)
@@ -519,7 +541,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
     val bySelector: suspend () -> String = { selector.await()?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
-    val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { client.listPods(ns, it).items } else null }
+    val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
@@ -593,6 +615,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
+    var podsRefused: ReadFailure? = null
     var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
@@ -646,10 +669,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
-        val selected = workloadPods.await()
+        val read = workloadPods.await()
+        podsRefused = read?.refused
+        val selected = read?.pods
         if (selected != null && ns != null) {
           pods = ObjectLists.pods(selected)
           pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        }
+        // The Services in front of the pods are found by the labels of the template: they show with the pods refused too.
+        if ((selected != null || read?.refused != null) && ns != null) {
           podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           servicesAt = links.size
         }
@@ -715,8 +743,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
               // An empty selector picks every pod of the namespace.
               val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
-              val selected = workloadPods.await() ?: if (everyPod) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList()
-              Budgets.page(raw, selected)
+              val read = workloadPods.await() ?: if (everyPod) WorkloadPods.read { client.listPods(ns).items } else null
+              podsRefused = read?.refused
+              Budgets.page(raw, read?.pods.orEmpty())
             }
             namespaced -> {
               val nsPods = namespacePodList.await()
@@ -852,6 +881,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       pod = pod,
       containers = containers,
       pods = pods,
+      podsRefused = podsRefused,
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,

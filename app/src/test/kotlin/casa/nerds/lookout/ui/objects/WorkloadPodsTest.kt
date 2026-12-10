@@ -1,0 +1,40 @@
+package casa.nerds.lookout.ui.objects
+
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodMeta
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class WorkloadPodsTest {
+  @Test
+  fun podsThatAnswerAreTheWorkloadsPods() {
+    val pod = KubePod(PodMeta(name = "web-1", namespace = "shop"))
+    val read = runBlocking { WorkloadPods.read { listOf(pod) } }
+    assertEquals(listOf(pod), read.pods)
+    assertNull(read.refused)
+  }
+
+  @Test
+  fun podsTheCredentialsMayNotListAreRefusedNotAFailedPage() {
+    val read = runBlocking { WorkloadPods.read { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
+    assertNull("no pods are known", read.pods)
+    assertEquals(FailureKind.FORBIDDEN, read.refused?.kind)
+  }
+
+  @Test
+  fun anotherFailureStillFailsTheRead() {
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.read { throw KubeApiException(500, "etcdserver: request timed out") } } }
+    // No credentials reached the API server: the page tells that, not a role.
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.read { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\"") } } }
+  }
+
+  @Test
+  fun aCancelledReadStaysCancelled() {
+    assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.read { throw kotlinx.coroutines.CancellationException("left the page") } } }
+  }
+}
