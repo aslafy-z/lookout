@@ -87,12 +87,16 @@ internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources
   var round = 0
   while (round++ < ReadBack.ROUNDS) {
     val open = sources.filter { it.key !in done && it.key !in failed }
-    val share = if (open.isEmpty()) 0 else left / open.size
-    if (share == 0) break
+    if (open.isEmpty() || left <= 0) break
+    // Each its part of what is left, the first ones a line more until none is left over.
+    val parts = open.indices.map { left / open.size + if (it < left % open.size) 1 else 0 }
     val answers =
       coroutineScope {
-        open.map { source ->
+        open.mapIndexed { i, source ->
+          val share = parts[i]
           async {
+            // No line left for it this round: it is not asked.
+            if (share == 0) return@async source to Result.success(Answer(emptyList(), start = false, rate = ratio[source.key] ?: 1.0))
             val known = (now + held).filter(source.mine)
             val count = ((known.size + gap + share) * (ratio[source.key] ?: 1.0)).toInt() + ReadBack.SLACK
             source to runCatching { source.read(count) }.map { read ->

@@ -202,6 +202,16 @@ class ReadBackTest {
   }
 
   @Test
+  fun theCapIsFilledToTheLastLineWhateverTheNumberOfStreams() = runBlocking {
+    // Three streams and an odd room: each its part, the first ones a line more.
+    val servers = (0 until 3).map { FakeServer().also { s -> kubelet(s) { podLog(9_000) } } }
+    val shown = LogLine.merge((0 until 3).map { parsed(podLog(9_000).takeLast(333), "web-$it") })
+    val read = readBack(shown, emptyList(), servers.mapIndexed { i, s -> pod(s, source = "web-$i") }, emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals(ReadBack.MAX_LINES, read.lines.size)
+    assertEquals(Older.CAP, read.older)
+  }
+
+  @Test
   fun aSourceThatFailsIsLeftWhileTheOthersAreRead() = runBlocking {
     val log = podLog(3_000)
     val server = FakeServer()
