@@ -187,7 +187,7 @@ protobuf {
   }
 }
 
-// `-Pscale` turns on the scale benchmark (ScaleBenchmark), which the normal test run skips.
+// `-Pscale` turns on the benchmarks (ScaleBenchmark, LogParseBenchmark), which the normal test run skips.
 val scale = providers.gradleProperty("scale").isPresent
 
 tasks.withType<Test>().configureEach {
