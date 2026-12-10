@@ -770,8 +770,8 @@
     <string name="logs_history_reading">Asking %1$s for the last %2$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
-        <item quantity="one">Limit reached: %1$d line read.</item>
-        <item quantity="other">Limit reached: %1$d lines read.</item>
+        <item quantity="one">Limit reached: %1$,d line read.</item>
+        <item quantity="other">Limit reached: %1$,d lines read.</item>
     </plurals>
     <string name="object_gone">Gone</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
