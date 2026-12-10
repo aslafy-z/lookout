@@ -187,6 +187,9 @@ class NetworkPoliciesTest {
     assertEquals("These credentials may not list the pods of the cluster.", page.failed?.sentence?.en())
     assertNull(page.empty)
     assertTrue(page.en().stats.none { it.label == "pods selected" })
+    // A policy that looks at its namespace alone read the pods of that namespace.
+    val own = all.first { it.namespace != null && !NetworkPolicyPages.needsAllPods(it) }
+    assertEquals("These credentials may not list the pods in ${own.namespace}.", NetworkPolicyPages.page(own, Result.failure(refused), namespaces).failed?.sentence?.en())
     // A failure the view model already put in its kind is kept as it is.
     val timedOut = ReadFailure.of(java.net.SocketTimeoutException("timeout"))
     assertSame(timedOut, NetworkPolicyPages.page(k8s("api"), Result.failure(ReadFailedException(timedOut)), namespaces).failed)
