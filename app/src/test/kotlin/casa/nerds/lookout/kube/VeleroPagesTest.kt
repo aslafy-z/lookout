@@ -45,6 +45,8 @@ class VeleroPagesTest {
       )
     for ((kind, obj) in pages) assertEquals(kind, true, VeleroPages.of(kind, obj, now)!!.phaseTold)
     assertEquals(true, VeleroPages.of("BackupRepository", json("""{"status":{"phase":"Ready"}}"""), now)!!.phaseTold)
+    // A phase a page has no words for shows as written, since Details leaves it out.
+    assertEquals("Bogus", VeleroPages.repository(json("""{"status":{"phase":"Bogus"}}"""), now).en().headline)
     assertEquals(true, VeleroPages.of("VolumeSnapshotLocation", json("""{"spec":{"provider":"aws"},"status":{"phase":"Available"}}"""), now)!!.phaseTold)
   }
 

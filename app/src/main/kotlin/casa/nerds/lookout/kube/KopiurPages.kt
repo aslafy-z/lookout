@@ -687,7 +687,7 @@ object KopiurPages {
           "Succeeded" -> txt(R.string.velero_phase_completed)
           "Failed" -> txt(R.string.velero_phase_failed)
           "Suspended" -> txt(R.string.kopiur_suspended_word)
-          null, "" -> txt(R.string.velero_phase_new)
+          null, "", "Pending" -> txt(R.string.velero_phase_new)
           else -> raw(phase)
         },
       phaseTold = true,

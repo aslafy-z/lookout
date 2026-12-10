@@ -388,9 +388,9 @@ object VeleroPages {
           when {
             invalid -> R.string.velero_schedule_invalid
             paused -> R.string.velero_schedule_paused
+            trouble != null -> R.string.velero_schedule_needs_look
             // Not validated yet: Velero has not taken it.
             status.text("phase").isNullOrEmpty() || status.text("phase") == "New" -> R.string.velero_phase_new
-            trouble != null -> R.string.velero_schedule_needs_look
             else -> R.string.velero_schedule_enabled
           }
         ),
@@ -505,13 +505,12 @@ object VeleroPages {
       txt(R.string.list_velero_maintenance).takeIf { runs.isNotEmpty() },
       runs,
       headline =
-        txt(
-          when (phase) {
-            "Ready" -> R.string.state_ready
-            "NotReady" -> R.string.state_not_ready
-            else -> R.string.velero_phase_new
-          }
-        ),
+        when (phase) {
+          "Ready" -> txt(R.string.state_ready)
+          "NotReady" -> txt(R.string.state_not_ready)
+          null, "", "New" -> txt(R.string.velero_phase_new)
+          else -> raw(phase)
+        },
       problem = if (phase == "NotReady") status.text("message")?.let(::raw) ?: txt(R.string.state_not_ready) else null,
       links =
         listOfNotNull(
