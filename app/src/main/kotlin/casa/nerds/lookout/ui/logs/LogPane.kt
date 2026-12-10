@@ -30,7 +30,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
-import casa.nerds.lookout.LookoutApplication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +71,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.theme.LookoutColors
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -169,8 +175,10 @@ fun LogPane(
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
   val arrivals = (arrival ?: NO_ARRIVAL).collectAsStateWithLifecycle()
   val arrived = remember(arrivals, motion) { derivedStateOf { arrivals.value.takeIf { motion } } }
-  // Long lines wrap, or each keeps one row and the messages scroll sideways together: the reader's choice, kept for every log.
   val app = LocalContext.current.applicationContext as LookoutApplication
+  // The colors a line's escape codes ask for, or one color for every line: the reader's choice, kept for every log.
+  val colors by app.logSettings.colors.collectAsStateWithLifecycle()
+  // Long lines wrap, or each keeps one row and the messages scroll sideways together: the reader's choice, kept for every log.
   val wrap by app.logSettings.wrap.collectAsStateWithLifecycle()
   val reach = remember { LineReach() }
   // Other lines, or another way to lay them out: back to their start, the reach learnt anew.
@@ -301,7 +309,7 @@ fun LogPane(
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -459,7 +467,7 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean) {
   line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   // Open, a structured line shows all its fields; unwrapped, a line also shows whole, wrapped, until tapped again.
   var open by remember { mutableStateOf(false) }
@@ -497,12 +505,16 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
       Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
     }
     val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    val palette = LookoutTheme.colors
+    // Built once per line shown (and theme), never at each recomposition: the codes were read where the line was made.
+    val styled = if (colors && line.styles.isNotEmpty()) remember(line, palette, error) { styledText(line.text, line.styles, palette, washes = !error) } else null
     // Unwrapped, the message is laid out on one row and only its part in the column shows; the time and the tag stay.
     Column(if (sliding == null) Modifier.weight(1f) else Modifier.weight(1f).clipToBounds().slides(sliding.reach, end = ROW_START)) {
       if (line.level != null || line.text.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           line.level?.let { Text(it.uppercase().take(LEVEL_CHARS), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) }
-          if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
+          if (styled != null) Text(styled, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
+          else if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink, softWrap = whole)
         }
       }
       if (line.fields.isNotEmpty()) {
@@ -564,6 +576,32 @@ private fun leftWhy(end: TailEnd): String =
     TailEnd.Deleted -> stringResource(R.string.logs_marker_deleted)
     TailEnd.Closed -> stringResource(R.string.logs_marker_ended)
     is TailEnd.Exited -> end.code?.let { stringResource(R.string.logs_marker_exited_code, it) } ?: stringResource(R.string.logs_marker_exited)
+  }
+
+/**
+ * [text] with the [runs] its codes styled, in the theme's ANSI colors ([palette]): a color, the
+ * faint text for dim, the semibold cut for bold, italic, underline, and the faint wash of a
+ * background where [washes] (not on an error line, whose fill already says the most).
+ */
+internal fun styledText(text: String, runs: List<AnsiRun>, palette: LookoutColors, washes: Boolean): AnnotatedString =
+  buildAnnotatedString {
+    append(text)
+    for (run in runs) {
+      val s = run.style
+      val color = palette.ansi.getOrNull(s.fg) ?: if (s.dim) palette.textTertiary else Color.Unspecified
+      val background = if (washes) palette.ansiWash.getOrNull(s.bg) ?: Color.Unspecified else Color.Unspecified
+      addStyle(
+        SpanStyle(
+          color = color,
+          background = background,
+          fontWeight = if (s.bold) FontWeight.SemiBold else null,
+          fontStyle = if (s.italic) FontStyle.Italic else null,
+          textDecoration = if (s.underline) TextDecoration.Underline else null,
+        ),
+        run.start,
+        run.end,
+      )
+    }
   }
 
 @Composable

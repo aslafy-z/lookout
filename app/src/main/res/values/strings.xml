@@ -709,6 +709,7 @@
     <string name="logs_line_fold">Fold the line</string>
     <string name="logs_menu">Log options</string>
     <string name="logs_wrap">Wrap long lines</string>
+    <string name="logs_colors">Colors from the log</string>
     <string name="logs_share">Share…</string>
     <string name="logs_save">Save to…</string>
     <string name="logs_saved">Log saved</string>
