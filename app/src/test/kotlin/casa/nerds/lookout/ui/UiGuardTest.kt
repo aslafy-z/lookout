@@ -252,9 +252,6 @@ class UiGuardTest {
     val PENDING =
       listOf(
         Kept("ui/components/Common.kt", UiRule.FILL, "errorContainer", "StatusPill of a broken state: #45 kept the palette and took the pill out of the Helm row; whether a broken pill keeps its fill (Argo CD app rows, Ceph pools) waits for its own decision."),
-        Kept("ui/logs/LogSelector.kt", UiRule.RADIUS, "CircleShape", "The dot of a pod's color; ui/logs/ waits for the log header work.", count = 2),
-        Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "line.level", "The level of a line, bodySmall made semibold; ui/logs/ waits for the log header rebuild.", count = 2),
-        Kept("ui/logs/LogPane.kt", UiRule.SPACING, "vertical = 6.dp", "The rows of LogSkeleton, 20 dp like a log line; ui/logs/ waits for the log header rebuild."),
       )
   }
 

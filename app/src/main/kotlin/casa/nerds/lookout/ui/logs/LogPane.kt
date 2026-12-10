@@ -444,7 +444,7 @@ private fun LogSkeleton(reading: String) {
   Column(Modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { contentDescription = reading }.padding(top = 8.dp)) {
     Reading(reading, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     SKELETON_WIDTHS.forEach { width ->
-      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(56.dp).height(8.dp).background(bar, Corners.pill))
         Box(Modifier.fillMaxWidth(width).height(8.dp).background(bar, Corners.pill))
       }
@@ -560,7 +560,7 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
         Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
       }
     }
-  val level = @Composable { line.level?.let { Text(it.uppercase().take(LEVEL_CHARS), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) } }
+  val level = @Composable { line.level?.let { Text(it.uppercase().take(LEVEL_CHARS), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = levelColor(it, ink)) } }
   val message =
     @Composable { m: Modifier, leveled: Boolean ->
       Column(m) {
