@@ -390,8 +390,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             else {
               {
                 when {
-                  claim -> ClaimMetrics(key.namespace, key.name)
-                  else -> PodMetrics(key.namespace!!, shellPods)
+                  claim -> ClaimMetrics(key.namespace, key.name, navigate)
+                  else -> PodMetrics(key.namespace!!, shellPods, navigate)
                 }
               }
             },

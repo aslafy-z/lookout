@@ -58,11 +58,12 @@ import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Cause
 import androidx.compose.runtime.mutableStateMapOf
 import casa.nerds.lookout.data.problem
+import androidx.navigation3.runtime.NavKey
 
 /** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
 @Composable
-fun NodeMetrics(node: String) {
-  MetricsPanel { window ->
+fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
+  MetricsPanel(navigate) { window ->
     UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat(), ChartUnit.CORES)
     UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES)
   }
@@ -74,13 +75,13 @@ fun NodeMetrics(node: String) {
  * each claim they mount gets its fill.
  */
 @Composable
-fun PodMetrics(namespace: String, pods: List<KubePod>) {
+fun PodMetrics(namespace: String, pods: List<KubePod>, navigate: ((NavKey) -> Unit)? = null) {
   if (metricsSource() != MetricsSource.STORE) return PodsTop(namespace, pods)
   val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
   val cpu = levels(remember(pods) { PodResources.cpu(pods) }, coresFormat())
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
   val claims = remember(pods) { pods.flatMap { pod -> pod.spec.volumes.mapNotNull { it.persistentVolumeClaim?.claimName } }.distinct() }
-  MetricsPanel { window ->
+  MetricsPanel(navigate) { window ->
     UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), ChartUnit.CORES, cpu)
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, ChartUnit.BYTES, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
@@ -107,9 +108,9 @@ private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLe
 
 /** How full a PersistentVolumeClaim is. */
 @Composable
-fun ClaimMetrics(namespace: String, claim: String) {
+fun ClaimMetrics(namespace: String, claim: String, navigate: ((NavKey) -> Unit)? = null) {
   val claims = remember(claim) { listOf(claim) }
-  MetricsPanel { window -> VolumeCharts(namespace, claims, window) }
+  MetricsPanel(navigate) { window -> VolumeCharts(namespace, claims, window) }
 }
 
 /** The reads of the charts of one panel, for its Retry, and the notice each chart has, by its key. */
@@ -151,7 +152,7 @@ private val LocalWindowPicked = compositionLocalOf { false }
  * one failure) the panel tells once too, above them ([panelNotices]).
  */
 @Composable
-private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
+private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (MetricWindow) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val source = rememberMetricsStore()
   val circuit = app.integrations.metricsCircuit
@@ -183,7 +184,9 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
     }
     // What several charts share is told here once.
     val told = panelNotices(panel.notices)
-    told.shared.forEach { NoticeView(it, fixes = mapOf(Fix.RETRY to retry), now = rememberNow()) }
+    // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
+    val fixes = clusterFixes(navigate, retry)
+    told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
     CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
@@ -293,7 +296,7 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
   val covered = toldByPanel(key, read.notice)
   val fills = read.answer
   if (fills == null) {
-    if (!read.hidden) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status(covered) }
+    if (!read.hidden && !covered) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
     return
   }
   fills.forEachIndexed { i, fill ->
@@ -395,8 +398,8 @@ private class MetricState<T : Any>(
       line == MetricLine.READING -> ChartReading(stringResource(R.string.metrics_reading, source))
       line == MetricLine.NO_CLUSTER -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW), CHART_LINE)
       notice == null -> Unit
-      // Nothing drawn: a quiet line says the chart is not read, the panel says why. Drawn: the panel's notice dates it.
-      covered -> if (answer == null) NoticeView(Notice(notice.cause, txt(R.string.metrics_not_read), scope = Scope.ROW), CHART_LINE)
+      // Drawn, and the panel's notice dates it: nothing more here. A chart with nothing to draw leaves when covered.
+      covered -> Unit
       else -> NoticeView(notice, CHART_LINE, fixes = mapOf(Fix.RETRY to retry), now = rememberNow())
     }
   }
@@ -447,7 +450,8 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
 private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
   val covered = toldByPanel(key, read.notice)
-  if (read.hidden) return
+  // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
+  if (read.hidden || (covered && read.answer == null)) return
   ChartCard(title, read.answer?.let(value)) {
     read.answer?.let { chart(it) }
     read.Status(covered)
