@@ -905,8 +905,9 @@ panel, the page) and the parts it covers show only a quiet placeholder. A
 metrics panel gathers what its charts say: charts that fail alike (one
 store, one failure: a proxy that refuses with a 403, a handshake that
 fails) get one notice from the panel, dated by the oldest chart when they
-were drawn before, and each keeps only a gray "Metrics not read" line
-where it has nothing to draw; a store that does not answer at all (a
+were drawn before, with its own fixes (Retry, and See access or Cluster
+settings as the cause asks); a chart with nothing to draw leaves, one
+drawn before keeps its lines; a store that does not answer at all (a
 timeout, no pod behind its service) is told once by the panel and its
 charts with nothing to draw leave.
 
