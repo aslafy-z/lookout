@@ -209,7 +209,7 @@
     <string name="events_more">%1$d more</string>
     <string name="events_fewer">Fewer</string>
     <string name="events_shown">%1$d of %2$d shown</string>
-    <string name="events_clear_filters">Clear filters</string>
+    <string name="clear_filters">Clear filters</string>
     <string name="events_none_match">No events match these filters.</string>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
@@ -352,6 +352,7 @@
         <item quantity="other">and %1$d more</item>
     </plurals>
     <string name="events_none_warning">No warning events right now.</string>
+    <string name="events_show_all">Show all events</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
 
@@ -842,7 +843,6 @@
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
     <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
-    <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_where">%1$s · on every machine</string>
     <string name="search_talos_where_filtered">%1$s · on every machine, rows with %2$s</string>
@@ -1046,6 +1046,7 @@
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
     <string name="argo_none_match">No applications match.</string>
+    <string name="argo_none">No Argo CD application in this cluster.</string>
     <string name="argo_filter_placeholder">Name, namespace or project</string>
     <string name="filter_clear">Clear</string>
     <string name="argo_filter_out_of_sync">Out of sync %1$d</string>
@@ -1083,6 +1084,7 @@
     <string name="argo_rollback_busy">An operation is running on this application: wait for it to end, or terminate it.</string>
     <string name="argo_rollback_no_source">This deployment kept no source, so Argo CD cannot roll back to it. Sync to its revision instead.</string>
     <string name="argo_resources">Resources %1$d</string>
+    <string name="argo_resources_none">This app lists no resource.</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
     <string name="argo_app_project">Project</string>
@@ -3828,7 +3830,8 @@
     <string name="velero_contents_skipped">skipped: %1$s</string>
     <string name="velero_results_errors">Errors · %1$d</string>
     <string name="velero_results_warnings">Warnings · %1$d</string>
-    <string name="velero_results_none">None</string>
+    <string name="velero_results_no_errors">No errors.</string>
+    <string name="velero_results_no_warnings">No warnings.</string>
     <string name="velero_results_velero">Velero</string>
     <string name="velero_results_cluster">Cluster</string>
     <string name="velero_command_title">Read it with velero</string>

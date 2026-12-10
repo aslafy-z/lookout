@@ -44,5 +44,6 @@ fun ObjectDetail.model(cluster: String?): PageModel {
     yaml = yaml,
     maskedYaml = maskedYaml,
     events = events,
+    eventsFailure = eventsFailure,
   )
 }

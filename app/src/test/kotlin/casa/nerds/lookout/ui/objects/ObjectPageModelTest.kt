@@ -59,6 +59,16 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun eventsThatCouldNotBeReadSaySoRatherThanCountNone() {
+    val key = ObjectKey("Pod", "shop", "web-1")
+    val failure = ReadFailure(FailureKind.FORBIDDEN, raw("may not list events"), raw("forbidden"))
+    val page = detail(key, "{}").copy(eventsFailure = failure).model(null)
+    assertEquals(emptyList<Any>(), page.events)
+    assertEquals(failure, page.eventsFailure)
+    assertEquals(null, detail(key, "{}").model(null).eventsFailure)
+  }
+
+  @Test
   fun anArgoAppHasTheStandardTabsAndItsConditionsOnlyInItsOverview() {
     val json = """{"metadata":{"namespace":"argocd","name":"shop"},"status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"},"conditions":[{"type":"SyncError","message":"hook failed"}]}}"""
     val designed = DesignedObjects.of("argoproj.io", "Application", Json.parseToJsonElement(json).jsonObject)

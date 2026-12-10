@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
@@ -94,7 +96,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
     val s = state as? FleetUiState.Ready
     if (s == null) {
-      if (state == FleetUiState.NoCluster) Text(stringResource(R.string.events_no_cluster), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+      if (state == FleetUiState.NoCluster) EmptyNote(stringResource(R.string.events_no_cluster), Modifier.padding(16.dp), stringResource(R.string.events_open_fleet)) { navigate(SettingsKey) }
       return@Column
     }
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.

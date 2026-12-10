@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -400,15 +401,32 @@ private fun RowNotice(n: Notice, modifier: Modifier) {
 @Composable
 private fun Note(n: Notice, fix: Pair<Fix, () -> Unit>?, modifier: Modifier) {
   val open = fix?.second
-  val title = n.title.text()
-  val body = n.body?.text()
-  val words = buildAnnotatedString {
-    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append(title) }
-    if (body != null) append(if (title.endsWith('.')) " " else ". ", body)
-  }
+  val words = noteWords(n.title.text(), n.body?.text(), MaterialTheme.colorScheme.onSurface)
   val label = fix?.first?.label(n)
   NoteCard(words, open?.let { Modifier.clickable(onClickLabel = label, onClick = it) }, modifier) { NoticeIcon(n.glyph, n.tone, 16.dp, it) }
 }
+
+/**
+ * What an empty list or section says where its rows would be: a gray note, a fact that asks
+ * nothing. With [action], what fills the list (clearing the filters that hide every row), the
+ * whole note is its target, the action named after [text] and a chevron at the end.
+ */
+@Composable
+fun EmptyNote(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+  val named = action.takeIf { onAction != null }
+  val words = noteWords(text, named, MaterialTheme.colorScheme.onSurface)
+  NoteCard(words, onAction?.let { Modifier.clickable(onClickLabel = named, onClick = it) }, modifier) { NoticeIcon(Glyph.INFO, Tone.NEUTRAL, 16.dp, it) }
+}
+
+/**
+ * The words of a note: [title] in [titleColor], then [body] in the note's second color, after a
+ * period when [title] does not end with one.
+ */
+internal fun noteWords(title: String, body: String?, titleColor: Color): AnnotatedString =
+  buildAnnotatedString {
+    withStyle(SpanStyle(color = titleColor)) { append(title) }
+    if (body != null) append(if (title.endsWith('.')) " " else ". ", body)
+  }
 
 /**
  * The card of a note: [icon] on the first line of [text], and the two centred in the card's

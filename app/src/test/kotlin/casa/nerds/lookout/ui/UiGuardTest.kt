@@ -20,6 +20,7 @@ enum class UiRule(val section: String, val quote: String) {
   ICON_SIZE("Icons", "Shown at 24 dp in a header, the navigation bar and an icon button, at 20 dp inside a row, a chip or a button with words."),
   NEVER("Never", "Gradients, shadows, blur, glow."),
   LETTER_SPACING("Never", "Uppercase labels, letter-spaced eyebrows, a number in front of a title."),
+  BARE_EMPTY("Loading, empty and failed", "Never a bare sentence, a button under it, an illustration or a heading."),
 }
 
 data class UiFinding(val file: String, val line: Int, val rule: UiRule, val what: String) {
@@ -52,6 +53,7 @@ class UiScan(private val sources: Map<String, String>) {
     each(RADIUS, UiRule.RADIUS)
     each(NEVER, UiRule.NEVER)
     LETTER_SPACING.findAll(code).filter { it.groupValues[1].toDouble() != 0.0 }.forEach { add(it.range.first, UiRule.LETTER_SPACING, it.value) }
+    each(BARE_EMPTY, UiRule.BARE_EMPTY) { it.groupValues[2] }
     if (file != BUTTONS) each(MATERIAL_BUTTON, UiRule.MATERIAL_BUTTON) { it.groupValues[1] }
     if (file != ROWS) {
       val menuItems = calls(code, MENU_ITEM).map { (at, args) -> at..(at + args.length) }
@@ -151,6 +153,14 @@ class UiScan(private val sources: Map<String, String>) {
     private val LETTER_SPACING = Regex("""\bletterSpacing\s*=\s*\(?-?(\d+(?:\.\d+)?)\)?\.(?:sp|em)\b""")
     private val MATERIAL_BUTTON = Regex("""\bandroidx\.compose\.material3\.(Button|FilledTonalButton|OutlinedButton|TextButton|ElevatedButton)\b""")
     private val SWITCH = Regex("""\bSwitch\(""")
+
+    /**
+     * An empty state named as one (`*_none`, `*_empty`, and those with one more word, such as
+     * `*_none_match`) put in words by a plain text: it is an `EmptyNote`. Not seen: a sentence
+     * handed on in a variable, a condition or a page model, and names that say "no" otherwise
+     * (`machine_no_disks`), which most messages share.
+     */
+    private val BARE_EMPTY = Regex("""\b(Text|Note)\(\s*(?:text\s*=\s*)?(?:pluralStringResource|stringResource)\(\s*R\.(?:string|plurals)\.([a-z0-9_]*?_(?:none|empty)(?:_[a-z]+)?)\b""")
     private val MENU_ITEM = Regex("""\bDropdownMenuItem\(""")
     private val GAP_CALLS = Regex("""\b(padding|PaddingValues|spacedBy)\(""")
     private val SPACER = Regex("""\bSpacer\(""")
@@ -243,6 +253,11 @@ class UiGuardTest {
         Kept("navigation/LargeScreenShell.kt", UiRule.FONT_SIZE, "RAIL_NAME_LEAST", "The cluster on the rail is \"smaller down to 11 sp, then cut in its middle\" (Large screens)."),
         Kept("ui/intake/ScanScreen.kt", UiRule.THEME_COLOR, "Color.", "The boxes of the codes lie on the camera's picture, which no theme token knows.", count = 3),
         Kept("ui/lock/LockScreen.kt", UiRule.RADIUS, "CircleShape", "The launcher icon is clipped as a launcher clips it: the mark, not a control or a container.", count = 2),
+        Kept("ui/forward/ForwardSheet.kt", UiRule.BARE_EMPTY, "forward_browser_none", "The label of a chip that picks no scheme, not an empty list."),
+        Kept("ui/settings/TalosScreen.kt", UiRule.BARE_EMPTY, "R.string.talos_none", "The title of a choice (no Talos) and what it means, not an empty list.", count = 2),
+        Kept("ui/objects/DrainSheet.kt", UiRule.BARE_EMPTY, "drain_pod_empty_dir", "What a pod loses on its emptyDir volumes, not an empty list."),
+        Kept("ui/events/EventsScreen.kt", UiRule.BARE_EMPTY, "events_facet_none", "The facet panel is a card: \"A chart with nothing to draw keeps its line in its card, where a note would draw a box in a card\", and so does the panel."),
+        Kept("ui/objects/ConfirmWrite.kt", UiRule.BARE_EMPTY, "write_diff_none", "What a dry run answered, in the diff's place: the answer of a write keeps its own line."),
       )
 
     /**
@@ -279,6 +294,10 @@ class UiGuardTest {
     assertEquals(listOf("1 NEVER .shadow("), found("Box(Modifier.shadow(4.dp))"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = 0.1.em"), found("val s = labelSmall.copy(letterSpacing = 0.1.em)"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = -0.5.sp"), found("val s = labelSmall.copy(letterSpacing = -0.5.sp)"))
+    assertEquals(listOf("1 BARE_EMPTY events_none"), found("if (events.isEmpty()) item { Text(stringResource(R.string.events_none), color = quiet) }"))
+    assertEquals(listOf("1 BARE_EMPTY logs_none_match"), found("Text(stringResource(R.string.logs_none_match))"))
+    assertEquals(listOf("1 BARE_EMPTY files_empty"), found("item { Note(stringResource(R.string.files_empty)) }"))
+    assertEquals(listOf("1 BARE_EMPTY events_none_warning"), found("Text(text = stringResource(R.string.events_none_warning))"))
   }
 
   @Test
@@ -303,6 +322,9 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("Box(Modifier.padding(top = ((line - 10.dp) / 2).coerceAtLeast(0.dp)))"))
     // "A setting inside a menu is a `DropdownMenuItem` with the `Switch` at its end."
     assertEquals(emptyList<String>(), found("DropdownMenuItem(\n  text = { Text(label) },\n  trailingIcon = { Switch(checked = on, onCheckedChange = null) },\n  onClick = flip,\n)"))
+    // An empty state as a note, and names that only hold the words.
+    assertEquals(emptyList<String>(), found("EmptyNote(stringResource(R.string.events_none))"))
+    assertEquals(emptyList<String>(), found("Text(stringResource(R.string.events_nothing))\nText(stringResource(R.string.empty_hint))"))
     // A note's icon and its chevron are 16 dp.
     assertEquals(emptyList<String>(), found("Icon(painterResource(R.drawable.ic_chevron), null, modifier = Modifier.size(16.dp))", file = UiScan.NOTICE))
   }

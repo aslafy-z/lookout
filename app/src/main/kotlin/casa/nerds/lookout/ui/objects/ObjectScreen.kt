@@ -92,6 +92,9 @@ import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.EmptyNote
+import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
 import casa.nerds.lookout.ui.components.Health
@@ -575,14 +578,14 @@ private fun LazyListScope.kindOverview(
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-        item(key = "entries-empty") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item(key = "entries-empty") { EmptyNote(empty.text()) }
       }
     }
     page.lists.forEach { list ->
       val open = list.key in unfolded
       val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, list.search, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
       item(key = "list-${list.key}") { SectionTitle(list.title.text(), trailing = more) }
-      list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { EmptyNote(empty.text()) } }
       val glyphs = list.entries.any { it.ok != null || it.look }
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
@@ -706,10 +709,14 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 }
 
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, onRetry: (() -> Unit)? = null) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    when {
+      failure != null -> item { ReadFailed(failure, onRetry = onRetry) }
+      // The tab is grayed then; a reader already on it when the last event goes reads this.
+      events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
+    }
     items(events, key = { it.key }) { e ->
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(8.dp))

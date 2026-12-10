@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -342,7 +343,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
     when {
       integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       integrations !is ClusterIntegrations.Found -> if (problem == null) Reading(stringResource(R.string.settings_integrations_looking), Modifier.padding(horizontal = 4.dp), MaterialTheme.typography.bodyMedium)
-      integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations.rows.isEmpty() -> EmptyNote(stringResource(R.string.integrations_none))
       else -> {
         FlatRows(integrations.rows) { row ->
           IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -236,7 +237,7 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
     }
   }
   if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets)) }
-  if (list?.isEmpty() == true) item(key = "sockets-none") { Note(stringResource(R.string.machine_no_sockets)) }
+  if (list?.isEmpty() == true) item(key = "sockets-none") { EmptyNote(stringResource(R.string.machine_no_sockets)) }
   // A socket has no id of its own, and two can share every field shown.
   items(list.orEmpty()) { s ->
     Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Row {
@@ -275,7 +276,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
     }
   }
   if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
-  if (list?.isEmpty() == true) item(key = "mounts-none") { Note(stringResource(R.string.machine_no_mounts)) }
+  if (list?.isEmpty() == true) item(key = "mounts-none") { EmptyNote(stringResource(R.string.machine_no_mounts)) }
   items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
     Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)

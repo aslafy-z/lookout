@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -377,12 +378,15 @@ fun LogPane(
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it; where the newest line would be.
-        LogBody.EMPTY -> Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) { if (tail != null) tail() else Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+        LogBody.EMPTY -> Box(Modifier.fillMaxSize(), contentAlignment = newestEdge) { if (tail != null) tail() else EmptyNote(empty ?: stringResource(R.string.logs_empty), Modifier.padding(16.dp)) }
         // Lines are there, and the filters hide every one: said over the last row, or a live log would read as quiet.
         LogBody.HIDDEN ->
           Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
             Column {
-              Text(stringResource(R.string.logs_none_match), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+              EmptyNote(stringResource(R.string.logs_none_match), Modifier.padding(16.dp), action = stringResource(R.string.clear_filters)) {
+                onFilter("")
+                errorsOnly = false
+              }
               older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
               tail?.invoke()
             }

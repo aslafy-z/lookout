@@ -102,7 +102,9 @@ import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
 import casa.nerds.lookout.ui.objects.PageHeadline
+import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
@@ -306,20 +308,31 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
           LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
           LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
+          // Events not read say so on their tab, which then counts nothing.
+          val eventCount = detail?.takeIf { it.eventsFailure == null }?.events?.size
+          // Pods kept from before a failed read count nothing: the tab tells the failure.
+          val podCount = pods?.size?.takeIf { allPods.error == null }
           PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
             tabs.forEachIndexed { i, t ->
               val label =
                 when (t) {
                   MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
-                  MachineTab.PODS -> pods?.let { stringResource(R.string.machine_tab_pods, it.size) } ?: stringResource(R.string.machine_tab_pods_unknown)
+                  MachineTab.PODS -> podCount?.let { stringResource(R.string.machine_tab_pods, it) } ?: stringResource(R.string.machine_tab_pods_unknown)
                   MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
                   MachineTab.METRICS -> stringResource(R.string.object_metrics)
-                  MachineTab.EVENTS -> stringResource(R.string.object_events, detail?.events?.size ?: 0)
+                  MachineTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
                   MachineTab.YAML -> stringResource(R.string.object_yaml)
+                }
+              val enabled =
+                when (t) {
+                  MachineTab.PODS -> PageTab.enabled(podCount)
+                  MachineTab.EVENTS -> PageTab.enabled(eventCount)
+                  else -> true
                 }
               Tab(
                 selected = pager.currentPage == i,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                enabled = enabled,
+                unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
                 onClick = {
                   restoring = false
                   tabScope.launch { pager.animateScrollToPage(i) }
@@ -337,7 +350,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-              MachineTab.EVENTS -> detail?.let { Events(it.events) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
               null -> Unit
             }

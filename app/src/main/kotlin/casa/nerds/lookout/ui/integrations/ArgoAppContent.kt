@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.integrations.ArgoConditions
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -180,6 +181,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         item(key = "argo-resources") {
           if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
         }
+        if (total == 0) item(key = "argo-resources-none") { EmptyNote(stringResource(R.string.argo_resources_none)) }
         v.groups.forEach { g ->
           val id = "${g.group}/${g.kind}"
           val unfolded = !(folded[id] ?: (g.troubled == 0 && total > UNFOLDED_RESOURCES))

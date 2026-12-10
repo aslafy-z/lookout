@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.PrimaryScrollableTabRow
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,7 @@ import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -150,7 +152,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
+          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse, onPull)
         }
         bottom()
       }
@@ -177,15 +179,17 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
+private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
   val events = model.events
   val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
+  // Events not read say so on their tab, which then counts nothing.
+  val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val labels =
     keys.map { k ->
       when (k) {
         PageTab.OVERVIEW -> stringResource(R.string.object_overview)
         PageTab.METRICS -> stringResource(R.string.object_metrics)
-        PageTab.EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
+        PageTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
         else -> stringResource(R.string.object_yaml)
       }
     }
@@ -207,9 +211,11 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
     val tabs =
       @Composable {
         labels.forEachIndexed { i, label ->
+          val enabled = keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)
           Tab(
             selected = pager.currentPage == i,
-            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            enabled = enabled,
+            unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
             onClick = {
               restoring = false
               scope.launch { pager.animateScrollToPage(i) }
@@ -228,7 +234,7 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
   HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
     when (keys[page]) {
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      PageTab.EVENTS -> Events(events.orEmpty())
+      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
       else -> Overview(model, overview, top, browse)
     }
@@ -262,7 +268,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
             }
             when {
               masked != null && !revealed -> item(key = "s$i-masked") { Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-              section.values.isEmpty() -> item(key = "s$i-empty") { section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+              section.values.isEmpty() -> item(key = "s$i-empty") { section.empty?.let { EmptyNote(it.text()) } }
               // One item per key, so a ConfigMap of many keys is laid out as it scrolls. The list's
               // gap stands above each hairline, the row's own padding under it.
               else ->
@@ -393,4 +399,11 @@ object PageTab {
   const val METRICS = "metrics"
   const val EVENTS = "events"
   const val YAML = "yaml"
+
+  /**
+   * Whether a tab that counts its rows ("Events 0") takes a tap: not once they are read and
+   * there are none, when it keeps its place, grayed. [count] is null while they are read and
+   * when the read failed: the tab then opens on what it says of that.
+   */
+  fun enabled(count: Int?): Boolean = count == null || count > 0
 }

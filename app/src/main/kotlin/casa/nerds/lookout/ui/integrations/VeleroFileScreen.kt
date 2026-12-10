@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -168,7 +169,7 @@ private fun VeleroResults(fetched: VeleroFetched, modifier: Modifier) {
   LazyColumn(modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
     for ((title, parts, error) in listOf(Triple(R.string.velero_results_errors, results.errors, true), Triple(R.string.velero_results_warnings, results.warnings, false))) {
       item { SectionTitle(stringResource(title, parts.sumOf { it.messages.size })) }
-      if (parts.isEmpty()) item { Text(stringResource(R.string.velero_results_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (parts.isEmpty()) item { EmptyNote(stringResource(if (error) R.string.velero_results_no_errors else R.string.velero_results_no_warnings)) }
       items(parts) { part ->
         Column(Modifier.padding(vertical = 8.dp)) {
           Text(part.scope.text(), style = MaterialTheme.typography.labelLarge)

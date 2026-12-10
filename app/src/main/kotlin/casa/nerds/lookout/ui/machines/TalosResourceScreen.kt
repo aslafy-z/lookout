@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -107,7 +108,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit, navigate: (Na
                 Modifier.fillMaxSize(),
                 banners = { if (now.resource == null) Text(stringResource(R.string.talos_resource_gone), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) },
               )
-            shown == null -> Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp))
+            shown == null -> EmptyNote(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp))
           }
         }
       }
@@ -137,7 +138,7 @@ private fun LockedResource(data: ClusterData, key: TalosResourceKey, type: Talos
       Box(Modifier.weight(1f)) {
         when {
           found == null -> LockedType(why, data.demo, read, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-          found.resource == null -> Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp))
+          found.resource == null -> EmptyNote(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp))
           page != null -> PageBody(page, tab, { tab = it }, Modifier.fillMaxSize(), banners = { CredentialsMark(why) })
         }
       }

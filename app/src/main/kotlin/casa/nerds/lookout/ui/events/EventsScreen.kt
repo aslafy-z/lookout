@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
 import casa.nerds.lookout.navigation.OfferRest
@@ -154,7 +155,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       FacetPanel(chipsOf(live.chips, opened), selectedOf(filters.query, opened)) { viewModel.toggle(opened, it) }
     }
     when (val s = state) {
-      EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
+      EventsUiState.NoCluster -> Empty(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
       is EventsUiState.Failed -> Column(Modifier.padding(16.dp)) { NoticeView(s.problem.toNotice(), fixes = clusterFixes(navigate, viewModel::refresh)) }
       is EventsUiState.Live -> {
@@ -164,8 +165,10 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
             s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate)
-            !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
-            else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
+            !filters.query.isEmpty -> Empty(stringResource(R.string.events_none_match), stringResource(R.string.clear_filters), clear)
+            // Warnings only hide the events the cluster holds: the note shows them all.
+            filters.warningsOnly && s.total > 0 -> Empty(stringResource(R.string.events_none_warning), stringResource(R.string.events_show_all), viewModel::toggleWarnings)
+            else -> Empty(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none))
           }
         }
       }
@@ -253,6 +256,7 @@ private fun FacetPanel(chips: List<EventChip>, selected: Set<String>, onToggle: 
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       itemVerticalAlignment = Alignment.CenterVertically,
     ) {
+      // The panel is a card already: its empty line stays a line, not a card in it.
       if (shown.isEmpty()) Text(stringResource(R.string.events_facet_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
       shown.forEach { chip ->
         FilterChip(
@@ -316,7 +320,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, fixes: Map
       item(key = "narrowed") {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
-          TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.events_clear_filters)) }
+          TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clear_filters)) }
         }
       }
     }
@@ -442,10 +446,8 @@ private const val MESSAGE_LINES = 3
 
 private val CLUSTER_SCOPED = setOf("Node", "Namespace", "PersistentVolume", "StorageClass", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition")
 
+/** Events with no row to show: a note where the list would be, which a pull still reads again; [action] is what fills it. */
 @Composable
-private fun Message(text: String, action: String?, onAction: (() -> Unit)?) {
-  Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
-  }
+private fun Empty(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { EmptyNote(text, action = action, onAction = onAction) }
 }

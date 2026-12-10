@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,7 +107,8 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           Column(Modifier.fillMaxSize()) {
             FilterChips(v.counts, states, project, onState = { states = if (it in states) states - it else states + it }, onProject = { project = if (project == it) null else it })
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
-              item {
+              // No app at all: the note says it, a count of none would say it twice.
+              if (v.total > 0) item {
                 Text(
                   if (filter.isEmpty) stringResource(R.string.argo_summary, v.total, v.needLook) else stringResource(R.string.argo_summary_filtered, v.shown.size, v.total),
                   style = MaterialTheme.typography.bodySmall,
@@ -114,7 +116,17 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                   modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
               }
-              if (v.shown.isEmpty()) item { Text(stringResource(R.string.argo_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+              if (v.shown.isEmpty()) {
+                item {
+                  if (filter.isEmpty) EmptyNote(stringResource(R.string.argo_none))
+                  else
+                    EmptyNote(stringResource(R.string.argo_none_match), action = stringResource(R.string.clear_filters)) {
+                      text = ""
+                      states = emptySet()
+                      project = null
+                    }
+                }
+              }
               // One flat list: a hairline between two apps, no card around any.
               itemsIndexed(v.shown, key = { _, a -> a.metadata.namespace + "/" + a.metadata.name }) { i, a ->
                 Column {
