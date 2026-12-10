@@ -1,6 +1,7 @@
 package casa.nerds.lookout.page
 
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.text.Txt
@@ -86,6 +87,8 @@ data class PageModel(
   val maskedYaml: String? = null,
   /** The events about the object; null where the source has none, and the page then has no Events tab. */
   val events: List<EventRow>? = null,
+  /** Why [events] could not be read; they are then empty, and the Events tab says so rather than count them. */
+  val eventsFailure: ReadFailure? = null,
 ) {
   /** The glyph before the headline: its [health], unless the [failure] under it already tells it. */
   val glyph: PageHealth?

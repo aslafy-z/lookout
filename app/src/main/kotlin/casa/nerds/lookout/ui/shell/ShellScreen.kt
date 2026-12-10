@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.LocalPane
 import android.content.Context
 import android.text.InputType
@@ -159,7 +160,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     Text(stringResource(R.string.shell_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       if (rows.isEmpty()) {
-        Text(stringResource(R.string.shell_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        EmptyNote(stringResource(R.string.shell_empty), Modifier.padding(16.dp))
       } else {
         // Laid out from the bottom, so the list stays on the newest line as output comes in. One selection runs across the session.
         Selectable(Modifier.fillMaxSize()) {

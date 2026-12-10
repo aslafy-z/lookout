@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,7 +133,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 if (gone && wanted != null) item(key = "gone") { Text(stringResource(R.string.alerts_link_gone, wanted), style = MaterialTheme.typography.bodyMedium) }
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (groups.isEmpty()) item(key = "none") { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (groups.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
                 items(groups, key = { it.name }) { group ->
                   GroupCard(
                     group,

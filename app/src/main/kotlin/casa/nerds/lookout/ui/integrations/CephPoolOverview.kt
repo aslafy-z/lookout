@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -72,7 +73,7 @@ internal fun cephPoolOverview(pool: DesignedObject.CephPool, navigate: (NavKey) 
       when {
         classes.value == null -> item(key = "ceph-classes-state") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(classes, stringResource(R.string.ceph_pool_classes_reading)) } }
         names == null -> Unit
-        names.isEmpty() -> item(key = "ceph-classes-none") { Note(stringResource(R.string.ceph_pool_classes_none), Modifier.padding(horizontal = 4.dp)) }
+        names.isEmpty() -> item(key = "ceph-classes-none") { EmptyNote(stringResource(R.string.ceph_pool_classes_none)) }
         else -> rowList("ceph-class", names) { name -> CephRow(name = name, onClick = { navigate(ObjectKey("StorageClass", null, name, STORAGE_GROUP)) }) }
       }
     },

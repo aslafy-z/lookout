@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +97,7 @@ fun PortForwardsHost() {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(stringResource(R.string.forwards_title), style = MaterialTheme.typography.headlineSmall)
-      if (forwards.isEmpty()) Text(stringResource(R.string.forwards_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (forwards.isEmpty()) EmptyNote(stringResource(R.string.forwards_empty))
       forwards.forEach { forward -> ForwardCard(forward) { app.forwards.stop(forward.id) } }
     }
   }

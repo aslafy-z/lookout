@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
                 else StateLine(catalog, stringResource(R.string.machine_reading_types))
               }
             machines == null -> item { StateLine(nodes, stringResource(R.string.fleet_loading)) }
-            machines.isEmpty() -> item { Note(stringResource(R.string.talos_fleet_no_machines)) }
+            machines.isEmpty() -> item { EmptyNote(stringResource(R.string.talos_fleet_no_machines)) }
           }
           if (revealed != null && locked != null && revealed.value == null) item { LockedType(locked, data?.demo == true, revealed, Modifier.padding(top = 8.dp), showable = true) }
           else if (locked != null) item { CredentialsMark(locked, Modifier.padding(top = 8.dp)) }
@@ -165,7 +166,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
               val found = rows[m.name]
               item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
               if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading), detail = false) }
-              else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
+              else if (found.isEmpty()) item(key = "state|${m.name}") { EmptyNote(stringResource(R.string.talos_resources_none)) }
               items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
             }
             if (one == null && machines != null && machines.size > read.size) {

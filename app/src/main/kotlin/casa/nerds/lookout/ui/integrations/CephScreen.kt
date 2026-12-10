@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,7 +125,7 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
       ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
       WhenOn(IntegrationKind.ROOK_CEPH) {
         // In a list, so the pull that reads again still works.
-        LoadContent(clusters, navigate) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } } }
+        LoadContent(clusters, navigate) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { EmptyNote(stringResource(R.string.ceph_no_cluster)) } } }
       }
     }
     return
@@ -221,7 +222,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
       when {
         parts.value == null -> item(key = "ceph-osds-state") { StateLine(parts, stringResource(R.string.ceph_osds_reading)) }
         listed == null -> Unit
-        listed.isEmpty() -> item(key = "ceph-osds-none") { Note(stringResource(R.string.ceph_osds_none), Modifier.padding(horizontal = 4.dp)) }
+        listed.isEmpty() -> item(key = "ceph-osds-none") { EmptyNote(stringResource(R.string.ceph_osds_none)) }
         else -> {
           val fold = listed.size > OSD_FOLD
           val fine = listed.count { it.why == null }
@@ -247,7 +248,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
         }
         rows.isEmpty() -> {
           item(key = "ceph-pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
-          item(key = "ceph-pools-none") { Note(stringResource(R.string.ceph_pools_none), Modifier.padding(horizontal = 4.dp)) }
+          item(key = "ceph-pools-none") { EmptyNote(stringResource(R.string.ceph_pools_none)) }
         }
         else ->
           CephPoolKind.entries.forEach { kind ->

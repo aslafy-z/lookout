@@ -16,6 +16,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
+import kotlinx.coroutines.CancellationException
 import casa.nerds.lookout.data.MetadataIndex
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
@@ -181,6 +182,8 @@ data class ObjectDetail(
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
   val events: List<EventRow>,
+  /** Why the events about the object could not be read: [events] is then empty and says nothing. */
+  val eventsFailure: ReadFailure? = null,
   val yaml: String,
   /** [yaml] with the credentials it holds in clear masked, shown until a person asks for [yaml]; null when it holds none. */
   val maskedYaml: String? = null,
@@ -566,7 +569,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
-    val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
+    val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
     val budgetList = async { if (ns != null && key.kind in GUARDED && type.group == "apps") items(runCatching { client.raw("/apis/policy/v1/namespaces/$ns/poddisruptionbudgets") }.getOrNull()) else emptyList() }
@@ -668,7 +671,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
         containers = KindPages.podContainers(raw, p)
-        val about = EventFold.about(eventList.await(), uid)
+        val about = EventFold.about(eventRead.await().getOrDefault(emptyList()), uid)
         problem = PodTrouble.of(p, about)
         // A pod that waits for a node says what a node autoscaler did about it: room coming under the
         // facts, room refused with what is wrong.
@@ -946,7 +949,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
-      events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
+      events = EventFold.rows(EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), warningsOnly = false, foldRepeats = true),
+      eventsFailure = eventRead.await().exceptionOrNull()?.let { if (it is CancellationException) throw it else ReadFailure.of(it) },
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,14 +112,16 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                     SilenceState.PENDING -> R.string.silences_none_pending
                     SilenceState.EXPIRED -> if (hidden > 0) R.string.silences_none_expired else R.string.silences_none_expired_at_all
                   }
-                Text(stringResource(none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Older silences fill the list: the note shows them.
+                if (state == SilenceState.EXPIRED && hidden > 0) EmptyNote(stringResource(none), action = stringResource(R.string.silences_older, hidden), onAction = { older = true })
+                else EmptyNote(stringResource(none))
               }
             }
             items(shown, key = { it.id }) { s -> SilenceCard(s, state, alerts, now) { navigate(SilenceKey(s.id)) } }
             if (state == SilenceState.EXPIRED) {
               item(key = "older") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  if (hidden > 0) TextButton(onClick = { older = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silences_older, hidden)) }
+                  if (hidden > 0 && shown.isNotEmpty()) TextButton(onClick = { older = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silences_older, hidden)) }
                   else if (older && recent.size < shown.size) TextButton(onClick = { older = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silences_recent_only)) }
                   Text(stringResource(R.string.silences_retention), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

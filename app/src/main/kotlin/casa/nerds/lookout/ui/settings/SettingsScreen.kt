@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
@@ -90,7 +91,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     ScreenHeader(stringResource(R.string.settings_title), null, onBack)
     LazyColumn(Modifier.readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item { Section(stringResource(R.string.settings_clusters)) }
-      if (clusters.isEmpty()) item { Text(stringResource(R.string.fleet_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+      if (clusters.isEmpty()) item { EmptyNote(stringResource(R.string.fleet_empty)) }
       item {
         // The rows of a section share the page: a hairline between two, no card around any.
         Column {

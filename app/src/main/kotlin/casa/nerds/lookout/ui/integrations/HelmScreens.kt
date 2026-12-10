@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,14 +121,12 @@ fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
             if (list.secretsDenied) item(key = "denied") { Note(stringResource(R.string.helm_secrets_denied), Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) }
             item(key = "summary") {
-              val summary =
-                when {
-                  v.total == 0 -> stringResource(R.string.helm_none)
-                  text.isBlank() -> pluralStringResource(R.plurals.helm_count, v.total, v.total).let { if (v.needLook > 0) stringResource(R.string.helm_summary_trouble, it, v.needLook) else it }
-                  v.shown.isEmpty() -> stringResource(R.string.helm_none_match)
-                  else -> stringResource(R.string.helm_summary_filtered, v.shown.size, v.total)
-                }
-              Note(summary, Modifier.padding(start = 4.dp, bottom = 8.dp))
+              when {
+                v.total == 0 -> EmptyNote(stringResource(R.string.helm_none))
+                text.isBlank() -> Note(pluralStringResource(R.plurals.helm_count, v.total, v.total).let { if (v.needLook > 0) stringResource(R.string.helm_summary_trouble, it, v.needLook) else it }, Modifier.padding(start = 4.dp, bottom = 8.dp))
+                v.shown.isEmpty() -> EmptyNote(stringResource(R.string.helm_none_match), action = stringResource(R.string.clear_filters)) { text = "" }
+                else -> Note(stringResource(R.string.helm_summary_filtered, v.shown.size, v.total), Modifier.padding(start = 4.dp, bottom = 8.dp))
+              }
             }
             itemsIndexed(v.shown, key = { _, r -> r.namespace + "/" + r.name }) { i, r ->
               Column {
@@ -269,7 +268,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
 
       if (payload != null) {
         item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
-        if (payload.objects.isEmpty()) item(key = "objects-none") { Note(stringResource(R.string.helm_objects_none), Modifier.padding(horizontal = 4.dp)) }
+        if (payload.objects.isEmpty()) item(key = "objects-none") { EmptyNote(stringResource(R.string.helm_objects_none)) }
         rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
         payload.notes?.let { notes ->
           item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
@@ -326,7 +325,7 @@ private fun Values(payload: HelmPayload) {
         }),
     )
     when {
-      values.isEmpty() -> Note(stringResource(R.string.helm_values_none), Modifier.padding(horizontal = 4.dp))
+      values.isEmpty() -> EmptyNote(stringResource(R.string.helm_values_none))
       shown -> Block { Text(highlightedYaml(values.trimEnd()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       else -> Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { Text(MASK, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp)) }
     }

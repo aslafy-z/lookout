@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,7 +115,17 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                   modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
               }
-              if (v.shown.isEmpty()) item { Text(stringResource(R.string.argo_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+              if (v.shown.isEmpty()) {
+                item {
+                  if (filter.isEmpty) EmptyNote(stringResource(R.string.argo_none_match))
+                  else
+                    EmptyNote(stringResource(R.string.argo_none_match), action = stringResource(R.string.clear_filters)) {
+                      text = ""
+                      states = emptySet()
+                      project = null
+                    }
+                }
+              }
               // One flat list: a hairline between two apps, no card around any.
               itemsIndexed(v.shown, key = { _, a -> a.metadata.namespace + "/" + a.metadata.name }) { i, a ->
                 Column {

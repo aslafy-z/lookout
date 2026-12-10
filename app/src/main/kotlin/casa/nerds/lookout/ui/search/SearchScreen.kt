@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
 import casa.nerds.lookout.navigation.LocalPane
@@ -398,11 +399,11 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
   Column(Modifier.padding(horizontal = if (compact) COMPACT_TEXT else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
-      state.notFound != null -> Text(stringResource(R.string.search_not_found, state.notFound), color = quiet)
+      state.notFound != null -> EmptyNote(stringResource(R.string.search_not_found, state.notFound))
       // The line under the field already says this kind was not searched.
       state.kindNotSearched -> Unit
       !state.talosScope -> {
-        Text(stringResource(R.string.search_none), color = quiet)
+        EmptyNote(stringResource(R.string.search_none))
         if (state.talos) {
           Text(stringResource(R.string.search_none_talos), style = MaterialTheme.typography.bodySmall, color = quiet)
           if (compact) {
@@ -412,8 +413,8 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
           } else LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
         }
       }
-      !state.talos -> Text(stringResource(R.string.search_talos_unpaired), color = quiet)
-      state.problem == null -> Text(stringResource(R.string.talos_types_none), color = quiet)
+      !state.talos -> EmptyNote(stringResource(R.string.search_talos_unpaired))
+      state.problem == null -> EmptyNote(stringResource(R.string.talos_types_none))
     }
   }
 }

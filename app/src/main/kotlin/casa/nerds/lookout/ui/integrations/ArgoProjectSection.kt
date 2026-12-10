@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -49,7 +50,7 @@ internal fun LazyListScope.argoProjectSections(view: ArgoProjectView, apps: List
     val open = "project-apps" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (apps.size > ObjectLists.CAP) ({ SeeAll(apps.size, null, open, counted = true, { onUnfold("project-apps") }, navigate) }) else null
     item(key = "project-apps") { SectionTitle(stringResource(R.string.argo_project_apps, apps.size), trailing = more) }
-    if (apps.isEmpty()) item(key = "project-no-apps") { Text(stringResource(R.string.argo_project_no_apps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (apps.isEmpty()) item(key = "project-no-apps") { EmptyNote(stringResource(R.string.argo_project_no_apps)) }
     rowList("project-app-rows", apps, if (open) apps.size else ObjectLists.CAP) { a ->
       AppRow(a, Modifier.bleed(), project = false, inset = 8.dp, edge = 8.dp) { navigate(argoAppKey(a)) }
     }

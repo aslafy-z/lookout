@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +137,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Uni
               CopyButton(type.type) { type.type }
             }
           }
-          if (types.isEmpty()) item { Text(stringResource(R.string.talos_types_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          if (types.isEmpty()) item { EmptyNote(stringResource(R.string.talos_types_none)) }
         }
       }
     }
@@ -196,7 +197,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
           // Each row reads its spec: built off the main thread, again at each update of the watch.
           val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
           LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (list.isEmpty()) item { EmptyNote(stringResource(R.string.talos_resources_none)) }
             items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
           }
         }
@@ -222,7 +223,7 @@ private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: Tal
       SensitiveCopies {
         LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           item { CredentialsMark(why, Modifier.padding(bottom = 8.dp)) }
-          if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          if (list.isEmpty()) item { EmptyNote(stringResource(R.string.talos_resources_none)) }
           items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
         }
       }

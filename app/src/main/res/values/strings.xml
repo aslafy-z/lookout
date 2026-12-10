@@ -209,7 +209,7 @@
     <string name="events_more">%1$d more</string>
     <string name="events_fewer">Fewer</string>
     <string name="events_shown">%1$d of %2$d shown</string>
-    <string name="events_clear_filters">Clear filters</string>
+    <string name="clear_filters">Clear filters</string>
     <string name="events_none_match">No events match these filters.</string>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
@@ -3828,7 +3828,8 @@
     <string name="velero_contents_skipped">skipped: %1$s</string>
     <string name="velero_results_errors">Errors · %1$d</string>
     <string name="velero_results_warnings">Warnings · %1$d</string>
-    <string name="velero_results_none">None</string>
+    <string name="velero_results_no_errors">No errors.</string>
+    <string name="velero_results_no_warnings">No warnings.</string>
     <string name="velero_results_velero">Velero</string>
     <string name="velero_results_cluster">Cluster</string>
     <string name="velero_command_title">Read it with velero</string>

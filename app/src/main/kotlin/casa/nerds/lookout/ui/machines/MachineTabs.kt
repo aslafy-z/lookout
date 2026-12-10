@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -168,7 +169,7 @@ private const val READY = "Ready"
 fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, navigate: (NavKey) -> Unit) {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods)) }
-    if (pods?.isEmpty() == true) item(key = "none") { Note(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
+    if (pods?.isEmpty() == true) item(key = "none") { EmptyNote(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
     itemsIndexed(pods.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
       if (i > 0) Hairline()
       Row(
@@ -256,7 +257,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
     }
     item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
     if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks)) }
-    if (disks.value?.isEmpty() == true) item { Note(stringResource(R.string.machine_no_disks)) }
+    if (disks.value?.isEmpty() == true) item { EmptyNote(stringResource(R.string.machine_no_disks)) }
     itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
       if (i > 0) Hairline(Modifier.padding(bottom = 8.dp))
       Selectable(Modifier.fillMaxWidth()) {

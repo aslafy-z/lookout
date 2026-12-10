@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -214,7 +215,7 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
         Text("..", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { open("$path/..") }.padding(vertical = 12.dp))
       }
     }
-    if (dir.entries.isEmpty()) item { Note(stringResource(R.string.files_empty)) }
+    if (dir.entries.isEmpty()) item { EmptyNote(stringResource(R.string.files_empty)) }
     items(dir.entries, key = { it.name }) { e -> EntryRow(e, open, sheet, transfer) }
     if (dir.entries.any { it.credentials != null }) item { Note(stringResource(R.string.files_credentials_note), Modifier.padding(top = 12.dp, end = 12.dp)) }
   }
