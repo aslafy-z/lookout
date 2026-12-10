@@ -155,6 +155,16 @@ class LineLookTest {
   }
 
   @Test
+  fun anErrorLineCarriesItsBlockOn() {
+    val err = line("ERROR job 4411 failed", instant = at)
+    val traceback = line("Traceback (most recent call last):", instant = at.plusMillis(10))
+    val frame = line("  File \"/app/worker/jobs.py\", line 212, in run", instant = at.plusMillis(25))
+    val l = looks(err, traceback, frame)
+    assertEquals(listOf(true, true, true), l.map { it.block })
+    assertEquals(listOf(true, false, false), l.map { it.error })
+  }
+
+  @Test
   fun everyMatchOfTheFilterIsFoundInWhatShows() {
     val l = line("[2026-12-10T08:14:02.117Z] GET /api/cart then /api/cart again")
     val look = looks(l, filter = "cart").single()

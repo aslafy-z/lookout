@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,7 +218,8 @@ private fun Line(
   val user = opened[line.seq]
   // Laid out folded first: the layout tells whether the line is longer than its fold, and where its rows end.
   var longer by remember(line.seq) { mutableStateOf(false) }
-  var matchPast by remember(line.seq, look.match) { mutableStateOf(false) }
+  // Checked again at each change of the filter's matches: a line laid out whole is not checked.
+  var matchPast by remember(line.seq, look.matches) { mutableStateOf(false) }
   val foldable = noWrap == null && longer && !look.block
   val open = if (foldable) !folds(user, longer = true, whole = false, matchPastFold = matchPast) else user == true
   val sliding = noWrap?.takeIf { !open }
@@ -257,9 +259,17 @@ private fun Line(
   val actionLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)
   // A line opened or folded by the reader keeps its top where it was: the list is laid out from the bottom, so its height change is given back.
   var toggled by remember { mutableStateOf(false) }
+  var tapped by remember { mutableIntStateOf(0) }
   var height by remember { mutableIntStateOf(0) }
+  // A tap that changes no height (fields that fit already) leaves nothing for a later change of size to act on.
+  LaunchedEffect(tapped) {
+    withFrameNanos {}
+    withFrameNanos {}
+    toggled = false
+  }
   val toggle = {
     toggled = true
+    tapped++
     opened[line.seq] = !open
   }
   val cut = MaterialTheme.colorScheme.outlineVariant
@@ -356,7 +366,7 @@ private fun Modifier.filterMarks(ranges: List<IntRange>, layout: () -> TextLayou
   return drawBehind {
     val l = layout() ?: return@drawBehind
     // What a folded line shows: the rest is laid out past its last row and not drawn.
-    val end = l.getLineEnd(l.lineCount - 1)
+    val end = l.getLineEnd(l.lineCount - 1, visibleEnd = true)
     for (r in ranges) {
       if (r.first >= end) break
       drawPath(l.getPathForRange(r.first, minOf(r.last + 1, end)), mark)

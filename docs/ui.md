@@ -1255,7 +1255,8 @@ is drawn, with the lines around it, is worked out off the main thread,
   within 20 ms of it (a stack, a traceback), and the line that names what
   was thrown (`AttributeError: …`, `Caused by: …`) is red. One failure has
   one mark: an error line inside its source's block (a `Traceback` under
-  its `ERROR`) keeps the red lane only. A klog `E` or `F` header is an
+  its `ERROR`) keeps the red lane only, though the errors chip counts it;
+  each error line carries the block on. A klog `E` or `F` header is an
   error line. Wrapped rows keep the message's own indent, so a frame's
   wrapped row stays under the frame.
 - **What repeats the time is left out.** A leading timestamp with its zone

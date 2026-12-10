@@ -107,7 +107,8 @@ object LineLooks {
       val error = line.isError && !inBlock
       val block = error || inBlock
       when {
-        error && line.instant != null -> blocks[key] = line.instant
+        // Every error line carries the block on: a traceback written over a few writes stays one block.
+        line.isError && line.instant != null -> blocks[key] = line.instant
         !block -> blocks.remove(key)
       }
       val own = read?.getOrPut(line) { itself(line, match) } ?: itself(line, match)
