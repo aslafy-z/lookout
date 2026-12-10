@@ -190,7 +190,8 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal and the YAML editor set their own size because the
-person changes it, and a tile shrinks a value that does not fit. A tile's
+person changes it, a tile shrinks a value that does not fit, and a tab of
+the navigation bar shrinks its label to stay on one line. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest.
 
@@ -242,7 +243,8 @@ of the navigation bar stay as Material draws them.
   more than its neighbour.
 - Shown at 24 dp in a header and the navigation bar, at 20 dp inside a
   row, a chip or a button. A notice's icon is 24 dp expanded, 20 dp compact
-  or inline, and 16 dp on a row, a note or a part of a partial result.
+  or inline, and 16 dp on a row, a note (its chevron too) or a part of a
+  partial result.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
   names the nature of the problem (stale, disconnected, denied, rejected,
@@ -272,6 +274,13 @@ of the navigation bar stay as Material draws them.
 - A pill, a badge or a color for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
 - A font, a radius, a size or a color written in a screen.
+
+`UiGuardTest` reads the sources for what of Identity a scan can check: a
+color, a size, a weight, a family, a gap, a radius or an icon size written
+in a screen, `errorContainer` outside Now's first card and the banners, a
+gradient, a shadow, a letter-spaced style, Material's own buttons and a
+`Switch` outside a `SwitchRow` or a menu item. Each rule it checks quotes
+this page, and a break kept on purpose is listed there with its reason.
 
 ## Layout and components
 
