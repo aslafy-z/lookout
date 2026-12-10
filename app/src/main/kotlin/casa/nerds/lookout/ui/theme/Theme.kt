@@ -64,7 +64,8 @@ private fun noticeColors(p: Palette, glyph: Color) =
  * the ones the app already gives a meaning (red the fail color, yellow the warn color, cyan the
  * OK color, green the green of the series), blue and magenta its two layer hues, and the bright
  * half repeats them. Black and bright black, which a terminal on a dark page shows as a dim gray,
- * are the faintest text; white is the second text, bright white the strongest.
+ * are the faintest text; white is the second text, bright white the strongest. The terminal
+ * takes them too, black aside.
  */
 private fun ansiColors(p: Palette): List<Color> {
   val hues = listOf(p.healthFail, p.series[GREEN_SERIES], p.healthWarn, p.kube, p.machine, p.healthOk)
