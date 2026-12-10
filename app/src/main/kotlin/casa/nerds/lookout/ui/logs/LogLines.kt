@@ -140,15 +140,16 @@ internal fun LogRow(
 ) {
   val rule = ruled(frame, look, line)
   val dayRule = dayRuled(frame, look, today)
+  val named = namesItsSource(frame, look, line, today)
   Column(Modifier.fillMaxWidth()) {
     if (rule) line.time?.let { MinuteRule(LineLooks.minuteOf(it), null, null) }
     if (dayRule) look.day?.let { MinuteRule(dayOf(it, today).text(), null, null) }
     val marker = line.marker
-    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, rule || dayRule, keepTop)
+    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop)
   }
 }
 
-/** A rule that names the minute or the day of the lines under it, and the source of the top line when it is pinned over them. */
+/** A rule that names the minute or the day of the lines under it, and, pinned over them, the source of a top line that does not show it. */
 @Composable
 internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier: Modifier = Modifier) {
   NotSelectable {
@@ -161,13 +162,14 @@ internal fun MinuteRule(minute: String, label: String?, color: Color?, modifier:
 }
 
 /**
- * The rule of the top line's minute or day, [name] (none when null), and its source, pinned over
- * the lines while older ones are above them: when and who wrote the top line stay on screen.
- * [byKey] finds the line of a row of the list by its key, which stays right while a batch of
- * lines and the layout are out of step.
+ * The rule of the top line's minute or day, [name] (none when null), pinned over the lines while
+ * older ones are above them, with the top line's source while that line does not show it
+ * ([pinnedSource]): when and who wrote the top line stay on screen. [byKey] finds the line of a
+ * row of the list and its look by its key, which stays right while a batch of lines and the
+ * layout are out of step.
  */
 @Composable
-internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: LogSources?, name: @Composable (LogLine) -> String?) {
+internal fun PinnedRule(list: LazyListState, byKey: Map<Any, Pair<LogLine, LineLook>>, sources: LogSources?, frame: LineFrame, today: LocalDate, name: @Composable (LogLine) -> String?) {
   val under = pinnedRuleHeight()
   val top by
     remember(list, byKey) {
@@ -175,13 +177,13 @@ internal fun PinnedRule(list: LazyListState, byKey: Map<Any, LogLine>, sources: 
         if (!list.canScrollForward) return@derivedStateOf null
         val info = list.layoutInfo
         val hit = topRow(info.visibleItemsInfo, (info.viewportEndOffset - under).toInt()) ?: return@derivedStateOf null
-        byKey[hit.key]?.takeIf { it.time != null }
+        byKey[hit.key]?.takeIf { it.first.time != null }
       }
     }
-  val line = top ?: return
+  val (line, look) = top ?: return
   val named = name(line) ?: return
-  val label = sources?.label?.invoke(line)
-  val color = if (label != null) sources.color(line) else null
+  val label = pinnedSource(frame, look, line, today, sources?.label?.invoke(line))
+  val color = if (label != null) sources?.color?.invoke(line) else null
   Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
     MinuteRule(named, label, color, Modifier.padding(bottom = 4.dp))
     // Where the lines are cut under it, so a row sliced there reads as cut on purpose.
@@ -215,14 +217,13 @@ private fun Line(
   noWrap: NoWrap?,
   colors: Boolean,
   opened: SnapshotStateMap<Long, Boolean>,
-  ruled: Boolean,
+  runStart: Boolean,
   keepTop: (Int) -> Unit,
 ) {
   val palette = LookoutTheme.colors
   val label = sources?.label?.invoke(line)
   val source = if (label != null) sources.color(line) else null
   val sidecar = label != null && sources.sidecar(line)
-  val runStart = look.runStart || ruled
   val inline = runStart && label != null && nameInline(frame.rowChars, frame.prefixChars, label.length)
   val nameRow = runStart && label != null && !inline
   val user = opened[line.seq]

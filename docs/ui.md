@@ -1256,18 +1256,23 @@ is drawn, with the lines around it, is worked out off the main thread,
 - **The time is a column.** On a phone it is the second alone, `:03`, and a
   rule above the first line of each minute says `08:14`; while older lines
   are above the top one, the rule of the top line's minute stays pinned
-  over the lines with its source (`08:14 jclkh/app`), so the minute and who
-  wrote the top line are always on screen. Where a row holds 72 characters
+  over the lines, so the minute and who wrote the top line are always on
+  screen. It names the source (`08:14 jclkh/app`) only while the top line
+  does not show its own name, inside a run scrolled past its first line.
+  The first line of a run names itself (a minute rule on a phone, a day
+  rule with the full time, starts one), and so does each line of sources
+  interleaved, each its own run: the pinned rule says `08:14` alone. One
+  source has no name there either. Where a row holds 72 characters
   (`FULL_TIME_FROM`: about 560 dp at font 1.0, a tablet's pane, a wide
   dock, a phone on its side) every line shows its full time, `08:14:44`,
   and there is no minute rule: a rule names the day over the first line of
   each day ("yesterday", "Tue", "3 Dec", in the words of the app's other
   times), and over the first line of the log when it is not today, so a
   log that spans days keeps an 8-character column. While older lines are
-  above the top one, the pinned rule names the top line's day and source
-  when that day is not today. A line's day is that of its instant on the
-  device's clock; a line without one (a Talos service's clock) has no day
-  rule. Markers take the same column.
+  above the top one, the pinned rule names the top line's day when that
+  day is not today, with its source as above. A line's day is that of its
+  instant on the device's clock; a line without one (a Talos service's
+  clock) has no day rule. Markers take the same column.
 - **A sparse log shows the full time too.** Where its lines come fewer
   than 2 to each minute that has any (a kernel log, a quiet service), a
   rule would sit over nearly every line and spend two rows on each: every
@@ -1285,7 +1290,7 @@ is drawn, with the lines around it, is worked out off the main thread,
 - **The source is a bar and a name.** With several sources, a 4 dp bar in
   the source's color runs down the 16 dp gutter of every line, broken
   before a new run (lines of one source in a row, within one minute on a
-  phone). The run's first line names it after the time while that leaves
+  phone, one day where lines show their full time). The run's first line names it after the time while that leaves
   the message 24 characters or half the row, whichever is smaller, else on
   a row of its own over it, lined up with the messages. A sidecar (one
   Kubernetes marks so, or a mesh's proxy: `istio-proxy`, `linkerd-proxy`)
