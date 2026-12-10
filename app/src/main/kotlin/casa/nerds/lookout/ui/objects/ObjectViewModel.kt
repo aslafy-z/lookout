@@ -198,6 +198,8 @@ data class ObjectDetail(
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
   val managedBy: Ref? = null,
+  /** The newest Job a CronJob started, whose log its page opens. */
+  val latestRun: String? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
@@ -582,6 +584,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
+    var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
@@ -739,6 +742,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+        latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
         links += templateLinks(raw, key.kind, ns)
       }
@@ -839,6 +843,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       pod = pod,
       containers = containers,
       pods = pods,
+      latestRun = latestRun,
       replicas = replicas,
       volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),

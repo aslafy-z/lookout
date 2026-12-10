@@ -2,6 +2,12 @@ package casa.nerds.lookout.kube
 
 import java.time.Instant
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 /** The fields of a core/v1 Pod that Lookout shows. */
 @Serializable
@@ -105,7 +111,19 @@ data class PodMeta(
   val deletionGracePeriodSeconds: Long? = null,
   /** What must be done before the API server lets a deleted pod go, each named by who does it. */
   val finalizers: List<String> = emptyList(),
+  /** The annotations Lookout reads of a pod, the others left out ([KeptPodAnnotations]). */
+  @Serializable(with = KeptPodAnnotations::class) val annotations: Map<String, String> = emptyMap(),
 )
+
+/**
+ * Keeps of a pod's annotations only those Lookout reads: annotations can be long (a last
+ * applied configuration), and every pod of a cluster is read.
+ */
+object KeptPodAnnotations : JsonTransformingSerializer<Map<String, String>>(MapSerializer(String.serializer(), String.serializer())) {
+  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER)
+
+  override fun transformDeserialize(element: JsonElement): JsonElement = JsonObject((element as? JsonObject).orEmpty().filter { (k, v) -> k in KEPT && v is JsonPrimitive && v.isString })
+}
 
 @Serializable
 data class OwnerReference(val kind: String = "", val name: String = "", val uid: String = "", val controller: Boolean? = null)

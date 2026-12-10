@@ -43,7 +43,7 @@ internal class Palette(
   val onHealthWarnContainer: Color,
   val healthFailContainer: Color,
   val onHealthFailContainer: Color,
-  /** Tells series apart (pods in merged logs) without borrowing a health meaning. */
+  /** Tells series apart (pods in merged logs, containers in a pod's log) without borrowing a health meaning. */
   val series: List<Color>,
 )
 

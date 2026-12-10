@@ -87,8 +87,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** How a source (a pod of a workload) is tagged on its lines. */
-class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
+/**
+ * How the lines of several sources are tagged: [label] names a line's pod, container or both,
+ * [color] tells them apart. What a copy or a file keeps of the tag: the pod with [pods], the
+ * container with [containers].
+ */
+class LogSources(val label: (LogLine) -> String?, val color: @Composable (LogLine) -> Color, val pods: Boolean = true, val containers: Boolean = false)
 
 /**
  * What is past the oldest line of a log read a page at a time: [more] asks for the next page
@@ -154,6 +158,8 @@ fun LogPane(
   val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
   val timeWidth = timeColumn(remember(shown) { timeChars(shown) })
+  // As wide as the longest tag, from a pod's 5 characters to a pod and its container's, cut past LABEL_MAX.
+  val labelWidth = timeColumn(remember(shown, sources) { sources?.let { src -> shown.maxOfOrNull { src.label(it)?.length ?: 0 } } ?: 0 }).coerceAtLeast(LABEL_MIN)
   // With animations off (the system's "Remove animations"), arrivals get no tint.
   val motion = animationsOn()
   // A state, not a value: only a line's effect reads it, so a batch recomposes neither the pane nor a line.
@@ -185,6 +191,8 @@ fun LogPane(
   }
 
   BoxWithConstraints(modifier) {
+  // A phone keeps the message most of the row; the tag is cut in its middle, so a pod and its container's suffix stay.
+  val tagWidth = labelWidth.coerceAtMost(if (maxWidth < COMPACT_BELOW) LABEL_MAX_COMPACT else LABEL_MAX)
   val dock = LocalDock.current?.takeIf { !it.expanded && head != null }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
   val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
@@ -194,8 +202,8 @@ fun LogPane(
     @Composable {
       // The lines as filtered on screen, oldest first, as a terminal would print them.
       // What pods wrote, not the markers of the log's events.
-      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown.filter { it.marker == null }, tagged = sources != null) }
-      LogShareMenu(exportName, lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources != null) }) { text, failed -> exported = text to failed }
+      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) }
+      LogShareMenu(exportName, lines = { LogExport.file(shown.filter { it.marker == null }, tagged = sources?.pods == true, containers = sources?.containers == true) }) { text, failed -> exported = text to failed }
     }
   val field = @Composable { m: Modifier -> stringResource(R.string.logs_filter).let { hint -> InsetField(filter, onFilter, m, placeholder = hint, label = hint) } }
   val filterRow =
@@ -277,7 +285,7 @@ fun LogPane(
               // Laid out from the bottom, so this comes after the newest line.
               if (tail != null) item(key = "tail") { tail() }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, arrived) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -311,6 +319,14 @@ fun LogPane(
 
 /** From this width of pane the chips and the filter of a log fit on one line: four chips of a pod's log and a filter of 280 dp. */
 private val ONE_LINE_FROM = 840.dp
+
+/** The width of a line's tag: a pod's 5 characters at least, a pod and a long container name cut in the middle at the most. */
+private val LABEL_MIN = 48.dp
+private val LABEL_MAX = 112.dp
+private val LABEL_MAX_COMPACT = 96.dp
+
+/** Below this width of pane, a phone's, the tag column is held to [LABEL_MAX_COMPACT]. */
+private val COMPACT_BELOW = 600.dp
 
 /** From this width a dock holds its header, chips, filter and controls on one row. */
 private val ONE_ROW_FROM = 1100.dp
@@ -409,7 +425,7 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: State<Arrival?>) {
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>) {
   line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
   var open by remember { mutableStateOf(false) }
   // A line that just came while followed: a tint that fades, the same for its whole batch, so the log's pace
@@ -438,8 +454,8 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: St
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-    if (line.source != null && sources != null) {
-      Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(48.dp))
+    sources?.label(line)?.let { label ->
+      Text(label, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.width(labelWidth))
     }
     val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Column(Modifier.weight(1f)) {
@@ -466,12 +482,12 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, arrived: St
 /**
  * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
  * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
- * reader.
+ * reader, which hears the pod's whole name and its container's.
  */
 @Composable
 private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
-  val pod = line.source.orEmpty()
-  val name = sources?.label?.invoke(pod) ?: pod
+  val pod = listOfNotNull(line.source, line.container).joinToString("/")
+  val name = sources?.label?.invoke(line) ?: line.container ?: pod
   val text =
     when (marker) {
       LogMarker.Joined -> stringResource(R.string.logs_marker_joined, name)
@@ -482,8 +498,12 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, t
   val described =
     when (marker) {
       LogMarker.Joined -> stringResource(R.string.logs_marker_joined_described, pod, line.time.orEmpty())
-      is LogMarker.Left -> stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
-      is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
+      is LogMarker.Left ->
+        line.container?.let { c -> stringResource(R.string.logs_marker_left_container_described, c, line.source.orEmpty(), leftWhy(marker.end), line.time.orEmpty()) }
+          ?: stringResource(R.string.logs_marker_left_described, pod, leftWhy(marker.end), line.time.orEmpty())
+      is LogMarker.Restarted ->
+        line.container?.let { c -> stringResource(R.string.logs_marker_restarted_container_described, c, line.source.orEmpty(), marker.attempt, line.time.orEmpty()) }
+          ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
     }
   NotSelectable {
@@ -492,7 +512,7 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, t
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(pod) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

@@ -277,6 +277,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 }
               PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
             },
+            // A CronJob's log is its latest run's, every pod of that Job merged.
+            d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(LogsKey(n, job, kind = "Job")) } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods), menu = true) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },

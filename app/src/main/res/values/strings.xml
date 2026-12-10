@@ -650,6 +650,8 @@
     <string name="logs_marker_joined_described">Pod %1$s joined the log at %2$s</string>
     <string name="logs_marker_left_described">Pod %1$s left the log, %2$s, at %3$s</string>
     <string name="logs_marker_restarted_described">The container of pod %1$s restarted, attempt %2$d, at %3$s</string>
+    <string name="logs_marker_left_container_described">Container %1$s of pod %2$s left the log, %3$s, at %4$s</string>
+    <string name="logs_marker_restarted_container_described">Container %1$s of pod %2$s restarted, attempt %3$d, at %4$s</string>
     <string name="logs_marker_replayed">↺ replayed after reconnect</string>
     <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
     <string name="logs_marker_deleted">deleted</string>
@@ -675,6 +677,23 @@
     <string name="tail_exited_code">Container exited (code %1$d)</string>
     <string name="tail_exited_code_at">Container exited (code %1$d) at %2$s</string>
     <string name="tail_pods_live">%1$d of %2$d pods live · %3$s</string>
+    <plurals name="tail_count_ended">
+        <item quantity="one">%d ended</item>
+        <item quantity="other">%d ended</item>
+    </plurals>
+    <plurals name="tail_count_reconnecting">
+        <item quantity="one">%d reconnecting</item>
+        <item quantity="other">%d reconnecting</item>
+    </plurals>
+    <plurals name="tail_count_failed">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
+    <plurals name="tail_count_deleted">
+        <item quantity="one">%d deleted</item>
+        <item quantity="other">%d deleted</item>
+    </plurals>
+    <string name="tail_containers_live">%1$d of %2$d containers live · %3$s</string>
     <string name="tail_pod_reconnecting">%1$s reconnecting</string>
     <string name="tail_pod_failed">%1$s failed</string>
     <string name="tail_pod_ended">%1$s ended</string>
@@ -707,6 +726,9 @@
         <item quantity="other">%1$s, %2$d pods</item>
     </plurals>
     <string name="logs_follow">Follow</string>
+    <string name="logs_following_streams">Following %1$d of %2$d pods, failing and newest first, %3$d containers at most. Tap another pod to follow it.</string>
+    <string name="logs_all_containers">All containers</string>
+    <string name="logs_about_all_containers">all containers</string>
     <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
