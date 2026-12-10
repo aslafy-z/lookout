@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,7 +64,8 @@ fun ReadFailed(message: String, modifier: Modifier = Modifier, tone: FailureTone
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GAP)) {
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(GAP)) {
         HealthGlyph(if (tone == FailureTone.DEGRADED) Health.WARN else Health.FAIL, Modifier.padding(top = ((line - GLYPH) / 2).coerceAtLeast(0.dp)), size = GLYPH)
-        Selectable(Modifier.weight(1f)) { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == FailureTone.FAILING) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+        // Only the words take a long press, not the room after them.
+        Box(Modifier.weight(1f)) { Selectable { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == FailureTone.FAILING) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) } }
       }
       if (onRetry != null && tone == FailureTone.DEGRADED) {
         TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp)) { Text(stringResource(R.string.read_retry)) }

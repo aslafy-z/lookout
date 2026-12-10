@@ -28,7 +28,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** Where one line sits in a row its minimum height or a 48 dp button makes taller, and where wrapped words start. */
+/**
+ * Where one line sits in a row its minimum height or a 48 dp button makes taller, and where
+ * wrapped words start. The font scale here grows text linearly, where a device grows large text
+ * less: the places checked are the same.
+ */
 class RowAlignmentTest {
 
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -74,7 +78,8 @@ class RowAlignmentTest {
 
   @Test fun anAddressWithoutAPodSitsMidwayInItsRow() = anAddressAloneSitsMidway(1f)
 
-  @Test fun anAddressWithoutAPodSitsMidwayAtTwiceTheFontSize() = anAddressAloneSitsMidway(2f)
+  // Up to about 1.4 the line still leaves room in the 48 dp row; past it the row grows with the line.
+  @Test fun anAddressWithoutAPodSitsMidwayAtALargerFontSize() = anAddressAloneSitsMidway(1.3f)
 
   @Test
   fun anAddressUnderItsPodKeepsTheGlyphByThePod() {
