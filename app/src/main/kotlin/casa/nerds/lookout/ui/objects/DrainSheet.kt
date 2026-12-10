@@ -103,7 +103,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
     }
   }
 
-  val close = { onDone(if (started) state.outcome(withBare, error) else null) }
+  val close = { onDone(if (started) state.outcome(withBare, error, stopped = stopped) else null) }
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
   // turned down leaves them, and how the last run ended, as they were.
   val go = { again: List<String> ->
@@ -132,7 +132,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
       }
   }
 
-  val outcome = state.outcome(withBare, error)
+  val outcome = state.outcome(withBare, error, stopped = stopped)
   // Once the drain ended held, a notice under the plan says why and retries: the rows keep their budget line.
   val heldTold = started && !running && !stopped && outcome.kind == DrainOutcome.Kind.HELD
 
@@ -170,8 +170,11 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           Text(stringResource(R.string.drain_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
-              stopped = true
-              job?.cancel()
+              // A Stop tapped in the frame where the run ended by itself, or while the next run waits for its unlock, changes nothing.
+              job?.takeIf { it.isActive && !unlocking }?.let {
+                stopped = true
+                it.cancel()
+              }
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {

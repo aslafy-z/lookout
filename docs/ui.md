@@ -209,8 +209,11 @@ One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
 - 4 and 2: between two lines of the same row or the same card.
 
 A row is at least 48 dp high with one line and 56 dp with two, and so is
-anything that takes a tap. A button is 48 dp high in the action bar and
-56 dp at the bottom of a sheet.
+anything that takes a tap. One line in a row its minimum height or a
+button beside it makes taller sits in the middle of that height, never at
+its top; a row whose lines can wrap or unfold keeps its glyph on the first
+line. A button is 48 dp high in the action bar and 56 dp at the bottom of
+a sheet.
 
 ### Corners
 
@@ -870,7 +873,9 @@ editor names them for the person to set.
   another part of a page (a section) tells it with `ReadFailed`
   (`ui/components/ReadFailed.kt`), a glyph, the sentence of the kind
   (`ReadFailure.line()`, which names the source once), the failure in its
-  own words folded under Details, and Retry when asking again may help:
+  own words folded under Details, and Retry when asking again may help
+  (the sentence centered on Retry, the glyph on its first line, Details
+  under both so that unfolding it moves neither):
   amber (`FailureTone.DEGRADED`) when the way or the server fails, red
   (`FAILING`) when who asks is refused or not trusted. A row of a list
   keeps its one plain sentence (rule 6). The answer of a write, a field
@@ -1295,9 +1300,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   by a busy API server (a 429 that names no budget), is amber too, with
   how many and why and Retry (Drain again); a busy pod's row has the amber
   glyph, the server's words and its own Retry; before a Talos reboot the
-  notice has no Retry. Before a Talos reboot, every drain notice short of
-  done says in its title that the reboot was not sent, and ends on how to
-  reboot after all. The line of
+  notice has no Retry. A drain the person stopped is no failure: an amber
+  "Drain stopped" with the info icon, how many pods are left and why, and
+  no Retry (Drain again goes on). Before a Talos reboot, every drain notice
+  short of done says in its title that the reboot was not sent, and ends on
+  how to reboot after all; a Stop after every pod was gone is "Stopped,
+  reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.

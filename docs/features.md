@@ -1354,7 +1354,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster in use, which then shows the section. The "Talos resources,
   every machine" chip of Search and Machines, and the Talos lines of
   Machines, show only once a talosconfig is paired. That page has three parts:
-  - the state, on a card in the machine color: "Paired" or "Not paired",
+  - the state, on a plain card: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
     with or without a talosconfig) and, not paired, what a talosconfig adds.
@@ -2055,13 +2055,18 @@ own tool does:
   budget or a busy API server, with how many are left and why (held, turned
   away by a busy API server, refused, still stopping, not evicted); red when
   none left the node for another reason or the run stopped before the
-  cordon, in the API server's words then. A drain before a Talos reboot that
+  cordon, in the API server's words then. A run the person stopped with
+  Stop is no failure: amber, "Drain stopped", with how many pods are left
+  and why, or, stopped before the cordon was answered, that no pod was
+  evicted and the node may be cordoned. A drain before a Talos reboot that
   stopped there is told the same way, its title saying the reboot was not
   sent ("Drain not finished, reboot not sent", "Drain failed, reboot not
-  sent", "Drain held, reboot not sent") and its body how to reboot after
-  all: held, with the drain once the budget allows a disruption;
-  otherwise again with the drain to finish it, or without the drain. No
-  Retry, as draining alone would not reboot. A drain lives as long as its
+  sent", "Drain held, reboot not sent", "Drain stopped, reboot not sent",
+  or "Stopped, reboot not sent" when Stop came after every pod was gone)
+  and its body how to reboot after all: held, with the drain once the
+  budget allows a disruption; otherwise again with the drain to finish
+  it, or without the drain. No Retry, as draining alone would not
+  reboot. A drain lives as long as its
   sheet: closing the app or turning the device ends it where it is, and
   Drain again goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
