@@ -3,6 +3,8 @@ package casa.nerds.lookout.ui.machines
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.PageSkeleton
+import casa.nerds.lookout.ui.components.PageTabItem
+import casa.nerds.lookout.ui.components.PageTabRow
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
@@ -29,8 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +104,6 @@ import casa.nerds.lookout.ui.objects.ObjectViewModel
 import casa.nerds.lookout.ui.objects.PageHeadline
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
@@ -312,34 +311,20 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           val eventCount = detail?.takeIf { it.eventsFailure == null }?.events?.size
           // Pods kept from before a failed read count nothing: the tab tells the failure.
           val podCount = pods?.size?.takeIf { allPods.error == null }
-          PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
-            tabs.forEachIndexed { i, t ->
-              val label =
-                when (t) {
-                  MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
-                  MachineTab.PODS -> podCount?.let { stringResource(R.string.machine_tab_pods, it) } ?: stringResource(R.string.machine_tab_pods_unknown)
-                  MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
-                  MachineTab.METRICS -> stringResource(R.string.object_metrics)
-                  MachineTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
-                  MachineTab.YAML -> stringResource(R.string.object_yaml)
-                }
-              val enabled =
-                when (t) {
-                  MachineTab.PODS -> PageTab.enabled(podCount)
-                  MachineTab.EVENTS -> PageTab.enabled(eventCount)
-                  else -> true
-                }
-              Tab(
-                selected = pager.currentPage == i,
-                enabled = enabled,
-                unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
-                onClick = {
-                  restoring = false
-                  tabScope.launch { pager.animateScrollToPage(i) }
-                },
-                text = { Text(label, maxLines = 1, softWrap = false) },
-              )
+          val items =
+            tabs.map { t ->
+              when (t) {
+                MachineTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
+                MachineTab.PODS -> PageTabItem(podCount?.let { stringResource(R.string.machine_tab_pods, it) } ?: stringResource(R.string.machine_tab_pods_unknown), PageTab.enabled(podCount))
+                MachineTab.SYSTEM -> PageTabItem(stringResource(R.string.machine_tab_system))
+                MachineTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+                MachineTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
+                MachineTab.YAML -> PageTabItem(stringResource(R.string.object_yaml))
+              }
             }
+          PageTabRow(items, pager.currentPage, spread = !LocalPane.current.large) { i ->
+            restoring = false
+            tabScope.launch { pager.animateScrollToPage(i) }
           }
           // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
           var metricsSeen by rememberSaveable { mutableStateOf(false) }

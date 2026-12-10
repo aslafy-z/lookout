@@ -33,6 +33,8 @@ data class LookoutColors(
   val onHealthWarnContainer: Color,
   val machine: Color,
   val textTertiary: Color,
+  /** What cannot be used now, as Material draws a disabled control: the first text color at 38 % on the page. */
+  val textDisabled: Color,
   val series: List<Color>,
   /** The colors of a notice per tone ([casa.nerds.lookout.data.Tone]): a fact, what a write answered, a caution, what is blocked. */
   val noticeNeutral: NoticeColors,
@@ -81,6 +83,9 @@ private fun ansiColors(p: Palette): List<Color> {
 /** How far toward the critical notice's edge an error line's wash goes in dark. */
 private const val ERROR_WASH_DARK = 0.2f
 
+/** Material's share of the text color in a disabled control. */
+private const val DISABLED = 0.38f
+
 /** How much of an ANSI background shows over the log: faint, so text of any of the sixteen stays readable on it. */
 private const val ANSI_WASH = 0.12f
 
@@ -101,6 +106,7 @@ private fun lookoutColors(p: Palette) =
     onHealthWarnContainer = p.onHealthWarnContainer,
     machine = p.machine,
     textTertiary = p.textTertiary,
+    textDisabled = lerp(p.background, p.textPrimary, DISABLED),
     series = p.series,
     // A fact takes no tint: the container gray, the hairline and the second text color.
     noticeNeutral = NoticeColors(p.textSecondary, p.surfaceLow, p.hairline),
