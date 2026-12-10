@@ -116,9 +116,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           unlocking = true
           val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
           unlocking = false
-          again.forEach(drain::retry)
           started = true
-          drain.run(withBare, proof)
+          drain.run(withBare, proof, again)
         } catch (e: CancellationException) {
           throw e
         } catch (e: UnlockException) {
@@ -248,16 +247,20 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     if (!started) {
       val targets = plan.targets(withBare)
       val held = targets.count { state.checks[it.uid]?.blocked == true }
-      val refused = targets.count { state.checks[it.uid]?.let { c -> !c.ok && !c.blocked } == true }
+      val refused = targets.count { state.checks[it.uid]?.let { c -> !c.ok && !c.blocked && !c.busy } == true }
+      val busy = targets.count { state.checks[it.uid]?.busy == true }
       val line =
         when {
           !state.checked -> stringResource(R.string.drain_checking, targets.count { it.uid in state.checks }, targets.size)
           state.cordonRefused != null -> stringResource(R.string.drain_check_cordon_refused)
           targets.isEmpty() -> stringResource(if (plan.cordoned) R.string.drain_check_nothing else R.string.drain_check_cordon_only)
-          held + refused == 0 -> stringResource(if (plan.cordoned) R.string.drain_check_ok_cordoned else R.string.drain_check_ok, targets.size)
-          else -> stringResource(R.string.drain_check_mixed, targets.size - held - refused, targets.size, held, refused)
+          held + refused + busy == 0 -> stringResource(if (plan.cordoned) R.string.drain_check_ok_cordoned else R.string.drain_check_ok, targets.size)
+          held + refused == 0 -> stringResource(R.string.drain_check_busy, busy, targets.size)
+          else -> stringResource(R.string.drain_check_mixed, targets.size - held - refused - busy, targets.size, held, refused)
         }
       Text(line, style = MaterialTheme.typography.bodySmall, color = if (state.checked && (state.cordonRefused != null || refused > 0)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+      // A busy API server says nothing of the evictions: the drain asks them for real all the same.
+      if (state.checked && busy > 0 && held + refused > 0) Text(stringResource(R.string.drain_check_busy, busy, targets.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
@@ -273,9 +276,9 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HealthGlyph(
           when {
-            !started -> if (check == null) Health.PENDING else if (check.ok) Health.OK else if (check.blocked) Health.WARN else Health.FAIL
+            !started -> if (check == null) Health.PENDING else if (check.ok) Health.OK else if (check.blocked || check.busy) Health.WARN else Health.FAIL
             step == DrainStep.GONE -> Health.OK
-            step == DrainStep.BLOCKED -> Health.WARN
+            step == DrainStep.BLOCKED || step == DrainStep.BUSY -> Health.WARN
             step == DrainStep.FAILED -> Health.FAIL
             else -> Health.PENDING
           }
@@ -291,7 +294,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
-        if (check != null && !check.ok) Text(stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else if (!(heldTold && step == DrainStep.BLOCKED)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
@@ -301,13 +304,14 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
               DrainStep.LEAVING -> stringResource(R.string.drain_step_leaving)
               DrainStep.GONE -> stringResource(R.string.drain_step_gone)
               DrainStep.BLOCKED -> stringResource(R.string.drain_step_blocked, progress?.said.orEmpty())
+              DrainStep.BUSY -> stringResource(R.string.drain_step_busy)
               DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
           )
-          if (step == DrainStep.BLOCKED || step == DrainStep.FAILED) {
+          if (step == DrainStep.BLOCKED || step == DrainStep.BUSY || step == DrainStep.FAILED) {
             FilledTonalButton(onClick = { onRetry(pod.uid) }, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.drain_retry)) }
           }
         }

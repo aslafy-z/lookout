@@ -38,8 +38,11 @@ enum class DrainStep {
   /** A re-read of the node no longer finds the pod. */
   GONE,
 
-  /** The API server answered 429: a PodDisruptionBudget allows no eviction now. */
+  /** The API server answered 429 naming a PodDisruptionBudget: it allows no eviction now. */
   BLOCKED,
+
+  /** The API server answered 429 without a budget: it turned the request away while busy, asked again it may pass. */
+  BUSY,
 
   /** The eviction failed for another reason. */
   FAILED,
@@ -48,8 +51,11 @@ enum class DrainStep {
 /** Where one pod of a drain is, with the API server's words when it refused. */
 data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null)
 
-/** What a dry run said of one eviction: accepted, held by a budget ([blocked]), or refused, with the API server's words. */
-data class DrainCheck(val ok: Boolean, val blocked: Boolean = false, val said: String? = null)
+/**
+ * What a dry run said of one eviction: accepted, held by a budget ([blocked]), turned away by a
+ * busy API server ([busy]), or refused, with the API server's words.
+ */
+data class DrainCheck(val ok: Boolean, val blocked: Boolean = false, val busy: Boolean = false, val said: String? = null)
 
 /**
  * A drain as its sheet shows it. [checks] and [pods] are keyed by pod UID. [cordonRefused] holds
@@ -75,7 +81,7 @@ data class DrainState(
   /** Whether the dry run leaves something to do: the cordon passes, and not every eviction is refused outright. */
   fun mayRun(withBare: Boolean): Boolean {
     val targets = plan?.targets(withBare) ?: return false
-    return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked } == true })
+    return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked || c.busy } == true })
   }
 }
 
@@ -119,6 +125,7 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
     listOf(
         R.string.drain_left_blocked to count(DrainStep.BLOCKED),
         R.string.drain_left_refused to count(DrainStep.FAILED),
+        R.string.drain_left_busy to count(DrainStep.BUSY),
         R.string.drain_left_stopping to count(DrainStep.LEAVING),
         R.string.drain_left_waiting to count(DrainStep.WAITING, DrainStep.EVICTING),
       )
@@ -228,16 +235,22 @@ class NodeDrain(
     _state.update { it.copy(checked = true) }
   }
 
-  /** Has the eviction of the pod [uid] asked again by the next [run]. */
+  /** Has the eviction of the pod [uid] asked again by the next [run], or by the one under way. */
   fun retry(uid: String) = _state.update { it.copy(pods = it.pods + (uid to PodDrain())) }
 
   /**
    * Cordons the node, evicts every pod still waiting, then watches the node until those the API
    * server let go have left it, all as one operation confirmed with [proof]. Returns with pods
-   * blocked or failed left as they are: [retry] and another call, with a new proof, take them
-   * up. A read-only cluster, a missing proof or a refused cordon ends it at once.
+   * blocked or failed left as they are: another call, with a new proof and those pods [again],
+   * takes them up. They are asked again only once the proof is taken: a read-only cluster or a
+   * missing proof leaves them as they were, so what held them is still told. A refused cordon
+   * ends it at once too.
    */
-  suspend fun run(withBare: Boolean, proof: Proof?) = confirm(proof) { confirmed -> run(withBare, confirmed) }
+  suspend fun run(withBare: Boolean, proof: Proof?, again: List<String> = emptyList()) =
+    confirm(proof) { confirmed ->
+      again.forEach(::retry)
+      run(withBare, confirmed)
+    }
 
   private suspend fun run(withBare: Boolean, confirmed: Confirmed) {
     var plan = _state.value.plan ?: plan()
@@ -290,7 +303,7 @@ class NodeDrain(
     } catch (e: CancellationException) {
       throw e
     } catch (e: KubeApiException) {
-      DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
+      DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS && e.budget, busy = e.code == TOO_MANY_REQUESTS && !e.budget, said = e.message)
     } catch (e: Exception) {
       DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
     }
@@ -313,7 +326,7 @@ class NodeDrain(
         throw e
       } catch (e: KubeApiException) {
         when (e.code) {
-          TOO_MANY_REQUESTS -> PodDrain(DrainStep.BLOCKED, e.message)
+          TOO_MANY_REQUESTS -> PodDrain(if (e.budget) DrainStep.BLOCKED else DrainStep.BUSY, e.message)
           // The pod is gone, or another one took its name: the one of the plan is off the node either way.
           NOT_FOUND, CONFLICT -> PodDrain(DrainStep.GONE)
           else -> PodDrain(DrainStep.FAILED, e.message)

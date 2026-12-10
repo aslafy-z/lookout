@@ -2017,9 +2017,14 @@ own tool does:
   which already tells which evictions a budget holds. After one screen lock
   the node is cordoned and the pods are evicted one after the other, each
   with its own line: evicting, stopping, gone once a re-read of the node no
-  longer finds it (every 2 s), held with the API server's words on a 429,
-  or failed. A held or failed pod has Retry; Stop sends no further
-  eviction. Once the node is cordoned its pods are read again, and a pod
+  longer finds it (every 2 s), held with the API server's words on a 429
+  that names a PodDisruptionBudget as its cause, turned away by a busy API
+  server on a 429 that names none (API Priority and Fairness: "the API
+  server is busy, try again", in amber, never told as a budget), or
+  failed. A held, turned away or failed pod has Retry, which asks it again
+  only once the screen lock is given: a lock turned down leaves the pod as
+  it was, with what held it, in the drain sheet and in the sheet of a
+  Talos reboot that drains first. Stop sends no further eviction. Once the node is cordoned its pods are read again, and a pod
   scheduled there since the plan was read is checked by a dry run, added and
   evicted too, as `kubectl drain` lists the pods after its cordon; only a pod
   a controller starts again and without an `emptyDir` is added, the ones the
@@ -2035,7 +2040,8 @@ own tool does:
   and to drain again once it allows a disruption, with Retry and the
   budget's page); amber when
   some left and others did not, with how many are left and why (held,
-  refused, still stopping, not evicted); red when none left the node for
+  refused, turned away by a busy API server, still stopping, not evicted);
+  red when none left the node for
   another reason or the run stopped before the cordon, in the API server's
   words then. A drain
   before a Talos reboot that stopped there is told the same way. A drain lives as long as its sheet: closing the app or

@@ -30,8 +30,11 @@ class NodeDrainTest {
   /** Every request as it left: the action, and whether it was a dry run. */
   private val sent = mutableListOf<Pair<WriteAction, Boolean>>()
 
-  /** What the API server answers to the eviction of a pod, by UID: an HTTP code other than 201. */
+  /** What the API server answers to the eviction of a pod, by UID: an HTTP code other than 201; a 429 names a budget. */
   private val refuse = mutableMapOf<String, Int>()
+
+  /** The pods whose eviction a busy API server turns away: a 429 that names no budget. */
+  private val busy = mutableSetOf<String>()
   private var cordonRefused = false
 
   /** The pods still on the node at each re-read. */
@@ -51,7 +54,8 @@ class NodeDrainTest {
         gate.write(dryRun, proof) {
           sent += action to dryRun
           if (action is WriteAction.Cordon && cordonRefused) throw KubeApiException(403, "nodes \"n1\" is forbidden")
-          if (action is WriteAction.Evict) refuse[action.uid]?.let { throw KubeApiException(it, if (it == 429) "Cannot evict pod as it would violate the pod's disruption budget." else "refused") }
+          if (action is WriteAction.Evict && action.uid in busy) throw KubeApiException(429, "HTTP 429: Too many requests, please try again later.")
+          if (action is WriteAction.Evict) refuse[action.uid]?.let { throw KubeApiException(it, if (it == 429) "Cannot evict pod as it would violate the pod's disruption budget." else "refused", budget = it == 429) }
           Sent("X", "/x", null)
         }
       },
@@ -508,5 +512,49 @@ class NodeDrainTest {
     d.plan()
     d.run(withBare = false, freshProof())
     assertEquals(DrainOutcome.Kind.DONE, d.state.value.outcome(withBare = false, said = null).kind)
+  }
+
+  @Test
+  fun podsAskedAgainAreResetOnlyOnceTheRunHasItsProof() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val held = d.state.value.pods.getValue("u-api")
+    assertEquals(DrainStep.BLOCKED, held.step)
+    // The unlock turned down: the pod is not asked again and still tells what held it.
+    refuse.clear()
+    sent.clear()
+    assertTrue(runCatching { d.run(withBare = false, null, again = listOf("u-api")) }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(held, d.state.value.pods["u-api"])
+    assertEquals(DrainOutcome.Kind.HELD, d.state.value.outcome(withBare = false, said = null).kind)
+    // A read-only cluster refuses before the proof is taken: the same.
+    readOnly = true
+    assertTrue(runCatching { d.run(withBare = false, freshProof(), again = listOf("u-api")) }.exceptionOrNull() is ReadOnlyException)
+    assertEquals(held, d.state.value.pods["u-api"])
+    readOnly = false
+    d.run(withBare = false, freshProof(), again = listOf("u-api"))
+    assertEquals(listOf<WriteAction>(WriteAction.Evict("shop", "api-1", "u-api")), sent.map { it.first })
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aBusyApiServerIsNotABudget() = runTest {
+    busy += "u-api"
+    val d = drain()
+    d.check(withBare = false)
+    val check = d.state.value.checks.getValue("u-api")
+    assertTrue(check.busy)
+    assertFalse(check.blocked)
+    assertTrue(d.state.value.mayRun(withBare = false))
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainStep.BUSY, d.state.value.step(api))
+    val outcome = d.state.value.outcome(withBare = false, said = null)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals("Drain of n1 not finished, 1 pod left: 1 turned away by a busy API server, try again. It stays cordoned", outcome.notice.body?.en())
+    // Asked again once the API server has room, it goes.
+    busy.clear()
+    d.run(withBare = false, freshProof(), again = listOf("u-api"))
+    assertTrue(d.state.value.complete(withBare = false))
   }
 }
