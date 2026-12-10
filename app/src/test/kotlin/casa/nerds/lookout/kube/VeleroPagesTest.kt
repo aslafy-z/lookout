@@ -32,6 +32,22 @@ class VeleroPagesTest {
 
   private fun withKind(kind: String, items: List<JsonObject>) = items.map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
 
+  /** Each page words the phase in its headline: Details does not repeat it. */
+  @Test
+  fun everyPageTellsThePhaseInItsHeadline() {
+    val pages =
+      mapOf(
+        "Backup" to named("backups", "media-fs2"),
+        "Restore" to list("restores").first(),
+        "Schedule" to list("schedules").first(),
+        "BackupStorageLocation" to list("backupstoragelocations").first(),
+        "PodVolumeBackup" to list("podvolumebackups").first(),
+      )
+    for ((kind, obj) in pages) assertEquals(kind, true, VeleroPages.of(kind, obj, now)!!.phaseTold)
+    assertEquals(true, VeleroPages.of("BackupRepository", json("""{"status":{"phase":"Ready"}}"""), now)!!.phaseTold)
+    assertEquals(true, VeleroPages.of("VolumeSnapshotLocation", json("""{"spec":{"provider":"aws"},"status":{"phase":"Available"}}"""), now)!!.phaseTold)
+  }
+
   @Test
   fun aFileSystemBackupThatCompleted() {
     val volumes = withKind("PodVolumeBackup", list("podvolumebackups").filter { it.toString().contains("\"media-fs2\"") })

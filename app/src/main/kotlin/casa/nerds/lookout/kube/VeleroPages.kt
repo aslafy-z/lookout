@@ -51,7 +51,10 @@ object VeleroPages {
   /** The objects of Velero a page lists, read beside the object: see [related]. */
   data class Related(val volumes: List<JsonObject> = emptyList(), val backups: List<JsonObject> = emptyList())
 
-  /** The page of [kind], or null when Lookout has none for it. [related] holds what [related] asked to read for it, and [now] dates ages and the next run. */
+  /**
+   * The page of [kind], or null when Lookout has none for it. [related] holds what [related] asked
+   * to read for it, and [now] dates ages and the next run. Each headline words the phase.
+   */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
     when (kind) {
       "Backup" -> backup(obj, related.volumes, now)
@@ -62,7 +65,7 @@ object VeleroPages {
       "BackupRepository" -> repository(obj, now)
       "PodVolumeBackup", "PodVolumeRestore", "DataUpload", "DataDownload" -> volume(kind, obj, now)
       else -> null
-    }
+    }?.copy(phaseTold = true)
 
   /**
    * What a page of [kind] lists beside the object, as list paths under the namespace's
