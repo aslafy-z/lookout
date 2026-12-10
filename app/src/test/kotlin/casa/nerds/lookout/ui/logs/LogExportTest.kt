@@ -19,6 +19,14 @@ class LogExportTest {
   }
 
   @Test
+  fun keepsTheContainerOfLinesOfSeveralContainers() {
+    val lines = listOf(LogLine("10:00:00", "a", source = "web-7d9f-abcde", container = "app"), LogLine("10:00:01", "b", source = "web-7d9f-abcde", container = "istio-proxy"))
+    assertEquals("10:00:00 web-7d9f-abcde/app a\n10:00:01 web-7d9f-abcde/istio-proxy b", LogExport.text(lines, tagged = true, containers = true))
+    // A pod's own log names the container alone.
+    assertEquals("10:00:00 app a", LogExport.text(lines.take(1), tagged = false, containers = true))
+  }
+
+  @Test
   fun leavesOutATagTheScreenDoesNotShow() {
     val lines = listOf(LogLine("10:00:00", "a", source = "web-7d9f-abcde"))
     assertEquals("10:00:00 a", LogExport.text(lines, tagged = false))
