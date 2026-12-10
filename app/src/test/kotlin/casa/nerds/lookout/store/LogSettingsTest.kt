@@ -20,4 +20,15 @@ class LogSettingsTest {
     settings.setWrap(true)
     assertTrue(LogSettings(prefs).wrap.value)
   }
+
+  @Test
+  fun wrapAndColorsAreKeptApart() {
+    val prefs = FakePrefs()
+    LogSettings(prefs).setWrap(false)
+    assertTrue(LogSettings(prefs).colors.value)
+    LogSettings(prefs).setColors(false)
+    assertFalse(LogSettings(prefs).wrap.value)
+    LogSettings(prefs).setWrap(true)
+    assertFalse(LogSettings(prefs).colors.value)
+  }
 }
