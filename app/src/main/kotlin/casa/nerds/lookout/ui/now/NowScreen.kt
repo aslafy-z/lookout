@@ -1140,7 +1140,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
         }
         // Snooze keeps the right edge, where every row has it, in the color of every row's.
         val icons = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant
-        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).rotate(if (open) 270f else 90f))
+        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).size(20.dp).rotate(if (open) 270f else 90f))
         onSnooze?.let { SnoozeButton(icons, it, Modifier.align(Alignment.CenterVertically)) }
       }
     }
