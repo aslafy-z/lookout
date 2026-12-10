@@ -1058,23 +1058,34 @@ paused, flowing and down it is.
 A log's lines wrap to its width by default. "Wrap long lines",
 a switch in the log's menu, turns that off for every log, kept across
 launches (`LogSettings`): each line then keeps one row, as in a terminal,
-k9s or Android Studio's Logcat, so a phone shows three or four times more
-lines of a Go, JSON or Java log, and their starts line up.
+k9s or Android Studio's Logcat, so a phone shows many more lines of a Go,
+JSON or Java log, and their starts line up.
 
 - **One scroll for the lines.** A sideways drag anywhere on the lines moves
   every message together; a drag up or down scrolls the log, and a drag
   keeps the direction it starts in. How far they go is what the widest line
   laid out so far runs past its column (`LineReach`,
   `ui/logs/LineReach.kt`): the log is never measured whole, so a wider line
-  coming into view goes further. Another filter, errors only, Structured,
-  another log or the switch itself brings the lines back to their start.
-- **The columns stay.** The time and the tag of a line do not move, so a
-  line read at its end still says when and which pod; only the message
-  moves, cut at the edge of the log and where the columns end. A drag from
-  the screen's edge stays the system's Back: the log asks for none of it.
-- **A tap shows a line whole.** A line that runs past the edge opens on a
-  tap, wrapped, with all its fields if it is structured; a second tap folds
-  it. A structured line that fits opens its fields as in the wrapped log.
+  coming into view goes further. Once scrolled, a hairline marks where the
+  messages are cut. Lines that a filter, errors only or Structured leave,
+  another log, its previous run, a new width (a turn, a fold, a pane
+  resized) or the switch itself bring the lines back to their start.
+- **The columns stay** while the message keeps 24 characters: the time,
+  the tag and the level of a line do not move, so a line read at its end
+  still says when, which pod and how severe; only the message moves, cut at
+  the edge of the log. Narrower (a phone at a large font, times with their
+  day), they move with the message, as in a terminal, so a scroll never
+  shows a handful of characters at a time.
+- **Back stays Back.** The log asks for no part of the screen's edges: a
+  drag that starts on the edge, the right one too, where the messages are
+  cut, is the system's Back. A drag from inside the lines scrolls them.
+- **A tap shows a line whole.** A line about wider than its column (a count
+  of characters, so a line with tabs or wide characters at the edge may
+  not) opens on a tap, wrapped, with all its fields if it is structured; a
+  second tap folds it. A structured line that fits opens its fields as in
+  the wrapped log. A log line is a row of 24 dp, under the 48 dp of a tap
+  target: a dense log is the exception, as its rows are read far more
+  than tapped.
 - **What is not a line does not move**: markers, the last row of a live
   log, the row of older lines. An error line's fill and the tint of lines
   that just came span the row whatever the scroll.
