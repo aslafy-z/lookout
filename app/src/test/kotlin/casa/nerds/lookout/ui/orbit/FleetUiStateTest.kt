@@ -115,7 +115,9 @@ class FleetUiStateTest {
     // Pods failing on cp-2 would put it first: nothing is named before the pod list answers or fails.
     assertEquals(emptyList<MachineKey>(), told.restRows())
     assertFalse(told.restSettled)
-    assertTrue(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).restSettled)
+    assertTrue(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true).restSettled)
+    // A node list read before and failing again is no answer of the pods.
+    assertFalse(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).restSettled)
     // Before the talosconfig is looked up, the rows' pages could be a node's that become a machine's.
     val unknown = FleetUiState.Ready("demo", "demo", podsByMachine = emptyMap()).withRows(talosNodes)
     assertEquals(emptyList<MachineKey>(), unknown.restRows())
@@ -140,10 +142,10 @@ class FleetUiStateTest {
     // The deadline names one from what is known, a machine and not the cluster's page.
     assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(pods, one.copy(talosWaited = true)).last())
     // A pod list that fails still lets the nodes name one.
-    val failed = nodes.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(version = "v1.11.5") }
+    val failed = nodes.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(version = "v1.11.5") }
     assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(nodes, failed).last())
     // The pod list failing before the nodes answered: the list still waits for them.
-    val podsFailed = known.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")))
+    val podsFailed = known.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true)
     assertEquals(listOf(null, MachineKey("10.7.0.11", "cp-1")), pane(podsFailed, failed))
     // The nodes failing: nothing to name, the cluster's page says why.
     assertEquals(casa.nerds.lookout.navigation.ClusterKey("demo"), pane(podsFailed.copy(talos = false, nodesUnread = true)).last())

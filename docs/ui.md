@@ -469,7 +469,8 @@ marks its row:
   the Talos API of every machine answered or failed (12 s at most after
   the nodes), as the first named would keep its place; from the Talos API
   alone (the nodes not read or refused), the one silent or in trouble
-  first, once its roster answered;
+  first, once its roster and the Talos API of every machine answered or
+  failed;
 - Events: what the newest warning is about, else the newest event;
 - Search: the first pinned object, else the last one opened, else the
   busiest namespace, its chip marked; with a query, the first found.
