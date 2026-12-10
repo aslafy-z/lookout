@@ -186,7 +186,7 @@ internal fun metadataIndex(kinds: List<String>, results: List<Result<List<Indexe
 /**
  * Every read of one cluster goes through here: the lists several screens show, each read once
  * for all of them, and the reads one screen asks for, kept under a key. All of them wait their
- * turn in the shared [FetchQueue], so what a person asked for comes first.
+ * turn in the [FetchQueue] of this cluster, so what a person asked for comes first.
  */
 class ClusterData(
   private val scope: CoroutineScope,

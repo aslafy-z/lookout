@@ -384,7 +384,10 @@ class LookoutApplication : Application() {
     // A file that cannot be opened names no context: its Talos pairings are found by its id.
     val gone = (clusters.remove(fileId) + talos.pairs.value.keys.filter { it.startsWith("$fileId/") }).distinct()
     forwards.stopClusters(gone)
-    gone.forEach { clusterData.remove(it)?.close() }
+    gone.forEach {
+      clusterData.remove(it)?.close()
+      fetches.forget(it)
+    }
     recents.forget(gone)
     snoozes.forget(gone)
     integrations.forget(gone)

@@ -20,6 +20,11 @@ class FetchQueues(private val slots: Int = 3) {
 
   /** The queue of the cluster [key]: the same one for every read of it. */
   fun of(key: String): FetchQueue = queues.computeIfAbsent(key) { FetchQueue(slots) }
+
+  /** Drops the queue of the cluster [key], once its reads are closed. */
+  fun forget(key: String) {
+    queues.remove(key)
+  }
 }
 
 /**
