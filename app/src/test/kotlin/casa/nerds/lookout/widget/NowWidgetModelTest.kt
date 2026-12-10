@@ -252,7 +252,7 @@ class NowWidgetModelTest {
         ),
         namesHidden = false,
       ) as NowWidgetModel.Report
-    assertEquals(listOf("admin@lab 1", "prod 0 · refreshing…"), model.clusters.map { it.line.en() })
+    assertEquals(listOf("admin@lab 1", "prod 0, refreshing…"), model.clusters.map { it.line.en() })
     assertEquals(1, model.count)
     // One never read is checked, as Now's headline says it.
     assertEquals("prod: Checking…", model.clusters[1].copy(savedAt = null).line.en())

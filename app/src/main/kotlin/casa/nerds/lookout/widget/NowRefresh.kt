@@ -28,6 +28,7 @@ import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -38,6 +39,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,32 +90,35 @@ object NowRefresh {
     save: (StoredCluster, FailureKind?) -> Unit,
     draw: suspend () -> Unit,
   ) {
-    var mine = emptyList<StoredCluster>()
-    reading.update { now -> now + clusters.filter { it.key !in now }.also { mine = it }.map(StoredCluster::key) }
+    val before = reading.getAndUpdate { it + clusters.map(StoredCluster::key) }
+    val mine = clusters.filter { it.key !in before }
+    // The marks this run still holds: one it gave up may be another run's by now.
+    val held = mine.mapTo(ConcurrentHashMap.newKeySet()) { it.key }
+    // A drawing that fails leaves the reads to end: the next drawing shows them.
+    suspend fun drawn() =
+      try {
+        draw()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {}
     try {
       try {
         coroutineScope {
           for (cluster in mine) {
             launch {
               save(cluster, read(cluster))
+              held -= cluster.key
               reading.update { it - cluster.key }
-              try {
-                draw()
-              } catch (e: CancellationException) {
-                throw e
-              } catch (_: Exception) {
-                // A drawing that fails leaves the other reads to end: the next drawing shows them.
-              }
+              drawn()
             }
           }
         }
       } finally {
         // Also the clusters of reads stopped before they started.
-        val keys = mine.map(StoredCluster::key).toSet()
-        reading.update { it - keys }
+        reading.update { it - held }
       }
     } catch (e: CancellationException) {
-      withContext(NonCancellable) { draw() }
+      withContext(NonCancellable) { drawn() }
       throw e
     }
   }

@@ -86,4 +86,19 @@ class NowRefreshTest {
     first.join()
     assertEquals(emptySet<String>(), reading.value)
   }
+
+  @Test
+  fun aRunLeavesTheMarkOfAClusterItGaveUpAndAnotherRunTookAgain() = runTest {
+    val reading = MutableStateFlow(emptySet<String>())
+    val first = launch { NowRefresh.readEach(listOf(lab, prod), reading, { if (it == lab) delay(500).let { null } else delay(60_000).let { null } }, { _, _ -> }) {} }
+    advanceTimeBy(1_000)
+    // The lab cluster read again by a second run while the first still waits on prod.
+    val second = launch { NowRefresh.readEach(listOf(lab), reading, { delay(120_000); null }, { _, _ -> }) {} }
+    advanceTimeBy(60_500)
+    first.join()
+    assertEquals(setOf(lab.key), reading.value)
+    advanceUntilIdle()
+    second.join()
+    assertEquals(emptySet<String>(), reading.value)
+  }
 }

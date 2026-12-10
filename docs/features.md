@@ -333,7 +333,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   longest wait, as only the person can end them, in the app.
   Each cluster is drawn as soon as its own read ends; one that is slow to
   answer (a read gives up after 60 s) is meanwhile told as Now tells a read
-  under way: "As of Mon 14:02 · refreshing…", "prod 3 · refreshing…" on the
+  under way: "As of Mon 14:02 · refreshing…", "prod 3, refreshing…" on the
   line of several, or "Checking…" for one never read. A run stopped on the
   way (Android stops it when the network goes) draws once more.
   Several clusters (all of them, or a chosen few, in the setup) make one
