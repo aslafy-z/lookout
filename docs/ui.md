@@ -132,8 +132,11 @@ Not colors of the interface:
   color of a screen: where every row is a machine, the hue says nothing.
   It shows only as the magenta a log line or the shell asks for.
 - `series` colors tell the pods of a merged log apart, or the containers
-  of a pod's log, and mean nothing else. A colored log's blue, violet and
-  green repeat three of them, and they repeat past six sources: the name
+  of a pod's log, and mean nothing else: blue, olive, magenta, teal-green,
+  violet, plum, in an order that keeps the first two, three and four
+  furthest apart, each away from the fail, warn, OK and usage colors and
+  4.5:1 on the log and on an error line's wash. A colored log's blue
+  repeats the first, and they repeat past six sources: the name
   at the start of a run of lines tells its pod or container, the bar only
   keeps it in sight ("A log's lines"). A log picks them in one place
   (`podColor`, `ui/logs/LogSelector.kt`).
