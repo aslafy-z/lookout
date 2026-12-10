@@ -11,6 +11,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -120,12 +122,13 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Bo
       HorizontalDivider()
       DropdownMenuItem(
         text = { Text(stringResource(R.string.logs_colors)) },
-        onClick = {
-          open = false
-          app.logSettings.setColors(!colors)
-        },
+        // The menu stays open: on a log with no colors the switch is all that shows the change.
+        onClick = { app.logSettings.setColors(!colors) },
         trailingIcon = { Switch(checked = colors, onCheckedChange = null) },
-        modifier = Modifier.semantics { toggleableState = ToggleableState(colors) },
+        modifier = Modifier.semantics {
+          role = Role.Switch
+          toggleableState = ToggleableState(colors)
+        },
       )
     }
   }

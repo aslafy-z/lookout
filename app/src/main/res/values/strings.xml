@@ -686,7 +686,7 @@
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
     <string name="logs_structured">Structured</string>
-    <string name="logs_menu">Share, save and colors of the log</string>
+    <string name="logs_menu">Log options</string>
     <string name="logs_colors">Colors from the log</string>
     <string name="logs_share">Share…</string>
     <string name="logs_save">Save to…</string>
