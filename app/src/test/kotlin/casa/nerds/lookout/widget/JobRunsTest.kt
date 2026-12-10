@@ -1,10 +1,12 @@
 package casa.nerds.lookout.widget
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -30,10 +32,13 @@ class JobRunsTest {
   }
 
   @Test
-  fun aRunEndingAfterItsJobStartedAgainLeavesTheNewRunStoppable() = runTest {
+  fun aStoppedRunEndingAfterItsJobStartedAgainLeavesTheNewRunStoppable() = runTest {
     val runs = JobRuns()
     val finished = mutableListOf<String>()
-    runs.start(backgroundScope, 3, { delay(1_000) }) { finished += "first" }
+    // The first run draws once more after it is stopped, as NowRefresh does.
+    runs.start(backgroundScope, 3, { try { awaitCancellation() } finally { withContext(NonCancellable) { delay(1_000) } } }) { finished += "first" }
+    runCurrent()
+    runs.stop(3)
     runs.start(backgroundScope, 3, { awaitCancellation() }) { finished += "second" }
     advanceTimeBy(1_001)
     assertEquals(listOf("first"), finished)
