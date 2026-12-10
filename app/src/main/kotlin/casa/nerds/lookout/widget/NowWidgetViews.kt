@@ -121,7 +121,8 @@ object NowWidgetViews {
     }
     if (!model.read) {
       val trouble = single?.trouble?.takeUnless { single.checking }
-      views.setTextViewText(R.id.widget_headline, res.getString(if (single?.checking == true) R.string.now_checking else if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
+      val checking = model.clusters.any { it.checking }
+      views.setTextViewText(R.id.widget_headline, res.getString(if (checking) R.string.now_checking else if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
       if (trouble != null) views.caption(if (trouble == FailureKind.SIGN_IN) res.getString(R.string.widget_never_sign_in) else res.getString(R.string.widget_never, trouble.toNotice().title.resolve(res)))
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return

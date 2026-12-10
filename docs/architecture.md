@@ -133,8 +133,8 @@ package `casa.nerds.lookout`).
   read less often (its wait doubles after each failure, up to 4 h), and
   one whose sign-in has lapsed is not asked at all. The clusters are read
   at once and the widgets drawn as each read ends (`NowRefresh.readEach`),
-  so one that does not answer for its 60 s holds back no other's row; it
-  shows as being read (`NowRefresh.reading`) meanwhile. Runs that overlap
+  so one that does not answer for its 60 s holds back no other's row; a
+  drawing made meanwhile shows it as being read (`NowRefresh.reading`). Runs that overlap
   (the periodic job and the one after a setup) leave a cluster one is
   reading to it, and a run stopped on the way draws once more.
 - Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:

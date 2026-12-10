@@ -41,7 +41,6 @@ class NowRefreshTest {
     assertEquals(listOf(setOf(lab.key) to listOf(prod.key to null)), drawn)
     advanceUntilIdle()
     run.join()
-    assertEquals(setOf(lab.key) to listOf(prod.key to null), drawn[0])
     assertEquals(emptySet<String>() to listOf(prod.key to null, lab.key to FailureKind.NO_ANSWER), drawn[1])
     assertEquals(2, drawn.size)
     assertEquals(emptySet<String>(), reading.value)
@@ -88,7 +87,7 @@ class NowRefreshTest {
   }
 
   @Test
-  fun aRunLeavesTheMarkOfAClusterItGaveUpAndAnotherRunTookAgain() = runTest {
+  fun aRunLeavesTheMarkOfAClusterItFinishedReadingAndAnotherRunTookAgain() = runTest {
     val reading = MutableStateFlow(emptySet<String>())
     val first = launch { NowRefresh.readEach(listOf(lab, prod), reading, { if (it == lab) delay(500).let { null } else delay(60_000).let { null } }, { _, _ -> }) {} }
     advanceTimeBy(1_000)
@@ -100,5 +99,31 @@ class NowRefreshTest {
     advanceUntilIdle()
     second.join()
     assertEquals(emptySet<String>(), reading.value)
+  }
+
+  @Test
+  fun aDrawingThatFailsLeavesTheOtherReadsToEnd() = runTest {
+    val reading = MutableStateFlow(emptySet<String>())
+    val saved = mutableListOf<String>()
+    var draws = 0
+    NowRefresh.readEach(listOf(lab, prod), reading, { if (it == lab) delay(500).let { null } else delay(1_000).let { null } }, { c, _ -> saved += c.key }) {
+      draws++
+      if (draws == 1) throw IllegalStateException("launcher gone")
+    }
+    assertEquals(listOf(lab.key, prod.key), saved)
+    assertEquals(2, draws)
+  }
+
+  @Test
+  fun aSecondRunStoppedLeavesTheFirstRunsMark() = runTest {
+    val reading = MutableStateFlow(emptySet<String>())
+    val first = launch { NowRefresh.readEach(listOf(lab), reading, { delay(60_000); null }, { _, _ -> }) {} }
+    advanceTimeBy(1_000)
+    val second = launch { NowRefresh.readEach(listOf(lab, prod), reading, { delay(60_000); null }, { _, _ -> }) {} }
+    advanceTimeBy(1_000)
+    second.cancel()
+    second.join()
+    assertEquals(setOf(lab.key), reading.value)
+    first.cancel()
   }
 }
