@@ -30,6 +30,8 @@ import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -249,23 +252,16 @@ object NowRefresh {
 
 /** Runs [NowRefresh] on the schedule the widgets ask for, while the network is up and the battery is not low. */
 class NowRefreshJob : JobService() {
-  private var pass: Job? = null
+  private val runs = JobRuns()
 
   override fun onStartJob(params: JobParameters): Boolean {
     val app = application as LookoutApplication
-    pass =
-      app.appScope.launch {
-        try {
-          NowRefresh.run(app)
-        } finally {
-          jobFinished(params, false)
-        }
-      }
+    runs.start(app.appScope, params.jobId, { NowRefresh.run(app) }) { jobFinished(params, false) }
     return true
   }
 
   override fun onStopJob(params: JobParameters): Boolean {
-    pass?.cancel()
+    runs.stop(params.jobId)
     return false
   }
 
@@ -309,5 +305,31 @@ class NowRefreshJob : JobService() {
             .build()
         )
     }
+  }
+}
+
+/** The run of each job id, so that stopping one job cancels its own run and no other. */
+internal class JobRuns {
+  private val runs = ConcurrentHashMap<Int, Job>()
+
+  /** Starts [block] as the run of job [id]; [finished] is called when it ends, stopped or not. */
+  fun start(scope: CoroutineScope, id: Int, block: suspend () -> Unit, finished: () -> Unit) {
+    val run =
+      scope.launch(start = CoroutineStart.LAZY) {
+        try {
+          block()
+        } finally {
+          // A run that ends after its job started again leaves the new run's entry.
+          runs.remove(id, coroutineContext.job)
+          finished()
+        }
+      }
+    runs[id] = run
+    run.start()
+  }
+
+  /** Cancels the run of job [id]. */
+  fun stop(id: Int) {
+    runs.remove(id)?.cancel()
   }
 }
