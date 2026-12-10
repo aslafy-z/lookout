@@ -242,7 +242,7 @@ def record(theme, road, pin):
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
-    shots["on_logs"], screen = tap("Logs", "Previous run", "CUDA error")
+    shots["on_logs"], screen = tap("Logs", "previous run", "CUDA error", "Run shown")
     shots["log"] = still()
     # The last line of the run: the error Now quoted.
     shots["error"] = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
