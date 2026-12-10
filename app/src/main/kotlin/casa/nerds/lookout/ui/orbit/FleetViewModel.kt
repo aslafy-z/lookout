@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
+import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.store.MachinesView
 import casa.nerds.lookout.ui.now.NowRefusals
 import kotlinx.coroutines.flow.Flow
@@ -109,6 +110,32 @@ sealed interface FleetUiState {
     fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
       val told = change(talosByMachine[name] ?: FleetTalos())
       return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
+    }
+
+    /** The machines from the Talos API alone the list shows: only while it shows no Node. */
+    val aloneShown: List<TalosAlone>?
+      get() = alone?.takeIf { machines.isNullOrEmpty() }
+
+    /**
+     * Whether the Talos API of every Node that runs Talos answered or failed: until then nothing
+     * says which needs a look, and the first named would keep its place beside the list.
+     */
+    private val talosTold: Boolean
+      get() = !talos || machines.orEmpty().all { !it.runsTalos || it.address == null || it.talosVersion != null || it.talosError != null }
+
+    /** Whether the list read enough to name the page beside it, or else to give the pane to the cluster's page. */
+    val restSettled: Boolean
+      get() = (machines != null || problem != null || noNodeAccess) && aloneShown?.all { it.told } != false && talosTold
+
+    /**
+     * The pages of the machines the list offers at rest beside it, the one that most needs a look
+     * first: from the Talos API alone while the list shows it, else from the Nodes once
+     * [talosTold]; none before.
+     */
+    fun restRows(): List<MachineKey> {
+      aloneShown?.let { alone -> return TalosAlone.worstFirst(alone).map { MachineKey(it.machine.address, it.name) } }
+      if (!talosTold) return emptyList()
+      return machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> talos && it.runsTalos }, it.name) }.orEmpty()
     }
   }
 }
