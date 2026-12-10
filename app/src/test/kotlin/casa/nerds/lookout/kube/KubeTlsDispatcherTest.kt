@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -24,9 +25,11 @@ class KubeTlsDispatcherTest {
 
   @Test
   fun callsHungOnOneClusterDoNotHoldAnotherOnTheSameHost() = runBlocking {
-    val hung = "https://127.0.0.1:6443"
+    val silent = "https://127.0.0.1:6443"
     val answers = "https://127.0.0.1:7443"
-    val entered = CountDownLatch(HUNG)
+    // As many as OkHttp lets run at once to one host name.
+    val hung = Dispatcher().maxRequestsPerHost
+    val entered = CountDownLatch(hung)
     val release = CountDownLatch(1)
     // Answers in place of the network: the first API server holds every call, the other answers at once.
     val base =
@@ -40,19 +43,14 @@ class KubeTlsDispatcherTest {
           Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body("{}".toResponseBody()).build()
         }
         .build()
-    val a = KubeClient(hung, KubeTls.client(context(hung), base))
+    val a = KubeClient(silent, KubeTls.client(context(silent), base))
     val b = KubeClient(answers, KubeTls.client(context(answers), base))
     try {
-      // As many as OkHttp lets run at once to one host name.
-      repeat(HUNG) { async(Dispatchers.IO) { runCatching { a.raw("/api/v1/pods") } } }
+      repeat(hung) { async(Dispatchers.IO) { runCatching { a.raw("/api/v1/pods") } } }
       assertTrue(withContext(Dispatchers.IO) { entered.await(10, TimeUnit.SECONDS) })
       assertEquals(JsonObject(emptyMap()), withTimeout(10_000) { b.raw("/api/v1/nodes") })
     } finally {
       release.countDown()
     }
-  }
-
-  private companion object {
-    const val HUNG = 5
   }
 }
