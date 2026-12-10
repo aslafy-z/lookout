@@ -206,8 +206,12 @@ fun LookoutApp() {
   val locked by app.lock.locked.collectAsStateWithLifecycle()
   val onboarding by app.onboarding.showing.collectAsStateWithLifecycle()
 
+  // The cluster of a view reopened after an update, until it is checked against the stored ones.
+  var reopenedOf by rememberSaveable { mutableStateOf(restored?.cluster) }
   // A link opens its page over the tab it belongs to, so Back from it stays in the app.
   val follow: (LinkRoute) -> Unit = { route ->
+    // The link's pages are of the cluster in use: the check of a reopened view leaves them.
+    reopenedOf = null
     clusterSheet = false
     panes.dockExpanded = false
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
@@ -246,7 +250,6 @@ fun LookoutApp() {
     lastCluster = inUse
   }
   // A view reopened after an update is of the cluster it was left on: when that one is gone, the tabs.
-  var reopenedOf by rememberSaveable { mutableStateOf(restored?.cluster) }
   LaunchedEffect(reopenedOf) {
     val cluster = reopenedOf ?: return@LaunchedEffect
     app.clusters.awaitLoaded()
