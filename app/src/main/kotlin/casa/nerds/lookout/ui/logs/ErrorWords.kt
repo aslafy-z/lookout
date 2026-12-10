@@ -32,7 +32,8 @@ internal object ErrorWords {
    * `exception`, `traceback`, `alert`). Never false where [REGEX] matches.
    */
   fun mayMatch(text: String): Boolean {
-    if (text.length > 1 && (text[0] == 'E' || text[0] == 'F') && text[1] in '0'..'9') return true
+    // Any decimal digit: `\d` of Android's regex (ICU) is not ASCII only.
+    if (text.length > 1 && (text[0] == 'E' || text[0] == 'F') && Character.isDigit(text.codePointAt(1))) return true
     val last = text.length - 3
     var i = 0
     while (i <= last) {

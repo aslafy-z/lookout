@@ -14,7 +14,7 @@ class ErrorWordsTest {
       "DPANIC", "CRIT", "CRITICAL", "crit", "critical", "EMERG", "EMERGENCY", "emerg", "SEVERE", "severe", "exception", "NullPointerException", "Traceback",
       "traceback", "[crit]", "[alert]", "[emerg]", "[ssl:emerg]", "[ERR]", "[ERRO]", "[warn]", "alert", "E1210 08:14:02.118123       1 ", "F1210 08:14:02.1 7 ",
       "I1210 08:14:02.118123       1 ", "E12", "level=error", "zap.ERROR", "app.CRITICAL", "_error_", "error_count", "errorless", "ünïcödé", "ERRØR", " ", "\t", ":",
-      "[", "]", ".", "x", "0", "kern: info:", "eth0: renamed from tmp0cf29",
+      "[", "]", ".", "x", "0", "kern: info:", "eth0: renamed from tmp0cf29", "E\u0661\u0662\u0661\u0660 ",
     )
 
   @Test
@@ -23,6 +23,12 @@ class ErrorWordsTest {
     val made = List(20_000) { List(random.nextInt(1, 7)) { pieces[random.nextInt(pieces.size)] }.joinToString(if (random.nextBoolean()) " " else "") }
     val lines = made + pieces + KernelCorpus.lines()
     for (text in lines) assertEquals(text, ErrorWords.REGEX.containsMatchIn(text), ErrorWords.matches(text))
+  }
+
+  @Test
+  fun aKlogHeaderWithOtherDigitsStillReachesTheRegex() {
+    // Android's regex (ICU) reads `\d` as any decimal digit, the JVM's as ASCII only: the pass lets both through.
+    assertTrue(ErrorWords.mayMatch("E\u0661\u0662\u0661\u0660 08:14:02.1 1 x"))
   }
 
   @Test
