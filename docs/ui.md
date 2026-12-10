@@ -1259,8 +1259,27 @@ is drawn, with the lines around it, is worked out off the main thread,
   over the lines with its source (`08:14 jclkh/app`), so the minute and who
   wrote the top line are always on screen. Where a row holds 72 characters
   (`FULL_TIME_FROM`: about 560 dp at font 1.0, a tablet's pane, a wide
-  dock, a phone on its side) every line shows its full time and there is
-  no rule. Markers take the same column.
+  dock, a phone on its side) every line shows its full time, `08:14:44`,
+  and there is no minute rule: a rule names the day over the first line of
+  each day ("yesterday", "Tue", "3 Dec", in the words of the app's other
+  times), and over the first line of the log when it is not today, so a
+  log that spans days keeps an 8-character column. While older lines are
+  above the top one, the pinned rule names the top line's day and source
+  when that day is not today. A line's day is that of its instant on the
+  device's clock; a line without one (a Talos service's clock) has no day
+  rule. Markers take the same column.
+- **A sparse log shows the full time too.** Where its lines come fewer
+  than 2 to each minute that has any (a kernel log, a quiet service), a
+  rule would sit over nearly every line and spend two rows on each: every
+  line shows its full time, `08:14:44`, under day rules only, as on a wide
+  row. The
+  log switches whole, so the messages stay lined up, and back to seconds
+  and rules from 3 lines a minute, so a log between the two keeps its way
+  as lines come and as it scrolls (`SparseTime`, `ui/logs/SparseTime.kt`).
+  The lines read are a screen of them, 30: the newest at the newest line,
+  else from the top line in view, once the list rests; a switch keeps that
+  top line where it was. Each log and each set of filters is decided anew,
+  from its newest lines. A Kubernetes log and a Talos one alike.
 - **Wrapped rows line up under the message**, the time column a clean edge
   down the log.
 - **The source is a bar and a name.** With several sources, a 4 dp bar in
