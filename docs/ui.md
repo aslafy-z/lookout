@@ -915,7 +915,9 @@ editor names them for the person to set.
   in its card, where a note would draw a box in a card, and so does the
   facet panel of Events; a find in a text keeps its "No match" in its
   field. A group of a list that is empty (a machine with none of a Talos
-  type) says it in one line under its header, as a row does.
+  type) says it in one line under its header, as a row does. The edge of a
+  log read back that holds nothing older takes the same note, over its
+  oldest line ("A log's lines").
 - **Failed**: a page that has nothing to show (one that reads through
   `LoadContent`, an object's or a machine's page, Events, Machines, Now) tells
   its failed read as an expanded notice where its content would be, and
@@ -1161,13 +1163,14 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Live**: "Live · last line 3 s ago", the age counting from the last line
   a stream sent. A log opened on lines read before its streams, which have
   sent none since, says "Live · waiting for new lines".
-- **Paused**: "Paused · 42 new lines"; a tap follows again. Only a person
-  pauses a log: Pause, or a scroll away from the newest line. A stream that
-  breaks, a reconnect or new lines never do. Paused, the streams stay open and
-  their lines wait, shown when the log is followed again. A log paused by a
-  scroll follows again once a scroll comes back to rest on the newest line (on
-  a log the filters leave too short to scroll, any drag); one paused with
-  Pause waits for Follow.
+- **Paused**: "Paused"; a tap follows again. Follow in the bar counts the
+  lines that wait ("The log's bar"). Only a person pauses a log: Pause, a
+  scroll away from the newest line, or a jump to the oldest one ("A log's
+  lines"). A stream that breaks, a reconnect or new lines never do. Paused,
+  the streams stay open and their lines wait, shown when the log is followed
+  again. A log paused by a scroll or a jump follows again once a scroll comes
+  back to rest on the newest line (on a log the filters leave too short to
+  scroll, any drag); one paused with Pause waits for Follow.
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
@@ -1328,6 +1331,36 @@ is drawn, with the lines around it, is worked out off the main thread,
   reader unfolded stay open.
 - **A screen reader hears a line whole**: its full time, its pod and
   container, its level and what it shows.
+- **The top is where the source starts.** "Oldest line", last in the Log
+  options menu, goes to the top of the lines from anywhere. A followed log
+  pauses as a scroll pauses it; one paused with Pause stays so. The lines
+  before the oldest one shown are read (`readBack`, `ui/logs/ReadBack.kt`):
+  of a pod's log or a previous run, the newest lines the kubelet gives of each
+  stream, as many as asked, less the ones already shown or waiting; of a
+  Talos service, its newest lines likewise; of the kernel, its whole buffer
+  again; of a history, the store's pages before it. "Reading older lines…"
+  shows at the top edge meanwhile, the list stays at the top as they come,
+  and lands on the first line; a screen reader hears both (a polite live
+  region). A note over it then says that nothing is older (`EmptyNote`, the
+  gray card of a fact that asks nothing, as #175 made the empty answers): "No older lines from the node." (the kubelet gives
+  the run's current file: from its start, or from where the node rotated
+  it), "No older lines from the machine.", "No older messages in the
+  kernel's buffer.", "No older lines in the last 1 h." for a history. A
+  scroll near the oldest line of a paused log, or of a previous run, reads
+  1,000 more the same way. A source that does not answer is left out of a
+  read back; when none gave a line, the row says "Older lines not read"
+  with Retry. Lines that waited past the 2,000 kept while paused, and blank
+  lines a Talos service wrote, are asked for besides, so the lines shown are
+  found and no start is claimed early; past 5,000 dropped, the lines shown
+  are out of reach and the row says the limit. A source that keeps writing
+  faster than it is read ends the read back where it is.
+- **A log read back holds 5,000 lines**, as a history does. The read stops
+  there, keeps the newest 5,000 without a gap, and says "Limit reached:
+  5,000 lines read." Several streams share it: each is asked for its share
+  of what is left, and one that starts early gives the rest of its share to
+  the others. Older lines are read only while the log is paused: following
+  it again keeps its newest 2,000 (`LogOpening.MAX_LINES`), as before the
+  read.
 
 Rules this breaks, and why: a log line is a row of 20 dp, not the 24 dp it
 was and under the 48 dp of a tap target, as its rows are read far more
@@ -1421,8 +1454,9 @@ corners of a control:
 | Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
 | Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 lines" with its state |
 | Clock | `ClockButton` (`ic_history`): live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices, read out as "Run shown" with the run ("Live, previous run available"). A dot in the accent when a container ran before. At a font scale of 1.5 and more, in a pane under 392 dp (a small phone) or on the one row of a wide dock, its choices lead the menu, which takes the dot and the state, so the filter keeps its room |
-| Pause, Follow | `BarButton` | Acts on the log |
-| Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured) | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu |
+| Pause, Follow | `BarButton` for Pause; once paused, `FollowButton`: the square's arrow, then the count of the lines that wait in figures of one width ("↓ 42", "↓ 999+" past it, as the errors chip), as wide as its count, 48 dp high at any font scale | Acts on the log. Read out as "Follow, 42 new lines" with the whole count ("2,000+" once as many wait as a log keeps). The count shows here only, by the thumb and in sight wherever the lines are scrolled; the last row says "Paused" |
+| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; the clock stays the loud way back to live. Always there, so the bar does not move as the lines scroll |
+| Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured), then Oldest line | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu. Oldest line ends it, by its anchor when the bar is at the foot (a phone, a pane) |
 
 - **A chip names what it picks or narrows in words** (`BarChip`: pods,
   containers, errors, whose glyph is its name): outlined while it narrows
@@ -1431,14 +1465,14 @@ corners of a control:
   ends with a chevron and is read out as a drop-down, the others as
   filters; a container chip says "Shown", "Shown alone" or "Hidden", as
   none filled means all of them show. **A square is an icon for a tool** (`BarButton`: the run read,
-  Pause, the options): the tonal square of the action bar's menu, its name
+  Pause, Newest line, the options): the tonal square of the action bar's menu, its name
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
   dp in a square, as in the action bar's menu. The clock (`ic_history`) is
   drawn as the stale notice's clock turned back: no stale notice shows on a
   log, and the two are kept apart so either can change alone.
 - **One loud control.** A square button fills with the accent while the
-  log is not live, as the way back: Follow once paused, the clock on a
+  log is not live, as the way back: Follow once paused (grown by its count), the clock on a
   previous run or a history (the menu, when the clock is in it); not on
   the history of a pod that is gone, which has no live to go back to. The
   rest of the bar is quiet, so at rest it shows no hue but the tonal
@@ -1457,7 +1491,12 @@ where Icons asks 20 dp in a button, as the action bar's menu has it; the
 pane's title row holds the selector and the dock's header row the tools
 and Pause, where "The header" holds no action: the selector says what the
 page reads, beside its name, where a pane has the room, and the dock's
-header is its one row of controls.
+header is its one row of controls. Follow with its count is a button with
+words, not a square: a count in a badge on the square would be cut at a
+large font and has no name of its own. Oldest line is a menu item, two
+taps, so Pause keeps its one tap in the bar. Newest line is a square that
+is dimmed rather than hidden at the newest line ("Nothing to pick, nothing
+shown"), so the filter keeps its width while the lines scroll.
 
 ### Tabs
 

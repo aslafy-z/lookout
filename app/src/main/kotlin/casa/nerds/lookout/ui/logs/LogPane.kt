@@ -81,6 +81,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -127,11 +130,13 @@ import casa.nerds.lookout.text.txt
 class LogSources(val label: (LogLine) -> String?, val color: @Composable (LogLine) -> Color, val pods: Boolean = true, val containers: Boolean = false, val sidecar: (LogLine) -> Boolean = { false })
 
 /**
- * What is past the oldest line of a log read a page at a time: [more] asks for the next page
+ * What is past the oldest line of a log read back a page at a time: [more] asks for the next page
  * and is null when there is none to ask for, [note] says why or that it is being read. A page
- * that could not be read is [failed], and [retry] asks for it again.
+ * that could not be read is [failed], and [retry] asks for it again. [toStart] reads back to the
+ * start of what the source gives, or as many lines as the log holds, for a jump to the oldest line,
+ * and says whether lines are read for it.
  */
-class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?, val failed: ReadFailure? = null, val retry: (() -> Unit)? = null)
+class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?, val failed: ReadFailure? = null, val retry: (() -> Unit)? = null, val toStart: (() -> Boolean)? = null)
 
 /** The failure of a page of older lines, told at the log's older edge: with no line to keep, the log's room tells it. */
 internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean): ReadFailure? = error.takeIf { older == Older.FAILED && hasLines }
@@ -155,7 +160,11 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * line calls [onPause], and their scroll back to it then calls [onFollow] (not after Pause). A
  * tap on the newest marker of a container's restart opens its previous run ([onRestart]);
  * [restartLinks] are those markers when lines wait out of view (a paused log), else they are
- * found among the lines.
+ * found among the lines. Paused, Follow counts the [held] lines that wait. "Oldest line", at the
+ * end of the menu, goes to the top of the lines, pausing a followed log as a scroll does, and
+ * stays there while [older] reads back to the start of the source ([LogOlder.toStart]); a log
+ * that is not followed (a previous run, a history) has a square to its newest line while the
+ * reader is away from it.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -186,6 +195,7 @@ fun LogPane(
   onRestart: ((pod: String?, container: String?) -> Unit)? = null,
   restartLinks: Set<Long>? = null,
   head: (@Composable () -> Unit)? = null,
+  held: Int = 0,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // The filter has the focus.
@@ -254,10 +264,29 @@ fun LogPane(
   }
   // Why the log is paused: a pause by scrolling ends when the reader scrolls back, one asked with Pause waits for Follow.
   var cause by rememberSaveable { mutableStateOf<PauseCause?>(null) }
+  // After a jump to the oldest line the list stays at its top until the older lines read for it are in, the reader drags or the log follows again.
+  var atOldest by remember { mutableStateOf(false) }
+  // Whether the jump waits for a read back, and whether that read has started (shown as loading).
+  var awaitRead by remember { mutableStateOf(false) }
+  var readSeen by remember { mutableStateOf(false) }
   LaunchedEffect(follow) {
     cause = pauseCause(cause, follow)
+    if (follow) atOldest = false
     if (follow && shown.isNotEmpty()) list.scrollToItem(0)
   }
+  LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) atOldest = false } }
+  // Laid out from the bottom: the last item is the row over the oldest line, else that line.
+  val items = shown.size + (if (tail != null) 1 else 0) + (if (older != null) 1 else 0)
+  val olderLoading = older?.loading == true
+  LaunchedEffect(atOldest, items, olderLoading, pending, older?.note, older?.failed) {
+    if (!atOldest) return@LaunchedEffect
+    if (olderLoading) readSeen = true
+    if (shown.isNotEmpty()) list.scrollToItem(items - 1)
+    // Done once the read was seen on its way and is over, or the top says why nothing more comes (a read over within a frame).
+    val told = older?.note != null || older?.failed != null
+    if (!awaitRead || (readSeen || told) && !olderLoading && !pending) atOldest = false
+  }
+  val away by remember { derivedStateOf { list.canScrollBackward } }
   // Only the reader's own scroll away from the newest line pauses a followed log: never new lines, a stream or a reconnect.
   // Their scroll back to it, once it rests (the fling after a drag too), follows it again and shows the lines that waited.
   val pause by rememberUpdatedState(onPause)
@@ -352,7 +381,15 @@ fun LogPane(
   val following = onFollow != null && followEnabled
   // A wide dock shares its one row with the name and the selector: its tools are as short of room as a small phone's.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
-  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow)
+  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow, lines = shown.isNotEmpty())
+  // The top of the lines: a followed log pauses as a scroll pauses it, and the source is read back to its start.
+  val toOldest = {
+    cause = pauseOnJump(follow && following, cause)
+    if (follow && following) pause?.invoke()
+    readSeen = false
+    awaitRead = older?.toStart?.invoke() == true
+    atOldest = true
+  }
   // With room, the errors chip says what it counts.
   val long = maxWidth >= LONG_ERRORS_FROM
   val field =
@@ -372,14 +409,24 @@ fun LogPane(
         structured = if (structured) !raw else null,
         onStructured = { raw = !raw },
         time = time.takeIf { tools.clockInMenu },
+        oldest = toOldest,
       )
     }
   val pauseButton =
     @Composable {
-      if (tools.pause && onFollow != null) BarButton(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), stringResource(if (follow) R.string.logs_pause else R.string.logs_follow), {
-        if (follow) cause = PauseCause.ASKED
-        onFollow()
-      }, on = !follow)
+      if (tools.pause && onFollow != null) {
+        if (follow) {
+          BarButton(painterResource(R.drawable.ic_pause), stringResource(R.string.logs_pause), {
+            cause = PauseCause.ASKED
+            onFollow()
+          })
+        } else FollowButton(held, onFollow)
+      }
+      // Not followed: the way to the newest line, quiet, as the clock is the way back to live.
+      if (tools.newest) BarButton(painterResource(R.drawable.ic_follow), stringResource(R.string.logs_newest), {
+        atOldest = false
+        scope.launch { list.scrollToItem(0) }
+      }, enabled = away)
     }
   // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
@@ -470,10 +517,11 @@ fun LogPane(
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
-                  Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                  // A polite live region: a screen reader hears that older lines are read, then that none are older.
+                  Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     // Older lines come in at this edge: the spinner is where they will show.
                     if (older.loading) Reading(stringResource(R.string.logs_older_reading))
-                    older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                    older.note?.let { NotSelectable { EmptyNote(it) } }
                     older.failed?.let { NotSelectable { OlderFailed(it, fixes, older.retry) } }
                   }
                 }

@@ -708,10 +708,6 @@
     <string name="tail_live_ago">Live · last line %1$s ago</string>
     <string name="tail_live_waiting">Live · waiting for new lines</string>
     <string name="tail_paused">Paused</string>
-    <plurals name="tail_paused_new">
-        <item quantity="one">Paused · %1$d new line</item>
-        <item quantity="other">Paused · %1$d new lines</item>
-    </plurals>
     <string name="tail_reconnecting">Stream ended at %1$s · reconnecting…</string>
     <string name="tail_reconnected">Reconnected</string>
     <plurals name="tail_reconnected_away">
@@ -776,8 +772,8 @@
     <string name="logs_history_reading">Asking %1$s for the last %2$s…</string>
     <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
-        <item quantity="one">Limit reached: %1$d line read.</item>
-        <item quantity="other">Limit reached: %1$d lines read.</item>
+        <item quantity="one">Limit reached: %1$,d line read.</item>
+        <item quantity="other">Limit reached: %1$,d lines read.</item>
     </plurals>
     <string name="object_gone">Gone</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
@@ -786,6 +782,18 @@
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>
     <string name="logs_gone_workload">No pod of it runs now: these are the lines %1$s kept.</string>
     <string name="logs_pause">Pause</string>
+    <string name="logs_oldest">Oldest line</string>
+    <string name="logs_newest">Newest line</string>
+    <string name="logs_waiting">%1$,d</string>
+    <string name="logs_waiting_many">%1$,d+</string>
+    <plurals name="logs_follow_waiting">
+        <item quantity="one">Follow, %1$s new line</item>
+        <item quantity="other">Follow, %1$s new lines</item>
+    </plurals>
+    <string name="logs_top_node">No older lines from the node.</string>
+    <string name="logs_top_nodes">No older lines from the nodes.</string>
+    <string name="logs_top_machine">No older lines from the machine.</string>
+    <string name="logs_top_kernel">No older messages in the kernel\'s buffer.</string>
     <string name="logs_filter_short">Filter</string>
     <string name="logs_copy">Copy the lines shown</string>
     <string name="logs_time">Run shown</string>

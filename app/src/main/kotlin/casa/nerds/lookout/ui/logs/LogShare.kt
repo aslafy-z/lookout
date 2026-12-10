@@ -48,10 +48,11 @@ import kotlinx.coroutines.withContext
  * and its button carries the clock's dot. Share and Save write the file to the cache first, so
  * the lines are the ones shown at the tap and survive the trip to the picker; it is deleted once
  * the share sheet or the picker returns. [lines] is asked at the tap. [onResult] gets what to
- * say: a confirmation, or a failure with true.
+ * say: a confirmation, or a failure with true. "Oldest line" ([oldest]) ends it, by its anchor,
+ * where the thumb is.
  */
 @Composable
-fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, onResult: (String, Boolean) -> Unit, structured: Boolean? = null, onStructured: () -> Unit = {}, time: LogTime? = null) {
+fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, onResult: (String, Boolean) -> Unit, structured: Boolean? = null, onStructured: () -> Unit = {}, time: LogTime? = null, oldest: (() -> Unit)? = null) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val colors by app.logSettings.colors.collectAsStateWithLifecycle()
@@ -164,6 +165,16 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, o
           modifier = Modifier.semantics {
             role = Role.Switch
             toggleableState = ToggleableState(on)
+          },
+        )
+      }
+      oldest?.let { go ->
+        HorizontalDivider()
+        DropdownMenuItem(
+          text = { Text(stringResource(R.string.logs_oldest)) },
+          onClick = {
+            open = false
+            go()
           },
         )
       }

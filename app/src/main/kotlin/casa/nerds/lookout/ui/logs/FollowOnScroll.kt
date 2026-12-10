@@ -16,3 +16,9 @@ internal fun followsOnSettle(follow: Boolean, cause: PauseCause?, following: Boo
 
 /** The cause of a pause holds while the log is paused; a followed log has none. */
 internal fun pauseCause(cause: PauseCause?, follow: Boolean): PauseCause? = cause.takeUnless { follow }
+
+/**
+ * The cause of the pause a jump to the oldest line leaves: a followed log pauses as a scroll
+ * pauses it, so a scroll back to the newest line follows it again; a pause already there stays.
+ */
+internal fun pauseOnJump(follow: Boolean, cause: PauseCause?): PauseCause? = if (follow) PauseCause.SCROLLED else cause

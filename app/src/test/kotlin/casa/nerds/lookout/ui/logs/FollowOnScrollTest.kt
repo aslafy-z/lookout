@@ -45,4 +45,15 @@ class FollowOnScrollTest {
     assertNull(pauseCause(PauseCause.SCROLLED, follow = true))
     assertNull(pauseCause(PauseCause.ASKED, follow = true))
   }
+
+  @Test
+  fun aJumpToTheOldestLinePausesAFollowedLogAsAScrollDoes() {
+    // So a scroll back to the newest line follows it again.
+    assertEquals(PauseCause.SCROLLED, pauseOnJump(follow = true, cause = null))
+    assertTrue(followsOnSettle(follow = false, cause = pauseOnJump(follow = true, cause = null), following = true, awayFromNewest = false))
+    // Paused with Pause: it stays so until Follow.
+    assertEquals(PauseCause.ASKED, pauseOnJump(follow = false, cause = PauseCause.ASKED))
+    // A previous run or a history: nothing paused.
+    assertNull(pauseOnJump(follow = false, cause = null))
+  }
 }

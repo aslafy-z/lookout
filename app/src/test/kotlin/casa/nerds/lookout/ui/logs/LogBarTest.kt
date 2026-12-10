@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.logs
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,5 +73,30 @@ class LogBarTest {
   fun pauseShowsOnlyOnALogThatFollows() {
     assertTrue(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f).pause)
     assertFalse(logTools(store = false, previous = false, live = true, follows = false, fontScale = 1f).pause)
+  }
+
+  @Test
+  fun aLogThatIsNotFollowedHasTheWayToItsNewestLine() {
+    // A live pod's log or a Talos log: Pause, then Follow; no other square.
+    assertFalse(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f, lines = true).newest)
+    // A previous run, a history, a file: the square, there while it has lines so the bar does not move as they scroll.
+    val previous = logTools(store = false, previous = true, live = false, follows = false, fontScale = 1f, lines = true)
+    assertTrue(previous.newest)
+    assertFalse(previous.pause)
+    assertTrue(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = true).newest)
+    assertFalse(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = false).newest)
+  }
+
+  @Test
+  fun followCountsTheLinesThatWait() {
+    assertNull(waitCount(0))
+    assertEquals(WaitCount(42, more = false), waitCount(42))
+    // Waiting lines are kept as a log's are: past them the oldest go, and the count says so.
+    assertEquals(WaitCount(LogOpening.MAX_LINES, more = true), waitCount(LogOpening.MAX_LINES))
+    assertEquals(WaitCount(LogOpening.MAX_LINES, more = true), waitCount(LogOpening.MAX_LINES + 5))
+    // The button draws 999+ at most, as the errors chip, and a screen reader hears the count.
+    assertEquals(999, waitCount(1_500)!!.shown)
+    assertTrue(waitCount(1_500)!!.shownMore)
+    assertFalse(waitCount(999)!!.shownMore)
   }
 }

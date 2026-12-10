@@ -372,14 +372,20 @@ class TalosClient(private val grpc: Grpc) {
     split(grpc.serverStream("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(false).setTail(false).build().toByteArray(), headersFor(node)))
 
   /** The service's last [tail] lines as they are now, in one call that ends. */
-  suspend fun serviceLogs(node: String?, id: String, tail: Int): List<String> =
-    split(grpc.serverStream("machine.MachineService/Logs", logsRequest(id, follow = false, tail), headersFor(node)))
+  suspend fun serviceLogs(node: String?, id: String, tail: Int): List<String> = serviceTail(node, id, tail).lines
+
+  /** The service's last [tail] lines, and how many the machine sent, blank ones included: fewer than [tail] when it keeps no more. */
+  suspend fun serviceTail(node: String?, id: String, tail: Int): TalosLines =
+    splitCounted(grpc.serverStream("machine.MachineService/Logs", logsRequest(id, follow = false, tail), headersFor(node)))
 
   /** Data messages read whole, split into lines; a line cut across two messages is joined. */
-  private fun split(messages: List<ByteArray>): List<String> {
+  private fun split(messages: List<ByteArray>): List<String> = splitCounted(messages).lines
+
+  private fun splitCounted(messages: List<ByteArray>): TalosLines {
     val text = StringBuilder()
     for (m in messages) text.append(dev.talos.api.common.Common.Data.parseFrom(m).bytes.toStringUtf8())
-    return text.split('\n').filter { it.isNotBlank() }
+    val all = text.split('\n').let { if (it.lastOrNull()?.isEmpty() == true) it.dropLast(1) else it }
+    return TalosLines(all.filter { it.isNotBlank() }, all.size)
   }
 
   // System services log in the "system" namespace, as talosctl logs reads them.
@@ -509,3 +515,6 @@ class TalosClient(private val grpc: Grpc) {
     }
   }
 }
+
+/** The [lines] of a log a machine sent, blank ones left out, and how many it [sent] with them. */
+class TalosLines(val lines: List<String>, val sent: Int)

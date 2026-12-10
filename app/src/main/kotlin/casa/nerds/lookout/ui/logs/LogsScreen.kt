@@ -69,7 +69,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       value = Instant.now()
     }
   }
-  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
 
   val place = logPlace()
   val docked = place == LogPlace.DOCK
@@ -195,21 +195,27 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
           state.pods.size > 1 -> pluralStringResource(R.plurals.logs_connecting_pods, state.pods.size, state.pods.size)
           else -> stringResource(R.string.logs_connecting, state.pods.singleOrNull() ?: key.name)
         },
+      held = state.held.size,
+      // Read back a page at a time as the reader nears the oldest line, a live log only while paused: followed, it keeps its newest lines.
       older =
-        if (!state.history) null
-        else
-          LogOlder(
-            loading = state.older == Older.LOADING,
-            note =
-              when (state.older) {
-                Older.START -> stringResource(R.string.logs_history_start, window)
-                Older.CAP -> pluralStringResource(R.plurals.logs_history_cap, state.lines.size, state.lines.size)
-                else -> null
-              },
-            more = if (state.older == Older.MORE || state.older == Older.LOADING) viewModel::loadOlder else null,
-            failed = olderFailure(state.error, state.older, state.lines.isNotEmpty()),
-            retry = viewModel::retryOlder,
-          ),
+        LogOlder(
+          loading = state.older == Older.LOADING,
+          note =
+            when (state.older) {
+              Older.START ->
+                when {
+                  state.history -> stringResource(R.string.logs_history_start, window)
+                  state.pods.size > 1 && state.onlyPod == null -> stringResource(R.string.logs_top_nodes)
+                  else -> stringResource(R.string.logs_top_node)
+                }
+              Older.CAP -> pluralStringResource(R.plurals.logs_history_cap, state.lines.size, state.lines.size)
+              else -> null
+            },
+          more = if ((state.older == Older.MORE || state.older == Older.LOADING) && !state.follow) viewModel::loadOlder else null,
+          failed = olderFailure(state.error, state.older, state.lines.isNotEmpty()),
+          retry = viewModel::retryOlder,
+          toStart = viewModel::toOldest,
+        ),
       head =
         if (!docked) null
         else {

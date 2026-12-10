@@ -49,6 +49,16 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
+import casa.nerds.lookout.ui.logs.LogOlder
+import casa.nerds.lookout.ui.logs.Older
+import casa.nerds.lookout.ui.logs.OlderSource
+import casa.nerds.lookout.ui.logs.ReadBack
+import casa.nerds.lookout.ui.logs.SourceRead
+import casa.nerds.lookout.ui.logs.readBack
+import casa.nerds.lookout.ui.logs.kept
+import casa.nerds.lookout.data.ReadFailure
+import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,7 +68,35 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class TalosLogState(val lines: List<LogLine> = emptyList(), val held: List<LogLine> = emptyList(), val loading: Boolean = true, val follow: Boolean = true, val filter: String = "")
+/**
+ * A Talos log as shown: its [lines], the [held] ones that came while paused, and what is past its
+ * oldest line ([older]: [Older.START] once the machine gives nothing older, [failure] when a read
+ * back failed).
+ */
+data class TalosLogState(
+  val lines: List<LogLine> = emptyList(),
+  val held: List<LogLine> = emptyList(),
+  val loading: Boolean = true,
+  val follow: Boolean = true,
+  val filter: String = "",
+  val older: Older = Older.MORE,
+  val failure: ReadFailure? = null,
+  /** Lines that waited and were dropped past [held]'s cap: a read back asks for them too, to find the lines shown. */
+  val dropped: Int = 0,
+)
+
+/** Followed again: the lines that waited show after the others, at most [max], the newest; a read back past it goes. */
+internal fun TalosLogState.followed(max: Int): TalosLogState {
+  val all = lines + held
+  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), older = older.kept(all.size > max), failure = null, dropped = 0)
+}
+
+/** A batch of new lines: in place while followed, else waiting. */
+internal fun TalosLogState.received(batch: List<LogLine>, max: Int): TalosLogState {
+  if (!follow) return copy(held = (held + batch).takeLast(max), loading = false, dropped = dropped + maxOf(0, held.size + batch.size - max))
+  val all = lines + batch
+  return copy(lines = all.takeLast(max), loading = false, older = if (all.size > max) older.kept(cut = true) else older)
+}
 
 /**
  * A Talos service's log, or the kernel's, read through the Talos API: a stream of its new lines,
@@ -94,6 +132,25 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val arrival: StateFlow<Arrival?> = arrivals.current
   private var foreground = true
 
+  /** Whether the log's first lines are shown: the reads after them (a reconnect's) say nothing of the start of the log. */
+  @Volatile private var opened = false
+
+  /** Whether the last read of the recent lines held all the machine keeps: the kernel's buffer, or fewer lines of a service than asked. */
+  @Volatile private var readWhole = false
+
+  /** A read back on its way, and how many lines it asked for: a retry asks for them again. */
+  private var olderJob: Job? = null
+  private var olderWant = ReadBack.PAGE
+
+  /** The log read back: a service's newest lines, as many as asked; the kernel's whole buffer, whatever is asked. */
+  private val older =
+    OlderSource(SOURCE, mine = { it.marker == null }, drifting = key.service == null, whole = key.service == null) { count ->
+      val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
+      withContext(Dispatchers.Default) {
+        if (key.service == null) SourceRead(c.dmesg(key.node).map(parse)) else c.serviceTail(key.node, key.service, count).let { SourceRead(it.lines.map(parse), it.sent) }
+      }
+    }
+
   init {
     tail.start(listOf(SOURCE))
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
@@ -110,8 +167,49 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       _state.update { it.copy(follow = false) }
       return
     }
-    _state.update { it.copy(follow = true, lines = (it.lines + it.held).takeLast(MAX_LINES), held = emptyList()) }
+    // Following again keeps the newest lines: a read back on its way, or asked for, is left.
+    olderJob?.cancel()
+    _state.update { it.followed(MAX_LINES) }
     tail.reopen(all = false)
+  }
+
+  /** [ReadBack.PAGE] lines before the oldest one shown, as the reader nears it, while the log is paused. */
+  fun loadOlder() {
+    val s = _state.value
+    if (s.older == Older.MORE && !s.follow && s.lines.isNotEmpty()) readOlder(ReadBack.PAGE)
+  }
+
+  /** Asks again for the older lines that could not be read. */
+  fun retryOlder() {
+    if (_state.value.older == Older.FAILED) readOlder(olderWant)
+  }
+
+  /** Toward the oldest line: the log pauses, and is read back to the start of what the machine gives, or until it holds [ReadBack.MAX_LINES]. */
+  fun toOldest(): Boolean {
+    _state.update { if (it.follow) it.copy(follow = false) else it }
+    val s = _state.value
+    if (s.lines.isEmpty() || s.older == Older.START || s.older == Older.CAP) return false
+    readOlder(ReadBack.MAX_LINES)
+    return true
+  }
+
+  /** Reads [want] lines before the oldest one shown ([readBack]) while the log is paused; following again leaves what it read. */
+  private fun readOlder(want: Int) {
+    val s = _state.value
+    olderJob?.cancel()
+    olderWant = want
+    _state.update { it.copy(older = Older.LOADING, failure = null) }
+    olderJob =
+      viewModelScope.launch {
+        try {
+          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, listOf(older), if (s.older == Older.START) setOf(SOURCE) else emptySet(), want, gap = s.dropped) }
+          _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false)) else now.copy(lines = read.lines, older = read.older) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          _state.update { if (it.lines !== s.lines || it.follow) it.copy(older = it.older.kept(cut = false)) else it.copy(older = Older.FAILED, failure = app.failure(e)) }
+        }
+      }
   }
 
   fun reconnect() = tail.reopen(all = false)
@@ -143,14 +241,18 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private suspend fun recent(): List<LogLine> {
     val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
     return withContext(Dispatchers.Default) {
-      val raw = if (key.service == null) c.dmesg(key.node) else c.serviceLogs(key.node, key.service, LogOpening.TAIL)
+      val raw = if (key.service == null) c.dmesg(key.node) else c.serviceTail(key.node, key.service, LogOpening.TAIL).also { readWhole = it.sent < LogOpening.TAIL }.lines
+      if (key.service == null) readWhole = true
       raw.map(parse)
     }
   }
 
   private suspend fun deliver(batch: List<LogLine>): Unit =
     withContext(Dispatchers.Default) {
-      _state.update { if (it.follow) it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) else it.copy(held = (it.held + batch).takeLast(MAX_LINES), loading = false) }
+      // The first lines shown start the log where the read they came from held all the machine keeps.
+      val first = !opened
+      _state.update { s -> (if (first && s.lines.isEmpty() && s.held.isEmpty()) s.copy(older = if (readWhole) Older.START else Older.MORE) else s).received(batch, MAX_LINES) }
+      opened = true
       // The read a stream opens with is the recent lines, not lines arriving.
       val arrived = replay.over()
       arrivals.take(batch, SystemClock.uptimeMillis(), _state.value.follow && arrived)
@@ -181,7 +283,7 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit, navigate: ((NavKey) -> 
       value = Instant.now()
     }
   }
-  val tailStatus = tailStatus(tailStates, paused = !state.follow, held = state.held.size, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
+  val tailStatus = tailStatus(tailStates, paused = !state.follow, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
   // A stream open with nothing to say, over, or failed ends the wait: the empty log and its last row say the rest.
   val settled by vm.settled.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -199,6 +301,22 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit, navigate: ((NavKey) -> 
       follow = state.follow,
       onFollow = vm::toggleFollow,
       onPause = vm::toggleFollow,
+      held = state.held.size,
+      // Read back a page at a time as the reader nears the oldest line, only while paused: followed, the log keeps its newest lines.
+      older =
+        LogOlder(
+          loading = state.older == Older.LOADING,
+          note =
+            when (state.older) {
+              Older.START -> stringResource(if (key.service == null) R.string.logs_top_kernel else R.string.logs_top_machine)
+              Older.CAP -> pluralStringResource(R.plurals.logs_history_cap, state.lines.size, state.lines.size)
+              else -> null
+            },
+          more = if ((state.older == Older.MORE || state.older == Older.LOADING) && !state.follow) vm::loadOlder else null,
+          failed = state.failure.takeIf { state.older == Older.FAILED && state.lines.isNotEmpty() },
+          retry = vm::retryOlder,
+          toStart = vm::toOldest,
+        ),
       arrival = vm.arrival,
       tail = tailStatus?.let { status -> { TailRow(status, onResume = vm::toggleFollow, fixes = tailFixes, talos = true) } },
       modifier = Modifier.weight(1f),
