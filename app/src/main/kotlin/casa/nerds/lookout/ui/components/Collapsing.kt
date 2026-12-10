@@ -43,8 +43,10 @@ class CollapsingHeader {
       override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         // A header with no room to show takes none of a pull.
         if (available.y <= 0 || height == 0) return Offset.Zero
-        val next = (offset + available.y).coerceAtMost(0f)
-        val used = next - offset
+        // A header that shrank while away comes back from its own height.
+        val from = maxOf(offset, -height.toFloat())
+        val next = (from + available.y).coerceAtMost(0f)
+        val used = next - from
         offset = next
         return Offset(0f, used)
       }
