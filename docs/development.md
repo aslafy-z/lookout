@@ -243,8 +243,8 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 `dev/screenshots/shots.py` installs the debug build (or `--apk`, such as a
 pull request's release APK from CI) and, for each theme,
 clears its data, explores the demo from the introduction and walks a fixed
-list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
-restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
+list of screens: `intro`, `now`, `crash-logs`, `workload`, `restart` (the
+sheet of a restart, its dry run answered), `pod`, `object`, `pod-logs`, `argo`, `events`,
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
 `now-quiet`. The last one is Now on a day when nothing needs a person: the
 app started with the `demo_quiet` extra (`--ez demo_quiet true`)

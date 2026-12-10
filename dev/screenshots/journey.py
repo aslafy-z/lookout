@@ -266,7 +266,14 @@ def record(theme, road, pin):
     # The last line of the run: the error Now quoted.
     shots["error"] = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    shots["on_open"], _ = tap("Open", "Rollout failed", "Owned by Argo CD app")
+    # The log of a Now item opens over its workload's page, where Back lands; else Back is on Now, and Open leads there.
+    banner = ("Owned by Argo CD app", "Open Argo CD app")
+    screen = wait(until=lambda s: any(text.startswith(banner) or text == "Open" for text, _ in s))
+    if any(text.startswith(banner) for text, _ in screen):
+        shots["on_open"] = None
+        wait("Rollout failed")
+    else:
+        shots["on_open"], _ = tap("Open", "Rollout failed", "Owned by Argo CD app")
     shots["workload"] = still()
     # The banner of the owner opens it.
     banner = next(bounds for start in ("Open Argo CD app", "Owned by Argo CD app") for text, bounds in texts() if text.startswith(start))
@@ -322,7 +329,8 @@ def film(theme, road, shots):
     now = len(beats)
     log = show("log", GLANCE_MS, caption="Logs: the run that just failed")
     frames.append((lens(log, shots["log"], shots["error"], theme, scale), LENS_MS))
-    show("now", GLANCE_MS, "on_open", beat=now)
+    if shots["on_open"]:
+        show("now", GLANCE_MS, "on_open", beat=now)
     show("workload", READ_MS + 300, "on_app", "Owned by Argo CD: no live edit")
     if road == "rollback":
         show("app", GLANCE_MS + 300, caption=f"The app: Degraded since #{BAD['id']}")
