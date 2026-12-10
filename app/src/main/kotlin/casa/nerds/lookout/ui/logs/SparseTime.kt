@@ -70,6 +70,16 @@ internal fun pinnedDay(line: LogLine, zone: ZoneId, today: LocalDate): LocalDate
 /** Whether [line] shows under a rule of its minute: the first line of it, where lines show their second. */
 internal fun ruled(frame: LineFrame, look: LineLook, line: LogLine): Boolean = !frame.full && look.newMinute && line.time != null && frame.timeChars > 0
 
+/** Whether [line] shows the name of its source: the first line of its run, or under a rule of its minute or its day, which starts one. */
+internal fun namesItsSource(frame: LineFrame, look: LineLook, line: LogLine, today: LocalDate): Boolean = look.runStart || ruled(frame, look, line) || dayRuled(frame, look, today)
+
+/**
+ * The source the pinned rule names over [line], the top line: its [label] while the line does not
+ * show it itself, inside a run scrolled past its first line. Null with one source, or where every
+ * line starts its own run (sources interleaved).
+ */
+internal fun pinnedSource(frame: LineFrame, look: LineLook, line: LogLine, today: LocalDate, label: String?): String? = label?.takeIf { !namesItsSource(frame, look, line, today) }
+
 /**
  * The row read at the top of a list laid out from the bottom: the oldest whose foot is at most
  * [edge] from the bottom (an item's offset), among the rows [counts] by key.
