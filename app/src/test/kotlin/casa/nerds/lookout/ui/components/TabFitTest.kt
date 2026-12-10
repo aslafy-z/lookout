@@ -44,23 +44,22 @@ class TabFitTest {
   private fun under(labels: List<TabFit.Label>, fit: TabFit.Fit, edge: Float) = labels.indices.single { starts(fit)[it] <= edge && edge <= starts(fit)[it] + labels[it].width }
 
   /** With each tab selected in turn: its label is whole in view, and each edge with a label past it cuts a word. */
-  private fun showsItScrolls(labels: List<TabFit.Label>, row: Float, gutter: Boolean = true) {
+  private fun showsItScrolls(labels: List<TabFit.Label>, row: Float) {
     val fit = TabFit.fit(labels, row)
     assertTrue(fit.scrolls)
     val starts = starts(fit)
     for (selected in labels.indices) {
       val at = TabFit.offset(labels, fit, row, selected)
       assertTrue("tab $selected in view", starts[selected] >= at && starts[selected] + labels[selected].width <= at + row)
-      if (starts.first() < at) assertTrue("start cut with tab $selected", cuts(labels, fit, at, atEnd = false))
-      if (starts.last() + labels.last().width > at + row) assertTrue("end cut with tab $selected", cuts(labels, fit, at + row, atEnd = true))
+      // Each edge stands at its end of the row, where the gutter shows, or cuts a word.
+      assertTrue("start with tab $selected", at == 0f || cuts(labels, fit, at, atEnd = false))
+      assertTrue("end with tab $selected", at == fit.max || cuts(labels, fit, at + row, atEnd = true))
     }
     fit.rooms.drop(1).forEach { (before, _) -> assertTrue(before in TabFit.TIGHT..TabFit.WIDEST) }
     assertEquals(TabFit.EDGE, fit.rooms.first().first, 0.01f)
-    if (gutter) {
-      // At rest and at its end the row keeps the gutter.
-      assertEquals(0f, TabFit.offset(labels, fit, row, 0), 0f)
-      assertEquals(fit.max, TabFit.offset(labels, fit, row, labels.lastIndex), 0.01f)
-    }
+    // At rest and at its end the row keeps the gutter.
+    assertEquals(0f, TabFit.offset(labels, fit, row, 0), 0f)
+    assertEquals(fit.max, TabFit.offset(labels, fit, row, labels.lastIndex), 0.01f)
   }
 
   @Test
@@ -134,8 +133,19 @@ class TabFitTest {
   }
 
   @Test
-  fun aNarrowRowScrollsAndCutsAWordAtEachEdgeWithMore() {
-    showsItScrolls(machineWithMetrics, 300f, gutter = false)
+  fun aNarrowRowScrollsAndCutsALabelAtEachEdgeWithMore() {
+    // At 300 dp no room lets every tab cut a word: some places cut a label anywhere, never a gutter.
+    val row = 300f
+    val fit = TabFit.fit(machineWithMetrics, row)
+    assertTrue(fit.scrolls)
+    val starts = starts(fit)
+    for (selected in machineWithMetrics.indices) {
+      val at = TabFit.offset(machineWithMetrics, fit, row, selected)
+      assertTrue(starts[selected] >= at && starts[selected] + machineWithMetrics[selected].width <= at + row)
+      fun inLabel(edge: Float) = machineWithMetrics.indices.any { edge >= starts[it] + TabFit.GLYPH && edge <= starts[it] + machineWithMetrics[it].width - TabFit.GLYPH }
+      assertTrue("start with tab $selected", at == 0f || inLabel(at))
+      assertTrue("end with tab $selected", at == fit.max || inLabel(at + row))
+    }
   }
 
   @Test
