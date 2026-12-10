@@ -98,6 +98,5 @@ internal fun Modifier.slides(reach: LineReach, end: Dp): Modifier = layout { mea
   val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
   val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
   reach.seen((placeable.width + end.roundToPx() - width).toFloat())
-  // Mirrored in a right-to-left layout, where the drag is reversed to match.
-  layout(width, placeable.height) { placeable.placeRelative(-reach.offset.roundToInt(), 0) }
+  layout(width, placeable.height) { placeable.place(-reach.offset.roundToInt(), 0) }
 }

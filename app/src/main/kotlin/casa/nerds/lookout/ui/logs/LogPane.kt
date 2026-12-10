@@ -57,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -162,11 +163,12 @@ fun LogPane(
   // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
   // last result until the next one is there.
   val reader = remember { LogReader() }
-  // The filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
+  // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
   var viewFor by remember { mutableStateOf<Any?>(null) }
+  val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
   val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly) {
     val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly) }
-    viewFor = listOf(filter, raw, errorsOnly)
+    viewFor = listOf(filter, raw, errorsOnly, logNow)
     value = worked
   }
   val structured = view.structured
@@ -192,7 +194,7 @@ fun LogPane(
   val wrap by app.logSettings.wrap.collectAsStateWithLifecycle()
   val reach = remember { LineReach() }
   // Other lines (once the filters' lines are in, another log, its previous run), or another way to lay them out: back to their start, the reach learnt anew.
-  LaunchedEffect(wrap, viewFor, exportName, followEnabled) { reach.reset() }
+  LaunchedEffect(wrap, viewFor) { reach.reset() }
   val sideways = rememberScrollableState { reach.scrollBy(it) }
   val charPx = monoAdvance()
   val list = rememberLazyListState()
@@ -227,8 +229,8 @@ fun LogPane(
   val messagePx = with(LocalDensity.current) { messageWidth(maxWidth, timeWidth.takeIf { it > 0.dp }, tagWidth.takeIf { sources != null }).toPx() }
   // Remembered, so a batch of lines leaves the rows shown as they are.
   val noWrap = remember(wrap, messagePx, charPx) { if (wrap) null else NoWrap(reach, messagePx, charPx, pinsColumns(messagePx, charPx)) }
-  // Another width (a turn, a fold, a pane resized) reaches another way: back to the start of the lines.
-  LaunchedEffect(maxWidth) { reach.reset() }
+  // Another width (a turn, a fold, a pane resized), or columns that start or stop moving, reach another way: back to the start of the lines.
+  LaunchedEffect(maxWidth, noWrap?.pinned) { reach.reset() }
   // In a wide pane or a dock the chips and the filter share one line, and the lines get its height.
   val oneLine = LocalPane.current.large && maxWidth >= ONE_LINE_FROM
   // A wide dock is one row: what it reads, the chips, the filter and its controls.
@@ -311,7 +313,7 @@ fun LogPane(
             LazyColumn(
               state = list,
               // Unwrapped, a sideways drag anywhere on the lines moves every message; a drag up or down still scrolls the log.
-              modifier = Modifier.fillMaxSize().testTag(LOG_LINES).scrollable(sideways, Orientation.Horizontal, enabled = noWrap != null, reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl),
+              modifier = Modifier.fillMaxSize().testTag(LOG_LINES).scrollable(sideways, Orientation.Horizontal, enabled = noWrap != null),
               reverseLayout = true,
               // On a large screen a log shorter than its pane starts at its top, under the filter.
               verticalArrangement = if (LocalPane.current.large) Arrangement.Top else Arrangement.Bottom,
@@ -553,19 +555,23 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
     val moves = { m: Modifier ->
       sliding?.let { s -> m.clipToBounds().drawWithContent { drawContent(); if (s.reach.offset > 0f) drawRect(cut, size = Size(1.dp.toPx(), size.height)) }.slides(s.reach, end = ROW_START) } ?: m
     }
+    // What moves is laid out left to right, as the lines read, so it opens on their start in any locale.
+    val ltr = @Composable { content: @Composable () -> Unit -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content) }
     if (sliding != null && !sliding.pinned) {
       // Too narrow to keep the time and tag in place: they move with the message, as in a terminal.
-      Row(moves(Modifier.weight(1f)), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-        time()
-        tag()
-        message(Modifier, true)
+      ltr {
+        Row(moves(Modifier.weight(1f)), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+          time()
+          tag()
+          message(Modifier, true)
+        }
       }
     } else {
       time()
       tag()
       // Kept in place with the time and the tag, so a line scrolled sideways keeps its level.
       if (sliding != null) level()
-      message(moves(Modifier.weight(1f)), sliding == null)
+      if (sliding != null) ltr { message(moves(Modifier.weight(1f)), false) } else message(Modifier.weight(1f), true)
     }
   }
 }
