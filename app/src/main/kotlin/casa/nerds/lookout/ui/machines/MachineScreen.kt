@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -247,7 +248,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     else -> txt(R.string.machine_no_node)
                   }
                 headline?.let { PageHeadline(it.text(), detail?.health) }
-                detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                // What keeps a machine under way is no failure: its words stay gray under the ring.
+                val problemColor = if (detail?.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                detail?.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = problemColor) }
                 // The Talos version is told here and nowhere else on the page: by the machine itself
                 // when it answers, else as its Node names its image.
                 if (talos || kubeNode?.runsTalos == true) {

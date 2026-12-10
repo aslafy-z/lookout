@@ -151,8 +151,7 @@ private fun ReleaseRow(r: HelmRelease, now: Instant, onClick: () -> Unit) {
   val status = r.latest.status
   val where =
     r.latest.modifiedAt?.let { stringResource(R.string.helm_row_detail_age, r.namespace, r.latest.revision, ago(it, now)) } ?: stringResource(R.string.helm_row_detail, r.namespace, r.latest.revision)
-  val detail = listOfNotNull(status.takeIf { it != Helm.DEPLOYED }, where).joinToString(" · ")
-  CephRow(name = r.name, detail = detail, bad = status == Helm.FAILED, health = helmHealth(status, Helm.stuckSince(r, now) != null), onClick = onClick)
+  CephRow(name = r.name, detail = where, state = status.takeIf { it != Helm.DEPLOYED }, bad = status == Helm.FAILED, health = helmHealth(status, Helm.stuckSince(r, now) != null), onClick = onClick)
 }
 
 /**
@@ -265,7 +264,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       rowList("revision", release.history) { revision ->
         val key = Helm.summaryKey(revision)
         // The line under the headline says how the read of the latest revision goes.
-        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest })
+        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest }, stuck = revision == latest && stuck != null)
       }
 
       if (payload != null) {
@@ -285,18 +284,20 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
 /**
  * One revision of the history: its number, its status, when it was written, and its chart with
  * its version once its [summary] is known, or the [error] that kept its payload from being
- * read. It opens nothing.
+ * read, the whole line in the failing color. A failed revision has its status alone in that
+ * color; a pending one that has [stuck] asks for a look, as its release does. It opens nothing.
  */
 @Composable
-private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?) {
+private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?, stuck: Boolean) {
   val chart = summary?.let { s -> listOfNotNull(s.chart, s.chartVersion).joinToString(" ").ifEmpty { null } }
-  val detail = listOfNotNull(revision.status, chart, error.takeIf { summary == null }).joinToString(" · ")
+  val unread = summary == null && error != null
   CephRow(
     name = revision.revision.toString(),
     note = revision.modifiedAt?.let { ago(it, now) },
-    detail = detail,
-    bad = revision.status == Helm.FAILED || (summary == null && error != null),
-    health = helmHealth(revision.status),
+    detail = if (unread) listOfNotNull(revision.status, error).joinToString(" · ") else chart,
+    state = revision.status.takeIf { !unread },
+    bad = revision.status == Helm.FAILED || unread,
+    health = helmHealth(revision.status, stuck),
   )
 }
 

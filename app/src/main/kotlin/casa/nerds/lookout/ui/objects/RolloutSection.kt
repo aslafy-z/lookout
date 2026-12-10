@@ -59,7 +59,8 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(health)
+        // A failure the notice below tells keeps no glyph here: it is told once.
+        if (rollout.failure == null) HealthGlyph(health)
         Text(stringResource(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         Text(rollout.summary.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }

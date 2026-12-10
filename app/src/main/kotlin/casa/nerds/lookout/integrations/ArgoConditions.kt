@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Recovery
+import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.kube.ObjectFacts
@@ -27,10 +28,12 @@ object ArgoConditions {
     // A type with no words of Lookout's is the title: the body does not say it again.
     val title = known?.let(::txt) ?: raw(condition.type)
     val head = joined(", ", raw(condition.type).takeIf { known != null }, since)
-    val body = if (condition.message.isBlank()) head ?: title else listOfNotNull(head, raw(condition.message)).joined(": ")
+    val body = if (condition.message.isBlank()) head else listOfNotNull(head, raw(condition.message)).joined(": ")
     val error = Argo.isError(condition)
-    return if (error && condition.message.isNotBlank()) saidFailure(title, raw(condition.message), body)
-    else Notice(if (error) Cause.FAILED else Cause.INFO, title, body, tone = if (error) Tone.CRITICAL else Tone.CAUTION, recovery = Recovery.PERSON)
+    // An error stands for the whole app, above its content; a warning stays in the Overview's flow, without a box.
+    return if (error && condition.message.isNotBlank()) saidFailure(title, raw(condition.message), body!!)
+    else if (error) Notice(Cause.FAILED, title, body, tone = Tone.CRITICAL, recovery = Recovery.PERSON)
+    else Notice(Cause.INFO, title, body, tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.SECTION)
   }
 
   /** The condition types of Argo CD, in Lookout's words. */

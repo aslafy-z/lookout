@@ -189,7 +189,7 @@ def walk(theme):
     tap("Open Lookout", "need you", "CrashLoopBackOff")
     shot("now", theme, readme="now")
     at_capture()
-    tap("Logs", "previous run")
+    tap("Logs", "· previous run")
     shot("crash-logs", theme)
     link("object/deployment/media/immich-machine-learning", "Deployment", "Rollout")
     shot("workload", theme)

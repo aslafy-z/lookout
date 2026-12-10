@@ -718,7 +718,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (key.kind == "Job") {
           val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
-          underWay = ended == null
+          // A suspended Job waits for a person, not for itself: no ring.
+          underWay = ended == null && raw.path("spec", "suspend")?.str() != "true"
           when (ended?.path("type")?.str()) {
             "Complete" -> {
               headline = txt(R.string.object_job_complete)
@@ -887,7 +888,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             headline = h
             problem = it.problem
           }
-          health = it.health
+          health = it.health ?: health
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)

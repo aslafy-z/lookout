@@ -106,7 +106,7 @@ object Rollouts {
       return RolloutSide(txt(label), name, txt(R.string.object_ready_of, rs.int("status", "readyReplicas") ?: 0, of), Ref("ReplicaSet", namespace, name))
     }
     // What is as expected says nothing: a condition speaks when it is not True, and pausing is the title of the block.
-    val said =
+    val lines =
       conditions
         .filter { c ->
           when (c.text("type")) {
@@ -118,11 +118,11 @@ object Rollouts {
         }
         .sortedBy { if (it.text("type") == "Progressing") 0 else 1 }
         .mapNotNull { c -> listOfNotNull(c.text("reason"), c.text("message")).joinToString(": ").ifEmpty { null }?.let(::raw) }
-        .takeIf { it.isNotEmpty() }
-        ?.joined("\n")
+    val said = lines.takeIf { it.isNotEmpty() }?.joined("\n")
     // A Deployment fails a rollout only past its progress deadline, 10 min unless its spec says.
     val deadline = Duration.ofSeconds((obj.int("spec", "progressDeadlineSeconds") ?: 600).toLong())
-    val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, scope = Scope.SECTION) }
+    // The notice starts with the condition that says why it stopped; every condition is in its details.
+    val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = lines.first(), scope = Scope.SECTION) }
     return Rollout(
       phase,
       txt(R.string.rollout_new_ready, ready, desired),

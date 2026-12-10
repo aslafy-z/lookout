@@ -36,6 +36,8 @@ class ArgoConditionsTest {
     // A warning is read where it shows: whole, with nothing to copy.
     assertFalse(warning.excerpt)
     assertNull(warning.detail)
+    // It stays in the flow of the Overview, without a box of its own.
+    assertEquals(Presentation.INLINE, warning.presentation)
     val other = ArgoConditions.notice(ArgoCondition("SomeNewError", "it broke"), now)
     assertEquals(Tone.CRITICAL, other.tone)
     assertEquals("SomeNewError", other.title.en())

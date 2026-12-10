@@ -94,6 +94,7 @@ class RolloutTest {
     assertEquals(Tone.CRITICAL, failure.tone)
     assertEquals(Presentation.INLINE, failure.presentation)
     assertTrue(failure.excerpt)
+    assertEquals("ProgressDeadlineExceeded: ReplicaSet \"web-new\" has timed out progressing.", failure.body?.en())
     assertEquals(r.said?.en(), failure.detail?.en())
   }
 
