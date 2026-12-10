@@ -818,6 +818,8 @@
         <item quantity="other">All %1$d followed pods</item>
     </plurals>
     <string name="logs_pods_not_followed">Not followed</string>
+    <string name="logs_marker_open_previous">Previous run</string>
+    <string name="logs_marker_open_previous_described">Open the previous run</string>
     <string name="logs_about_history">history from %1$s, last %2$s</string>
     <string name="logs_about_previous">previous run</string>
 

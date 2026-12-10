@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -132,7 +133,8 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * first lines are in, it shows [LogSkeleton] with [reading], what is being read. A failed read
  * says so with a notice ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends
  * with [tail], the row that says how its streams stand; the reader's scroll away from the newest
- * line calls [onPause].
+ * line calls [onPause]. A tap on the marker of a restart opens that container's previous run
+ * ([onRestart]).
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -159,6 +161,7 @@ fun LogPane(
   exportName: List<String?> = emptyList(),
   selector: (@Composable (Modifier) -> Unit)? = null,
   time: LogTime? = null,
+  onRestart: ((pod: String?, container: String?) -> Unit)? = null,
   head: (@Composable () -> Unit)? = null,
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
@@ -330,7 +333,7 @@ fun LogPane(
               // The row says how the streams stand; a selection of lines runs past it.
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { _, line -> Line(line, sources, timeWidth, tagWidth, arrived, noWrap, colors, onRestart) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -503,8 +506,8 @@ private const val NOTICE_MS = 4_000L
 private const val OLDER_AHEAD = 40
 
 @Composable
-private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean) {
-  line.marker?.let { return MarkerLine(line, it, sources, timeWidth) }
+private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth: Dp, arrived: State<Arrival?>, noWrap: NoWrap?, colors: Boolean, onRestart: ((String?, String?) -> Unit)?) {
+  line.marker?.let { return MarkerLine(line, it, sources, timeWidth, onRestart) }
   // Open, a structured line shows all its fields; unwrapped, a line also shows whole, wrapped, until tapped again. Folded again when the lines wrap or stop wrapping.
   var open by remember(noWrap == null) { mutableStateOf(false) }
   val sliding = noWrap?.takeIf { !open }
@@ -607,10 +610,11 @@ private fun Line(line: LogLine, sources: LogSources?, timeWidth: Dp, labelWidth:
 /**
  * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
  * replay shown whole, at its time, in the pod's color, quieter than a line. Read whole by a screen
- * reader, which hears the pod's whole name and its container's.
+ * reader, which hears the pod's whole name and its container's. The marker of a restart opens
+ * the run before it on a tap ([onRestart]), which its end says in the accent.
  */
 @Composable
-private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp) {
+private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, timeWidth: Dp, onRestart: ((String?, String?) -> Unit)?) {
   val pod = listOfNotNull(line.source, line.container).joinToString("/")
   val name = sources?.label?.invoke(line) ?: line.container ?: pod
   val text =
@@ -631,13 +635,21 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, t
           ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
     }
+  val opens = onRestart.takeIf { marker is LogMarker.Restarted }
+  val openLabel = stringResource(R.string.logs_marker_open_previous)
   NotSelectable {
     Row(
-      Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = described }.padding(horizontal = 16.dp, vertical = 4.dp),
+      Modifier.fillMaxWidth()
+        .then(if (opens != null) Modifier.clickable(onClickLabel = stringResource(R.string.logs_marker_open_previous_described)) { opens(line.source, line.container) }.heightIn(min = 48.dp) else Modifier)
+        // The tap keeps its action and label: only the text is replaced by the whole sentence.
+        .clearAndSetSemantics { contentDescription = described }
+        .padding(horizontal = 16.dp, vertical = 4.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(line.time.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(timeWidth))
-      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+      if (opens != null) Text(openLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
     }
   }
 }

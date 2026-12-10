@@ -52,4 +52,29 @@ class LogChoiceTest {
     assertEquals("istio-proxy", next.container)
     assertTrue(read)
   }
+
+  @Test
+  fun aRestartMarkerOpensThatContainersPreviousRunInAPod() {
+    val next = pod.previousOf(pod = "web-0", container = "app", tagged = false)!!
+    assertTrue(next.previous)
+    assertFalse(next.follow)
+    assertEquals("app", next.onlyContainer)
+    // A pod's lines carry no pod: showing one alone would hide them all.
+    assertNull(next.onlyPod)
+  }
+
+  @Test
+  fun aRestartMarkerOfAWorkloadShowsItsPodAlone() {
+    val workload = pod.copy(all = false, container = "app", pods = listOf("web-a", "web-b"), allPods = listOf("web-a", "web-b"))
+    // Reading one container, the marker names none: it is the one read.
+    val next = workload.previousOf(pod = "web-b", container = null, tagged = true)!!
+    assertTrue(next.previous)
+    assertEquals("app", next.container)
+    assertEquals("web-b", next.onlyPod)
+  }
+
+  @Test
+  fun aMarkerOfAContainerWithoutARunBeforeOpensNothing() {
+    assertNull(pod.previousOf(pod = "web-0", container = "istio-proxy", tagged = false))
+  }
 }

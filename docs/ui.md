@@ -1151,6 +1151,10 @@ live; a pod that joins streams from its start, as does one not started yet
 when the log opened. A marker is not a line a pod
 wrote: copy and share leave it out, a text filter hides it, and a screen
 reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
+The marker of a restart ends with "Previous run" in the accent and opens
+that container's previous run on a tap (its pod alone in a workload's
+log): one tap from the crash to the run that crashed, where the clock
+takes two. Its row is 48 dp high, a tap target, as other markers are not.
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and

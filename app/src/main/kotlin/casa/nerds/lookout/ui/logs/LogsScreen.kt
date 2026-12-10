@@ -180,6 +180,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       tail = tailStatus?.let { status -> { TailRow(status, onResume = viewModel::toggleFollow, fixes = tailFixes, podName = { source -> streamName(source, tagged(key), state.byContainer) }, containers = state.byContainer) } },
       selector = if (selector.shown && place != LogPlace.PANE) picker else null,
       time = time,
+      onRestart = viewModel::openPrevious,
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)

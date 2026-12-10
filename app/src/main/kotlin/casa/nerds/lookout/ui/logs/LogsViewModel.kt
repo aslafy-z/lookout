@@ -373,6 +373,18 @@ internal fun LogsUiState.choose(choice: String?): Pair<LogsUiState, Boolean> =
   }
 
 /**
+ * The previous run of [container] of [pod], from the marker of its restart among the lines: that
+ * container shown alone, and its pod in a workload's log ([tagged]: a pod's lines carry no pod).
+ * A marker of the one container read names none. Null where that container has no run before.
+ */
+internal fun LogsUiState.previousOf(pod: String?, container: String?, tagged: Boolean): LogsUiState? {
+  val c = container ?: this.container ?: return null
+  if (c !in restarted) return null
+  val picked = if (all && c in allContainers) copy(onlyContainer = c) else copy(all = false, container = c, onlyContainer = null)
+  return picked.copy(previous = true, follow = false, held = emptyList(), onlyPod = if (tagged) pod else onlyPod)
+}
+
+/**
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
  * [status], running: the stream ended with a container that exited (this one is its restart), or
  * failed (the container was not started yet while it was tried). Once per start of the container:
@@ -577,6 +589,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.value = next
     // A history asks the store for the container shown.
     if (s.history) loadHistory(asked = true) else if (read) reload(asked = true)
+  }
+
+  /** The previous run of [container] of [pod], from the marker of its restart ([previousOf]). */
+  fun openPrevious(pod: String?, container: String?) {
+    val next = _state.value.previousOf(pod, container, tagged) ?: return
+    _state.value = next
+    reload(asked = true)
   }
 
   /** Shows what the log store kept, or goes back to the live log, followed; [asked] as for [loadHistory]. */
@@ -807,6 +826,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           // Between the old container's last lines and the new one's first: the start of the second it started, else the end of the one the old one stopped.
           val at = startOf(status) ?: status.lastState.terminated?.finishedAt?.let(::endOfSecond) ?: Instant.now()
           markers += LogMarker.line(name, LogMarker.Restarted(status.restartCount), at, container.takeIf { byContainer })
+          // It has a run before now: the clock offers it, and its marker opens it.
+          val ran = container ?: status.name
+          if (ran !in _state.value.restarted) _state.update { it.copy(restarted = it.restarted + ran) }
         }
         // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
         if (revive && status != null) {
