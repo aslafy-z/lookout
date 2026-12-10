@@ -76,6 +76,8 @@ class ObjectFactsTest {
     assertEquals(listOf("Created", "Phase"), labels(headline = raw("Namespace")))
     assertEquals(listOf("Created"), labels(headline = raw("Active")))
     assertEquals(listOf("Created"), labels(headline = raw("1 of 2 containers ready"), containerRows = true))
+    // A headline that words the phase its own way ("Backing up" for InProgress) tells it too.
+    assertEquals(listOf("Created"), ObjectFacts.general(obj, at, raw("Backing up"), phaseTold = true).en().map { it.first })
   }
 
   @Test

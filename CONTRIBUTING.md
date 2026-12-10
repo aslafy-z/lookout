@@ -13,7 +13,7 @@ screenshots before posting them.
 
 ## Build and test
 
-The toolchain (JDK 17, Android SDK, emulator) is described in
+The toolchain (a JDK, the Android SDK, the emulator) is described in
 [docs/development.md](docs/development.md). Tasks run through
 [mise](https://mise.jdx.dev); `mise tasks` lists them.
 

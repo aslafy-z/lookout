@@ -521,7 +521,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   bucket and prefix, config, default, access mode, last validation and
   sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
   maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
-  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); the
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node),
+  each page saying its phase once, in its headline, not again under Details,
+  as do the Kopiur pages below whose headline is the phase; the
   kinds of Kopiur (`kopiur.home-operations.com/v1alpha1`): a
   SnapshotSchedule (its cron, in words for the common shapes in its time
   zone, Kopiur's `H` as written; jitter; the next run as Kopiur planned it;
@@ -2415,7 +2417,13 @@ Kustomization applies its source again at each reconcile, so live edits get
 reverted then, every `spec.interval`; a HelmRelease does the same only with
 `spec.driftDetection.mode: enabled`, shows them as drift until the next
 upgrade with `warn`, and otherwise keeps them until the next upgrade; while
-either is suspended, live edits stay until it resumes. When the owner cannot
+either is suspended, live edits it would revert stay until it resumes. The
+object's own marks, in a label or an annotation of the live object, come
+first: with `helm.toolkit.fluxcd.io/driftDetection: disabled` its
+HelmRelease keeps live edits until the next upgrade, and with
+`kustomize.toolkit.fluxcd.io/reconcile: disabled` or
+`kustomize.toolkit.fluxcd.io/ssa: Ignore` its Kustomization leaves it as it
+is, so live edits stay. When the owner cannot
 be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it

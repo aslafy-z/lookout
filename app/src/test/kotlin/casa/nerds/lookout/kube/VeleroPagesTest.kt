@@ -32,6 +32,24 @@ class VeleroPagesTest {
 
   private fun withKind(kind: String, items: List<JsonObject>) = items.map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
 
+  /** Each page words the phase in its headline: Details does not repeat it. */
+  @Test
+  fun everyPageTellsThePhaseInItsHeadline() {
+    val pages =
+      mapOf(
+        "Backup" to named("backups", "media-fs2"),
+        "Restore" to list("restores").first(),
+        "Schedule" to list("schedules").first(),
+        "BackupStorageLocation" to list("backupstoragelocations").first(),
+        "PodVolumeBackup" to list("podvolumebackups").first(),
+      )
+    for ((kind, obj) in pages) assertEquals(kind, true, VeleroPages.of(kind, obj, now)!!.phaseTold)
+    assertEquals(true, VeleroPages.of("BackupRepository", json("""{"status":{"phase":"Ready"}}"""), now)!!.phaseTold)
+    // A phase a page has no words for shows as written, since Details leaves it out.
+    assertEquals("Bogus", VeleroPages.repository(json("""{"status":{"phase":"Bogus"}}"""), now).en().headline)
+    assertEquals(true, VeleroPages.of("VolumeSnapshotLocation", json("""{"spec":{"provider":"aws"},"status":{"phase":"Available"}}"""), now)!!.phaseTold)
+  }
+
   @Test
   fun aFileSystemBackupThatCompleted() {
     val volumes = withKind("PodVolumeBackup", list("podvolumebackups").filter { it.toString().contains("\"media-fs2\"") })
@@ -118,6 +136,9 @@ class VeleroPagesTest {
     assertEquals("30 3 * * 0 · Every Sunday at 03:30 UTC", paused.rows.first { it.first == "Cron" }.second)
     val broken = VeleroPages.schedule(named("schedules", "broken"), now = now).en()
     assertEquals("Not valid", broken.headline)
+    // Velero has not validated it yet: it is not enabled yet.
+    val fresh = VeleroPages.schedule(json("""{"metadata":{"name":"new","namespace":"velero"},"spec":{"schedule":"0 2 * * *"}}"""), now = now).en()
+    assertEquals("Waiting to start", fresh.headline)
     assertEquals("invalid schedule: end of range (61) above maximum (59): \"61\"", broken.problem)
   }
 

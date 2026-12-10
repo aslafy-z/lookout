@@ -88,7 +88,8 @@ val Entry.tap: RowTap
  * headline amber: the state answers but asks for a look. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
  * there is no entry. [limits] are the caps of the object against what it uses (a Karpenter
- * NodePool's), as bars.
+ * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
+ * the page's details leave the phase out.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -105,6 +106,7 @@ data class KindPage(
   val search: String? = null,
   val empty: Txt? = null,
   val limits: List<QuotaUse> = emptyList(),
+  val phaseTold: Boolean = false,
 )
 
 object KindPages {

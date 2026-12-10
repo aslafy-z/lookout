@@ -51,7 +51,10 @@ object VeleroPages {
   /** The objects of Velero a page lists, read beside the object: see [related]. */
   data class Related(val volumes: List<JsonObject> = emptyList(), val backups: List<JsonObject> = emptyList())
 
-  /** The page of [kind], or null when Lookout has none for it. [related] holds what [related] asked to read for it, and [now] dates ages and the next run. */
+  /**
+   * The page of [kind], or null when Lookout has none for it. [related] holds what [related] asked
+   * to read for it, and [now] dates ages and the next run. Each headline words the phase.
+   */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
     when (kind) {
       "Backup" -> backup(obj, related.volumes, now)
@@ -62,7 +65,7 @@ object VeleroPages {
       "BackupRepository" -> repository(obj, now)
       "PodVolumeBackup", "PodVolumeRestore", "DataUpload", "DataDownload" -> volume(kind, obj, now)
       else -> null
-    }
+    }?.copy(phaseTold = true)
 
   /**
    * What a page of [kind] lists beside the object, as list paths under the namespace's
@@ -386,6 +389,8 @@ object VeleroPages {
             invalid -> R.string.velero_schedule_invalid
             paused -> R.string.velero_schedule_paused
             trouble != null -> R.string.velero_schedule_needs_look
+            // Not validated yet: Velero has not taken it.
+            status.text("phase").isNullOrEmpty() || status.text("phase") == "New" -> R.string.velero_phase_new
             else -> R.string.velero_schedule_enabled
           }
         ),
@@ -500,13 +505,12 @@ object VeleroPages {
       txt(R.string.list_velero_maintenance).takeIf { runs.isNotEmpty() },
       runs,
       headline =
-        txt(
-          when (phase) {
-            "Ready" -> R.string.state_ready
-            "NotReady" -> R.string.state_not_ready
-            else -> R.string.velero_phase_new
-          }
-        ),
+        when (phase) {
+          "Ready" -> txt(R.string.state_ready)
+          "NotReady" -> txt(R.string.state_not_ready)
+          null, "", "New" -> txt(R.string.velero_phase_new)
+          else -> raw(phase)
+        },
       problem = if (phase == "NotReady") status.text("message")?.let(::raw) ?: txt(R.string.state_not_ready) else null,
       links =
         listOfNotNull(

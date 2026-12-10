@@ -6,18 +6,22 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Requirements
 
-- JDK 17 or newer
-- Android SDK in `/opt/android-sdk` with cmdline-tools, platform 37.0,
-  build-tools 37 and the emulator. On Arch, the AUR packages
-  `android-sdk-cmdline-tools-latest`, `android-platform`,
-  `android-sdk-build-tools` and `android-emulator` provide them.
+- A JDK to run Gradle, 17 or newer; CI runs Temurin 25
+  (`.github/workflows/ci.yml`). The code compiles for Java 17 with a JDK 17
+  toolchain (`jvmToolchain(17)` in `app/build.gradle.kts`): Gradle uses an
+  installed JDK 17, or downloads one (the foojay resolver in
+  `settings.gradle.kts`).
+- Android SDK in `/opt/android-sdk` with cmdline-tools, platform 37.2
+  (`sdkmanager "platforms;android-37.2"`), build-tools 37 and the emulator.
+  On Arch, the AUR packages `android-sdk-cmdline-tools-latest`,
+  `android-sdk-build-tools` and `android-emulator` provide the tools.
 - Write access to the SDK for Gradle (group `android-sdk` with an ACL on
   `/opt/android-sdk`).
 - An emulator named `medium_phone`: `android emulator create medium_phone`.
 
-The SDK names the platform `android-37.0`, so `app/build.gradle.kts` declares
-`compileSdk` with `release(37) { minorApiLevel = 0 }`; a plain
-`compileSdk = 37` does not find it.
+The SDK names the platform `android-37.2`, so `app/build.gradle.kts` declares
+`compileSdk` with `release(37) { minorApiLevel = 2 }`; a plain
+`compileSdk = 37` does not find it. `targetSdk` is 37 and `minSdk` 29.
 
 ## Testing against a local cluster
 

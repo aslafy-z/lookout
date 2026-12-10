@@ -538,8 +538,8 @@ read-only demo cluster held in the app to explore before importing one.
 
 ## Development
 
-You need JDK 17 or newer, the Android SDK (platform 37.0, build-tools 37, the
-emulator) and [mise](https://mise.jdx.dev). `mise tasks` lists the tasks:
+You need a JDK, the Android SDK and [mise](https://mise.jdx.dev), as
+[docs/development.md](docs/development.md) details. `mise tasks` lists the tasks:
 
 ```bash
 mise run emulator      # start the medium_phone emulator

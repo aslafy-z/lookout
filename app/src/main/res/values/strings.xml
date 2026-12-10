@@ -303,6 +303,8 @@
     <string name="managed_upgrade_body">A new chart or new values put Git\'s state back. Make the change in Git to keep it.</string>
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
+    <string name="managed_left">%1$s leaves this object as it is</string>
+    <string name="managed_left_body">The change stays, and Git no longer says what runs. Make it in Git too.</string>
     <plurals name="events_talos_partial">
         <item quantity="one">No Talos events from %1$d of %2$d machine</item>
         <item quantity="other">No Talos events from %1$d of %2$d machines</item>
@@ -658,6 +660,7 @@
     <string name="object_gitops_owner_flux_warned">Owned by %1$s. Live edits show as drift until the next upgrade.</string>
     <string name="object_gitops_owner_flux_upgrade">Owned by %1$s. Live edits stay until the next upgrade.</string>
     <string name="object_gitops_owner_flux_suspended">Owned by %1$s, suspended. Live edits stay until it resumes.</string>
+    <string name="object_gitops_owner_flux_left">Owned by %1$s, which leaves it as it is. Live edits stay.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
     <string name="gitops_helm">Helm release %1$s</string>
