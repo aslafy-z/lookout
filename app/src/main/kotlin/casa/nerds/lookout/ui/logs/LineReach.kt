@@ -15,8 +15,7 @@ import kotlin.math.roundToInt
 /**
  * How far the lines of a log that does not wrap are scrolled sideways, all of them together, as
  * in a terminal. The reach is the most any line measured so far runs past its column: the lines
- * are learnt as they are laid out, so a log of thousands of lines is never measured whole. The
- * time and tag columns stay where they are; only the messages move.
+ * are learnt as they are laid out, so a log of thousands of lines is never measured whole.
  */
 class LineReach {
   /** How far the messages are moved to the left, in px, from 0 to [reach]. Read where a row is placed, so a scroll places the rows again and composes none. */
@@ -44,7 +43,7 @@ class LineReach {
     return taken
   }
 
-  /** Back to the start of the lines, the reach learnt again from the lines shown now: other lines, or the other way to lay them out. */
+  /** Back to the start of the lines, the reach learnt again from the rows measured next: other lines, another width, or the other way to lay them out. */
   fun reset() {
     offset = 0f
     reach = 0f
@@ -65,15 +64,25 @@ internal fun messageWidth(pane: Dp, time: Dp?, tag: Dp?): Dp {
 }
 
 /**
- * Whether [line] is about wider than [widthPx], its message drawn [charPx] a character: a level
- * takes its five letters and a space's room before the message, and the fields are a line of
- * their own. Wide characters and tabs make it a guess, enough to tell which lines a tap shows whole.
+ * Whether [line] is about wider than [widthPx], drawn [charPx] a character, its level taking its
+ * five letters and a space's room before the message. Wide characters and tabs make it a guess,
+ * enough to tell which lines a tap shows whole; a line with fields opens on a tap anyway.
  */
 internal fun runsPast(line: LogLine, charPx: Float, widthPx: Float): Boolean {
   val level = line.level?.let { it.take(LEVEL_CHARS).length + 1 } ?: 0
-  val chars = maxOf(level + line.text.length, line.fieldText.length)
-  return chars * charPx > widthPx
+  return (level + line.text.length) * charPx > widthPx
 }
+
+/**
+ * Whether the time and tag of an unwrapped line stay in place while its message scrolls: only
+ * while the message keeps [PINNED_MIN_CHARS] characters of [messagePx] at [charPx] a character.
+ * Past that (a phone at a large font, a time with its day) they scroll with the message, as in a
+ * terminal, or a scroll would show a few characters at a time.
+ */
+internal fun pinsColumns(messagePx: Float, charPx: Float): Boolean = charPx > 0f && messagePx >= PINNED_MIN_CHARS * charPx
+
+/** The fewest characters of a message that keep the time and tag of an unwrapped line in place. */
+internal const val PINNED_MIN_CHARS = 24
 
 /** How many letters of a level a line shows. */
 internal const val LEVEL_CHARS = 5
@@ -89,5 +98,6 @@ internal fun Modifier.slides(reach: LineReach, end: Dp): Modifier = layout { mea
   val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
   val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
   reach.seen((placeable.width + end.roundToPx() - width).toFloat())
-  layout(width, placeable.height) { placeable.place(-reach.offset.roundToInt(), 0) }
+  // Mirrored in a right-to-left layout, where the drag is reversed to match.
+  layout(width, placeable.height) { placeable.placeRelative(-reach.offset.roundToInt(), 0) }
 }

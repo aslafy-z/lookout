@@ -85,13 +85,19 @@ class LineReachTest {
   }
 
   @Test
-  fun aLevelAndFieldsCountTowardsTheLine() {
+  fun aLevelCountsTowardsTheLine() {
     // The level takes its five letters and a space's room before the message.
     val leveled = LogLine("06:01:02", "x".repeat(20), level = "warning")
     assertTrue(runsPast(leveled, charPx = 10f, widthPx = 250f))
     assertFalse(runsPast(leveled, charPx = 10f, widthPx = 260f))
-    // Fields are a second line of their own: the longer of the two counts.
-    val fielded = LogLine("06:01:02", "short", fields = listOf("request" to "y".repeat(30)))
-    assertTrue(runsPast(fielded, charPx = 10f, widthPx = 300f))
+  }
+
+  @Test
+  fun theColumnsStayWhileTheMessageKeepsEnoughCharacters() {
+    assertTrue(pinsColumns(messagePx = 240f, charPx = 10f))
+    assertFalse(pinsColumns(messagePx = 239f, charPx = 10f))
+    // At twice the font, the same room holds half the characters.
+    assertFalse(pinsColumns(messagePx = 240f, charPx = 20f))
+    assertFalse(pinsColumns(messagePx = 240f, charPx = 0f))
   }
 }
