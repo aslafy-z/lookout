@@ -21,6 +21,9 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.recoveries
+import casa.nerds.lookout.ui.now.NowRefusals
+import kotlinx.coroutines.flow.combine
 import casa.nerds.lookout.data.ReadDiagnosis
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ResourceRegistry
@@ -308,7 +311,23 @@ class LookoutApplication : Application() {
         integrations.use(id)
         // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
         discovery?.cancel()
-        discovery = selected?.let { launch { screenShown.first { shown -> shown }; val _ = runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
+        discovery =
+          selected?.let { cluster ->
+            launch {
+              screenShown.first { shown -> shown }
+              val data = data(cluster)
+              // A discovery that failed with the cluster is made again once its nodes or pods are read again, by whichever screen
+              // reads them: the cluster's page would go on saying why it could not be read.
+              launch {
+                combine(data.nodes.last, data.pods.last) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
+                  if (integrations.known.value.let { it.cluster == cluster.key && it.problem != null }) {
+                    val _ = runCatching { data.call(Priority.VISIBLE) { client -> integrations.discover(client) } }
+                  }
+                }
+              }
+              val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+            }
+          }
       }
     }
     appScope.launch {

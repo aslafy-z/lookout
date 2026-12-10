@@ -1095,7 +1095,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
-  found". Each designed page, screen, Now item and action of an
+  found"; one that failed is made again once the cluster's nodes or pods
+  are read again after their own failure, so the cluster page stops
+  saying why it could not be read. Each designed page, screen, Now item and action of an
   integration knows the CRD versions it was written for, and reads the
   newest of them the cluster serves, so an operator upgrade that adds a
   version changes nothing until Lookout knows it. A kind served only at

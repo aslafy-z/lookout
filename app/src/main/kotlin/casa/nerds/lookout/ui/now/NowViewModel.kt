@@ -48,6 +48,7 @@ import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.data.recoveries
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -290,11 +291,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             integrations(data, { followed = it }, ::update)
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
-              var failing = false
-              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.distinctUntilChanged().collect { now ->
-                val back = failing && !now
-                failing = now
-                if (back) data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+              combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
+                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
               }
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
