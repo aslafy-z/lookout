@@ -87,10 +87,10 @@ fun OfferRest(of: String?, settled: Boolean, vararg keys: Any?, rows: () -> List
 
 /**
  * The page shown at rest among [rows], best first: [shown] while it is still a row, else the
- * first. A Secret never is: its page would be read without a tap.
+ * first. A page that reads a Secret never is ([readsSecret]): it would be read without a tap.
  */
 fun restPick(shown: NavKey?, rows: List<NavKey>): NavKey? {
-  val open = rows.filterNot { it is ObjectKey && it.kind == "Secret" && it.group.isNullOrEmpty() }
+  val open = rows.filterNot(::readsSecret)
   return shown?.takeIf { it in open } ?: open.firstOrNull()
 }
 

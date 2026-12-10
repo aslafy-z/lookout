@@ -53,3 +53,11 @@ fun integrationScreen(key: ObjectKey, catalog: ApiCatalog? = null): NavKey? =
     key.kind == Helm.KIND && key.group == Helm.GROUP -> key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey
     else -> null
   }
+
+/**
+ * Whether the page of [key] reads a Secret as it opens: a core Secret, and a Helm release, whose
+ * page reads the Secret that stores it, however it was reached. Such a page waits for a tap.
+ */
+fun readsSecret(key: NavKey): Boolean =
+  key is HelmReleaseKey || key is ObjectKey && ((key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key) is HelmReleaseKey)
+
