@@ -575,6 +575,39 @@ class NodeDrainTest {
   }
 
   @Test
+  fun anUnfinishedDrainBeforeARebootSaysTheMachineWasNotRebootedAndHowOn() = runTest {
+    busy += setOf("u-web", "u-api")
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true)
+    assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
+    assertEquals(Tone.CAUTION, outcome.notice.tone)
+    assertEquals("Drain not finished, reboot not sent", outcome.notice.title.en())
+    assertEquals(
+      "Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned. The machine was not rebooted: reboot it again with the drain, or without it.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
+  fun aFailedDrainBeforeARebootSaysTheMachineWasNotRebootedAndHowOn() = runTest {
+    refuse["u-web"] = 429
+    refuse["u-api"] = 500
+    val d = drain()
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val outcome = d.state.value.outcome(withBare = false, said = null, rebootNotSent = true)
+    assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
+    assertEquals(Tone.CRITICAL, outcome.notice.tone)
+    assertEquals("Drain failed, reboot not sent", outcome.notice.title.en())
+    assertEquals(
+      "Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned. The machine was not rebooted: reboot it again with the drain, or without it.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
   fun aBudgetAndABusyServerTogetherAreNotTurnedDownAsHeld() = runTest {
     refuse["u-api"] = 429
     busy += "u-web"

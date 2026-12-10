@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
@@ -112,11 +113,12 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
  * passes once it allows one. The others say how many pods are left and why, held, turned away
  * by a busy API server, refused, still stopping or not evicted, and what stopped the run: in
  * amber when some pods left or every pod left can pass when asked again, in red otherwise.
+ * Before a reboot that was [rebootNotSent], each of them also says the machine was not rebooted.
  */
 fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false): DrainOutcome {
   val node = plan?.node.orEmpty()
   if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
-  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned))))
+  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned))).notSent(rebootNotSent, R.string.drain_failed_reboot))
   val targets = plan?.targets(withBare).orEmpty()
   val left = targets.filter { step(it) != DrainStep.GONE }
   if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left, rebootNotSent)
@@ -139,9 +141,17 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
   // Pods a budget or a busy API server turned away pass when asked again: nothing failed, and draining again is the way on.
   val turnedAway = said == null && left.all { step(it) == DrainStep.BLOCKED || step(it) == DrainStep.BUSY }
   val partial = ActionNotices.partial(txt(R.string.drain_partial_notice, node, pods, why)).let { if (turnedAway && !rebootNotSent) it.copy(recovery = Recovery.RETRY, fixes = listOf(Fix.RETRY)) else it }
-  return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, partial)
-  else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)))
+  return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, partial.notSent(rebootNotSent, R.string.drain_partial_reboot))
+  else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)).notSent(rebootNotSent, R.string.drain_failed_reboot))
 }
+
+/**
+ * This notice of a drain that ended short, before a reboot it kept from being sent when
+ * [rebootNotSent]: [title] says so, and the body ends with the ways on, the reboot with the drain
+ * or without it. Drain again from the page would not reboot, so it offers no Retry.
+ */
+private fun Notice.notSent(rebootNotSent: Boolean, @StringRes title: Int): Notice =
+  if (!rebootNotSent) this else copy(title = txt(title), body = listOfNotNull(body, txt(R.string.drain_reboot_next)).joined(". "))
 
 /**
  * The turn-down of a drain whose [left] pods are all held by PodDisruptionBudgets: which ones,
