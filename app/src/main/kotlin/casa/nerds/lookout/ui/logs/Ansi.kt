@@ -43,8 +43,8 @@ class AnsiText(val text: String, val runs: List<AnsiRun>) {
  * The bare form, `[32m` with its escape byte lost on the way (a collector that drops control
  * characters), is read only in a line without an escape byte that holds a bare reset `[0m`,
  * and never where the escape is written out as text (`\u001b[`, `\x1b[` in a JSON or quoted
- * string, which a structured reading decodes) nor right before a `]`: elsewhere `[5m]` is a
- * duration or an index.
+ * string, which a structured reading decodes) nor right before a `]` with no style open:
+ * elsewhere `[5m]` is a duration or an index, while `[[32mINFO[0m]` closes its level.
  *
  * 256 colors and 24-bit colors take the slot of the nearest of the sixteen by hue and lightness,
  * so the theme's colors, made readable on the log, are the only ones a line can show.
@@ -98,7 +98,8 @@ object Ansi {
         c == OSC8 || c == '\u0090' || c == '\u0098' || c == '\u009e' || c == '\u009f' -> i = stringEnd(raw, i + 1)
         bare && c == '[' -> {
           val end = bareEnd(raw, i + 1)
-          if (end > 0 && raw.getOrNull(end + 1) != ']') {
+          // Before a `]` a bare code is text (`[5m]`) unless it closes a style that is open (`[[32mINFO[0m]`).
+          if (end > 0 && (raw.getOrNull(end + 1) != ']' || style != AnsiStyle.PLAIN)) {
             restyle(sgr(raw.substring(i + 1, end), style))
             i = end + 1
           } else {

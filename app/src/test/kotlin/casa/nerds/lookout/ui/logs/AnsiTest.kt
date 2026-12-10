@@ -183,6 +183,10 @@ class AnsiTest {
     val a = Ansi.parse("[32mINFO[0m retry in [5m] then [1m]")
     assertEquals("INFO retry in [5m] then [1m]", a.text)
     assertEquals(listOf("INFO" to style(fg = 2)), runs(a))
+    // A level in brackets: the reset before `]` closes it.
+    val level = Ansi.parse("[[32mINFO[0m] started")
+    assertEquals("[INFO] started", level.text)
+    assertEquals(listOf("INFO" to style(fg = 2)), runs(level))
   }
 
   @Test
