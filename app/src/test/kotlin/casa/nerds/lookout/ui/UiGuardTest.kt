@@ -17,7 +17,7 @@ enum class UiRule(val section: String, val quote: String) {
   RADIUS("Corners", "a screen names the role and never a radius."),
   MATERIAL_BUTTON("Corners", "which give Material's buttons the corners of a control; a screen never imports Material's own."),
   BARE_SWITCH("Switch rows", "A screen never puts a `Switch` next to a label itself"),
-  ICON_SIZE("Icons", "Shown at 24 dp in a header and the navigation bar, at 20 dp inside a row, a chip or a button."),
+  ICON_SIZE("Icons", "Shown at 24 dp in a header, the navigation bar and an icon button, at 20 dp inside a row, a chip or a button with words."),
   NEVER("Never", "Gradients, shadows, blur, glow."),
   LETTER_SPACING("Never", "Uppercase labels, letter-spaced eyebrows, a number in front of a title."),
 }
@@ -75,7 +75,7 @@ class UiScan(private val sources: Map<String, String>) {
       SPACER_GAP.findAll(args).filter { it.groupValues[2].toDouble() !in SCALE }.forEach { add(at + it.range.first, UiRule.SPACING, it.value) }
     }
     val iconSizes = if (file == NOTICE) ICON_SIZES + NOTICE_ICON else ICON_SIZES
-    // An IconButton sizes its icon itself; a chevron anywhere else names its size, or it draws at 24 dp in a row.
+    // An icon button keeps Icon's 24 dp; a chevron anywhere else names its size, or it draws at 24 dp in a row.
     val iconButtons = calls(code, ICON_BUTTON).map { (at, args) -> at..withLambda(code, at + args.length) }
     for ((at, args) in calls(code, ICON)) {
       ICON_SIZE.findAll(args).filter { it.groupValues[1].toDouble() !in iconSizes }.forEach { add(at + it.range.first, UiRule.ICON_SIZE, it.value) }
@@ -156,7 +156,7 @@ class UiScan(private val sources: Map<String, String>) {
     private val SPACER = Regex("""\bSpacer\(""")
     private val SPACER_GAP = Regex("""\b(width|height)\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""")
     private val ICON = Regex("""\bIcon\(""")
-    private val ICON_BUTTON = Regex("""\bIconButton\(""")
+    private val ICON_BUTTON = Regex("""\b\w*Icon(?:Toggle)?Button\(""")
     private const val CHEVRON = "R.drawable.ic_chevron"
     private val SIZE = Regex("""\bsize\(""")
     /** A constant of dp written as one value or a sum of values, alone on its line. */
@@ -298,6 +298,8 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("import androidx.compose.material3.ButtonDefaults\nimport androidx.compose.material3.IconButton"))
     assertEquals(emptyList<String>(), found("SwitchRow(title, checked = on) {}"))
     assertEquals(emptyList<String>(), found("IconButton(onClick = next) { Icon(painterResource(R.drawable.ic_chevron), contentDescription = name) }"))
+    assertEquals(emptyList<String>(), found("FilledIconButton(onClick = next, content = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = name) })"))
+    assertEquals(emptyList<String>(), found("Icon(\n  painterResource(R.drawable.ic_chevron),\n  contentDescription = null,\n  modifier = Modifier.size(20.dp),\n)"))
     assertEquals(emptyList<String>(), found("BasicText(t, autoSize = TextAutoSize.StepBased(maxFontSize = value.fontSize))"))
     // A letter spacing of nothing is no size and no eyebrow.
     assertEquals(emptyList<String>(), found("val s = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)"))

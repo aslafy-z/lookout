@@ -243,8 +243,8 @@ of the navigation bar stay as Material draws them.
 - Drawn on a 24 dp grid with a 2 dp stroke, round caps and round joins, no
   fill except a dot or the mark's square: one weight, so no icon weighs
   more than its neighbour.
-- Shown at 24 dp in a header and the navigation bar, at 20 dp inside a
-  row, a chip or a button. A notice's icon is 24 dp expanded, 20 dp compact
+- Shown at 24 dp in a header, the navigation bar and an icon button, at
+  20 dp inside a row, a chip or a button with words. A notice's icon is 24 dp expanded, 20 dp compact
   or inline, and 16 dp on a row, a note (its chevron too) or a part of a
   partial result.
 - Tinted with a text color, or with blue when it can be tapped. Health is
