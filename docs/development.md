@@ -402,8 +402,9 @@ beside the rail, and text that still reads at the 800 pixels the README
 shows the film at. Under the notice of the refused connection the row of
 etcd can start below the fold, so the recorder scrolls the machine's page to
 it. After the restart, Now can stay on "Checking…" for more than a
-minute; the recorder pulls it then, which reads the cluster again. It clears what Lookout kept of the demo cluster first (the
-cluster's Clear cache), so Now starts with nothing saved, as on a cluster
+minute; the recorder pulls it then, which reads the cluster again. It
+clears what Lookout kept of the demo cluster first (the cluster's Clear
+cache), so Now starts with nothing saved, as on a cluster
 never read: with a saved state Now would show it, dated, over the failure.
 
 The README's demo loop (`docs/assets/loop-*.gif`) comes from the same demo
