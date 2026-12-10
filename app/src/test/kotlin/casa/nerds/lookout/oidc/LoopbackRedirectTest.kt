@@ -18,22 +18,22 @@ class LoopbackRedirectTest {
   private val http = OkHttpClient.Builder().followRedirects(false).build()
   private val request = AuthRequest("st", "no", "ver", "unused")
 
-  private fun freePort() = ServerSocket(0).use { it.localPort }
+  /** Port 0: the listener binds a port the system picks, so no other process can take it between a pick and the bind. */
+  private val anyPort = listOf(0)
 
   private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.header("Location") }
 
   @Test
   fun takesTheFirstFreePortOnLoopback() {
     val taken = ServerSocket(0)
-    val free = freePort()
-    LoopbackRedirect.open(listOf(taken.localPort, free), "app:/back").use { assertEquals("http://localhost:$free", it.uri) }
+    LoopbackRedirect.open(listOf(taken.localPort, 0), "app:/back").use { assertTrue(it.uri.removePrefix("http://localhost:").toInt() !in setOf(0, taken.localPort)) }
     assertThrows(IOException::class.java) { LoopbackRedirect.open(listOf(taken.localPort), "app:/back") }
     taken.close()
   }
 
   @Test
   fun answersOnlyTheRedirectItWaitsFor() = runBlocking<Unit> {
-    LoopbackRedirect.open(listOf(freePort()), "app:/back").use { loopback ->
+    LoopbackRedirect.open(anyPort, "app:/back").use { loopback ->
       val answer = async(Dispatchers.IO) { loopback.await(request) }
       assertEquals(404 to null, get(loopback.uri + "/favicon.ico"))
       assertEquals(404 to null, get(loopback.uri + "/"))
@@ -45,7 +45,7 @@ class LoopbackRedirectTest {
 
   @Test
   fun passesOnARefusalOfTheIssuer() = runBlocking<Unit> {
-    LoopbackRedirect.open(listOf(freePort()), "app:/back").use { loopback ->
+    LoopbackRedirect.open(anyPort, "app:/back").use { loopback ->
       val answer = async(Dispatchers.IO) { loopback.await(request) }
       assertEquals(302, get(loopback.uri + "/?error=access_denied&state=st").first)
       assertEquals(AuthAnswer.Refused(raw("access_denied")), answer.await())
@@ -54,7 +54,7 @@ class LoopbackRedirectTest {
 
   @Test
   fun stopsListeningWhenTheWaitIsCancelled() = runBlocking<Unit> {
-    val loopback = LoopbackRedirect.open(listOf(freePort()), "app:/back")
+    val loopback = LoopbackRedirect.open(anyPort, "app:/back")
     val answer = async(Dispatchers.IO) { loopback.await(request) }
     answer.cancelAndJoin()
     assertTrue(answer.isCancelled)

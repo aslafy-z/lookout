@@ -3,7 +3,6 @@ package casa.nerds.lookout.oidc
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.net.InetAddress
-import java.net.ServerSocket
 import java.net.Socket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -33,7 +32,8 @@ class SignInTest {
   private val base
     get() = server.url("").toString().trimEnd('/')
 
-  private fun freePort() = ServerSocket(0).use { it.localPort }
+  /** Port 0: the listener binds a port the system picks, so no other process can take it between a pick and the bind. */
+  private val anyPort = listOf(0)
 
   private fun signIn(config: OidcConfig): SignIn {
     val issuer = OidcIssuer(config, server.client)
@@ -107,13 +107,13 @@ class SignInTest {
 
   @Test
   fun redirectFlowWhenTheIssuerHasNoDeviceEndpoint() = runBlocking<Unit> {
-    val config = OidcConfig(base, "cli", redirectPorts = listOf(freePort()))
+    val config = OidcConfig(base, "cli", redirectPorts = anyPort)
     server.enqueue(discovery(device = false))
     val states = mutableListOf<SignInState>()
     signIn(config).run(SignInWay.AUTO).collect { state ->
       states += state
       if (state is SignInState.Browser) {
-        assertTrue(state.url.startsWith("$base/auth?response_type=code&client_id=cli&redirect_uri=http%3A%2F%2Flocalhost%3A${config.redirectPorts[0]}"))
+        assertTrue(Regex("""\Q$base\E/auth\?response_type=code&client_id=cli&redirect_uri=http%3A%2F%2Flocalhost%3A[1-9]\d*&.*""").matches(state.url))
         val idToken = jwt("""{"sub":"u1","nonce":"${nonceOf(state.url)}","exp":1796560000}""")
         server.enqueue(MockResponse(body = """{"id_token":"$idToken"}"""))
         launch(Dispatchers.IO) { assertEquals("lookout-test:/back", browse(state.url)) }
@@ -127,12 +127,12 @@ class SignInTest {
   fun redirectFlowWhenTheDeviceRequestIsRefusedOrTheKubeconfigAsksForIt() = runBlocking<Unit> {
     server.enqueue(discovery(device = true))
     server.enqueue(MockResponse(code = 400, body = """{"error":"unauthorized_client"}"""))
-    val refused = signIn(OidcConfig(base, "cli", redirectPorts = listOf(freePort()))).run(SignInWay.AUTO)
+    val refused = signIn(OidcConfig(base, "cli", redirectPorts = anyPort)).run(SignInWay.AUTO)
     assertTrue(withContext(Dispatchers.IO) { refused.first { it !is SignInState.Starting } } is SignInState.Browser)
     assertEquals(2, server.requestCount)
 
     server.enqueue(discovery(device = true))
-    val asked = signIn(OidcConfig(base, "cli", grant = GrantChoice.AUTHCODE, redirectPorts = listOf(freePort()))).run(SignInWay.AUTO)
+    val asked = signIn(OidcConfig(base, "cli", grant = GrantChoice.AUTHCODE, redirectPorts = anyPort)).run(SignInWay.AUTO)
     assertTrue(asked.first { it !is SignInState.Starting } is SignInState.Browser)
     // No device request went out.
     assertEquals(3, server.requestCount)
@@ -142,7 +142,7 @@ class SignInTest {
   fun anIdTokenOfAnotherRequestIsRefused() = runBlocking<Unit> {
     server.enqueue(discovery(device = false))
     val states = mutableListOf<SignInState>()
-    signIn(OidcConfig(base, "cli", redirectPorts = listOf(freePort()))).run(SignInWay.REDIRECT).collect { state ->
+    signIn(OidcConfig(base, "cli", redirectPorts = anyPort)).run(SignInWay.REDIRECT).collect { state ->
       states += state
       if (state is SignInState.Browser) {
         server.enqueue(MockResponse(body = """{"id_token":"${jwt("""{"sub":"u1","nonce":"another"}""")}"}"""))
