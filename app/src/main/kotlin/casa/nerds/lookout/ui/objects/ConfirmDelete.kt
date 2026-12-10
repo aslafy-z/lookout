@@ -107,7 +107,7 @@ fun ConfirmDelete(
         // Gone after a delete that got no answer: that delete went through.
         if (unconfirmed && (it as? KubeApiException)?.code == NOT_FOUND) onDone(context.getString(R.string.delete_done, action.name))
         else {
-          checkNotice = changeNotice(app, it, dryRun = true, name = action.name)
+          checkNotice = changeNotice(app, it, dryRun = true, action = action)
           passed = false
         }
       }
@@ -185,7 +185,7 @@ fun ConfirmDelete(
               val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
-              error = changeNotice(app, e, dryRun = false, name = action.name).also { unconfirmed = it.cause == Cause.FAILED }
+              error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
             } finally {
               busy = false
             }

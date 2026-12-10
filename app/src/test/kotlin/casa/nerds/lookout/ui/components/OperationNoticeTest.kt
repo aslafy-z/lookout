@@ -223,4 +223,19 @@ class OperationNoticeTest {
     assertEquals(Cause.REJECTED, n.cause)
     assertEquals("bad matcher format", n.body?.en())
   }
+
+  @Test
+  fun anAnonymous403IsRefusedCredentialsNotATurnDown() {
+    val n = notice(KubeApiException(403, "services \"alertmanager\" is forbidden: User \"system:anonymous\" cannot create resource \"services/proxy\" in API group \"\" in the namespace \"monitoring\""))
+    assertEquals("Credentials refused", n.title.en())
+    assertEquals(listOf(Fix.CLUSTER_SETTINGS), n.fixes)
+  }
+
+  @Test
+  fun aMissingObjectOfAnotherKindWithTheSameNameIsNotThePages() {
+    val claim = KubeApiException(404, "persistentvolumeclaims \"data\" not found")
+    assertEquals("persistentvolumeclaims \"data\" not found", operationNotice(claim, ReadFailure.of(claim), dryRun = false, name = "data", resource = "replicationsources").body?.en())
+    val own = KubeApiException(404, "replicationsources.kopiur.io \"data\" not found")
+    assertEquals("It was deleted since this page read it. Nothing was changed.", operationNotice(own, ReadFailure.of(own), dryRun = false, name = "data", resource = "replicationsources").body?.en())
+  }
 }
