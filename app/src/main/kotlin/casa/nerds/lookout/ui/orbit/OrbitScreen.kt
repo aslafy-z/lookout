@@ -104,11 +104,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
-    val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
+    val alone = s.aloneShown
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
-    // From the Talos API alone, once every machine answered or failed: until then the pane beside reads.
-    val aloneTold = alone?.all { it.told } != false
-    OfferRest(s.key, settled = (machines != null || s.problem != null || s.noNodeAccess) && aloneTold, machines, alone, s.talos) { machines?.let(Fleet::worstFirst)?.map { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: TalosAlone.worstFirst(alone.orEmpty()).map { MachineKey(it.machine.address, it.name) } }
+    OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos, s.talosKnown, s.talosWaited, s.podsByMachine != null, s.podsFailed, s.nodesUnread) { s.restRows() }
     val side = if (pane.compact) 4.dp else 16.dp
     val fixes = clusterFixes(navigate, vm::refresh)
     // Machines read before stay, dated by the list that failed, while it cannot be read again.

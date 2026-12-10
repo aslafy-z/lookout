@@ -1,17 +1,22 @@
 package casa.nerds.lookout.ui.orbit
 
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.NodeAddress
+import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FleetUiStateTest {
@@ -69,5 +74,91 @@ class FleetUiStateTest {
     assertEquals(listOf("cp-2", "cp-3", "cp-1", "worker-1"), TalosAlone.worstFirst(machines).map { it.name })
     // Before every machine answered or failed, none is named: cp-1 would keep its place once cp-2 said it is silent.
     assertEquals(emptyList<TalosAlone>(), TalosAlone.worstFirst(machines.map { if (it.name == "cp-2") it.copy(talos = FleetTalos()) else it }))
+  }
+
+  private fun talosNode(name: String, ip: String) =
+    KubeNode(
+      NodeMeta(name, mapOf("node-role.kubernetes.io/control-plane" to "")),
+      NodeSpec(),
+      NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)), conditions = listOf(NodeCondition("Ready", "True", "2026-12-08T09:00:00Z")), nodeInfo = NodeSystemInfo(osImage = "Talos (v1.11.5)")),
+    )
+
+  private val talosNodes = Fleet.machines(listOf(talosNode("cp-1", "10.7.0.11"), talosNode("cp-2", "10.7.0.12")), now)
+
+  @Test
+  fun theMachineAtRestFromTheNodesWaitsForEveryTalosApiThenFollowsTheWorst() {
+    val nodes = FleetUiState.Ready("demo", "demo", talos = true, talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
+    // The nodes alone would name cp-1, first by name: it would keep its place once cp-2 said a service is down.
+    assertEquals(emptyList<MachineKey>(), nodes.restRows())
+    assertFalse("the pane beside reads", nodes.restSettled)
+    val one = nodes.withTalos("cp-1") { it.copy(version = "v1.11.5") }
+    assertEquals(emptyList<MachineKey>(), one.restRows())
+    assertFalse(one.restSettled)
+    val both = one.withTalos("cp-2") { it.copy(version = "v1.11.5", unhealthyServices = listOf("etcd")) }
+    assertEquals(listOf(MachineKey("10.7.0.12", "cp-2"), MachineKey("10.7.0.11", "cp-1")), both.restRows())
+    assertTrue(both.restSettled)
+    // A machine whose Talos API failed is told too: it is the one that most needs a look.
+    assertEquals(MachineKey("10.7.0.12", "cp-2"), one.withTalos("cp-2") { it.copy(error = raw("silent")) }.restRows().first())
+    // A Talos API that takes too long: the list names one from what it knows.
+    val waited = one.copy(talosWaited = true)
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), waited.restRows().first())
+    assertTrue(waited.restSettled)
+    // Without a talosconfig nothing waits for the Talos API: the nodes tell.
+    val plain = FleetUiState.Ready("demo", "demo", talosKnown = true, podsByMachine = emptyMap()).withRows(talosNodes)
+    assertEquals(listOf(MachineKey(null, "cp-1"), MachineKey(null, "cp-2")), plain.restRows())
+    assertTrue(plain.restSettled)
+  }
+
+  @Test
+  fun theMachineAtRestWaitsForThePodsAndForTalosToBeLookedUp() {
+    val told = FleetUiState.Ready("demo", "demo", talosKnown = true).withRows(talosNodes)
+    // Pods failing on cp-2 would put it first: nothing is named before the pod list answers or fails.
+    assertEquals(emptyList<MachineKey>(), told.restRows())
+    assertFalse(told.restSettled)
+    assertTrue(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true).restSettled)
+    // A node list read before and failing again is no answer of the pods.
+    assertFalse(told.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom"))).restSettled)
+    // Before the talosconfig is looked up, the rows' pages could be a node's that become a machine's.
+    val unknown = FleetUiState.Ready("demo", "demo", podsByMachine = emptyMap()).withRows(talosNodes)
+    assertEquals(emptyList<MachineKey>(), unknown.restRows())
+    assertFalse(unknown.restSettled)
+  }
+
+  /** What the pane beside the list shows after each of [states], from nothing, as `OfferRest` decides it. */
+  private fun pane(vararg states: FleetUiState.Ready): List<androidx.navigation3.runtime.NavKey?> {
+    var shown: androidx.navigation3.runtime.NavKey? = null
+    return states.map { s -> casa.nerds.lookout.navigation.restNext(shown, s.restRows(), s.restSettled, "demo").also { shown = it } }
+  }
+
+  @Test
+  fun thePaneBesideNeverShowsTheClusterBeforeAMachine() {
+    val reading = FleetUiState.Ready("demo", "demo")
+    val known = reading.copy(talos = true, talosKnown = true)
+    val nodes = known.withRows(talosNodes)
+    val pods = nodes.copy(podsByMachine = emptyMap()).withRows(talosNodes)
+    val one = pods.withTalos("cp-1") { it.copy(version = "v1.11.5") }
+    val both = one.withTalos("cp-2") { it.copy(error = raw("silent")) }
+    assertEquals(listOf(null, null, null, null, null, MachineKey("10.7.0.12", "cp-2")), pane(reading, known, nodes, pods, one, both))
+    // The deadline names one from what is known, a machine and not the cluster's page.
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(pods, one.copy(talosWaited = true)).last())
+    // A pod list that fails still lets the nodes name one.
+    val failed = nodes.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-2") { it.copy(version = "v1.11.5") }
+    assertEquals(MachineKey("10.7.0.11", "cp-1"), pane(nodes, failed).last())
+    // The pod list failing before the nodes answered: the list still waits for them.
+    val podsFailed = known.copy(problem = casa.nerds.lookout.data.ReadFailure.of(java.io.IOException("boom")), podsFailed = true)
+    assertEquals(listOf(null, MachineKey("10.7.0.11", "cp-1")), pane(podsFailed, failed))
+    // The nodes failing: nothing to name, the cluster's page says why.
+    assertEquals(casa.nerds.lookout.navigation.ClusterKey("demo"), pane(podsFailed.copy(talos = false, nodesUnread = true)).last())
+  }
+
+  @Test
+  fun theMachinesFromTheTalosApiAloneAreOfferedWhenTheNodesAreRefused() {
+    // Nodes the credentials may not list read as none: the list shows the machines of the Talos API, once its roster answered.
+    val answers = FleetTalos(version = "v1.11.5")
+    val reading = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, talosKnown = true, aloneReading = true)
+    assertFalse("the cluster's page would give way to a machine", reading.restSettled)
+    val state = reading.copy(aloneReading = false, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
+    assertEquals(listOf(MachineKey("10.7.0.12", "cp-2"), MachineKey("10.7.0.11", "cp-1")), state.restRows())
+    assertTrue(state.restSettled)
   }
 }
