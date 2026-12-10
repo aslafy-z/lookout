@@ -92,11 +92,13 @@ private fun mayNot(said: String?): Txt {
 
 /**
  * Whether a 404's words name the change's own object, [name] of [resource] (a plural, "deployments"):
- * "deployments.apps "shop" not found". Without [resource], the name alone.
+ * "deployments.apps "shop" not found". Without [resource] it cannot tell the object from another
+ * the change reads under the same name (a claim a restore fills), so it says no.
  */
 private fun ownMissing(said: String, name: String, resource: String?): Boolean {
+  if (resource == null) return false
   val missing = Regex("""(\S+) "${Regex.escape(name)}" not found""").find(said) ?: return false
-  return resource == null || missing.groupValues[1].substringBefore('.') == resource
+  return missing.groupValues[1].substringBefore('.') == resource
 }
 
 private val DENIED = listOf("denied the request:", "denied request:", "is forbidden:", "is invalid:")
