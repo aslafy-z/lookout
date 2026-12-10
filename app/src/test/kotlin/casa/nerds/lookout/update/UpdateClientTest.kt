@@ -126,7 +126,7 @@ class UpdateClientTest {
     // Nothing listens at the address: what OkHttp throws for a refused connection.
     server.dispatcher = { throw ConnectException("Failed to connect to github.test/127.0.0.1:443").apply { initCause(ConnectException("Connection refused")) } }
     assertEquals("GitHub does not answer: check the VPN, or the network on the way.", fails { client().download(release, into) {} })
-    assertEquals("This phone is offline: try again once it is back.", fails { client(online = false).download(release, into) {} })
-    assertEquals("This phone is offline: try again once it is back.", fails { client(online = false).latest(Channel.EDGE) })
+    assertEquals("This device is offline: try again once it is back.", fails { client(online = false).download(release, into) {} })
+    assertEquals("This device is offline: try again once it is back.", fails { client(online = false).latest(Channel.EDGE) })
   }
 }

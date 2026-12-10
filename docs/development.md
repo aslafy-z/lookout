@@ -1271,7 +1271,7 @@ the screen lock when one is set.
 Only adb writes that file: it is in the app's own external files dir, which
 no other app can write from Android 11. On Android 10 an app with the
 storage permission could, so Lookout ignores the file there. Plain
-HTTP is allowed to the phone's loopback only
+HTTP is allowed to the device's loopback only
 (`res/xml/network_security_config.xml`). Whatever the source serves, Android
 installs an APK only when the installed build's key signed it: a local or CI
 build (`dev/debug.keystore`) takes the APK served, a published build refuses
@@ -1294,7 +1294,7 @@ certificates only and is committed. When the repository has the secrets
 `LOOKOUT_KEYSTORE_BASE64`, `LOOKOUT_KEYSTORE_PASSWORD` and
 `LOOKOUT_KEY_ALIAS`, the release workflow signs the APK again with
 `apksigner sign --lineage`, old signer the debug key, next signer the release
-key. A phone with a debug-signed Lookout installs that APK as an update and
+key. A device with a debug-signed Lookout installs that APK as an update and
 keeps its data; from then on it refuses any APK signed only with the debug
 key. The release notes and `version.json` (`signer`) give the SHA-256 of the
 signing certificate; compare it with `apksigner verify --print-certs` on a

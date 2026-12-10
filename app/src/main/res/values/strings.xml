@@ -311,7 +311,7 @@
     <string name="notice_action_failed">Failed</string>
     <string name="notice_action_partial">Partly done</string>
     <string name="clock_yesterday">yesterday %1$s</string>
-    <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
+    <string name="read_offline">This device is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
@@ -366,7 +366,7 @@
     <string name="lock_section">Security</string>
     <string name="lock_setting">App lock</string>
     <string name="lock_setting_text">Fingerprint or screen lock to open Lookout.</string>
-    <string name="lock_needs_screen_lock">Set a screen lock on this phone to use the app lock.</string>
+    <string name="lock_needs_screen_lock">Set a screen lock on this device to use the app lock.</string>
     <string name="lock_after">Lock again after being away</string>
     <string name="lock_now">Always</string>
     <string name="lock_1m">1 min</string>
@@ -424,7 +424,7 @@
     <string name="now_switch_cluster">Switch cluster</string>
     <string name="now_manage_clusters">Add or manage clusters</string>
     <string name="settings_add_cluster">Add a cluster</string>
-    <string name="settings_add_text">Stored encrypted on this phone.</string>
+    <string name="settings_add_text">Stored encrypted on this device.</string>
     <string name="demo_tag">Demo</string>
     <string name="demo_offer_title">Explore a demo cluster</string>
     <string name="demo_offer_text">A small homelab held in the app, with a few problems to find. Read-only and offline; remove it from Settings at any time.</string>
@@ -474,13 +474,13 @@
     <string name="cluster_rename_reset">Use the kubeconfig name</string>
     <string name="cluster_rename_name">Name</string>
     <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
-    <string name="cluster_gone">This cluster is no longer on this phone.</string>
+    <string name="cluster_gone">This cluster is no longer on this device.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
     <string name="cluster_unreadable_stored">Stored %1$s</string>
-    <string name="cluster_unreadable_sealed">The key that locked it on this phone is gone, as after a restore from a backup. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_sealed">The key that locked it on this device is gone, as after a restore from a backup. Remove it and import the kubeconfig again.</string>
     <string name="cluster_unreadable_not_kubeconfig">It no longer reads as a kubeconfig. Remove it and import the kubeconfig again.</string>
     <string name="cluster_unreadable_remove_title">Remove this kubeconfig?</string>
-    <string name="cluster_unreadable_remove_text">Deletes the file from the phone. It cannot be opened, so the clusters it held cannot be named.</string>
+    <string name="cluster_unreadable_remove_text">Deletes the file from this device. It cannot be opened, so the clusters it held cannot be named.</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
@@ -524,13 +524,13 @@
         <item quantity="other">%1$d libraries</item>
     </plurals>
     <string name="about_license_unknown">license not stated</string>
-    <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
+    <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this device, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
     <string name="talos_adds">A talosconfig adds what Kubernetes cannot see: each machine\'s services, disks, kernel log and files, and etcd.</string>
-    <string name="talos_on_phone">Talosconfigs on this phone</string>
+    <string name="talos_on_phone">Talosconfigs on this device</string>
     <string name="talos_pick">Pick the context this cluster uses.</string>
     <string name="talos_none">None</string>
     <string name="talos_none_text">Kubernetes nodes only.</string>
@@ -542,9 +542,9 @@
     </plurals>
     <string name="certificate_today">expires today</string>
     <string name="certificate_over">expired on %1$s</string>
-    <string name="talos_guide">How to reach Talos from a phone</string>
-    <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
-    <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
+    <string name="talos_guide">How to reach Talos from this device</string>
+    <string name="talos_remove_one">Deletes this context from the device. Its talosconfig file stays, with %1$s.</string>
+    <string name="talos_remove_last">Deletes this context from the device, and its talosconfig file with it: it holds no other context.</string>
     <plurals name="talos_remove_paired">
         <item quantity="one">%1$s goes back to its Kubernetes nodes only.</item>
         <item quantity="other">%1$s go back to their Kubernetes nodes only.</item>
@@ -558,14 +558,14 @@
     <string name="fleet_paste">Paste</string>
     <string name="import_scan">Scan</string>
     <string name="import_unknown">This is not a kubeconfig, a talosconfig or an AWS config.</string>
-    <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster\'s own address.</string>
+    <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but this device must reach the cluster\'s own address.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
     <string name="import_title_kube">Add this kubeconfig?</string>
     <string name="import_title_talos">Add this talosconfig?</string>
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">It replaces the kubeconfig stored for these contexts.</string>
-    <string name="import_replaces_talos">It replaces what is stored for the contexts already on this phone.</string>
+    <string name="import_replaces_talos">It replaces what is stored for the contexts already on this device.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
     <string name="settings_aws_title">AWS profiles</string>
@@ -578,7 +578,7 @@
         <item quantity="other">%1$d hold access keys, kept encrypted.</item>
     </plurals>
     <string name="import_title_aws">Add these AWS profiles?</string>
-    <string name="import_aws_text">Stored encrypted on this phone. The sign-in of an EKS cluster whose kubeconfig names one of them starts from it.</string>
+    <string name="import_aws_text">Stored encrypted on this device. The sign-in of an EKS cluster whose kubeconfig names one of them starts from it.</string>
     <string name="import_replaces_aws">It replaces the AWS file imported before. The sign-in of an EKS cluster whose kubeconfig names one of these profiles starts from it.</string>
     <plurals name="import_aws_keys">
         <item quantity="one">%1$d profile holds an access key: it is kept encrypted and never shown.</item>
@@ -599,12 +599,12 @@
     <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
     <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
     <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
-    <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which a phone does not have.</string>
+    <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which this device does not have.</string>
     <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
     <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
     <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
     <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
-    <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which a phone cannot run.</string>
+    <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which this device cannot run.</string>
     <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
     <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
     <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
@@ -617,7 +617,7 @@
     <string name="scan_other_file">This code belongs to another file.</string>
     <string name="scan_damaged">These codes do not make a file. Scan them again.</string>
     <string name="scan_permission">Lookout needs the camera to read a code.</string>
-    <string name="scan_permission_settings">Open the phone\'s settings</string>
+    <string name="scan_permission_settings">Open the device settings</string>
     <string name="scan_no_camera">No camera to scan with.</string>
     <string name="scan_pc_title">Make the codes on the computer</string>
     <string name="scan_pc_command">the command</string>
@@ -628,8 +628,8 @@
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
     <plurals name="fleet_remove_text">
-        <item quantity="one">Deletes this kubeconfig from the phone (%2$s), with its pins, recents and Talos pairing.</item>
-        <item quantity="other">Deletes this kubeconfig file from the phone, all %1$d contexts in it (%2$s), with their pins, recents and Talos pairings.</item>
+        <item quantity="one">Deletes this kubeconfig from the device (%2$s), with its pins, recents and Talos pairing.</item>
+        <item quantity="other">Deletes this kubeconfig file from the device, all %1$d contexts in it (%2$s), with their pins, recents and Talos pairings.</item>
     </plurals>
     <string name="etcd_tolerates">%1$d members · quorum %2$d · survives %3$d down</string>
     <string name="etcd_tolerates_none">Quorum %2$d of %1$d · survives no failure</string>
@@ -1502,7 +1502,7 @@
     <string name="forward_to_pod">To pod %1$s, port %2$d</string>
     <string name="forward_browser">Opens in a browser as</string>
     <string name="forward_browser_none">Not a web page</string>
-    <string name="forward_warning">Opens a port on this phone, on 127.0.0.1 only, that leads into the cluster until you stop it. Any app on this phone can connect to it meanwhile. It stays open when you leave Lookout, with a notification.</string>
+    <string name="forward_warning">Opens a port on this device, on 127.0.0.1 only, that leads into the cluster until you stop it. Any app on this device can connect to it meanwhile. It stays open when you leave Lookout, with a notification.</string>
     <string name="forward_unlock_start">Unlock and forward</string>
     <string name="forwards_title">Port forwards</string>
     <plurals name="forwards_running">
@@ -1612,7 +1612,7 @@
     <string name="talos_debug_args_hint_host">Split on spaces. Empty runs bash from the image\'s Nix profile.</string>
     <string name="talos_debug_lasts">No dry run: after the unlock the machine pulls the image and runs it. The container is removed when the session ends.</string>
     <string name="talos_debug_lasts_detail">The image is pulled into the machine\'s own containerd, in memory, and stays there until a restart. The talosconfig needs the os:admin role.</string>
-    <string name="talos_debug_no_terminal">The terminal does not run on this phone, and a debug shell has no other mode.</string>
+    <string name="talos_debug_no_terminal">The terminal does not run on this device, and a debug shell has no other mode.</string>
     <string name="talos_debug_image_missing">Name an image for the debug container.</string>
     <string name="talos_debug_unlock_run">Unlock, pull and run</string>
     <string name="talos_debug_pulling">The machine pulls %1$s…</string>
@@ -1627,7 +1627,7 @@
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
     <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work.</string>
-    <string name="shell_mode_terminal_missing">The terminal does not run on this phone. Each line runs on its own: cd and variables do not carry over.</string>
+    <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
     <string name="shell_unlock_reconnect">Unlock and reconnect</string>
@@ -1869,8 +1869,8 @@
     <string name="files_not_shown">Not shown: %1$s</string>
     <string name="files_credentials">Credentials: %1$s</string>
     <string name="files_credentials_note">A file that holds credentials asks for your screen lock each time it is shown, downloaded or shared.</string>
-    <string name="files_credentials_no_lock">Set a screen lock on this phone to open files that hold credentials.</string>
-    <string name="files_credentials_no_screen_lock">set a screen lock on this phone first: this file holds credentials</string>
+    <string name="files_credentials_no_lock">Set a screen lock on this device to open files that hold credentials.</string>
+    <string name="files_credentials_no_screen_lock">set a screen lock on this device first: this file holds credentials</string>
     <string name="files_unlock_credentials_show">Show credentials?</string>
     <string name="files_unlock_credentials_download">Download credentials?</string>
     <string name="files_unlock_credentials_share">Share credentials?</string>
@@ -1894,9 +1894,9 @@
     <string name="files_image_unreadable">This image cannot be shown.</string>
     <string name="files_unlock_download">Download this file?</string>
     <string name="files_unlock_share">Share this file?</string>
-    <string name="files_unlock_no_screen_lock">set a screen lock on this phone first: Lookout cannot check what this file holds</string>
+    <string name="files_unlock_no_screen_lock">set a screen lock on this device first: Lookout cannot check what this file holds</string>
     <string name="files_unlock_not_confirmed">not confirmed</string>
-    <string name="files_no_room">not enough free space on this phone</string>
+    <string name="files_no_room">not enough free space on this device</string>
     <string name="files_not_a_file">it is not a file to read</string>
     <string name="claim_files_pods_refused">Which machine holds the files of this claim is not known.</string>
     <string name="claim_files_no_pod">No running pod mounts this claim: no machine holds its files now.</string>
@@ -1926,7 +1926,7 @@
     <string name="copy_name">Copy name</string>
     <string name="copy_link">Copy link</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
-    <string name="link_no_cluster">The link names the cluster %1$s, which is not on this phone.</string>
+    <string name="link_no_cluster">The link names the cluster %1$s, which is not on this device.</string>
     <string name="link_dismiss">Dismiss</string>
     <string name="link_switch_title">Switch to %1$s?</string>
     <string name="link_switch_text">The link opens a page of that cluster. Lookout uses %1$s now.</string>
@@ -1961,7 +1961,7 @@
     </plurals>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
     <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
-    <string name="talos_locked_no_lock">Set a screen lock on this phone to open types that hold secrets.</string>
+    <string name="talos_locked_no_lock">Set a screen lock on this device to open types that hold secrets.</string>
     <string name="talos_locked_demo">The demo cluster holds no secrets.</string>
     <string name="talos_locked_manifests">it holds the bootstrap token</string>
     <string name="talos_locked_token">it holds the token the machine proves itself with</string>
@@ -2063,7 +2063,7 @@
     <string name="oidc_card_text">Sign in at %1$s.</string>
     <string name="oidc_sheet_title">Sign in to %1$s</string>
     <string name="oidc_starting">Asking %1$s how to sign in…</string>
-    <string name="oidc_device_text">Open this address, on this phone or on another device, and enter the code.</string>
+    <string name="oidc_device_text">Open this address, on this device or on another one, and enter the code.</string>
     <string name="oidc_code">Code</string>
     <string name="oidc_address">Address</string>
     <string name="oidc_device_waiting">Waiting for the approval. The code expires in %1$s.</string>
@@ -2074,7 +2074,7 @@
     <string name="oidc_done_anonymous">Signed in.</string>
     <string name="oidc_close">Done</string>
     <string name="oidc_retry">Try again</string>
-    <string name="oidc_no_browser">No browser on this phone. Copy the address instead.</string>
+    <string name="oidc_no_browser">No browser on this device. Copy the address instead.</string>
 
     <!-- Words shared by the text built outside the UI (casa.nerds.lookout.text.Txt) -->
     <string name="time_ago">%1$s ago</string>
@@ -2601,8 +2601,8 @@
     <string name="kubeconfig_cluster_no_server">Cluster \"%1$s\" has no server</string>
     <string name="kubeconfig_current_context">current-context names \"%1$s\", which is not a context of this file; Lookout ignores it</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
-    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which a phone cannot run</string>
-    <string name="cluster_phone_identity">Give the phone its own identity</string>
+    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which this device cannot run</string>
+    <string name="cluster_phone_identity">Give this device its own identity</string>
     <string name="kubeconfig_user_oidc_provider">User \"%1$s\" uses the legacy oidc auth-provider, which Lookout does not run</string>
     <string name="kubeconfig_user_azure_no_server">User \"%1$s\" runs Azure\'s kubelogin without --server-id, the application of the cluster to sign in for</string>
     <string name="kubeconfig_user_azure_provider">User \"%1$s\" uses the legacy azure auth-provider, which Lookout does not run</string>
@@ -2792,14 +2792,14 @@
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
     <string name="update_apk_not_stored">Cannot store %1$s</string>
     <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
-    <string name="update_offline">This phone is offline: try again once it is back.</string>
+    <string name="update_offline">This device is offline: try again once it is back.</string>
     <string name="update_no_name">GitHub\'s name does not resolve: check the VPN, or the DNS of this network.</string>
     <string name="update_no_answer">GitHub does not answer: check the VPN, or the network on the way.</string>
     <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>
     <string name="update_no_reason">no reason given</string>
-    <string name="unlock_no_screen_lock">Set a screen lock on this phone to make changes from Lookout</string>
+    <string name="unlock_no_screen_lock">Set a screen lock on this device to make changes from Lookout</string>
     <string name="unlock_not_confirmed">Not confirmed; nothing was changed</string>
 
     <!-- Failures worded outside the UI: the OpenID Connect sign-in -->
@@ -3016,7 +3016,7 @@
     <string name="cloud_checking">Checking with %1$s…</string>
     <string name="cloud_check">Check and keep</string>
     <string name="cloud_get_code">Get a code</string>
-    <string name="cloud_kept">Kept on this phone only, encrypted with a key of its keystore. Lookout never shows it again, and Sign out on the cluster\'s page deletes it.</string>
+    <string name="cloud_kept">Kept on this device only, encrypted with a key of its keystore. Lookout never shows it again, and Sign out on the cluster\'s page deletes it.</string>
     <string name="cloud_aws_keys">Access key</string>
     <string name="cloud_aws_sso">IAM Identity Center</string>
     <string name="cloud_aws_profile">On the laptop, this cluster used the AWS profile %1$s. Import ~/.aws/config and Lookout starts from its settings.</string>
@@ -3049,11 +3049,11 @@
     <string name="cloud_azure_mode_ropc">On the computer, kubelogin signs you in with your password. Lookout never asks for it: it signs in the same account with a code.</string>
     <string name="cloud_azure_mode_azurecli">On the computer, kubelogin takes the token of your Azure CLI sign-in (az login). Lookout signs in the same account with a code.</string>
     <string name="cloud_azure_mode_azd">On the computer, kubelogin takes the token of your Azure Developer CLI sign-in (azd auth login). Lookout signs in the same account with a code.</string>
-    <string name="cloud_azure_mode_certificate">This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give the phone its own identity.</string>
-    <string name="cloud_azure_mode_msi">On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
-    <string name="cloud_azure_mode_workloadidentity">On the computer, kubelogin signs in as the workload identity of the pod it runs in, which a phone does not have. Sign in as a person, as its application with a client secret, or give the phone its own identity.</string>
-    <string name="cloud_azure_mode_azurepipelines">On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
-    <string name="cloud_azure_mode_other">Lookout does not know kubelogin --login %1$s. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
+    <string name="cloud_azure_mode_certificate">This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give this device its own identity.</string>
+    <string name="cloud_azure_mode_msi">On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which this device does not have. Sign in as a person or a service principal the cluster lets in, or give this device its own identity.</string>
+    <string name="cloud_azure_mode_workloadidentity">On the computer, kubelogin signs in as the workload identity of the pod it runs in, which this device does not have. Sign in as a person, as its application with a client secret, or give this device its own identity.</string>
+    <string name="cloud_azure_mode_azurepipelines">On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which this device does not have. Sign in as a person or a service principal the cluster lets in, or give this device its own identity.</string>
+    <string name="cloud_azure_mode_other">Lookout does not know kubelogin --login %1$s. Sign in as a person or a service principal the cluster lets in, or give this device its own identity.</string>
     <string name="cloud_field_azure_tenant">Tenant ID</string>
     <string name="cloud_field_azure_client">Client ID</string>
     <string name="cloud_field_azure_secret">Client secret</string>
@@ -3080,7 +3080,7 @@
     <string name="cloud_short_rancher">Rancher</string>
     <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
     <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
-    <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program a phone cannot run. Lookout makes the same token itself from credentials you give it once, kept encrypted on this phone, and makes it again before it expires.</string>
+    <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the same token itself from credentials you give it once, kept encrypted on this device, and makes it again before it expires.</string>
     <string name="cloud_sheet_title">Sign in to %1$s</string>
     <string name="cloud_sheet_lead">For %1$s. Lookout checks what you enter with %2$s before keeping it.</string>
     <string name="cloud_signed_in_as">Signed in to %1$s as</string>
@@ -3751,14 +3751,14 @@
     <string name="write_velero_contents_title">Read what it holds</string>
     <string name="write_velero_results_title">Read errors and warnings</string>
     <string name="write_velero_download_effect">Velero signs a link to this file in its storage location, and Lookout reads it. The request is deleted once read.</string>
-    <string name="write_velero_download_detail">The link is asked of the storage location first. When its host is a Service of the cluster, which a phone cannot resolve, it goes through the API server\'s service proxy, then through a port-forward to a pod behind that Service.</string>
+    <string name="write_velero_download_detail">The link is asked of the storage location first. When its host is a Service of the cluster, which this device cannot resolve, it goes through the API server\'s service proxy, then through a port-forward to a pod behind that Service.</string>
     <string name="write_velero_download_name">DownloadRequest %1$s</string>
     <string name="velero_file_refused">Velero did not sign a link: %1$s</string>
     <string name="velero_file_refused_plain">Velero did not sign a link: its server log says why.</string>
     <string name="velero_file_no_link">Velero signed no link within a minute: its storage location may be unavailable.</string>
     <string name="velero_file_missing">The storage location holds no such file for this object.</string>
     <string name="velero_file_store_refused">The storage location answered %1$d: %2$s</string>
-    <string name="velero_file_unreachable">The backup store at %1$s is not reachable from this phone. On a computer: %2$s</string>
+    <string name="velero_file_unreachable">The backup store at %1$s is not reachable from this device. On a computer: %2$s</string>
     <string name="velero_file_bad_answer">The backup store sent no answer Lookout could read.</string>
     <string name="velero_file_logs">Log</string>
     <string name="velero_file_contents">Contents</string>

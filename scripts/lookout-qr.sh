@@ -262,7 +262,7 @@ while [ $# -gt 0 ]; do
 done
 
 # With nothing named and a terminal to ask in, a menu of what can go to the
-# phone: the kubeconfig's contexts, all of them, the talosconfig and the AWS
+# device: the kubeconfig's contexts, all of them, the talosconfig and the AWS
 # config, with or without the access keys of the credentials file. It reads
 # the answer from the terminal itself, since piped into bash stdin is the script.
 if [ -z "$context$file$aws" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/null; then
@@ -283,7 +283,7 @@ if [ -z "$context$file$aws" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev
   if [ "${#names[@]}" -gt 1 ]; then
     pick=1
     for ((i = 0; i < ${#names[@]}; i++)); do [ "${kinds[i]}" = context ] && [ "${names[i]}" = "$current" ] && pick=$((i + 1)); done
-    echo "What should go to the phone?"
+    echo "What should go to the device?"
     for ((i = 0; i < ${#names[@]}; i++)); do
       mark=""; [ $((i + 1)) = "$pick" ] && [ "${kinds[i]}" = context ] && mark="  (current)"
       printf '  %d) %s%s\n' $((i + 1)) "${names[i]}" "$mark"

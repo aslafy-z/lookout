@@ -58,7 +58,7 @@ class CloudExecTest {
 
   private val kubeloginClient = "80faf920-1908-4b52-b5ef-a8e7bedfc67a"
   private val principal = "9a8b7c6d-5e4f-3a2b-1c0d-ef9876543210"
-  private val asPersonOrPrincipal = "Sign in as a person or a service principal the cluster lets in, or give the phone its own identity."
+  private val asPersonOrPrincipal = "Sign in as a person or a service principal the cluster lets in, or give this device its own identity."
 
   private val ways =
     mapOf(
@@ -68,13 +68,13 @@ class CloudExecTest {
       "aks-azurecli" to Way(AzureLogin.AZURE_CLI, false, "On the computer, kubelogin takes the token of your Azure CLI sign-in (az login). Lookout signs in the same account with a code.", null, null),
       "aks-spn" to Way(AzureLogin.SPN, false, null, null, principal),
       "aks-spn-certificate" to
-        Way(AzureLogin.SPN, true, "This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give the phone its own identity.", null, principal),
-      "aks-msi" to Way(AzureLogin.MSI, true, "On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which a phone does not have. $asPersonOrPrincipal", null, null),
+        Way(AzureLogin.SPN, true, "This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give this device its own identity.", null, principal),
+      "aks-msi" to Way(AzureLogin.MSI, true, "On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which this device does not have. $asPersonOrPrincipal", null, null),
       "aks-workloadidentity" to
         Way(
           AzureLogin.WORKLOAD_IDENTITY,
           true,
-          "On the computer, kubelogin signs in as the workload identity of the pod it runs in, which a phone does not have. Sign in as a person, as its application with a client secret, or give the phone its own identity.",
+          "On the computer, kubelogin signs in as the workload identity of the pod it runs in, which this device does not have. Sign in as a person, as its application with a client secret, or give this device its own identity.",
           null,
           "22222222-3333-4444-5555-666666666666",
         ),
@@ -99,7 +99,7 @@ class CloudExecTest {
       aks("azd").let { Way(it.mode, it.identityElsewhere, it.note?.en(), it.personClient, it.principalClient) },
     )
     assertEquals(
-      "On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which a phone does not have. $asPersonOrPrincipal",
+      "On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which this device does not have. $asPersonOrPrincipal",
       aks("azurepipelines").note?.en(),
     )
     val unknown = aks("newmode")
