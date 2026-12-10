@@ -2079,7 +2079,9 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. For an Argo CD Application with the
+  reclaim policy; credentials that may not list the pods of its namespace
+  get the volume line all the same, and a gray notice saying these
+  credentials may not list the pods in that namespace. For an Argo CD Application with the
   `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
   or `/foreground` form), the sheet says first, in red, that Argo CD will
   also delete the resources the app deployed, counted from its status with

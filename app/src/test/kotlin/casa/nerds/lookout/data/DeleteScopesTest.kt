@@ -4,9 +4,16 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindCount
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodSpec
+import casa.nerds.lookout.kube.Volume
+import casa.nerds.lookout.kube.ClaimRef
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,5 +72,21 @@ class DeleteScopesTest {
     assertEquals(listOf("Pod", "ReplicaSet"), countable(namespace = false, listOf("Node", "Pod", "ReplicaSet", "Secret")))
     assertEquals(listOf("Pod", "Secret"), countable(namespace = true, listOf("Node", "Pod", "Secret")))
   }
-}
 
+  @Test
+  fun aClaimWhosePodsMayNotBeListedSaysSo() = runTest {
+    val refused = claimUsers("data") { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in the namespace \"shop\"") }
+    assertNull(refused.pods)
+    assertEquals(FailureKind.FORBIDDEN, refused.refused?.kind)
+    // Any other failure is the read's: the sheet says the count failed.
+    assertTrue(runCatching { claimUsers("data") { throw java.io.IOException("timeout") } }.isFailure)
+  }
+
+  @Test
+  fun aClaimIsMountedByItsRunningPodsOnly() = runTest {
+    fun pod(name: String, claim: String, deleting: Boolean = false) =
+      KubePod(PodMeta(name = name, deletionTimestamp = "2026-12-10T00:00:00Z".takeIf { deleting }), PodSpec(volumes = listOf(Volume(name = "v", persistentVolumeClaim = ClaimRef(claim)))))
+    val users = claimUsers("data") { listOf(pod("db-0", "data"), pod("db-1", "data", deleting = true), pod("cache-0", "other")) }
+    assertEquals(ClaimUsers(listOf("db-0"), null), users)
+  }
+}
