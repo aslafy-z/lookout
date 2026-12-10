@@ -360,11 +360,12 @@ Each line opens on its detail. The full description of every screen is in
   with the routes that rely on them; a backend no grant allows is flagged.
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
-- One log view for pods, workloads (pods merged by time) and Talos services,
-  with follow, filter, structured JSON or logfmt lines, and the colors of
-  colored loggers in the theme's own. A log links to
-  its workload and to the Argo CD app, Flux object or Helm release that owns
-  it, as an object's page does from its owner banner.
+- One log view for pods, workloads (pods merged by time, every container of
+  each with All containers) and Talos services, with follow, filter,
+  structured JSON or logfmt lines, and the colors of colored loggers in the
+  theme's own. A log links to its workload and to the Argo CD app, Flux
+  object or Helm release that owns it, as an object's page does from its
+  owner banner.
 - With VictoriaLogs or Loki in the cluster, the history of a pod's or a
   workload's logs over an hour to a week, read back as you scroll, and the
   logs of a pod that is gone.
