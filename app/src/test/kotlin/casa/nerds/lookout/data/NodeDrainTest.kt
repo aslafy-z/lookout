@@ -585,7 +585,19 @@ class NodeDrainTest {
     assertEquals(Tone.CAUTION, outcome.notice.tone)
     assertEquals("Drain not finished, reboot not sent", outcome.notice.title.en())
     assertEquals(
-      "Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned. The machine was not rebooted: reboot it again with the drain, or without it.",
+      "Drain of n1 not finished, 2 pods left: 2 turned away by a busy API server. It stays cordoned. The machine was not rebooted. Reboot with the drain, which goes on from where it stopped, or without it.",
+      outcome.notice.body?.en(),
+    )
+  }
+
+  @Test
+  fun aCordonRefusedBeforeARebootEndsTheServersWordsOnOnePeriod() = runTest {
+    cordonRefused = true
+    val d = drain()
+    d.plan()
+    val outcome = d.state.value.outcome(withBare = false, said = "Not sent: the screen lock was not confirmed.", rebootNotSent = true)
+    assertEquals(
+      "Drain of n1 failed: Not sent: the screen lock was not confirmed. The machine was not rebooted. Reboot with the drain, which goes on from where it stopped, or without it.",
       outcome.notice.body?.en(),
     )
   }
@@ -601,8 +613,11 @@ class NodeDrainTest {
     assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
     assertEquals(Tone.CRITICAL, outcome.notice.tone)
     assertEquals("Drain failed, reboot not sent", outcome.notice.title.en())
+    // Drain again from the page would not reboot.
+    assertEquals(emptyList<Fix>(), outcome.notice.fixes)
+    assertEquals(Recovery.NONE, outcome.notice.recovery)
     assertEquals(
-      "Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned. The machine was not rebooted: reboot it again with the drain, or without it.",
+      "Drain of n1 failed, 2 pods left: 1 held by a PodDisruptionBudget, 1 refused. It stays cordoned. The machine was not rebooted. Reboot with the drain, which goes on from where it stopped, or without it.",
       outcome.notice.body?.en(),
     )
   }

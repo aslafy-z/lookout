@@ -118,7 +118,7 @@ data class DrainOutcome(val kind: Kind, val notice: Notice, val budget: Ref? = n
 fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean = false): DrainOutcome {
   val node = plan?.node.orEmpty()
   if (complete(withBare)) return DrainOutcome(DrainOutcome.Kind.DONE, ActionNotices.done(txt(R.string.drain_done_notice, node)))
-  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::raw) ?: txt(R.string.drain_not_cordoned))).notSent(rebootNotSent, R.string.drain_failed_reboot))
+  if (!cordoned) return DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_said, node, said?.let(::inSentence) ?: txt(R.string.drain_not_cordoned))).notSent(rebootNotSent, R.string.drain_failed_reboot))
   val targets = plan?.targets(withBare).orEmpty()
   val left = targets.filter { step(it) != DrainStep.GONE }
   if (said == null && left.all { step(it) == DrainStep.BLOCKED }) return held(node, left, rebootNotSent)
@@ -134,7 +134,7 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
       )
       .filter { it.second > 0 }
       .map { (id, n) -> txt(id, n) }
-      .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, raw(it)) }))
+      .plus(listOfNotNull(said?.let { txt(R.string.drain_left_said, inSentence(it)) }))
       .joined(", ")
   val pods = plural(R.plurals.drain_pods_left, left.size, left.size)
   val moved = steps.any { it == DrainStep.GONE || it == DrainStep.LEAVING }
@@ -144,6 +144,9 @@ fun DrainState.outcome(withBare: Boolean, said: String?, rebootNotSent: Boolean 
   return if (moved || turnedAway) DrainOutcome(DrainOutcome.Kind.PARTIAL, partial.notSent(rebootNotSent, R.string.drain_partial_reboot))
   else DrainOutcome(DrainOutcome.Kind.FAILED, ActionNotices.failed(txt(R.string.drain_failed_notice, node, pods, why)).notSent(rebootNotSent, R.string.drain_failed_reboot))
 }
+
+/** What stopped a run, as it said it, inside a sentence of ours: without its own closing period. */
+private fun inSentence(said: String): Txt = raw(said.trimEnd().removeSuffix("."))
 
 /**
  * This notice of a drain that ended short, before a reboot it kept from being sent when

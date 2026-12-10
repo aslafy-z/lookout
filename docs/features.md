@@ -2048,8 +2048,9 @@ own tool does:
   stopped there is told the same way, its title saying the reboot was not
   sent ("Drain not finished, reboot not sent", "Drain failed, reboot not
   sent", "Drain held, reboot not sent") and its body how to reboot after
-  all, again with the drain (or without it, when the drain did not
-  finish); no Retry, as draining alone would not reboot. A drain lives as long as its sheet:
+  all: held, with the drain once the budget allows a disruption;
+  otherwise with the drain, which goes on from where it stopped, or
+  without it. No Retry, as draining alone would not reboot. A drain lives as long as its sheet:
   closing the app or turning the phone ends it where it is, and Drain again
   goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
