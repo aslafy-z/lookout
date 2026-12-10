@@ -779,7 +779,7 @@ private fun RankHeader(severity: Severity, count: Int) {
 private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, onClick: () -> Unit) {
   val selected = LocalRowSelected.current
   Row(
-    Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 20.dp else 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+    Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 24.dp else 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -1361,7 +1361,7 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Text(line, style = MaterialTheme.typography.bodySmall, color = color)
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
   }
 }
 

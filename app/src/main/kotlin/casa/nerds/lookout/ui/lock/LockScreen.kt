@@ -77,7 +77,7 @@ fun LockScreen() {
   BackHandler { (context as? Activity)?.moveTaskToBack(true) }
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     if (!prompting) {
-      Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+      Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
         // The launcher icon itself, its two layers, so it is the icon the system prompt shows.
         Box(Modifier.size(96.dp).clip(CircleShape)) {
           Image(painterResource(R.drawable.ic_launcher_background), contentDescription = null, modifier = Modifier.fillMaxSize())

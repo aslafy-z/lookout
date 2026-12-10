@@ -198,7 +198,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           LoadContent(data.silences, navigate) {
             if (silence == null || state == null) {
               // Scrollable so the pull gesture can read again.
-              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.silence_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.silence_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
               SilenceContent(silence, state, alerts, now, navigate)
             }

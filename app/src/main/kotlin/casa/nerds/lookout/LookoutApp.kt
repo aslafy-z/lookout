@@ -595,7 +595,7 @@ private const val DIMMED = 0.5f
 @Composable
 private fun TabLabel(text: String) {
   val style = LocalTextStyle.current
-  val size = if (style.fontSize.isSpecified) style.fontSize else 12.sp
+  val size = if (style.fontSize.isSpecified) style.fontSize else MaterialTheme.typography.labelMedium.fontSize
   BasicText(text, style = style.copy(color = LocalContentColor.current), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = size))
 }
 

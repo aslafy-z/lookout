@@ -32,7 +32,7 @@ fun PageSkeleton(modifier: Modifier = Modifier, header: Boolean = true) {
       Box(Modifier.size(220.dp, 24.dp).background(bar, Corners.inset))
       Spacer(Modifier.height(8.dp))
       Box(Modifier.size(120.dp, 12.dp).background(bar, Corners.inset))
-      Spacer(Modifier.height(32.dp))
+      Spacer(Modifier.height(24.dp))
     }
     Box(Modifier.size(160.dp, 20.dp).background(bar, Corners.inset))
     repeat(4) {
@@ -52,12 +52,12 @@ fun ListSkeleton(modifier: Modifier = Modifier) {
   val compact = LocalPane.current.compact
   val bar = MaterialTheme.colorScheme.surfaceContainerHigh
   val side = if (compact) 12.dp else 16.dp
-  Column(modifier.fillMaxSize().padding(horizontal = side, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+  Column(modifier.fillMaxSize().padding(horizontal = side, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
     Box(Modifier.size(if (compact) 88.dp else 180.dp, if (compact) 16.dp else 24.dp).background(bar, Corners.inset))
     LIST_SKELETON_WIDTHS.forEach { width ->
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(12.dp).background(bar, Corners.pill))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Box(Modifier.fillMaxWidth(width).height(12.dp).background(bar, Corners.pill))
           if (!compact) Box(Modifier.width(120.dp).height(8.dp).background(bar, Corners.pill))
         }

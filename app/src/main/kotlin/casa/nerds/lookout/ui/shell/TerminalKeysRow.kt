@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -171,7 +170,7 @@ private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Bo
     val style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
     BasicText(label, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * LEAST_LABEL, maxFontSize = style.fontSize))
     if (hint != null) {
-      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp))
+      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
     }
   }
 }

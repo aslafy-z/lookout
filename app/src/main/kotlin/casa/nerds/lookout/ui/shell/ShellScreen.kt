@@ -57,7 +57,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -319,7 +318,7 @@ private fun RowOf(row: ShellRow) {
   when (row) {
     is ShellRow.Command ->
       Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$ ${row.block.command}", fontFamily = Mono, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text("$ ${row.block.command}", fontFamily = Mono, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         CopyButton(stringResource(R.string.shell_block)) { textOf(context, row.block) }
       }
     is ShellRow.Cut ->
@@ -330,7 +329,7 @@ private fun RowOf(row: ShellRow) {
         fontFamily = Mono,
         style = MaterialTheme.typography.bodySmall,
         color = if (row.line.stderr) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 2.dp, end = 16.dp),
       )
     is ShellRow.Foot -> {
       val end = row.end

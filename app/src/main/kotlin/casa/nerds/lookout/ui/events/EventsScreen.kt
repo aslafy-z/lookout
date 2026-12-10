@@ -68,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -236,7 +235,7 @@ private fun FacetChip(facet: EventFacet, selected: Set<String>, open: Boolean, o
       Icon(
         painterResource(R.drawable.ic_chevron),
         contentDescription = stringResource(if (open) R.string.events_facet_close else R.string.events_facet_open),
-        modifier = Modifier.size(18.dp).rotate(if (open) -90f else 90f),
+        modifier = Modifier.size(20.dp).rotate(if (open) -90f else 90f),
       )
     },
   )
@@ -375,10 +374,10 @@ private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () 
   val tint = { c: Color -> if (marked) on else c }
   CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 14.dp) else Spacer(Modifier.width(14.dp))
+      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Spacer(Modifier.width(12.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(row.reason, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+          Text(row.reason, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
           Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
         }
         if (row.objectName != null) {

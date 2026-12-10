@@ -643,7 +643,7 @@ private fun LazyListScope.kindOverview(
 @Composable
 internal fun ConditionRow(c: Condition, problem: Txt?) {
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp, describe = !c.neutral)
+    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
     Selectable(Modifier.weight(1f)) {
       Column {
         Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
