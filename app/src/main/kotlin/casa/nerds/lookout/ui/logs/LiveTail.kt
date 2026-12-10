@@ -512,8 +512,6 @@ class LiveTail(
           }
           // Quiet longer than a connection with no ping can be trusted: opened again at once, as it stood; a dead one fails there.
           if (broke is StreamIdleException && healthy) continue
-          sentAt[source]?.let { lastBeforeStop[source] = it }
-          stopCounts[source] = (stopCounts[source] ?: 0) + 1
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
           val end =
@@ -525,6 +523,7 @@ class LiveTail(
               null
             }
           if (end != null) {
+            stopped(source)
             _settled.value = true
             set(source, TailState.Ended(end))
             onEnd(source, end)
@@ -533,6 +532,7 @@ class LiveTail(
           }
           // Closed without an error after a quiet while, its source not over: a proxy's idle timeout. Opened again at once, as it stood.
           if (broke == null && healthy && !clock().isBefore(lastLine.plusMillis(QUIET_CLOSE_MS))) continue
+          stopped(source)
           attempt = if (healthy) 1 else attempt + 1
           val down = (_states.value[source] as? TailState.Reconnecting)?.since ?: clock()
           if (attempt > ATTEMPTS) {
@@ -552,13 +552,19 @@ class LiveTail(
 
   /**
    * The time of the last line [source] sent before its stream last stopped on its own (it ended,
-   * broke, or closed other than for quiet), null before it ever did: where a container's run ended
+   * broke, or closed other than after a quiet while), null before it ever did: where a container's run ended
    * when it stopped for a restart. A stream closed here ([stop], a forced reopen) does not count.
    */
   fun stoppedAfter(source: String): Instant? = lastBeforeStop[source]
 
   /** How many times the stream of [source] stopped as [stoppedAfter] counts it: a reader tells whether it stopped since it last looked. */
   fun stops(source: String): Int = stopCounts[source] ?: 0
+
+  /** The stream of [source] stopped on its own: its last line sent ends what it read ([stoppedAfter]). */
+  private fun stopped(source: String) {
+    sentAt[source]?.let { lastBeforeStop[source] = it }
+    stopCounts[source] = (stopCounts[source] ?: 0) + 1
+  }
 
   /** The last lines [source] sent; at its first opening, the ones shown of it. */
   private fun sentBy(source: String): List<LogLine> =

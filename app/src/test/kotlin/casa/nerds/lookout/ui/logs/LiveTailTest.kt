@@ -106,6 +106,21 @@ class LiveTailTest {
     assertEquals(listOf("a", "b", "c"), f.screen.map { it.text })
     // The run that ended wrote its last line at 2 s: a restart marker goes after it.
     assertEquals(t0.plusSeconds(2), f.tail.stoppedAfter("web"))
+    assertEquals(1, f.tail.stops("web"))
+  }
+
+  @Test
+  fun aQuietStreamOpenedAgainDidNotStop() = runTest {
+    val f = Fixture(this, t0)
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].send(line(1, "a"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    // No ping for a while: opened again as it stood, its run goes on.
+    f.opens[0].close(StreamIdleException(120_000))
+    runCurrent()
+    assertEquals(0, f.tail.stops("web"))
+    assertNull(f.tail.stoppedAfter("web"))
   }
 
   @Test

@@ -968,6 +968,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val stopped = stopsRead.put(source, stops) != stops
         val restarted = status != null && (ranAgain || before != null && count != null && count > before)
         // The count can come before the end of the stream of the run that ended: the marker waits one read for it, so it knows that run's last line.
+        // A count that went down is another container of the same name (a pod made again): nothing waits for it.
+        if (count != null && before != null && count < before) restartHeld.remove(source)
         if (restarted && restartWaits(ranAgain, stopped, source in restartHeld)) {
           restartHeld += source
           before?.let { restarts[source] = it }
