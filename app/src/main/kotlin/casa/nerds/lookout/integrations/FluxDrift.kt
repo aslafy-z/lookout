@@ -20,8 +20,7 @@ sealed interface FluxDrift {
 
   /**
    * An object its Kustomization no longer applies: marked `kustomize.toolkit.fluxcd.io/reconcile:
-   * disabled`, or `kustomize.toolkit.fluxcd.io/ssa` `Ignore` or `IfNotPresent` (created once, then
-   * left). The edit stays.
+   * disabled` or `kustomize.toolkit.fluxcd.io/ssa: Ignore`. The edit stays.
    */
   data object Left : FluxDrift
 
@@ -31,19 +30,26 @@ sealed interface FluxDrift {
      * its source again at each reconcile. A HelmRelease upgrades only when its chart or values
      * change, unless `spec.driftDetection.mode` is `enabled`; `warn` reports the drift only.
      * The managed object's own [labels] and [annotations] can take it out of either: Flux reads
-     * its marks in both. Null when the spec says too little to tell.
+     * these marks on the live object, in both, whatever their case. `ssa: IfNotPresent` is left
+     * out: Flux reads it only in Git, which a mark added to the live object does not change.
+     * Suspended reverts on resuming only what would be reverted running. Null when the spec says
+     * too little to tell.
      */
     fun of(kind: String, obj: JsonObject, labels: Map<String, String> = emptyMap(), annotations: Map<String, String> = emptyMap()): FluxDrift? {
       val spec = obj["spec"] as? JsonObject ?: return null
       fun marked(key: String, vararg values: String) = listOf(labels[key], annotations[key]).any { v -> values.any { it.equals(v, ignoreCase = true) } }
-      if (kind == "Kustomization" && (marked(RECONCILE, "disabled") || marked(SSA, "Ignore", "IfNotPresent"))) return Left
-      if (spec.text("suspend") == "true") return Suspended
+      val suspended = spec.text("suspend") == "true"
       val interval = spec.text("interval")?.takeIf { it.isNotEmpty() }
       return when (kind) {
-        "Kustomization" -> interval?.let(::Reverted)
+        "Kustomization" ->
+          when {
+            marked(RECONCILE, "disabled") || marked(SSA, "Ignore") -> Left
+            suspended -> Suspended
+            else -> interval?.let(::Reverted)
+          }
         "HelmRelease" ->
           when ((spec["driftDetection"] as? JsonObject)?.text("mode")?.takeUnless { marked(DRIFT_DETECTION, "disabled") }) {
-            "enabled" -> interval?.let(::Reverted)
+            "enabled" -> if (suspended) Suspended else interval?.let(::Reverted)
             "warn" -> Warned
             else -> NextUpgrade
           }

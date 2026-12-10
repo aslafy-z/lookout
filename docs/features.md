@@ -2409,13 +2409,13 @@ Kustomization applies its source again at each reconcile, so live edits get
 reverted then, every `spec.interval`; a HelmRelease does the same only with
 `spec.driftDetection.mode: enabled`, shows them as drift until the next
 upgrade with `warn`, and otherwise keeps them until the next upgrade; while
-either is suspended, live edits stay until it resumes. The object's own
-marks, in a label or an annotation, come first: with
-`helm.toolkit.fluxcd.io/driftDetection: disabled` its HelmRelease keeps live
-edits until the next upgrade, and with
+either is suspended, live edits it would revert stay until it resumes. The
+object's own marks, in a label or an annotation of the live object, come
+first: with `helm.toolkit.fluxcd.io/driftDetection: disabled` its
+HelmRelease keeps live edits until the next upgrade, and with
 `kustomize.toolkit.fluxcd.io/reconcile: disabled` or
-`kustomize.toolkit.fluxcd.io/ssa` set to `Ignore` or `IfNotPresent` its
-Kustomization leaves it as it is, so live edits stay. When the owner cannot
+`kustomize.toolkit.fluxcd.io/ssa: Ignore` its Kustomization leaves it as it
+is, so live edits stay. When the owner cannot
 be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it

@@ -28,6 +28,9 @@ class FluxDriftTest {
   fun aSuspendedOwnerAppliesNothing() {
     assertEquals(FluxDrift.Suspended, drift("Kustomization", """{"interval":"10m","suspend":true}"""))
     assertEquals(FluxDrift.Suspended, drift("HelmRelease", """{"interval":"5m","suspend":true,"driftDetection":{"mode":"enabled"}}"""))
+    // A HelmRelease without drift correction keeps an edit after resuming too, until an upgrade.
+    assertEquals(FluxDrift.NextUpgrade, drift("HelmRelease", """{"interval":"5m","suspend":true}"""))
+    assertEquals(FluxDrift.Warned, drift("HelmRelease", """{"interval":"5m","suspend":true,"driftDetection":{"mode":"warn"}}"""))
   }
 
   private fun driftOf(kind: String, spec: String, labels: Map<String, String> = emptyMap(), annotations: Map<String, String> = emptyMap()) =
@@ -37,7 +40,8 @@ class FluxDriftTest {
   fun anObjectAKustomizationLeavesAloneKeepsItsEdits() {
     val spec = """{"interval":"10m"}"""
     assertEquals(FluxDrift.Left, driftOf("Kustomization", spec, annotations = mapOf("kustomize.toolkit.fluxcd.io/reconcile" to "disabled")))
-    assertEquals(FluxDrift.Left, driftOf("Kustomization", spec, annotations = mapOf("kustomize.toolkit.fluxcd.io/ssa" to "IfNotPresent")))
+    // IfNotPresent counts only in Git: on the live object it changes nothing.
+    assertEquals(FluxDrift.Reverted("10m"), driftOf("Kustomization", spec, annotations = mapOf("kustomize.toolkit.fluxcd.io/ssa" to "IfNotPresent")))
     assertEquals(FluxDrift.Left, driftOf("Kustomization", spec, labels = mapOf("kustomize.toolkit.fluxcd.io/ssa" to "ignore")))
     // A suspended Kustomization would not put it back on resuming either.
     assertEquals(FluxDrift.Left, driftOf("Kustomization", """{"interval":"10m","suspend":true}""", annotations = mapOf("kustomize.toolkit.fluxcd.io/ssa" to "Ignore")))
@@ -53,6 +57,8 @@ class FluxDriftTest {
     assertEquals(FluxDrift.NextUpgrade, driftOf("HelmRelease", spec, annotations = mapOf("helm.toolkit.fluxcd.io/driftDetection" to "disabled")))
     assertEquals(FluxDrift.NextUpgrade, driftOf("HelmRelease", """{"interval":"5m","driftDetection":{"mode":"warn"}}""", labels = mapOf("helm.toolkit.fluxcd.io/driftDetection" to "disabled")))
     assertEquals(FluxDrift.Reverted("5m"), driftOf("HelmRelease", spec, annotations = mapOf("kustomize.toolkit.fluxcd.io/reconcile" to "disabled")))
+    // Resuming would not put it back either.
+    assertEquals(FluxDrift.NextUpgrade, driftOf("HelmRelease", """{"interval":"5m","suspend":true,"driftDetection":{"mode":"enabled"}}""", annotations = mapOf("helm.toolkit.fluxcd.io/driftDetection" to "disabled")))
   }
 
   @Test
