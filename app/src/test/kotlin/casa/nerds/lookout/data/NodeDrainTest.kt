@@ -584,6 +584,7 @@ class NodeDrainTest {
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.PARTIAL, outcome.kind)
     assertEquals("Drain of n1 not finished, 2 pods left: 1 held by a PodDisruptionBudget, 1 turned away by a busy API server. It stays cordoned", outcome.notice.body?.en())
+    assertEquals(listOf(Fix.RETRY), outcome.notice.fixes)
   }
 
   @Test
@@ -596,5 +597,6 @@ class NodeDrainTest {
     val outcome = d.state.value.outcome(withBare = false, said = null)
     assertEquals(DrainOutcome.Kind.FAILED, outcome.kind)
     assertEquals(Tone.CRITICAL, outcome.notice.tone)
+    assertEquals(emptyList<Fix>(), outcome.notice.fixes)
   }
 }
