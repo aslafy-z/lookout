@@ -837,6 +837,35 @@ alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
 
+### Numbers of 2026-12-10: opening a log
+
+A Talos log is one followed stream that starts with a replay (the kernel's
+whole buffer, a service's last 500 lines); it was drawn as it came, a batch
+every 150 ms, and the followed log moved with each batch. The replay a log
+opens on is now held and drawn once (`LiveTail`, `LogOpening`).
+
+Emulator `medium_phone` on a loaded laptop (load average 11 to 29), a Docker
+Talos cluster of one control plane and one worker, `adb reverse` to its
+APIs. Large changes of the lines area in a screen recording, after the
+skeleton shows; the CI APK of `main` and of the change:
+
+| Log | `main` | Change |
+| --- | --- | --- |
+| Kernel, 2,035 lines | 9 draws, first at 0.50 s, last at 2.71 s | 1 draw at 3.2 to 3.9 s |
+| kubelet, 500 lines | 3 draws, 0.52 to 0.98 s | 1 draw at 1.13 s |
+| etcd, 86 lines | 1 draw at 0.79 s | 1 draw at 1.10 s |
+| Pod, 500 lines read | 1 draw at 0.71 s | 1 draw at 0.49 s |
+| Deployment of 3 pods, 1,500 lines | 1 draw at 0.89 s | 1 draw at 1.06 s |
+
+A debug build with timing logs gave the pace: the kernel's replay reaches
+the screen at about 850 lines a second (2.2 s for 2,035 lines) where
+`talosctl` on the host gets it in 15 ms, so the device sets it. Through a
+proxy of 1 Mbit/s and 100 ms the pace was the same, and the longest pause
+inside a replay was 259 ms (kernel) and 133 ms (kubelet): a replay of
+unknown length is over after 500 ms of quiet (`LiveTail.OPENING_GAP_MS`).
+A Kubernetes log was already drawn once: a read of 500 lines a stream took
+0.35 to 0.53 s.
+
 ### Numbers of 2026-12-07: a return with the app lock on
 
 Emulator `medium_phone` (Android 16, no GPU) on a loaded host, screen lock

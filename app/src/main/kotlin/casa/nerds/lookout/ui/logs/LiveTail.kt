@@ -562,7 +562,8 @@ class LiveTail(
 
     /**
      * How long the replay a log opens on stops before it is taken as over: twice the longest pause
-     * measured inside a kernel's replay over a link of 1 Mbit/s and 100 ms (259 ms).
+     * measured inside a kernel's replay over a link of 1 Mbit/s and 100 ms (docs/development.md,
+     * "Numbers of 2026-12-10").
      */
     const val OPENING_GAP_MS = 500L
 
