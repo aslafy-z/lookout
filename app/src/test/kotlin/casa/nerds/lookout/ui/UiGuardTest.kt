@@ -253,9 +253,8 @@ class UiGuardTest {
     val PENDING =
       listOf(
         Kept("ui/components/Common.kt", UiRule.FILL, "errorContainer", "StatusPill of a broken state: the colors of pills wait for the color direction (#45)."),
-        Kept("ui/logs/LogsScreen.kt", UiRule.RADIUS, "CircleShape", "The dot of a pod's color on its chip; ui/logs/ waits for the log header rebuild.", count = 3),
+        Kept("ui/logs/LogSelector.kt", UiRule.RADIUS, "CircleShape", "The dot of a pod's color; ui/logs/ waits for the log header work.", count = 2),
         Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "line.level", "The level of a line, bodySmall made semibold; ui/logs/ waits for the log header rebuild.", count = 2),
-        Kept("ui/logs/LogPane.kt", UiRule.SPACING, "72.dp", "Room under the newest line for Follow; ui/logs/ waits for the log header rebuild."),
         Kept("ui/logs/LogPane.kt", UiRule.SPACING, "vertical = 6.dp", "The rows of LogSkeleton, 20 dp like a log line; ui/logs/ waits for the log header rebuild."),
       )
   }
