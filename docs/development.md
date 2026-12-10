@@ -419,12 +419,12 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots:loop   # docs/assets/loop-ligh
 `dev/screenshots/take.py` installs the debug build (or `--apk`), holds the
 clock and the status bar as above, and takes five screenshots per theme
 (kept in `build/loop/`): Now, the log of the crashing pod's previous run,
-its history over 24 h, the same with the row of chips drawn to its end, and
-its errors only. It draws the rest itself: the mark of each tap, the last
+the clock of its bar open on the windows of the log store, its history
+over 24 h, and its errors only. It draws the rest itself: the mark of each tap, the last
 error magnified over its line, and a caption under the screen for each of
 the three beats. The loop is 600 pixels wide, twice the width the README
 shows it at, lasts 10 s, and every frame shares one palette of 96 colors,
-which keeps each file under 400 KB; the times of the beats are the
+which keeps each file under 450 KB; the times of the beats are the
 constants at the top of the script. It never clears the app's data: Lookout
 must be new, or have the demo cluster in use or on offer in Settings, with
 its theme on Auto.
