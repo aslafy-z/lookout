@@ -1,7 +1,5 @@
 package casa.nerds.lookout.ui.integrations
 
-import casa.nerds.lookout.ui.components.tone
-import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,6 +81,12 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
 
 /** Past this many OSDs, the ones without trouble wait behind a row. */
 private const val OSD_FOLD = 12
@@ -304,7 +308,9 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { ReadFailed(stringResource(R.string.metrics_stale, it.line()), Modifier.padding(horizontal = 4.dp), it.kind.tone()) }
+        series.state.error?.let { e ->
+          NoticeView(e.toNotice(Scope.SECTION, txt(R.string.metrics_not_read)).stale(Instant.ofEpochMilli(series.state.fetchedAt)), Modifier.padding(horizontal = 4.dp), now = rememberNow())
+        }
       }
     }
   }

@@ -293,7 +293,7 @@ data class Placement(val at: List<String>, val notice: Notice, val covered: List
 fun place(reports: List<Report>): List<Placement> =
   reports
     .withIndex()
-    .groupBy { (i, r) -> if (r.notice.source == null) i else r.notice.copy(scope = Scope.SECTION, freshness = r.notice.freshness.let { if (it is Freshness.Stale) STALE else it }) }
+    .groupBy { (i, r) -> r.notice.problem ?: i }
     .values
     .map { group ->
       val rs = group.map { it.value }
@@ -306,6 +306,13 @@ fun place(reports: List<Report>): List<Placement> =
         Placement(at, rs[0].notice.copy(scope = scope, freshness = oldest?.let(Freshness::Stale) ?: rs[0].notice.freshness), rs.map { it.path })
       }
     }
+
+/**
+ * What tells one problem from another, for [place]: the notice wherever it shows and whenever its
+ * content was last read, from its source; null without one, which is no problem shared.
+ */
+val Notice.problem: Any?
+  get() = source?.let { copy(scope = Scope.SECTION, freshness = if (freshness is Freshness.Stale) STALE else freshness) }
 
 /** Stale content of any age, as one key: parts read a moment apart fail as one problem. */
 private val STALE = Freshness.Stale(Instant.EPOCH)

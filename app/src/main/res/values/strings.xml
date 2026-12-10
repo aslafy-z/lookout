@@ -781,9 +781,10 @@
     <string name="search_cluster_wide">cluster-wide</string>
     <string name="search_more">Show more (%1$d left)</string>
 
+    <string name="metrics_not_read">Metrics not read</string>
+    <string name="metrics_store_down">%1$s not answering</string>
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_reading_now">Reading what it uses now…</string>
-    <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
     <string name="mimir_tenant">Tenant</string>
     <string name="mimir_tenant_change">Change</string>
@@ -791,7 +792,6 @@
     <string name="mimir_tenant_hint">Sent as %1$s with every request to this Mimir. Empty means %2$s, the tenant Mimir uses when multitenancy is off.</string>
     <string name="mimir_tenant_invalid">A tenant holds letters, digits and !-_.*\'() only, 150 at most. A | joins several.</string>
     <string name="mimir_tenant_save">Use %1$s</string>
-    <string name="metrics_stale">This chart may be old: %1$s</string>
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>
