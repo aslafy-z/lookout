@@ -2,7 +2,7 @@ package casa.nerds.lookout.ui.logs
 
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import android.database.ContentObserver
 import android.os.Handler
@@ -100,6 +100,8 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
@@ -140,9 +142,10 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * first lines are in, it shows [LogSkeleton] with [reading], what is being read. A failed read
  * says so with a notice ([NoticeView]) with its [fixes] (Retry reads it again). A live log ends
  * with [tail], the row that says how its streams stand; the reader's scroll away from the newest
- * line calls [onPause], and their scroll back to it then calls [onFollow] (not after Pause). A tap on the newest marker of a container's restart opens its previous
- * run ([onRestart]); [restartLinks] are those markers when lines wait out of view (a paused log),
- * else they are found among the lines.
+ * line calls [onPause], and their scroll back to it then calls [onFollow] (not after Pause). A
+ * tap on the newest marker of a container's restart opens its previous run ([onRestart]);
+ * [restartLinks] are those markers when lines wait out of view (a paused log), else they are
+ * found among the lines.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -232,7 +235,7 @@ fun LogPane(
     if (added > 0) list.scrollToItem(list.firstVisibleItemIndex + added, list.firstVisibleItemScrollOffset)
   }
   // Why the log is paused: a pause by scrolling ends when the reader scrolls back, one asked with Pause waits for Follow.
-  var cause by remember { mutableStateOf<PauseCause?>(null) }
+  var cause by rememberSaveable { mutableStateOf<PauseCause?>(null) }
   LaunchedEffect(follow) {
     cause = pauseCause(cause, follow)
     if (follow && shown.isNotEmpty()) list.scrollToItem(0)
@@ -245,19 +248,20 @@ fun LogPane(
   val followable by rememberUpdatedState(onFollow != null && followEnabled)
   if (onPause != null) {
     LaunchedEffect(list) {
-      var dragged = false
-      launch {
-        list.interactionSource.interactions.collect {
-          if (it is DragInteraction.Start) dragged = true
-          if (it is DragInteraction.Stop && pausesOnDragEnd(followed, awayFromNewest = list.canScrollBackward)) {
-            cause = PauseCause.SCROLLED
-            pause?.invoke()
-          }
+      var settle: Job? = null
+      list.interactionSource.interactions.collect {
+        if (it is DragInteraction.Start) settle?.cancel()
+        if (it !is DragInteraction.Stop) return@collect
+        if (pausesOnDragEnd(followed, awayFromNewest = list.canScrollBackward)) {
+          cause = PauseCause.SCROLLED
+          pause?.invoke()
         }
-      }
-      snapshotFlow { list.isScrollInProgress }.filter { !it }.collect {
-        if (dragged && followsOnSettle(followed, cause, followable, awayFromNewest = list.canScrollBackward)) resume?.invoke()
-        dragged = false
+        // One decision a drag: after a frame, so its fling has started and the pause is composed, then once the list rests.
+        settle = launch {
+          withFrameNanos {}
+          snapshotFlow { list.isScrollInProgress }.first { !it }
+          if (followsOnSettle(followed, cause, followable, awayFromNewest = list.canScrollBackward)) resume?.invoke()
+        }
       }
     }
   }
