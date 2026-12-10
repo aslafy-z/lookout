@@ -326,11 +326,11 @@ private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
         first?.takeIf { besides }?.let { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } }
       }
       if (!open && stacked && first != null) {
-        Box(Modifier.padding(start = 44.dp, end = 12.dp, bottom = 4.dp)) { Fixes(n, listOf(first), run, buttons = false) }
+        Box(Modifier.padding(start = COMPACT_WORDS, end = 12.dp, bottom = 4.dp)) { Fixes(n, listOf(first), run, buttons = false) }
       }
       if (open && (n.parts.isNotEmpty() || n.detail != null || shown.isNotEmpty())) {
         val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * UNFOLDED_SHARE).toDp() }
-        Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = 44.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = COMPACT_WORDS, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           if (n.parts.isNotEmpty()) Parts(n)
           n.detail?.let { TechnicalDetails(it.text()) }
           Fixes(n, shown, run, buttons = false)
@@ -365,6 +365,9 @@ private const val STACKED_FONT = 1.5f
 
 /** The share of the window's height the unfolded part of a strip takes at most before it scrolls. */
 private const val UNFOLDED_SHARE = 0.4f
+
+/** Where the words of a strip start, so what unfolds under them lines up: its inset, its icon and the gap after it. */
+private val COMPACT_WORDS = 12.dp + 20.dp + 12.dp
 
 /** A part of a page, in its host's container: the same slots on the host's edge, no box of its own. */
 @Composable

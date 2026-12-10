@@ -102,7 +102,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           LoadContent(data.alerts, navigate) {
             if (alert == null) {
               // Scrollable so the pull gesture can read again.
-              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
               AlertContent(alert, alerts, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open) { expiring = it }
             }

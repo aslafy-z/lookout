@@ -199,7 +199,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
         Text(stringResource(R.string.fleet_ready_count, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
       } else {
         Text(stringResource(R.string.fleet_ready, group.ready, group.machines.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
+        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp).rotate(if (fold == Fold.FOLDED) 90f else -90f))
       }
     },
   ) {
@@ -234,7 +234,7 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
       onClick = onClick,
       edge = listEdge(),
       leading = { Spacer(Modifier.width(12.dp)) },
-      trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp).rotate(90f)) },
+      trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp).rotate(90f)) },
     ) {
       Text(pluralStringResource(R.plurals.fleet_group_rest, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

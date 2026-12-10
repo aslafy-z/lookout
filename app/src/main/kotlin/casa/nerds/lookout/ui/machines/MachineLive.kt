@@ -157,7 +157,7 @@ fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, 
       painterResource(R.drawable.ic_chevron),
       contentDescription = stringResource(if (open) R.string.machine_fold else R.string.machine_unfold),
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(end = 8.dp).size(18.dp).rotate(if (open) 90f else 0f),
+      modifier = Modifier.padding(end = 8.dp).size(20.dp).rotate(if (open) 90f else 0f),
     )
     Text(if (count != null) "$title · $count" else title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
     if (copy != null) CopyButton(title, text = copy)
@@ -239,14 +239,16 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
   if (list?.isEmpty() == true) item(key = "sockets-none") { Note(stringResource(R.string.machine_no_sockets)) }
   // A socket has no id of its own, and two can share every field shown.
   items(list.orEmpty()) { s ->
-    Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Column {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(s.proto, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
-        Text(s.local, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        owner(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Row {
+      Text(s.proto, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
+      Column(Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(s.local, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+          owner(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        val detail = listOfNotNull(s.remote?.let { "→ $it" }, s.state.takeIf { it.isNotEmpty() }).joinToString(" · ")
+        if (detail.isNotEmpty()) Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary)
       }
-      val detail = listOfNotNull(s.remote?.let { "→ $it" }, s.state.takeIf { it.isNotEmpty() }).joinToString(" · ")
-      if (detail.isNotEmpty()) Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(start = 48.dp))
     } }
   }
 }

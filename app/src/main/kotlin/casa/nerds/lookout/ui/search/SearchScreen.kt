@@ -70,7 +70,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -407,7 +406,7 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
         if (state.talos) {
           Text(stringResource(R.string.search_none_talos), style = MaterialTheme.typography.bodySmall, color = quiet)
           if (compact) {
-            ListRow(onTalos, edge = COMPACT_TEXT + 4.dp, inset = 0.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }) {
+            ListRow(onTalos, edge = COMPACT_TEXT + 4.dp, inset = 0.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }) {
               Text(stringResource(R.string.fleet_talos_resources), style = MaterialTheme.typography.labelLarge)
             }
           } else LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
@@ -457,7 +456,7 @@ private fun LinkChip(label: String, onClick: () -> Unit) {
   AssistChip(
     onClick = onClick,
     label = { Text(label) },
-    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp)) },
   )
 }
 
@@ -556,7 +555,7 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
     return@buildAnnotatedString
   }
   append(name.substring(0, r.first))
-  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
+  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
   append(name.substring(r.last + 1))
 }
 

@@ -74,7 +74,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   allowed, sheets, `Details`, the shared `ActionBar`) and content (one
   place per fact, pills only for exceptions, only data selectable in
   `Selectable`, the copy rules). Read it before adding or changing a
-  screen, and never write a color, a radius, a font or a size in one.
+  screen, and never write a color, a radius, a font or a size in one:
+  `UiGuardTest` scans the sources for what of it a scan can check.
 - Every word a person reads comes from `res/values/strings.xml`. Code
   outside the UI (`kube/`, `talos/`, `integrations/`, `data/`, view models)
   returns text as data, a `Txt` (`text/Txt.kt`: a string id with its
