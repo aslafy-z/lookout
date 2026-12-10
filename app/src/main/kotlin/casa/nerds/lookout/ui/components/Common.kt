@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -117,8 +117,8 @@ fun StatusPill(text: String, health: Health?) {
 }
 
 /**
- * The fill and the label color of a [StatusPill]. A broken one is gray, its red glyph alone
- * marks it, under the first text color; an amber one keeps its fill.
+ * The fill and the label color of a [StatusPill]. A broken one is gray under the first text
+ * color, and its red glyph alone marks it. An amber one keeps its fill.
  */
 internal fun pillColors(health: Health?, scheme: ColorScheme, colors: LookoutColors): Pair<Color, Color> =
   when (health) {

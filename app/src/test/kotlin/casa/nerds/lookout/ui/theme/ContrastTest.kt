@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.glyphColor
 import casa.nerds.lookout.ui.components.pillColors
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
@@ -10,14 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContrastTest {
-  private fun glyphOf(health: Health, c: LookoutColors): Color =
-    when (health) {
-      Health.OK -> c.glyphOk
-      Health.WARN -> c.glyphWarn
-      Health.FAIL -> c.glyphFail
-      Health.PENDING -> c.healthPending
-    }
-
   private fun channel(c: Float): Double = if (c <= 0.04045f) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
 
   private fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
@@ -59,7 +52,7 @@ class ContrastTest {
     for (health in Health.entries + null) {
       val (bg, fg) = pillColors(health, s, c)
       check(theme, "${health ?: "setting"} pill label", fg, bg, TEXT)
-      if (health != null) check(theme, "$health glyph on its pill", glyphOf(health, c), bg, GLYPH)
+      if (health != null) check(theme, "$health glyph on its pill", health.glyphColor(c), bg, GLYPH)
     }
     check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
