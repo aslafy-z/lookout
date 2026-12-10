@@ -105,6 +105,8 @@ class TabFitTest {
     // The pod's YAML can be cut past its disabled Events; on the machine, with the gutter kept, only Events can.
     val fit = TabFit.fit(podLarge, device)
     assertTrue(podLarge[under(podLarge, fit, device)].enabled)
+    val machine = TabFit.fit(machineLarge, device)
+    assertFalse(machineLarge[under(machineLarge, machine, device)].enabled)
   }
 
   @Test

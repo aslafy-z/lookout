@@ -1548,12 +1548,14 @@ hidden or moved to fit:
    no tab past it stands at its end of the row, the gutter whole. The
    room between labels is chosen from 8 to 24 dp, closest to 16, so that
    whichever tab is selected has such a place, the cut words of tabs
-   that take a tap where that can be. The selected tab is scrolled whole
-   into view at the place nearest to centered. Where no place cuts such a
-   word (a narrow window), an edge cuts any word a glyph in; else the tab
-   is centered. Where no room cuts at all (one label wider than the row),
-   the room is 16 dp and nothing else says the row scrolls. Nothing fades
-   ("Never").
+   that take a tap where that can be; else so that the row at rest cuts
+   such a word. The selected tab is scrolled whole into view at the place
+   nearest to centered among those whose cut words are of tabs that take
+   a tap, when there are any, else among the others. Where no place cuts
+   such a word (a narrow window), an edge cuts any word a glyph in; else
+   the tab is centered. Where no room cuts at all (the first label wider
+   than the row), the room is 16 dp and nothing else says the row
+   scrolls. Nothing fades ("Never").
 
 When a count comes ("Pods" becomes "Pods 24"), the row is fitted again
 and the selected tab kept in view. At font 1.0 on a device 411 dp wide,

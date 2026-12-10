@@ -40,7 +40,7 @@ object TabFit {
    * alike, the gutter too. Else the row scrolls, with the gutter at its edges, and a room between
    * labels from [TIGHT] to [WIDEST], nearest Material's, for which every tab, selected, has a place
    * ([offset]) by the first [Cut] that gives one: words of tabs that take a tap, any words, any
-   * labels; else for which the row at rest cuts a word; else Material's room.
+   * labels; else for which the row at rest cuts a word, of a tab that takes a tap first; else Material's room.
    */
   fun fit(labels: List<Label>, row: Float): Fit {
     val n = labels.size
@@ -52,7 +52,7 @@ object TabFit {
     if (alike >= TIGHT) return layout(labels, alike, alike, false, row)
     val scrolling = ROOMS.map { layout(labels, EDGE, it, true, row) }
     return Cut.entries.firstNotNullOfOrNull { cut -> scrolling.firstOrNull { fit -> labels.indices.all { cutting(labels, fit, row, it, cut) != null } } }
-      ?: scrolling.firstOrNull { cutting(labels, it, row, 0, Cut.WORD) != null }
+      ?: Cut.entries.dropLast(1).firstNotNullOfOrNull { cut -> scrolling.firstOrNull { cutting(labels, it, row, 0, cut) != null } }
       ?: layout(labels, EDGE, ROOMY, true, row)
   }
 
@@ -107,17 +107,18 @@ object TabFit {
     if (low > high) return null
     // An edge with no tab past it stands at the row's own end, so the gutter shows there.
     fun cuts(at: Float) = (at <= EVEN || cuts(labels, fit, at, false, cut)) && (at >= fit.max - EVEN || cuts(labels, fit, at + row, true, cut))
-    val target = centered(labels, fit, row, i)
-    val steps = ((high - low) / STEP).toInt() + 1
-    val places = listOf(target, low, high) + (1..steps).flatMap { listOf(target - it * STEP, target + it * STEP) }
-    // The ends of the row are places too: snapped, so a row at rest stands at 0.
-    return places.filter { it in low..high }.sortedBy { abs(it - target) }.firstOrNull { cuts(it) }?.let {
+    fun snapped(at: Float) =
       when {
-        it <= EVEN -> 0f
-        it >= fit.max - EVEN -> fit.max
-        else -> it
+        at <= EVEN -> 0f
+        at >= fit.max - EVEN -> fit.max
+        else -> at
       }
-    }
+    val target = centered(labels, fit, row, i)
+    if (cuts(target)) return snapped(target)
+    val steps = ((high - low) / STEP).toInt() + 1
+    // The ends of the row are places too: snapped, so a row at rest stands at 0.
+    val places = listOf(low, high) + (1..steps).flatMap { listOf(target - it * STEP, target + it * STEP) }
+    return places.filter { it in low..high }.sortedBy { abs(it - target) }.firstOrNull { cuts(it) }?.let(::snapped)
   }
 
   /**
