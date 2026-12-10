@@ -67,6 +67,14 @@ class KopiurPagesTest {
     assertNull(KopiurPages.scheduleTrouble(named("snapshotschedules", "archive-weekly"), now.plusSeconds(30L * 86400)))
   }
 
+  /** The pages whose headline words the phase: Details does not repeat it. The others keep it there. */
+  @Test
+  fun aPageWhoseHeadlineIsThePhaseTellsItOnce() {
+    val told = mapOf("Snapshot" to "snapshots", "Restore" to "restores", "Repository" to "repositories", "ClusterRepository" to "clusterrepositories", "RepositoryReplication" to "repositoryreplications", "SnapshotReplication" to "snapshotreplications")
+    for ((kind, plural) in told) assertTrue(kind, KopiurPages.of(kind, list(plural).first(), now)!!.phaseTold)
+    for ((kind, plural) in mapOf("SnapshotSchedule" to "snapshotschedules", "SnapshotPolicy" to "snapshotpolicies", "Maintenance" to "maintenances")) assertFalse(kind, KopiurPages.of(kind, list(plural).first(), now)!!.phaseTold)
+  }
+
   @Test
   fun aSnapshotThatSucceeded() {
     val page = KopiurPages.snapshot(named("snapshots", "photos-hourly-20261209010959"), now, job = true).en()

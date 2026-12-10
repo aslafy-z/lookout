@@ -521,7 +521,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   bucket and prefix, config, default, access mode, last validation and
   sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
   maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
-  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); the
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node),
+  each page saying its phase once, in its headline, not again under Details,
+  as do the Kopiur pages below whose headline is the phase; the
   kinds of Kopiur (`kopiur.home-operations.com/v1alpha1`): a
   SnapshotSchedule (its cron, in words for the common shapes in its time
   zone, Kopiur's `H` as written; jitter; the next run as Kopiur planned it;

@@ -338,6 +338,7 @@ object KopiurPages {
         status.text("logTail")?.let { row(R.string.label_kopiur_log_tail, it) },
       ),
       headline = snapshotPhase(phase),
+      phaseTold = true,
       problem =
         when {
           phase == "Failed" -> why(obj)?.let(::raw) ?: txt(R.string.velero_backup_failed)
@@ -470,6 +471,7 @@ object KopiurPages {
         status.text("logTail")?.let { row(R.string.label_kopiur_log_tail, it) },
       ),
       headline = restorePhase(phase),
+      phaseTold = true,
       problem =
         when (phase) {
           "Failed" -> why(obj)?.let(::raw) ?: txt(R.string.velero_restore_failed)
@@ -586,6 +588,7 @@ object KopiurPages {
       entries = if (ownOnly) snapshotEntries(held.orEmpty(), now) else emptyList(),
       lists = if (ownOnly) emptyList() else byNamespace.map { (n, snapshots) -> EntryList("ns-$n", txt(R.string.list_kopiur_snapshots_in, n), snapshotEntries(snapshots, now)) },
       headline = repositoryPhase(phase),
+      phaseTold = true,
       problem = trouble?.message ?: advisory?.text("message")?.let(::raw),
       links =
         listOfNotNull(
@@ -688,6 +691,7 @@ object KopiurPages {
             else -> R.string.velero_phase_new
           }
         ),
+      phaseTold = true,
       problem = if (phase == "Failed") condition(obj, "Ready")?.text("message")?.let(::raw) ?: txt(R.string.kopiur_replication_failed) else null,
       links = listOfNotNull(source?.let { txt(R.string.link_kopiur_source) to it }, destination?.let { txt(R.string.link_kopiur_destination) to it }),
     )
