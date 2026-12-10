@@ -709,11 +709,11 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 }
 
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, onRetry: (() -> Unit)? = null) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
-      failure != null -> item { ReadFailed(failure) }
+      failure != null -> item { ReadFailed(failure, onRetry = onRetry) }
       // The tab is grayed then; a reader already on it when the last event goes reads this.
       events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
     }

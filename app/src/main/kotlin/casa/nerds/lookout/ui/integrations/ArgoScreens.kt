@@ -117,7 +117,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               }
               if (v.shown.isEmpty()) {
                 item {
-                  if (filter.isEmpty) EmptyNote(stringResource(R.string.argo_none_match))
+                  if (filter.isEmpty) EmptyNote(stringResource(R.string.argo_none))
                   else
                     EmptyNote(stringResource(R.string.argo_none_match), action = stringResource(R.string.clear_filters)) {
                       text = ""

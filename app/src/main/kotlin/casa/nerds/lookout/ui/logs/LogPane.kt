@@ -383,7 +383,10 @@ fun LogPane(
         LogBody.HIDDEN ->
           Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
             Column {
-              EmptyNote(stringResource(R.string.logs_none_match), Modifier.padding(16.dp))
+              EmptyNote(stringResource(R.string.logs_none_match), Modifier.padding(16.dp), action = stringResource(R.string.clear_filters)) {
+                onFilter("")
+                errorsOnly = false
+              }
               older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
               tail?.invoke()
             }

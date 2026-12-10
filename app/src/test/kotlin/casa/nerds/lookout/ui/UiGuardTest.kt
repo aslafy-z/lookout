@@ -155,10 +155,12 @@ class UiScan(private val sources: Map<String, String>) {
     private val SWITCH = Regex("""\bSwitch\(""")
 
     /**
-     * An empty state named as one (`*_none`, `*_empty`, `*_none_match`) put in words by a plain
-     * text: it is an `EmptyNote`. A sentence handed on in a variable or a model is not seen.
+     * An empty state named as one (`*_none`, `*_empty`, and those with one more word, such as
+     * `*_none_match`) put in words by a plain text: it is an `EmptyNote`. Not seen: a sentence
+     * handed on in a variable, a condition or a page model, and names that say "no" otherwise
+     * (`machine_no_disks`), which most messages share.
      */
-    private val BARE_EMPTY = Regex("""\b(Text|Note)\(\s*(?:pluralStringResource|stringResource)\(\s*R\.(?:string|plurals)\.([a-z0-9_]*?_(?:none|empty)(?:_match)?)\b""")
+    private val BARE_EMPTY = Regex("""\b(Text|Note)\(\s*(?:text\s*=\s*)?(?:pluralStringResource|stringResource)\(\s*R\.(?:string|plurals)\.([a-z0-9_]*?_(?:none|empty)(?:_[a-z]+)?)\b""")
     private val MENU_ITEM = Regex("""\bDropdownMenuItem\(""")
     private val GAP_CALLS = Regex("""\b(padding|PaddingValues|spacedBy)\(""")
     private val SPACER = Regex("""\bSpacer\(""")
@@ -252,7 +254,9 @@ class UiGuardTest {
         Kept("ui/intake/ScanScreen.kt", UiRule.THEME_COLOR, "Color.", "The boxes of the codes lie on the camera's picture, which no theme token knows.", count = 3),
         Kept("ui/lock/LockScreen.kt", UiRule.RADIUS, "CircleShape", "The launcher icon is clipped as a launcher clips it: the mark, not a control or a container.", count = 2),
         Kept("ui/forward/ForwardSheet.kt", UiRule.BARE_EMPTY, "forward_browser_none", "The label of a chip that picks no scheme, not an empty list."),
-        Kept("ui/settings/TalosScreen.kt", UiRule.BARE_EMPTY, "R.string.talos_none)", "The title of a choice (no Talos), not an empty list."),
+        Kept("ui/settings/TalosScreen.kt", UiRule.BARE_EMPTY, "R.string.talos_none", "The title of a choice (no Talos) and what it means, not an empty list.", count = 2),
+        Kept("ui/objects/DrainSheet.kt", UiRule.BARE_EMPTY, "drain_pod_empty_dir", "What a pod loses on its emptyDir volumes, not an empty list."),
+        Kept("ui/events/EventsScreen.kt", UiRule.BARE_EMPTY, "events_facet_none", "The facet panel is a card: \"A chart with nothing to draw keeps its line in its card, where a note would draw a box in a card\", and so does the panel."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.BARE_EMPTY, "write_diff_none", "What a dry run answered, in the diff's place: the answer of a write keeps its own line."),
       )
 
@@ -293,6 +297,7 @@ class UiGuardTest {
     assertEquals(listOf("1 BARE_EMPTY events_none"), found("if (events.isEmpty()) item { Text(stringResource(R.string.events_none), color = quiet) }"))
     assertEquals(listOf("1 BARE_EMPTY logs_none_match"), found("Text(stringResource(R.string.logs_none_match))"))
     assertEquals(listOf("1 BARE_EMPTY files_empty"), found("item { Note(stringResource(R.string.files_empty)) }"))
+    assertEquals(listOf("1 BARE_EMPTY events_none_warning"), found("Text(text = stringResource(R.string.events_none_warning))"))
   }
 
   @Test
@@ -319,7 +324,7 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("DropdownMenuItem(\n  text = { Text(label) },\n  trailingIcon = { Switch(checked = on, onCheckedChange = null) },\n  onClick = flip,\n)"))
     // An empty state as a note, and names that only hold the words.
     assertEquals(emptyList<String>(), found("EmptyNote(stringResource(R.string.events_none))"))
-    assertEquals(emptyList<String>(), found("Text(stringResource(R.string.search_none_talos))\nText(stringResource(R.string.drain_pod_empty_dir, d))"))
+    assertEquals(emptyList<String>(), found("Text(stringResource(R.string.events_nothing))\nText(stringResource(R.string.empty_hint))"))
     // A note's icon and its chevron are 16 dp.
     assertEquals(emptyList<String>(), found("Icon(painterResource(R.drawable.ic_chevron), null, modifier = Modifier.size(16.dp))", file = UiScan.NOTICE))
   }

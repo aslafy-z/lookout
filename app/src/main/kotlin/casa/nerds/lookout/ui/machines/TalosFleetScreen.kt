@@ -1,5 +1,10 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
@@ -149,7 +154,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
       SensitiveCopies {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           when {
-            data == null -> item { Note(stringResource(R.string.load_no_cluster)) }
+            data == null -> item { EmptyNote(stringResource(R.string.load_no_cluster)) }
             // The catalog is still being read, could not be, or does not hold this type.
             type == null ->
               item {
@@ -166,7 +171,8 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
               val found = rows[m.name]
               item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
               if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading), detail = false) }
-              else if (found.isEmpty()) item(key = "state|${m.name}") { EmptyNote(stringResource(R.string.talos_resources_none)) }
+              // One line under its machine, as the line that reads it or tells its failure: a card per machine would stack.
+              else if (found.isEmpty()) item(key = "state|${m.name}") { NoticeView(Notice(Cause.INFO, txt(R.string.talos_resources_none), scope = Scope.ROW)) }
               items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
             }
             if (one == null && machines != null && machines.size > read.size) {

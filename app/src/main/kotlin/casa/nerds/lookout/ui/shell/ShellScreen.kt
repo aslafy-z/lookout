@@ -160,7 +160,8 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     Text(stringResource(R.string.shell_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       if (rows.isEmpty()) {
-        EmptyNote(stringResource(R.string.shell_empty), Modifier.padding(16.dp))
+        // Where the first output will come: the session runs from the bottom.
+        EmptyNote(stringResource(R.string.shell_empty), Modifier.align(Alignment.BottomStart).padding(16.dp))
       } else {
         // Laid out from the bottom, so the list stays on the newest line as output comes in. One selection runs across the session.
         Selectable(Modifier.fillMaxSize()) {

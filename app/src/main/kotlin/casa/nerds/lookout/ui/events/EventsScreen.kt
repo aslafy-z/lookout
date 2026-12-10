@@ -254,7 +254,8 @@ private fun FacetPanel(chips: List<EventChip>, selected: Set<String>, onToggle: 
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-      if (shown.isEmpty()) EmptyNote(stringResource(R.string.events_facet_none), Modifier.padding(vertical = 4.dp))
+      // The panel is a card already: its empty line stays a line, not a card in it.
+      if (shown.isEmpty()) Text(stringResource(R.string.events_facet_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
       shown.forEach { chip ->
         FilterChip(
           selected = chip.value in selected,

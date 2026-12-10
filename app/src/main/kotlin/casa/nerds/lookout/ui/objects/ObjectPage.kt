@@ -152,7 +152,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
+          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse, onPull)
         }
         bottom()
       }
@@ -179,7 +179,7 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
+private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
   val events = model.events
   val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
@@ -215,7 +215,6 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
           Tab(
             selected = pager.currentPage == i,
             enabled = enabled,
-            selectedContentColor = if (enabled) MaterialTheme.colorScheme.primary else LookoutTheme.colors.textTertiary,
             unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
             onClick = {
               restoring = false
@@ -235,7 +234,7 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
   HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
     when (keys[page]) {
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure)
+      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
       else -> Overview(model, overview, top, browse)
     }

@@ -330,7 +330,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               Tab(
                 selected = pager.currentPage == i,
                 enabled = enabled,
-                selectedContentColor = if (enabled) MaterialTheme.colorScheme.primary else LookoutTheme.colors.textTertiary,
                 unselectedContentColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textTertiary,
                 onClick = {
                   restoring = false
@@ -349,7 +348,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
               null -> Unit
             }
