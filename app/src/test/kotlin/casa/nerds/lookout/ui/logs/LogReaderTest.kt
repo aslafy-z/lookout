@@ -76,4 +76,14 @@ class LogReaderTest {
     assertFalse(LogReader().view(listOf(json("info", "old")) + banner, filter = "", raw = false, errorsOnly = false).structured)
     assertTrue(LogReader().view(banner + json("info", "new"), filter = "", raw = false, errorsOnly = false).structured)
   }
+
+  @Test
+  fun aFilterFindsTheLevelOfALineReadApart() {
+    val lines = listOf(LogLine.parseService("2026-12-04T10:00:05.123Z\tWARN\tcontroller\tslow"), LogLine.parseService("2026-12-04T10:00:06.123Z\tINFO\tcontroller\tready"), json("warn", "late"))
+    val view = LogReader().view(lines, filter = "warn", raw = false, errorsOnly = false)
+    assertTrue(view.structured)
+    assertEquals(listOf("controller\tslow", "late"), view.shown.map { it.text })
+    // A regex across the level and the message, as the line reads.
+    assertEquals(listOf("controller\tslow"), LogReader().view(lines, filter = "warn.*slow", raw = false, errorsOnly = false).shown.map { it.text })
+  }
 }

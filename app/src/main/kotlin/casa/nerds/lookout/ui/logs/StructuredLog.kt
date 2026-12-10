@@ -20,7 +20,7 @@ data class Structured(val level: String?, val message: String?, val fields: List
   }
 }
 
-/** Reads JSON and logfmt log lines, the two structured formats most services write. */
+/** Reads JSON and logfmt log lines, the two structured formats most services write, and the level of zap's console lines. */
 object StructuredLog {
   private val json = Json { isLenient = true }
   private val LEVEL = listOf("level", "lvl", "severity", "levelname", "log.level", "loglevel")
@@ -28,6 +28,12 @@ object StructuredLog {
   // The time column already shows when the line was written.
   private val TIME = setOf("ts", "time", "timestamp", "@timestamp", "t", "date")
   private val SKIP = LEVEL.toSet() + MESSAGE + TIME
+  /**
+   * A line of zap's console encoder, the time it starts with already in the time column: its
+   * level, then the logger, the caller and the message, a tab between each. Its own time stays
+   * at its start after the API's.
+   */
+  private val CONSOLE = Regex("""^(?:\d{4}-\d\d-\d\dT[^\t ]+\t)?(?i:(debug|info|warn|error|dpanic|panic|fatal))\t(.*)$""", RegexOption.DOT_MATCHES_ALL)
   private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
 
   fun parse(text: String): Structured? {
@@ -45,6 +51,12 @@ object StructuredLog {
    * a JSON string held (escaped as `\u001b`), and the level and the fields lose theirs.
    */
   fun apply(line: LogLine): LogLine {
+    // A console line's message is the end of the line as written: it keeps its styles.
+    CONSOLE.matchEntire(line.text)?.let { m ->
+      val message = AnsiText(line.text, line.styles).drop(m.groups[2]!!.range.first)
+      val level = m.groupValues[1]
+      return line.copy(text = message.text, styles = message.runs, level = level, severe = line.severe || Structured(level, null, emptyList()).severe)
+    }
     val s = parse(line.text) ?: return line
     val message = Ansi.parse(s.message.orEmpty())
     val level = s.level?.let(Ansi::strip)
