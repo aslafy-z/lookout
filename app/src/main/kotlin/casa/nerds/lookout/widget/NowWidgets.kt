@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -24,15 +26,22 @@ object NowWidgets {
 
   fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NowWidgetReceiver::class.java))
 
+  /** One drawing at a time: each reads what is stored once it starts, so the last drawn is the newest. */
+  private val drawing = Mutex()
+
   /** Draws [ids], every widget by default, from what is stored on the phone. An id that is not one of these widgets is left alone. */
   suspend fun draw(app: LookoutApplication, ids: IntArray = ids(app)) {
     val mine = ids(app).toSet()
     if (ids.none { it in mine }) return
     app.clusters.awaitLoaded()
+    drawing.withLock { drawNow(app, ids.filter { it in mine }) }
+  }
+
+  private suspend fun drawNow(app: LookoutApplication, ids: List<Int>) {
     val manager = AppWidgetManager.getInstance(app)
     val settings = WidgetSettings(app)
     val statuses = ReadStatuses(app)
-    for (id in ids.filter { it in mine }) manager.updateAppWidget(id, NowWidgetViews.of(app, model(app, settings, statuses, id), manager.getAppWidgetOptions(id)))
+    for (id in ids) manager.updateAppWidget(id, NowWidgetViews.of(app, model(app, settings, statuses, id), manager.getAppWidgetOptions(id)))
   }
 
   private suspend fun model(app: LookoutApplication, settings: WidgetSettings, statuses: ReadStatuses, id: Int): NowWidgetModel {
@@ -40,12 +49,13 @@ object NowWidgets {
     val clusters = settings.clusters(id).resolve(stored, app.clusters.selected.value)
     val hidden = app.lock.enabled.value && !settings.namesWhenLocked(id)
     val now = System.currentTimeMillis()
+    val reading = NowRefresh.reading.value
     val reports =
       clusters.map { cluster ->
         val snapshot = app.nowSnapshots.read(cluster.key)
         val snoozes = app.snoozes.all.value[cluster.key].orEmpty()
         val trouble = statuses[cluster.key]?.trouble
-        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster)) }
+        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster), checking = cluster.key in reading) }
       }
     return NowWidgetModels.of(reports, hidden)
   }

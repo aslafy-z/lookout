@@ -28,13 +28,21 @@ import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -49,7 +57,7 @@ object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
   private const val READ_TIMEOUT = 60_000L
 
-  /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, then draws the widgets. */
+  /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, drawing the widgets as each read ends. */
   suspend fun run(app: LookoutApplication) {
     app.clusters.awaitLoaded()
     val settings = WidgetSettings(app)
@@ -58,12 +66,61 @@ object NowRefresh {
     val clusters = RefreshSchedule.clusters(ids.map { settings.clusters(it) }, app.clusters.clusters.value, app.clusters.selected.value)
     val interval = settings.interval.millis.takeIf { it > 0 } ?: RefreshInterval.DEFAULT.millis
     val now = System.currentTimeMillis()
-    coroutineScope {
-      for (cluster in clusters.filter { RefreshSchedule.due(statuses[it.key], now, interval) }) {
-        launch { statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), read(app, cluster)) }
+    val due = clusters.filter { RefreshSchedule.due(statuses[it.key], now, interval) }
+    if (due.isEmpty()) NowWidgets.draw(app)
+    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
+  }
+
+  private val _reading = MutableStateFlow(emptySet<String>())
+
+  /** The keys of the clusters a run is reading now: the widget says they are being checked. */
+  val reading: StateFlow<Set<String>> = _reading.asStateFlow()
+
+  /**
+   * Reads [clusters] all at once, each in [reading] until its read ends, then [save]s how it went
+   * and [draw]s the widgets: a cluster that does not answer (up to [READ_TIMEOUT]) holds back no
+   * other's row. A cluster another run is reading already is left to it: the periodic job and the
+   * read after a widget setup may overlap. A run stopped on the way (Android stops the job when
+   * the network goes) draws once more, with none of its clusters marked as being read.
+   */
+  internal suspend fun readEach(
+    clusters: List<StoredCluster>,
+    reading: MutableStateFlow<Set<String>>,
+    read: suspend (StoredCluster) -> FailureKind?,
+    save: (StoredCluster, FailureKind?) -> Unit,
+    draw: suspend () -> Unit,
+  ) {
+    val before = reading.getAndUpdate { it + clusters.map(StoredCluster::key) }
+    val mine = clusters.filter { it.key !in before }
+    // The marks this run still holds: one it gave up may be another run's by now.
+    val held = mine.mapTo(ConcurrentHashMap.newKeySet()) { it.key }
+    // A drawing that fails leaves the reads to end: the next drawing shows them.
+    suspend fun drawn() =
+      try {
+        draw()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {}
+    try {
+      try {
+        coroutineScope {
+          for (cluster in mine) {
+            launch {
+              save(cluster, read(cluster))
+              held -= cluster.key
+              reading.update { it - cluster.key }
+              drawn()
+            }
+          }
+        }
+      } finally {
+        // Also the clusters of reads stopped before they started.
+        reading.update { it - held }
       }
+    } catch (e: CancellationException) {
+      withContext(NonCancellable) { drawn() }
+      throw e
     }
-    NowWidgets.draw(app)
   }
 
   /** Reads [cluster] and saves its Now snapshot; what stopped it, or null when it worked. */

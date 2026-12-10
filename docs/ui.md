@@ -1020,7 +1020,11 @@ takes what it can of the notice of the last background read
 Connection timed out"), the stale icon beside the age in the tone of Now's
 strip, amber or red (`widget_stale_*`, in the widget's own colors), the
 title after a cluster's name when it reports on several, and the title with
-where to go under "Cluster not read" when it was never read.
+where to go under "Cluster not read" when it was never read. A cluster still
+being read in the background while the widget is drawn for the others is
+told in Now's words for a read under way instead, without the stale icon:
+"As of Mon 14:02 · refreshing…" (or "prod 3, refreshing…" on the line of
+several), "Checking…" when it was never read.
 
 Field validation keeps Material's own supporting text and is not a notice.
 

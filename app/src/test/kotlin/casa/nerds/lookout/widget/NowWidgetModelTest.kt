@@ -242,6 +242,30 @@ class NowWidgetModelTest {
   }
 
   @Test
+  fun aClusterStillBeingReadSaysSoBesideTheOthers() {
+    val model =
+      NowWidgetModels.of(
+        listOf(
+          NowWidgetModels.report(cluster, snapshot(listOf(cordoned("n1"))), emptyMap(), false, NOW, listOf(cluster, prod), tagged = true),
+          // Its last read did not answer; this one is under way.
+          NowWidgetModels.report(prod, snapshot(emptyList()), emptyMap(), false, NOW, listOf(cluster, prod), FailureKind.NO_ANSWER, tagged = true, checking = true),
+        ),
+        namesHidden = false,
+      ) as NowWidgetModel.Report
+    assertEquals(listOf("admin@lab 1", "prod 0, refreshing…"), model.clusters.map { it.line.en() })
+    assertEquals(1, model.count)
+    // One never read is checked, as Now's headline says it.
+    assertEquals("prod: Checking…", model.clusters[1].copy(savedAt = null).line.en())
+  }
+
+  @Test
+  fun eachClusterOfSeveralSaysItsCountOrWhyItWasNotRead() {
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to null, troubles = mapOf(prod.key to FailureKind.NO_ANSWER))
+    assertEquals(listOf("admin@lab 1", "prod: Connection timed out"), model.clusters.map { it.line.en() })
+    assertEquals("prod not read", several(cluster to null, prod to null).clusters[1].line.en())
+  }
+
+  @Test
   fun oldContentIsNeverQuieterThanNowsStrip() {
     // A role that may not read is gray on a page with nothing, amber over content kept from before, as on Now.
     val model = several(cluster to snapshot(emptyList()), prod to null, troubles = mapOf(cluster.key to FailureKind.FORBIDDEN, prod.key to FailureKind.FORBIDDEN))

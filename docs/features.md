@@ -331,6 +331,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   to see why."). It is asked less often after each failure (up
   to every 4 h); a lapsed sign-in and refused credentials are asked at the
   longest wait, as only the person can end them, in the app.
+  Each cluster is drawn as soon as its own read ends; one that is slow to
+  answer (a read gives up after 60 s), when the widget is drawn meanwhile
+  for another, is told as Now tells a read under way: "As of Mon 14:02 ·
+  refreshing…", "prod 3, refreshing…" on the line of several, or
+  "Checking…" for one never read. A run stopped on the
+  way (Android stops it when the network goes) draws once more.
   Several clusters (all of them, or a chosen few, in the setup) make one
   report: the headline counts every item, a line gives each cluster's
   count (or why it was not read), and the items are mixed worst first,
