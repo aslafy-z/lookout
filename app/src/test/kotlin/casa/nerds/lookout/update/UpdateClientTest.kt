@@ -1,18 +1,16 @@
 package casa.nerds.lookout.update
 
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.io.File
+import java.net.ConnectException
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -20,16 +18,13 @@ import org.junit.rules.TemporaryFolder
 class UpdateClientTest {
   @get:Rule val folder = TemporaryFolder()
 
-  private val server = MockWebServer()
-
-  @Before fun start() = server.start()
-
-  @After fun stop() = server.close()
+  /** GitHub, answered in process: no socket, so no read timeout of a loaded machine fails a test. */
+  private val server = FakeServer("https://github.test")
 
   /** What the client waited, in milliseconds, between its tries; nothing is slept. */
   private val waited = mutableListOf<Long>()
 
-  private fun client(online: Boolean = true) = UpdateClient(OkHttpClient(), downloads = server.url("/dl").toString(), api = server.url("/api").toString(), wait = { waited += it }, online = { online })
+  private fun client(online: Boolean = true) = UpdateClient(server.client, downloads = server.url("/dl").toString(), api = server.url("/api").toString(), wait = { waited += it }, online = { online })
 
   // SHA-256 of "test".
   private val sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
@@ -128,8 +123,8 @@ class UpdateClientTest {
   fun aFailureOnTheWayToGithubIsSaidInItsKind() {
     val release = ReleaseManifest.parse(manifest("edge-140-abc1234", "edge"), Channel.EDGE)
     val into = File(folder.root, "update.apk")
-    // Nothing listens at the address any more.
-    server.close()
+    // Nothing listens at the address: what OkHttp throws for a refused connection.
+    server.dispatcher = { throw ConnectException("Failed to connect to github.test/127.0.0.1:443").apply { initCause(ConnectException("Connection refused")) } }
     assertEquals("GitHub does not answer: check the VPN, or the network on the way.", fails { client().download(release, into) {} })
     assertEquals("This phone is offline: try again once it is back.", fails { client(online = false).download(release, into) {} })
     assertEquals("This phone is offline: try again once it is back.", fails { client(online = false).latest(Channel.EDGE) })
