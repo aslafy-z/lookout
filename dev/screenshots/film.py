@@ -90,8 +90,9 @@ def wait(*wanted, until=None, timeout=60, package=PACKAGE):
 
 
 def box(screen, text):
-    """The bounds of the first text of the screen that starts with [text]."""
-    return next(bounds for found, bounds in screen if found.startswith(text))
+    """The bounds of the text of the screen that is [text], else of the first that starts with it."""
+    exact = [bounds for found, bounds in screen if found == text]
+    return exact[0] if exact else next(bounds for found, bounds in screen if found.startswith(text))
 
 
 def middle(bounds):

@@ -27,12 +27,14 @@ import sys
 import time
 
 import film
-from film import ASSETS, DEMO, PACKAGE, ROOT, THEMES, adb, exact, follows, frame, install, lens, middle, set_clock, shot, stage, start, tap, taps, texts, unlock, wait, write
+from film import ASSETS, PACKAGE, ROOT, THEMES, adb, exact, follows, frame, install, lens, middle, set_clock, shot, stage, start, tap, taps, texts, unlock, wait, write
 
 OUT = ROOT / "build/journey"
 # The night of the journey: the demo moves its times to it, and the status bar shows it.
 NOW = "2026-12-08T03:41:00Z"
 DOWN = ("--ez", "demo_down", "true")
+# The rail names the cluster in use; a tablet's Now has no line for it.
+IN_USE = "Cluster lookout-demo"
 MACHINE = "cp-3"
 SERVICE = "etcd"
 # A tablet's film is twice a phone's width, its caption and marks half as large again.
@@ -60,6 +62,20 @@ def touch(point):
     return point
 
 
+def shown(text):
+    """Scrolls the page of the right pane until [text] is on screen above its action bar, and gives the screen."""
+    for _ in range(6):
+        screen = texts()
+        bar = min((bounds[1] for seen, bounds in screen if seen == "More actions"), default=10**6)
+        if any(seen == text and bounds[3] < bar for seen, bounds in screen):
+            return screen
+        width = film.adb("shell", "wm", "size").split()[-1].split("x")
+        x = int(width[0]) * 3 // 4
+        adb("shell", "input", "swipe", str(x), "1100", str(x), "850", "400")
+        time.sleep(1)
+    sys.exit(f"no '{text}' in the right pane after scrolling")
+
+
 def forgotten():
     """The demo cluster in use with nothing kept of it, and Lookout stopped: its next start reads everything anew."""
     start(NOW, *DOWN)
@@ -67,10 +83,10 @@ def forgotten():
     if not any(t == "Settings" for t, _ in screen):
         tap("Explore", "lookout-demo", "Next")
         tap("Next", "Open Lookout")
-        tap("Open Lookout", DEMO)
+        tap("Open Lookout", IN_USE)
     else:
         adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
-        if not any(t == DEMO for t, _ in wait("Settings")):
+        if not any(t.startswith(IN_USE) for t, _ in wait("Settings")):
             sys.exit("another cluster is in use: put lookout-demo in use, then run this again")
     tap("Settings", "Clusters")
     # Its row of Settings, at the right of its radio, opens its page; the pill of Now has its name too.
@@ -90,7 +106,7 @@ def record(theme, pin):
     adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
     forgotten()
     start(NOW, *DOWN)
-    wait(DEMO, "Cluster not read", "Talos answers", "no leader")
+    wait(IN_USE, "Cluster not read", "Talos answers", "no leader")
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
@@ -101,7 +117,9 @@ def record(theme, pin):
     wait("Kubernetes node not read", "member of", "System")
     shots["machine"] = still()
     shots["on_system"] = exact("System")
-    screen = wait("Services", "Failed")
+    wait("Services")
+    # Under the notice of the refused connection, the row of etcd can start below the fold.
+    screen = shown("Failed")
     shots["system"] = still()
     # The row of the service that failed: its name opens its log, its Restart is at its end.
     row = middle(next(bounds for seen, bounds in screen if seen == "Failed"))[1]
@@ -110,7 +128,11 @@ def record(theme, pin):
     shots["log"] = still()
     shots["error"] = [bounds for seen, bounds in screen if "failed to save Raft hard state" in seen][-1]
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    wait("Services", "Failed")
+    # Back on System, the page is at its top again.
+    wait("Services")
+    screen = shown("Failed")
+    shots["back"] = still()
+    row = middle(next(bounds for seen, bounds in screen if seen == "Failed"))[1]
     shots["on_restart"] = touch(at("Restart", near=row))
     wait("Restart this service?", "has no dry run", "Unlock and restart")
     shots["sheet"] = still()
@@ -130,7 +152,7 @@ def record(theme, pin):
     wait("3 members", "quorum 2")
     shots["etcd"] = still()
     shots["on_now"] = exact("Now")
-    wait(DEMO, "Nothing needs you")
+    wait(IN_USE, "Nothing needs you")
     shots["after"] = still()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     return shots
@@ -157,7 +179,7 @@ def draw(theme, shots):
     show("system", READ_MS, "on_service", "Its services: etcd has failed")
     log = show("log", GLANCE_MS, caption="The log of etcd, through the Talos API")
     frames.append((lens(log, shots["log"], shots["error"], theme, scale), LENS_MS))
-    show("system", GLANCE_MS, "on_restart", "Restart it, from the same row")
+    show("back", GLANCE_MS, "on_restart", "Restart it, from the same row")
     show("sheet", READ_MS + 600, "on_unlock", "No dry run in Talos: the quorum guard, the call, the screen lock")
     show("restored", READ_MS, "on_etcd", "etcd runs, and Kubernetes is read again")
     show("etcd", READ_MS, "on_now", "Three members, a quorum of two")

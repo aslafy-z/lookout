@@ -396,7 +396,12 @@ is refused as ever.
 helpers (`film.py`), twice as wide as a phone's film. It needs a tablet
 emulator, wider than high, with a PIN of its own given as `LOOKOUT_PIN`
 (`avdmanager create avd -d pixel_tablet`, then `adb shell locksettings
-set-pin`). It clears what Lookout kept of the demo cluster first (the
+set-pin`). The README's films are taken at 2000x1500 pixels and 320 dpi
+(`adb shell wm size 2000x1500`), a 4:3 tablet of 1000x750 dp: two panes
+beside the rail, and text that still reads at the 800 pixels the README
+shows the film at. Under the notice of the refused connection the row of
+etcd starts below the fold, so the recorder scrolls the machine's page to
+it. It clears what Lookout kept of the demo cluster first (the
 cluster's Clear cache), so Now starts with nothing saved, as on a cluster
 never read: with a saved state Now would show it, dated, over the failure.
 
