@@ -614,11 +614,19 @@ private fun LazyListScope.kindOverview(
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
     rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
-  // Credentials that may read the workload but not its pods: the section says so where the pods would be.
+  // Credentials that may read the object but not the pods it shows: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    // A budget lists the pods it covers under their own title.
-    item(key = "pods") { SectionTitle(stringResource(if (d.key.kind == "PodDisruptionBudget") R.string.list_pods_covered else R.string.object_pods_unread)) }
-    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, d.key.namespace.orEmpty())), fixes = clusterFixes(navigate, null)) }
+    // A budget lists the pods it covers, a claim those that mount it, under their own title.
+    val title =
+      when (d.key.kind) {
+        "PodDisruptionBudget" -> R.string.list_pods_covered
+        "PersistentVolumeClaim" -> R.string.list_mounted_by
+        else -> R.string.object_pods_unread
+      }
+    // A namespace's own page names itself.
+    val namespace = d.key.namespace ?: d.key.name.takeIf { d.key.kind == "Namespace" }.orEmpty()
+    item(key = "pods") { SectionTitle(stringResource(title)) }
+    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, namespace)), fixes = clusterFixes(navigate, null)) }
   }
   d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->
     // The endpoints of a Service that are not ready; its slices hold the table of all of them.

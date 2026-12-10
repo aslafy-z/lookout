@@ -31,10 +31,12 @@ fun rememberVolumeFiles(volume: ClaimVolume?): VolumeFilesAction? {
   // The volume says where its files are; when it cannot be read, the pod's volumes directory is opened.
   val read = rememberRead("volume|$name") { runCatching { kube().get("/api/v1/persistentvolumes/$name", PersistentVolume.serializer()) }.getOrNull() }
   val found = loaded(read)
-  val user = volume.users.firstNotNullOfOrNull { u -> nodes.firstOrNull { it.metadata.name == u.node && it.runsTalos }?.internalIp?.let { u to it } }
+  val users = volume.users
+  val user = users?.firstNotNullOfOrNull { u -> nodes.firstOrNull { it.metadata.name == u.node && it.runsTalos }?.internalIp?.let { u to it } }
   return when {
     !VolumeFiles.hasFiles(found.value) -> VolumeFilesAction(null, stringResource(R.string.claim_files_block))
-    volume.users.isEmpty() -> VolumeFilesAction(null, stringResource(R.string.claim_files_no_pod))
+    users == null -> VolumeFilesAction(null, stringResource(R.string.claim_files_pods_refused))
+    users.isEmpty() -> VolumeFilesAction(null, stringResource(R.string.claim_files_no_pod))
     user == null -> VolumeFilesAction(null, stringResource(R.string.claim_files_no_machine))
     found.fetchedAt == 0L && found.error == null -> VolumeFilesAction(null, null)
     else -> VolumeFilesAction(TalosFilesKey(user.second, user.first.node, VolumeFiles.path(name, found.value, user.first.uid)), null)
