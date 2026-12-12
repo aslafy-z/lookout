@@ -103,18 +103,22 @@ object NodePools {
     labels.keys.filter { it.startsWith(ROLE_PREFIX) && it !in CONTROL_PLANE_KEYS }.map { it.removePrefix(ROLE_PREFIX) }.filter { it.isNotEmpty() }.sorted()
 
   /**
-   * The pool of each of [nodes] that has one, by its name. Tried in order for each node: the
-   * label [chosen] for the cluster, the labels of [LABELS], the owner Cluster API names
+   * The pool of each of [nodes] that has one, by its name. When a node carries the label
+   * [chosen] for the cluster, that label alone names the pools: a node without it, or with an
+   * empty value, is of none. Otherwise, tried in order for each node: the labels of [LABELS], the owner Cluster API names
    * ([owner]), the start of its name when another node shares it ([prefixes]), its role, its
    * instance type. A name comes before a role: a role
    * is often the same on every worker, and a name that follows a pattern is the pool the
    * provisioner drew it from.
    */
   fun of(nodes: List<PoolSubject>, chosen: String? = null): Map<String, NodePool> {
+    if (chosen != null) {
+      val own = nodes.mapNotNull { n -> n.labels[chosen]?.takeIf(String::isNotEmpty)?.let { n.name to NodePool(it, PoolSource.CHOSEN, chosen) } }.toMap()
+      if (own.isNotEmpty()) return own
+    }
     val byLabel = HashMap<String, NodePool>()
     for (n in nodes) {
-      val own = chosen?.let { key -> n.labels[key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.CHOSEN, key) } }
-      val pool = own ?: LABELS.firstNotNullOfOrNull { l -> n.labels[l.key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.LABEL, l.key) } } ?: owner(n.annotations)?.let { NodePool(it, PoolSource.OWNER, OWNER_NAME) }
+      val pool = LABELS.firstNotNullOfOrNull { l -> n.labels[l.key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.LABEL, l.key) } } ?: owner(n.annotations)?.let { NodePool(it, PoolSource.OWNER, OWNER_NAME) }
       if (pool != null) byLabel[n.name] = pool
     }
     val named = prefixes(nodes.filter { it.name !in byLabel }.map { it.name })

@@ -160,9 +160,9 @@ class NodePoolsTest {
     val nodes = listOf(node("a", "team" to "payments", "cloud.google.com/gke-nodepool" to "default-pool"), node("b", "cloud.google.com/gke-nodepool" to "default-pool"))
     val pools = NodePools.of(nodes, "team")
     assertEquals(NodePool("payments", PoolSource.CHOSEN, "team"), pools["a"])
-    // A node without the chosen label keeps what the table finds.
-    assertEquals(NodePool("default-pool", PoolSource.LABEL, "cloud.google.com/gke-nodepool"), pools["b"])
-    // An empty value names nothing.
+    // Once a node carries the chosen label, a node without it is of no pool: the label alone groups.
+    assertEquals(null, pools["b"])
+    // An empty value names nothing; carried by no node, the label leaves the pools to the table.
     assertEquals("default-pool", names(listOf(node("a", "team" to "", "cloud.google.com/gke-nodepool" to "default-pool")), "team")["a"])
   }
 

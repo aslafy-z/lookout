@@ -122,7 +122,7 @@ class FleetGroupsTest {
   @Test
   fun theLabelChosenForTheClusterDecidesTheGroupsOverTheZones() {
     val arch = "kubernetes.io/arch"
-    // Six machines in five zones, as the Talos demo: one value of the chosen label still outranks the zones.
+    // Six machines in five zones: the two values of the chosen label outrank them.
     val nodes =
       listOf(
         node("cp-1", cp + (Fleet.ZONE to "z1") + (arch to "amd64")),
@@ -151,6 +151,43 @@ class FleetGroupsTest {
     val one = Fleet.machines(nodes.filter { it.metadata.name != "w-4" }, now, arch)
     assertEquals(FleetGrouping.POOL, Fleet.grouping(one))
     assertEquals(listOf("amd64"), Fleet.sites(one).map { it.name })
+  }
+
+  @Test
+  fun machinesWithoutTheChosenLabelShareOneGroupWhateverElseNamesThem() {
+    val arch = "kubernetes.io/arch"
+    val nodes =
+      listOf(
+        node("w-1", mapOf(arch to "amd64")),
+        node("w-2", mapOf(arch to "arm64")),
+        // No label, an empty value, and a provider pool named like a value of the label: none is of the label.
+        node("gpu-1"),
+        node("gpu-2", mapOf(arch to "")),
+        node("edge-1", pool("amd64")),
+      )
+    val machines = Fleet.machines(nodes, now, arch)
+    val cards = Fleet.sites(machines)
+    assertEquals(listOf("amd64", "arm64", null), cards.map { it.name })
+    assertEquals(listOf("w-1"), cards[0].machines.map { it.name })
+    assertEquals(listOf("edge-1", "gpu-1", "gpu-2"), cards[2].machines.map { it.name })
+    assertEquals(listOf("amd64", "arm64", null), Fleet.groups(machines, FleetGrouping.POOL).map { it.name })
+    assertEquals(FleetSummary(ready = 5, machines = 5, sites = 0, label = arch, values = 2), Fleet.summary(machines))
+    // Search names the same pools as the cards.
+    val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels) }, arch)
+    assertEquals(mapOf("w-1" to "amd64", "w-2" to "arm64"), pools.mapValues { it.value.name })
+    // A label no node carries leaves the pools to Lookout.
+    assertEquals("amd64", NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels) }, "team")["edge-1"]?.name)
+  }
+
+  @Test
+  fun aLabelOnlyTheControlPlanesCarryLeavesTheGroupingToTheWorkers() {
+    val nodes =
+      listOf(
+        node("cp-1", cp + ("team" to "core")),
+        node("w-1", mapOf(Fleet.ZONE to "z1")),
+        node("w-2", mapOf(Fleet.ZONE to "z2")),
+      )
+    assertEquals(FleetGrouping.ZONE, Fleet.grouping(Fleet.machines(nodes, now, "team")))
   }
 
   @Test

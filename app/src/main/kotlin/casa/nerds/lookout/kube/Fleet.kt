@@ -288,8 +288,8 @@ object Fleet {
   fun byChosenLabel(machines: List<FleetMachine>): Boolean = machines.any { it.pool?.source == PoolSource.CHOSEN }
 
   /**
-   * Machines grouped by zone, or by pool when the label chosen for the cluster names one
-   * ([byChosenLabel]): in a site the machines that do not answer first, then by what is said of
+   * Machines grouped by zone, or by the value of the label chosen for the cluster when a machine
+   * carries it ([byChosenLabel]; the machines without it share the group of no pool): in a site the machines that do not answer first, then by what is said of
    * the machine, then pods in trouble, then by name. Sites follow the same order by their worst
    * machine; the ungrouped last.
    */
@@ -339,14 +339,14 @@ object Fleet {
 
   /**
    * How [machines] are grouped until the person chooses: by pool when a label is chosen for the
-   * cluster and a machine carries it, or when the pools tell them apart, else by zone when the
+   * cluster and a worker carries it, or when the pools tell them apart, else by zone when the
    * zones do, else by pool when there is one, else by role, which at least sets the control
    * planes apart.
    */
   fun grouping(machines: List<FleetMachine>): FleetGrouping {
     val workers = machines.filter { !it.controlPlane }
     return when {
-      byChosenLabel(machines) -> FleetGrouping.POOL
+      byChosenLabel(workers) -> FleetGrouping.POOL
       workers.mapNotNull { it.pool?.name }.distinct().size >= 2 -> FleetGrouping.POOL
       workers.mapNotNull { it.zone }.distinct().size >= 2 -> FleetGrouping.ZONE
       workers.any { it.pool != null } -> FleetGrouping.POOL

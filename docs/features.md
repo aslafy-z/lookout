@@ -979,8 +979,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   DiskPressure, PIDPressure) needs a look and says which.
 - **Machines, large clusters**: up to 12 machines the tab is as above, a
   card per machine under its site, or under its value of the label chosen
-  for the cluster when one is chosen and carried (the summary line then
-  counts its values in place of the sites). Beyond 12 (`FleetLayout`,
+  for the cluster once a node carries it (machines without it share a "no
+  pool" group, and the summary line counts the label values in place of
+  the sites). Beyond 12 (`FleetLayout`,
   `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
   thing to know of it when there is one, the worst first (NotReady and for
   how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
@@ -988,14 +989,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   above its CPUs, pods failing, degraded or pending, CPU or memory from
   85 %); a machine as expected is its name alone, and its page has the
   rest. The rows are grouped, and the tab picks by what: by pool when a
-  label is chosen for the cluster and a node carries it, or when the
+  label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by
   pool when there is one, else by role. The menu at the end of the summary
   line (three dots, in place of a row of chips, which took a line of the
   page) has **Group by** with Pool, Zone, Role and None, the one in use
   checked, and under them **Grid** or **Rows**; both choices are kept per
   cluster. The label that names the pools can be chosen on the cluster's
-  page (see Node pools); saving it hands the grouping back to the tab. A group's header has the glyph of its
+  page (see Node pools); saving another label hands the grouping back to the tab, saving the same
+  one keeps it. A group's header has the glyph of its
   worst machine, its name, how many of its machines are ready and, when
   some need a look, how many by rank ("2 down · 1 to look at"). The control
   planes are a group of their own, always the first, whatever the grouping
@@ -1062,7 +1064,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (`node.kubernetes.io/instance-type`). OpenShift names the MachineSet on
   its Machine objects, not on the Node: its nodes are grouped by name. A cluster's page has **Group nodes by label** under
   **Machines**: a label key typed there, or picked among the keys its nodes
-  carry that could group them, is tried before the table, for this cluster.
+  carry that could group them, names the pools of this cluster alone once
+  a node carries it (a node without it, or with an empty value, is of no
+  pool); carried by none, the table decides.
   Search has the same pools: `pool:<name>` lists the nodes of one.
 - **Machine page**: one page per machine, whether it was opened as a
   machine or as a Node: from a card of Machines, the "on" chip of a pod,

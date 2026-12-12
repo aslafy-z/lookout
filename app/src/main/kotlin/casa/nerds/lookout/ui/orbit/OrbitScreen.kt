@@ -77,7 +77,8 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
- * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
+ * The machines of the cluster, grouped by site (their topology zone), or by pool when a node
+ * carries the label chosen for the cluster: what runs where, what is
  * down, and with Talos each machine's version, unhealthy services and KubeSpan link. Trouble
  * sorts first, at both levels.
  */
@@ -136,7 +137,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           } else {
             val sites = Fleet.sites(machines)
             sites.forEach { site ->
-              // One group with no zone has nothing to tell apart; with Talos the header still carries the KubeSpan links.
+              // One group with no zone or pool has nothing to tell apart; with Talos the header still carries the KubeSpan links.
               if (sites.size > 1 || site.name != null || s.talos) item(key = "site-${site.pool}-${site.name}") { SiteHeader(site, s.talos) }
               items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
             }
@@ -164,8 +165,8 @@ private fun usageSourceLine(usage: NodeUsages): String {
 }
 
 /**
- * How many machines are ready, in how many sites, or in how many values of the label chosen for
- * the cluster while the list groups by it; in a large cluster ([compact]) the line ends with the
+ * How many machines are ready, in how many sites, or how many values of the label chosen for the
+ * cluster the machines carry while the list groups by it; in a large cluster ([compact]) the line ends with the
  * menu of its view ([ViewMenu]).
  */
 @Composable
@@ -175,7 +176,7 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrou
     Text(
       listOfNotNull(
           stringResource(R.string.fleet_ready, sum.ready, sum.machines),
-          sum.label?.takeIf { !compact || grouping == FleetGrouping.POOL }?.let { pluralStringResource(R.plurals.fleet_label_values, sum.values, sum.values, it) }
+          sum.label?.takeIf { !compact || grouping == FleetGrouping.POOL }?.let { pluralStringResource(R.plurals.fleet_label_values, sum.values, sum.values) }
             ?: sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) },
         )
         .joinToString(" · "),
