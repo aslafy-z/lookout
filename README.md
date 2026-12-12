@@ -69,8 +69,9 @@
       the Talos API.
     </td>
     <td width="50%" valign="top">
-      <b>No account, no tracking</b><br>
-      Configs stay on the device, encrypted. No analytics library is bundled.
+      <b>Everything stays on the device</b><br>
+      No account, no server, no call home: configs stay on the device,
+      encrypted. Only the optional updates reach out, to GitHub's releases.
     </td>
   </tr>
 </table>
@@ -529,9 +530,16 @@ read-only demo cluster held in the app to explore before importing one.
 - Nothing is installed in the cluster. Lookout talks to the Kubernetes API
   server, reaches integrations through the API server proxy, and talks to the
   Talos API directly.
-- No analytics or tracking library is bundled. Besides your clusters, the app
-  only contacts GitHub, to check for updates when you ask or when automatic
-  updates are on.
+- Everything stays on the device: no account, no Lookout server, no
+  analytics or tracking library, no call home. The app connects only to:
+  - your clusters: the Kubernetes API server, and the Talos API with a
+    talosconfig;
+  - the sign-in services a config names, when a cluster signs in through
+    them (AWS SSO and STS, Google OAuth);
+  - GitHub, for updates only, when you check or when automatic updates are
+    on (off by default): it downloads the release files (`version.json` and
+    the APK) straight from this repository's releases. The stable channel
+    adds one anonymous GitHub API call to find the newest tag.
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a device without a screen lock cannot write.
 - With the app lock on, the home-screen widget shows counts and cluster
