@@ -562,8 +562,9 @@ snapshot fills both panes as it does a phone.
 (`primaryContainer`) on the box a press lights, the row's whole line (see
 "Lists are flat" below), in a full list and a compact one, its text in
 `onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of the page under it is
-marked, else the row of what it reads, and in Events the newest event of
-that object only. A log a list opens sits over its owner ("Back goes
+marked, else the row of what it reads, and in Events one event of that
+object only: the one pressed, else (a page at rest, Back, a link) the
+newest. A log a list opens sits over its owner ("Back goes
 back"), so the owner's row is the one marked: on Now the failing
 workload's card, in Search after a link the workload's row (the pod's
 until the pod is read). Beside the page of a machine its card would say the
