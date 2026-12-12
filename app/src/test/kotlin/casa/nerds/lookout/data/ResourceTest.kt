@@ -394,4 +394,58 @@ class ResourceTest {
     assertEquals(2, reads)
     shown.cancel()
   }
+
+  /** What a read keeps on disk, in memory. */
+  private class Disk<T>(var kept: Loaded<T>? = null) : Saved<T> {
+    val writes = mutableListOf<Pair<T, Long>>()
+
+    override suspend fun read(): Loaded<T>? = kept
+
+    override suspend fun write(value: T, readAt: Long) {
+      writes += value to readAt
+      kept = Loaded(value, readAt)
+    }
+  }
+
+  @Test
+  fun aColdStartOfflineOpensOnWhatWasKeptAndKeepsIt() = runTest {
+    val disk = Disk(Loaded(listOf("node-a"), fetchedAt = START - 3_600_000))
+    val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, saved = disk) { throw ReadFailedException(offline) }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    val state = resource.state.value
+    assertEquals(listOf("node-a"), state.value)
+    assertEquals(START - 3_600_000, state.fetchedAt)
+    assertTrue(state.held)
+    assertEquals(FailureKind.OFFLINE, state.error?.kind)
+    // Nothing read, nothing written over what was kept.
+    assertTrue(disk.writes.isEmpty())
+    shown.cancel()
+  }
+
+  @Test
+  fun aReadReplacesWhatWasKeptAndIsKeptInTurnAtMostEverySoOften() = runTest {
+    var reads = 0
+    val disk = Disk(Loaded(0, fetchedAt = START - 3_600_000))
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 30_000, clock = { START + testScheduler.currentTime }, saved = disk) { ++reads }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, resource.state.value.value)
+    assertFalse(resource.state.value.held)
+    assertEquals(listOf(1 to START), disk.writes)
+    advanceTimeBy(Resource.SAVE_EVERY - 1)
+    runCurrent()
+    assertEquals(1, disk.writes.size)
+    advanceTimeBy(30_000)
+    runCurrent()
+    assertEquals(2, disk.writes.size)
+    shown.cancel()
+  }
+
+  @Test
+  fun aHeldValueIsNotAnAnswer() {
+    val held = Loaded(listOf("node-a"), fetchedAt = 1_000L, held = true)
+    assertFalse(answering(held))
+    assertTrue(answering(held.copy(held = false)))
+  }
 }

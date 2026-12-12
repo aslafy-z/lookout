@@ -2,7 +2,14 @@ package casa.nerds.lookout.kube
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -30,6 +37,7 @@ enum class PodState {
  * One pod as the API's Table view prints it, the line `kubectl get pods` shows: a fraction of
  * the full object, so a whole cluster's pods load fast on a slow link.
  */
+@Serializable
 data class PodSummary(
   val namespace: String,
   val name: String,
@@ -41,7 +49,7 @@ data class PodSummary(
   /** The pod's IP, as the IP column prints it; null before one is assigned. */
   val ip: String? = null,
   /** How long ago a container last restarted, as recent servers print it ("3 (2m ago)"); null when not printed. */
-  val lastRestart: java.time.Duration? = null,
+  @Serializable(with = DurationMillis::class) val lastRestart: java.time.Duration? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
 ) {
@@ -49,10 +57,10 @@ data class PodSummary(
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
    * restarts that keep coming count as the loop they are, so the pod does not drop off and back.
    */
-  val crashLooping: Boolean = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
+  @Transient val crashLooping: Boolean = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
 
   /** Worked out once, where the line is made: every list of a cluster's pods asks each of them. */
-  val state: PodState = run {
+  @Transient val state: PodState = run {
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     when {
       status == "Completed" || status == "Evicted" -> PodState.DONE
@@ -201,4 +209,13 @@ object PodTable {
   @Serializable private class Row(val cells: List<JsonElement> = emptyList(), @SerialName("object") val source: RowObject? = null)
 
   @Serializable private class RowObject(val metadata: PodMeta = PodMeta())
+}
+
+/** A [java.time.Duration] kept as its milliseconds, as a pod line held on disk keeps how long ago a container restarted. */
+object DurationMillis : KSerializer<java.time.Duration> {
+  override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("DurationMillis", PrimitiveKind.LONG)
+
+  override fun serialize(encoder: Encoder, value: java.time.Duration) = encoder.encodeLong(value.toMillis())
+
+  override fun deserialize(decoder: Decoder): java.time.Duration = java.time.Duration.ofMillis(decoder.decodeLong())
 }

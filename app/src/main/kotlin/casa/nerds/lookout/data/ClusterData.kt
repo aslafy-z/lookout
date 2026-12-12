@@ -87,6 +87,8 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
 import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.HeldLists
+import casa.nerds.lookout.store.savedFor
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
 import casa.nerds.lookout.talos.EtcdMemberView
@@ -143,6 +145,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -168,6 +171,7 @@ interface Clients {
 data class TalosFound(val resource: CosiResource?)
 
 /** Search's index of every kind but pods, the kinds the credentials may not list, and those whose read failed otherwise. */
+@Serializable
 data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>, val unread: List<String> = emptyList())
 
 /**
@@ -209,6 +213,8 @@ class ClusterData(
   private val makeTalos: (ResolvedTalosContext) -> TalosClient = { TalosClient(it) },
   /** The client of the links Velero signs to its storage location, which are no API server's: the phone's own trust, short waits. */
   objectStoreHttp: OkHttpClient = OkHttpClient(),
+  /** Where the nodes, the pods and Search's index are kept for a cold start; none keeps them in memory only. */
+  heldLists: HeldLists? = null,
 ) : Clients {
   private val objectStore = objectStoreHttp.newBuilder().connectTimeout(VELERO_CONNECT_S, java.util.concurrent.TimeUnit.SECONDS).readTimeout(VELERO_READ_S, java.util.concurrent.TimeUnit.SECONDS).build()
 
@@ -568,10 +574,10 @@ class ClusterData(
   }
 
   /** The nodes; refused ([FailureKind.FORBIDDEN]) when the credentials may not list them. */
-  val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
+  val nodes: Resource<List<KubeNode>> = Resource(scope, queue, saved = heldLists?.nodes?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
 
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
-  val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
+  val pods: Resource<List<PodSummary>> = Resource(scope, queue, saved = heldLists?.pods?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
 
   /**
    * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available
@@ -1012,7 +1018,7 @@ class ClusterData(
    * namespaces they may not list is left out.
    */
   val metadata: Resource<MetadataIndex> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = SLOW_POLL, saved = heldLists?.metadata?.savedFor(key)) {
       val kube = kube()
       // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
       val kinds =

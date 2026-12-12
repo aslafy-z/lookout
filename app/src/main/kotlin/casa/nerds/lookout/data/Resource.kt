@@ -46,7 +46,17 @@ data class Loaded<T>(
   val refreshing: Boolean = false,
   /** [value] is kept current by a stream: it changes when the cluster does, without a poll. */
   val live: Boolean = false,
+  /** [value] is what an earlier read held ([Resource.hold]), shown until a read of this one answers: on disk since a cold start, say. */
+  val held: Boolean = false,
 )
+
+/** Where a read keeps its last value across a restart of the app: a cold start opens on it ([Resource.hold]). */
+interface Saved<T> {
+  /** The value last written, dated by its read; null when none was. */
+  suspend fun read(): Loaded<T>?
+
+  suspend fun write(value: T, readAt: Long)
+}
 
 /** Whether nothing was ever read because the credentials may not read it ([FailureKind.FORBIDDEN]). */
 val Loaded<*>.refused: Boolean
@@ -75,6 +85,8 @@ class Resource<T>(
   private val clock: () -> Long = System::currentTimeMillis,
   private val live: Flow<T>? = null,
   private val retryLive: (Exception) -> Boolean = { true },
+  /** Where the last value is kept across a restart of the app, read before the first poll and written at most every [SAVE_EVERY] ms. */
+  private val saved: Saved<T>? = null,
   private val fetch: suspend () -> T,
 ) : Awaited {
   private val _state = MutableStateFlow(Loaded<T>())
@@ -95,6 +107,10 @@ class Resource<T>(
   private var ticket: FetchQueue.Ticket? = null
 
   @Volatile private var triedAt = 0L
+
+  /** Whether [saved] was read, and when it was last written. */
+  @Volatile private var savedRead = false
+  @Volatile private var savedAt = 0L
 
   @Volatile private var streaming = false
 
@@ -218,8 +234,10 @@ class Resource<T>(
           try {
             triedAt = clock()
             val value = queue.run(t) { fetch() }
-            _state.value = Loaded(value, clock(), live = streaming)
+            val at = clock()
+            _state.value = Loaded(value, at, live = streaming)
             told = true
+            keep(value, at)
           } catch (e: Exception) {
             // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
             if (e is CancellationException && !isActive) {
@@ -251,14 +269,22 @@ class Resource<T>(
    * Shows [value], a first answer of the read on its way, before that read ends: a read with a
    * fast part and a slow one shows the fast one at once, and its result replaces it.
    */
-  fun early(value: T) = _state.update { it.copy(value = value, fetchedAt = clock(), error = null) }
+  fun early(value: T) = _state.update { it.copy(value = value, fetchedAt = clock(), error = null, held = false) }
 
   /**
    * Opens on [last], what an earlier read of the same thing gave, dated by when it was read: a
    * page opened again shows it while it reads, and keeps it when that read fails. Nothing
    * changes once a value is here.
    */
-  fun hold(last: Loaded<T>) = _state.update { if (it.value == null && last.value != null) Loaded(last.value, last.fetchedAt) else it }
+  fun hold(last: Loaded<T>) = _state.update { if (it.value == null && last.value != null) it.copy(value = last.value, fetchedAt = last.fetchedAt, held = true) else it }
+
+  /** Writes [value], read at [at], to [saved] unless it was written less than [SAVE_EVERY] ms ago. */
+  private fun keep(value: T, at: Long) {
+    val to = saved ?: return
+    if (savedAt != 0L && at - savedAt < SAVE_EVERY) return
+    savedAt = at
+    scope.launch { to.write(value, at) }
+  }
 
   /**
    * The value for a page that reads it once and does not keep it polled: the last one while it
@@ -295,6 +321,11 @@ class Resource<T>(
       if (watchers++ == 0) {
         polling =
           scope.launch {
+            // A cold start opens on what was kept on disk while the first read goes out.
+            if (saved != null && !savedRead) {
+              savedRead = true
+              saved.read()?.let(::hold)
+            }
             var stream = live
             while (true) {
               if (stream != null && !follow(stream)) stream = null
@@ -358,5 +389,8 @@ class Resource<T>(
 
     /** How much older than its poll a value is before a page shows that it is being read again. */
     const val OVERDUE_SLACK = 5_000L
+
+    /** How often a read writes its value to where it is kept ([Saved]): what a cold start shows is at most this much older than the last read. */
+    const val SAVE_EVERY = 2 * 60_000L
   }
 }

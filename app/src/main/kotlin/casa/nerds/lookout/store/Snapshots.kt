@@ -1,6 +1,8 @@
 package casa.nerds.lookout.store
 
 import android.content.Context
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Saved
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
@@ -145,5 +147,20 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   private fun file(cluster: String): File {
     val digest = MessageDigest.getInstance("SHA-256").digest(cluster.toByteArray())
     return File(dir, digest.take(12).joinToString("") { "%02x".format(it) } + ".enc")
+  }
+}
+
+/** A value a read gave, and when, kept on disk for a cold start to open on. */
+@Serializable data class ReadSnapshot<T>(val value: T, val readAt: Long)
+
+/** The value kept for [cluster] in these snapshots, as a read keeps it ([Saved]). */
+fun <T> Snapshots<ReadSnapshot<T>>.savedFor(cluster: String): Saved<T> {
+  val snapshots = this
+  return object : Saved<T> {
+    override suspend fun read(): Loaded<T>? = snapshots.read(cluster)?.let { Loaded(it.value, it.readAt) }
+
+    override suspend fun write(value: T, readAt: Long) {
+      snapshots.write(cluster, ReadSnapshot(value, readAt))
+    }
   }
 }

@@ -56,6 +56,7 @@ import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
+import casa.nerds.lookout.store.HeldLists
 import casa.nerds.lookout.store.LogSettings
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.text.Words
@@ -114,7 +115,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo })
     }
 
   /**
@@ -187,6 +188,9 @@ class LookoutApplication : Application() {
 
   /** The chart of each revision of the Helm releases, and nothing else of what a release stores. */
   val helmSnapshots by lazy { Snapshots(this, "helm", HelmSnapshot.serializer()) }
+
+  /** The nodes, pods and Search's index of each cluster, for Machines and Search after a cold start. */
+  val heldLists by lazy { HeldLists(this) }
 
   /** What the owner set for the shell. */
   val shellSettings by lazy { ShellSettings(this) }
@@ -371,6 +375,7 @@ class LookoutApplication : Application() {
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
+    heldLists.forget(one)
     integrations.forgetFound(cluster.key)
     val data = data(cluster)
     data.clearCache()
@@ -395,6 +400,7 @@ class LookoutApplication : Application() {
     nowSnapshots.forget(gone)
     eventSnapshots.forget(gone)
     helmSnapshots.forget(gone)
+    heldLists.forget(gone)
     shellSettings.forget(gone)
     machinesViews.forget(gone)
     signIns.forget(gone)
