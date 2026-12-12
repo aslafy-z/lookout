@@ -13,6 +13,18 @@ package `casa.nerds.lookout`).
   the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
+- What was read is held for a page opened again, in memory for the life of
+  the process, and a read that fails never replaces it. A shared `Resource`
+  keeps its last value. A keyed read dropped after `KeyedReads.IDLE` keeps
+  its last value among the last `KeyedReads.HELD`, and opens on it when it
+  is made again (`Resource.hold`). A page that reads outside a `Resource`
+  (an object's or a machine's page, a live log) leaves its last read in
+  `ClusterData.pages` (`data/Held.kt`, the last `ClusterData.PAGES`), and
+  opens on it, dated by that read, while it reads again. A read that the
+  way or the server failed (`FailureKind.passes`) is tried again within
+  `Resource.POLL` whatever its own poll, so a page that says it is offline
+  reads again soon after the network is back. Clearing the cache forgets
+  all of it.
 - A call that waits for an answer holds nothing another cluster needs:
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`

@@ -950,7 +950,14 @@ editor names them for the person to set.
   date their rows from when the watch stopped following the cluster;
   Machines from the last list of nodes or pods; Now from its snapshot or
   its last read, under its dimmed headline (`NowNotices`,
-  `ui/now/NowNotices.kt`).
+  `ui/now/NowNotices.kt`). A page opened again shows what the app holds
+  of it first, dated by the read that gave it, while it reads: an
+  object's or a machine's page as last read, a list or a section as its
+  last read, a live log with the lines it had when it was left. When
+  that read fails, the page keeps it under the same strip, never a
+  failure in its place; Search keeps its index searchable under it,
+  dated by the older list it holds. Only a page that holds nothing
+  tells the failure in the room of its content.
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
 
