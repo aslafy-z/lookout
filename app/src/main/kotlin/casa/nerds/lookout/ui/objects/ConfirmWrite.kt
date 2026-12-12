@@ -112,10 +112,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
   var typed by remember { mutableStateOf("") }
   val steps = ConfirmSteps(write) { a ->
     val title = context.getString(titleOf(a))
-    val unlockTitle =
-      if (design == IdentityDesign.NONE) title
-      else context.getString(R.string.write_title_on, title, cluster) + (tag?.let { " (" + context.getString(it.label) + ")" } ?: "")
-    requireUnlock(context, unlockTitle, "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
+    val target = listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")
+    // The system prompt's title is the cluster: the last thing read before the change leaves.
+    if (design == IdentityDesign.NONE) requireUnlock(context, title, "$target · $cluster")
+    else requireUnlock(context, context.getString(R.string.write_unlock_on, cluster) + (tag?.let { " (" + context.getString(it.label) + ")" } ?: ""), "$title $target")
   }
 
   LaunchedEffect(action, checks) {

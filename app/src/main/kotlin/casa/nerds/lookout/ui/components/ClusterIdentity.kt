@@ -187,8 +187,8 @@ fun ClusterBand(cluster: InUse, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 /**
- * Options B and C on a write sheet: the title says where the change goes ("Restart on
- * homelab-prod") with the tag after it. Option A names the cluster without a tag. With no option,
+ * Options B and C on a write sheet: under the title, where the change goes ("On homelab-prod")
+ * in the size of the title, the tag after it. Option A names the cluster without a tag. With no option,
  * the title alone.
  */
 @Composable
@@ -200,8 +200,12 @@ fun SheetTitle(title: String, clusterName: String) {
   }
   val cluster = inUse()
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(stringResource(R.string.write_title_on, title, clusterName), style = MaterialTheme.typography.headlineSmall)
-    if (design != IdentityDesign.HEADER && cluster != null && (cluster.tag != null || cluster.demo)) InUseTag(cluster)
+    Text(title, style = MaterialTheme.typography.headlineSmall)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(stringResource(R.string.write_on), style = MaterialTheme.typography.titleLarge)
+      Text(clusterName, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
+      if (design != IdentityDesign.HEADER && cluster != null && (cluster.tag != null || cluster.demo)) InUseTag(cluster)
+    }
   }
 }
 
