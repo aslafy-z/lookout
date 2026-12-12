@@ -30,6 +30,16 @@ package `casa.nerds.lookout`).
   Machines and Search open on them after a cold start, dated by their read
   (`Loaded.held` until a read of this run answers). Now opens on its own
   snapshot and takes those lists only once this run read them.
+- Whether a cluster can be reached is known at once, in `data/Reach.kt`:
+  the phone's network from a `ConnectivityManager` callback kept for the
+  life of the process (`LookoutApplication.deviceOnline`), and the last
+  call to the API server, which an interceptor on the cluster's client
+  reports (any answer is the server reached; a failure of the way,
+  `FailureKind.cutsOff`, is not). It decides the actions a page offers
+  (`actionsOff`). A network found again reads at once what failed on the
+  way (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, the
+  events, an object's page, a log not opened) and asks the API server once
+  with 3 s waits (`KubeClient.probe`).
 - A call that waits for an answer holds nothing another cluster needs:
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`

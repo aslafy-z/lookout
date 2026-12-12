@@ -1586,7 +1586,8 @@ thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
 - **On a stale page** (a read failed after the page was shown) the actions
-  stay enabled. Most are held to the live object when sent, never to the
+  stay enabled while the cluster answers (a 5xx, a refused role); while it
+  cannot be reached they are off (see "Dimmed, never hidden"). Most are held to the live object when sent, never to the
   page's old copy: a scale reads the live count and is held to its
   version, a delete to the object's uid, an edit to the version the page
   read, a restart sets a time and changes nothing else, a drain reads the
@@ -1644,7 +1645,20 @@ it a list of `PageAction` and never lays out action buttons itself.
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the
-  buttons says why. What the last action did shows there too: the page
+  buttons says why. One rule turns off every action that needs the cluster
+  (changes, shells, port forwards, new logs, menu items too), before a tap
+  could start one that fails (`actionsOff`, `data/Reach.kt`, through
+  `rememberActionsOff`): a cluster set read-only, a phone offline, or an API
+  server that does not answer. The line says which ("Offline: no changes,
+  no shell, no port forward, no new logs until this device is back
+  online."). The phone's network is told by the system the moment it is
+  lost or found, so the actions go off within a second and come back as
+  soon as a network is; an API server that does not answer is told by the
+  first read that fails, and comes back with its first answer. An action
+  through the Talos API (Reboot, Debug shell, a service restart, etcd's
+  leadership, the Kernel log and Files) goes off only offline or read-only,
+  as the machines may answer while Kubernetes does not. Logs stays on
+  offline for a log whose lines the app holds. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
   the fixes it can do for it. A green note when it worked, a gray one while
   what it started still runs, an amber inline notice when it did only part
