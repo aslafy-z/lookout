@@ -435,11 +435,11 @@
     <string name="cluster_band_read_only">read-only</string>
     <string name="cluster_tag">Tag</string>
     <string name="cluster_tag_none">None</string>
-    <string name="cluster_tag_text">Shown with the cluster\'s name on every page and on every change. Prod asks for the name typed before a change.</string>
+    <string name="cluster_tag_text">Prod asks for the cluster\'s name typed before every change, and offers read-only.</string>
     <string name="cluster_tag_read_only_too">Make it read-only too</string>
     <string name="cluster_tag_save">Save</string>
     <string name="cluster_color">Color</string>
-    <string name="cluster_color_text">Tints the top and bottom of the window while this cluster is in use, so it is told apart without reading.</string>
+    <string name="cluster_color_text">Marks the window while this cluster is in use, so it is told apart without reading its name.</string>
     <string name="cluster_color_red">Red</string>
     <string name="cluster_color_orange">Orange</string>
     <string name="cluster_color_green">Green</string>
