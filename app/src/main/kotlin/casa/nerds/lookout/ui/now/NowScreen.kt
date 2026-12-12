@@ -375,9 +375,9 @@ private fun NowContent(
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
+  // DESIGN SPIKE (CL1): with the band, the band names the cluster and switches it; Settings goes by the headline.
+  val band = casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.BAND
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(listGap(pane.compact))) {
-    // DESIGN SPIKE (CL1): with the band, the band names the cluster and switches it; Settings goes by the headline.
-    val band = casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.BAND
     // With a rail the cluster and Settings are there, on every page.
     if (band) Unit
     else if (!pane.clusterInRail && pane.compact) {
