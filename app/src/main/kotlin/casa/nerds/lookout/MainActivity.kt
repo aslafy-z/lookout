@@ -118,6 +118,18 @@ class MainActivity : FragmentActivity() {
     if (intent.hasExtra(DEMO_DOWN)) app.demoDown = if (intent.getBooleanExtra(DEMO_DOWN, false)) casa.nerds.lookout.demo.DemoDown() else null
     // A large demo cluster, to look at Machines and to measure it: so many made-up nodes after the demo's own, and no more than [DEMO_MACHINES_MOST].
     intent.getIntExtra(DEMO_MACHINES, -1).takeIf { it >= 0 }?.let { app.demoMachines = it.coerceAtMost(DEMO_MACHINES_MOST) }
+    // DESIGN SPIKE (CL1): the option of naming the cluster to show, and a tag and a name the demo poses with.
+    if (intent.hasExtra(DESIGN_CLUSTER)) casa.nerds.lookout.ui.components.ClusterIdentity.design.value = casa.nerds.lookout.ui.components.ClusterIdentity.of(intent.getStringExtra(DESIGN_CLUSTER))
+    if (intent.hasExtra(DESIGN_TAG) || intent.hasExtra(DESIGN_NAME)) {
+      val tag = intent.getStringExtra(DESIGN_TAG)
+      val name = intent.getStringExtra(DESIGN_NAME)
+      lifecycleScope.launch {
+        app.clusters.awaitLoaded()
+        val demo = app.clusters.clusters.value.firstOrNull { it.demo } ?: return@launch
+        if (tag != null) casa.nerds.lookout.ui.components.ClusterIdentity.setTag(demo.key, casa.nerds.lookout.ui.components.ClusterIdentity.tagOf(tag))
+        if (name != null) app.clusters.setName(demo.key, name.ifEmpty { null })
+      }
+    }
   }
 
   /**
@@ -173,6 +185,10 @@ class MainActivity : FragmentActivity() {
 
     /** How many made-up nodes the demo cluster lists after its six machines. */
     const val DEMO_MACHINES = "demo_machines"
+
+    const val DESIGN_CLUSTER = "design_cluster"
+    const val DESIGN_TAG = "design_tag"
+    const val DESIGN_NAME = "design_name"
 
     /** The most of them: any app may send the extra, and each is a node to list and to draw. */
     const val DEMO_MACHINES_MOST = 2000

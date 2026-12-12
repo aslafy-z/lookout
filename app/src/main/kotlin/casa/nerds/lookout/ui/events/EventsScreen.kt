@@ -133,6 +133,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
       Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+      if (!compact) casa.nerds.lookout.ui.components.HeaderLine(null, subtitleIsData = false)
       if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     // A compact list is its rows: the filters belong to the full width.

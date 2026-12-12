@@ -90,7 +90,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
   val now = remember { System.currentTimeMillis() / 1000 }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(stringResource(R.string.talos_title), cluster?.let { clusterName(it) }, onBack)
+    ScreenHeader(stringResource(R.string.talos_title), cluster?.let { clusterName(it) }, onBack, scoped = false)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp)) {
       item(key = "state") {
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {

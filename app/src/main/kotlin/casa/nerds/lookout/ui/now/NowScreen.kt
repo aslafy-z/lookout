@@ -376,8 +376,11 @@ private fun NowContent(
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(listGap(pane.compact))) {
+    // DESIGN SPIKE (CL1): with the band, the band names the cluster and switches it; Settings goes by the headline.
+    val band = casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.BAND
     // With a rail the cluster and Settings are there, on every page.
-    if (!pane.clusterInRail && pane.compact) {
+    if (band) Unit
+    else if (!pane.clusterInRail && pane.compact) {
       // A compact list names the cluster in one line, which switches it as the pill does.
       item {
         Box {
@@ -400,6 +403,7 @@ private fun NowContent(
       val count = s.list?.count
       if (pane.clusterInRail) Spacer(Modifier.height(8.dp))
       val side = if (pane.compact) 12.dp else 16.dp
+      Row(verticalAlignment = Alignment.CenterVertically) {
       Text(
         when (count) {
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
@@ -411,8 +415,10 @@ private fun NowContent(
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
         // What was read before a failure is not told as now.
         color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
+        modifier = Modifier.weight(1f).padding(horizontal = side, vertical = 8.dp),
       )
+      if (band && !pane.clusterInRail && !pane.compact) SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(end = 8.dp))
+      }
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
       val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
       // The fixes open this cluster's page, even while the cluster in use switches.
@@ -1188,7 +1194,9 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
       Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-          if (demo) DemoTag()
+          val cluster = casa.nerds.lookout.ui.components.inUse()
+          if (casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.TAGS && cluster != null) casa.nerds.lookout.ui.components.InUseTag(cluster)
+          else if (demo) DemoTag()
         }
         if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)

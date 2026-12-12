@@ -88,7 +88,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val scope = rememberCoroutineScope()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(stringResource(R.string.settings_title), null, onBack)
+    ScreenHeader(stringResource(R.string.settings_title), null, onBack, scoped = false)
     LazyColumn(Modifier.readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item { Section(stringResource(R.string.settings_clusters)) }
       if (clusters.isEmpty()) item { EmptyNote(stringResource(R.string.fleet_empty)) }

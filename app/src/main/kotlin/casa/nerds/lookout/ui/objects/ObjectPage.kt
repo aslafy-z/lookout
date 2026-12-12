@@ -78,6 +78,7 @@ import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.HeaderLine
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -94,7 +95,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
     Selectable(Modifier.weight(1f)) {
       Column {
         Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        HeaderLine(subtitle, subtitleIsData = true)
       }
     }
     if (copies.isNotEmpty()) CopyMenu(title, copies.map { c -> c.label.text() to { c.text } })

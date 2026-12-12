@@ -133,7 +133,7 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit) {
     settings.setRefresh(interval, unmetered)
   }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-    ScreenHeader(stringResource(R.string.widget_setup_title), null, onBack)
+    ScreenHeader(stringResource(R.string.widget_setup_title), null, onBack, scoped = false)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
       SectionTitle(stringResource(R.string.widget_setup_cluster), Modifier.padding(horizontal = 4.dp))
       ChoiceRow(stringResource(R.string.widget_setup_in_use), inUse?.let { clusterName(it) }, mode == IN_USE) { mode = IN_USE }

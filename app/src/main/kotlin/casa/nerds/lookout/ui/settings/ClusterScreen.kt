@@ -140,7 +140,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val where = if (cluster?.demo == true) stringResource(R.string.demo_where) else cluster?.server
     // A renamed cluster keeps its context name in sight: it is the one kubectl and the kubeconfig know.
     val renamed = cluster?.context?.takeIf { it != name }
-    ScreenHeader(name ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true, secondary = renamed?.let { stringResource(R.string.cluster_context_name, it) }) {
+    ScreenHeader(name ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true, secondary = renamed?.let { stringResource(R.string.cluster_context_name, it) }, scoped = false) {
       if (cluster?.demo == true) DemoTag(Modifier.padding(end = 8.dp))
     }
     if (cluster == null) {
@@ -202,6 +202,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.NOT_IN_USE -> item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
           ClusterPart.SAFETY -> {
             item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
+            item { casa.nerds.lookout.ui.components.ClusterTagRow(cluster.key) }
             item { ReadOnlyRow(app, cluster.key) }
           }
           ClusterPart.NODE_SHELLS -> item { NodeShellPods(app, cluster) }

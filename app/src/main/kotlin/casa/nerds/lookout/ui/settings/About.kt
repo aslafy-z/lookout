@@ -210,7 +210,7 @@ fun LicensesScreen(onBack: () -> Unit) {
   val libraries by produceState<List<Library>?>(null) { value = withContext(Dispatchers.IO) { runCatching { About.readLibraries(context) }.getOrDefault(emptyList()) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val list = libraries.orEmpty()
-    ScreenHeader(stringResource(R.string.about_licenses), libraries?.let { pluralStringResource(R.plurals.about_libraries, it.size, it.size) }, onBack)
+    ScreenHeader(stringResource(R.string.about_licenses), libraries?.let { pluralStringResource(R.plurals.about_libraries, it.size, it.size) }, onBack, scoped = false)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       items(list, key = { it.coordinates }) { lib ->
         val site = lib.website

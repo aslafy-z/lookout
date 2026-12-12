@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -169,7 +173,18 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
           NavigationSuiteType.NavigationRail -> NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
           else -> WindowInsets(0, 0, 0, 0)
         }
-      Box(Modifier.consumeWindowInsets(taken)) { content() }
+      // DESIGN SPIKE (CL1): option C, the band over every page and both panes, under the status bar.
+      val band = casa.nerds.lookout.ui.components.inUse()?.takeIf { casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.BAND }
+      if (band == null) Box(Modifier.consumeWindowInsets(taken)) { content() }
+      else
+        Column(Modifier.fillMaxSize().consumeWindowInsets(taken)) {
+          var menu by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+          Box {
+            casa.nerds.lookout.ui.components.ClusterBand(band, onClick = { menu = true }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)))
+            ClusterMenu(menu, { menu = false }, onSettings)
+          }
+          Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { content() }
+        }
     }
   }
 }
@@ -200,6 +215,10 @@ private val RAIL_NAME_LEAST = 11.sp
 private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onManage: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  // DESIGN SPIKE (CL1): with the band, the band names the cluster over the panes and switches it.
+  val design = casa.nerds.lookout.ui.components.identityDesign()
+  if (design == casa.nerds.lookout.ui.components.IdentityDesign.BAND) return
+  val tagged = casa.nerds.lookout.ui.components.inUse()
   val onClick = { onSwitching(true) }
   val name = clusterName(cluster)
   val says = stringResource(R.string.rail_cluster, name)
@@ -226,7 +245,10 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         overflow = TextOverflow.MiddleEllipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = RAIL_NAME_LEAST, maxFontSize = style.fontSize),
       )
-      if (cluster.demo) {
+      if (design == casa.nerds.lookout.ui.components.IdentityDesign.TAGS && tagged?.tag != null) {
+        Spacer(Modifier.height(4.dp))
+        casa.nerds.lookout.ui.components.ClusterTagPill(tagged.tag)
+      } else if (cluster.demo) {
         Spacer(Modifier.height(4.dp))
         DemoTag()
       }

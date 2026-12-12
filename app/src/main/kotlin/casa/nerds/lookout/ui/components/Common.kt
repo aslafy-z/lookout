@@ -40,7 +40,7 @@ import casa.nerds.lookout.ui.theme.Corners
  * data too, is a line between them: the name the title stands for, when it is another.
  */
 @Composable
-fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, trailing: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, scoped: Boolean = true, trailing: @Composable () -> Unit = {}) {
   // The bottom gap keeps a scrolled list from touching the subtitle.
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     PageBack(onBack)
@@ -49,9 +49,7 @@ fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsDa
       if (secondary != null) {
         Selectable { Text(secondary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       }
-      if (subtitle != null) {
-        Selectable(enabled = subtitleIsData) { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-      }
+      HeaderLine(subtitle, subtitleIsData, scoped)
     }
     trailing()
     DockActions()

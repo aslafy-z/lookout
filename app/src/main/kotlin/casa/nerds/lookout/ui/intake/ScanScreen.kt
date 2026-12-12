@@ -140,7 +140,7 @@ fun ScanScreen(request: ScanRequest) {
   // A surface: it gives its text the color that reads on it and keeps taps from the screen under it.
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-      ScreenHeader(stringResource(R.string.scan_title), null, onBack = { close() })
+      ScreenHeader(stringResource(R.string.scan_title), null, onBack = { close() }, scoped = false)
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
           !hasCamera || cameraFailed -> Note(stringResource(R.string.scan_no_camera))

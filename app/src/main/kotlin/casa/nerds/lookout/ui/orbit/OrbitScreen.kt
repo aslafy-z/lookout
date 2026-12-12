@@ -10,6 +10,7 @@ import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -94,6 +95,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val pane = LocalPane.current
     Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
+    if (!pane.compact) Box(Modifier.padding(horizontal = 16.dp)) { casa.nerds.lookout.ui.components.HeaderLine(null, subtitleIsData = false) }
     val s = state as? FleetUiState.Ready
     if (s == null) {
       if (state == FleetUiState.NoCluster) EmptyNote(stringResource(R.string.events_no_cluster), Modifier.padding(16.dp), stringResource(R.string.events_open_fleet)) { navigate(SettingsKey) }

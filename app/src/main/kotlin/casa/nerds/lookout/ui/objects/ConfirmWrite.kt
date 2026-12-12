@@ -57,6 +57,12 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.components.IdentityDesign
+import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.TypedName
+import casa.nerds.lookout.ui.components.asksTypedName
+import casa.nerds.lookout.ui.components.identityDesign
+import casa.nerds.lookout.ui.components.inUse
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -99,7 +105,18 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
   var error by remember(action) { mutableStateOf<Notice?>(null) }
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
-  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
+  // DESIGN SPIKE (CL1): the options name the cluster, and its tag, in the title of the sheet and of the unlock.
+  val design = identityDesign()
+  val tag = inUse()?.tag
+  val typedFirst = asksTypedName()
+  var typed by remember { mutableStateOf("") }
+  val steps = ConfirmSteps(write) { a ->
+    val title = context.getString(titleOf(a))
+    val unlockTitle =
+      if (design == IdentityDesign.NONE) title
+      else context.getString(R.string.write_title_on, title, cluster) + (tag?.let { " (" + context.getString(it.label) + ")" } ?: "")
+    requireUnlock(context, unlockTitle, "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
+  }
 
   LaunchedEffect(action, checks) {
     passed = null
@@ -129,11 +146,12 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(stringResource(titleOf(action)), cluster)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (design == IdentityDesign.NONE) Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (action.namespace.isNotEmpty()) Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
@@ -214,9 +232,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
           }
         }
       }
+      if (typedFirst && !recheck) TypedName(cluster, typed) { typed = it }
       CheckLine(passed, error ?: checkNotice)
       Button(
-        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
+        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy) && (!typedFirst || typed.trim() == cluster)),
         onClick = {
           if (recheck) {
             // Reads the live state again with a new dry run; the request is sent only from a check that passed.
