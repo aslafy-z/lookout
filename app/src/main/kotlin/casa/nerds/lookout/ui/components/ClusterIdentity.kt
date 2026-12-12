@@ -142,11 +142,11 @@ fun inUse(): InUse? {
   val tag = tags[cluster.key]
   // A tag set on the demo stands for a real cluster in the pictures: the Demo tag gives way to it.
   return InUse(cluster.key, clusterName(cluster), tag, demo = cluster.demo && tag == null, readOnly = cluster.demo || cluster.key in readOnly, color = colors[cluster.key])
+}
 
 /** Round 2: the color of the cluster in use, where the option shows one and the person picked one. */
 @Composable
 fun clusterTint(): ClusterColor? = if (identityDesign().colored) inUse()?.color else null
-}
 
 /**
  * The mark of a tag: prod in the inverse colors (the strongest thing that is no status color),
