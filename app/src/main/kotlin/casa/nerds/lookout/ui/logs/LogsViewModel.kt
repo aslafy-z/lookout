@@ -478,6 +478,12 @@ private const val NO_RUN_LOG = "unable to retrieve container logs"
  * log store in the cluster, it also shows what the store kept, a page at a time from the newest
  * line back, which is all there is of a pod that is gone.
  */
+/** The key of the log [key] among the pages its cluster holds ([ClusterData.pages]). */
+internal fun heldLogKey(key: LogsKey) = "logs|$key"
+
+/** Whether the selected cluster holds lines of the log [key] from an earlier visit, which it shows offline. */
+fun LookoutApplication.holdsLog(key: LogsKey): Boolean = clusters.selected.value?.let { data(it).pages[heldLogKey(key)] } != null
+
 class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey, page: PageReads? = null) : ViewModel(pageScope(page)) {
 
   // The current run follows from the start; a previous run has nothing more to come.
@@ -573,12 +579,17 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   init {
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
-    viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
+    viewModelScope.launch {
+      app.defaultNetwork.drop(1).collect { network ->
+        if (foreground) tail.reopen(all = true, force = true)
+        // A log that could not be opened (held lines, or the failure alone) opens as soon as a network is back.
+        if (network != null && order.isEmpty() && !_state.value.history && _state.value.error != null) open()
+      }
+    }
     open()
   }
 
-  /** The log's key among the pages its cluster holds ([ClusterData.pages]). */
-  private val heldKey = "logs|$key"
+  private val heldKey = heldLogKey(key)
 
   /**
    * Finds the pods and opens their log. When that fails, a log this cluster held from an earlier

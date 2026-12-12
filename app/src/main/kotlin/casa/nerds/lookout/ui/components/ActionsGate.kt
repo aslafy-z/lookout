@@ -1,0 +1,41 @@
+package casa.nerds.lookout.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ActionsOff
+import casa.nerds.lookout.data.ReachState
+import casa.nerds.lookout.data.actionsOff
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Why the actions that need the selected cluster are off now ([actionsOff]): it is set
+ * read-only, the phone is offline, or its API server does not answer. Null while they are on;
+ * they come back the moment the network or the server does. [talos] for an action through the
+ * Talos API, which the API server not answering leaves on.
+ */
+@Composable
+fun rememberActionsOff(talos: Boolean = false): ActionsOff? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val reachFlow = remember(selected?.key) { selected?.let { app.data(it).reach.state } ?: MutableStateFlow<ReachState>(ReachState.Reachable) }
+  val reach by reachFlow.collectAsStateWithLifecycle()
+  return actionsOff(selected?.key in readOnly, reach, talos)
+}
+
+/** The line an action bar puts over the actions this turned off, as the read-only switch words its own. */
+@Composable
+fun ActionsOff.reason(): String =
+  stringResource(
+    when (this) {
+      ActionsOff.READ_ONLY -> R.string.read_only_reason
+      ActionsOff.OFFLINE -> R.string.actions_offline_reason
+      ActionsOff.UNREACHABLE -> R.string.actions_unreachable_reason
+    }
+  )

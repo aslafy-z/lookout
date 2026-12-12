@@ -73,6 +73,10 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   val connection: Boolean
     get() = this != OTHER && this != FORBIDDEN
 
+  /** Whether the failure is the way to the server cut off: no network, a name that does not resolve, nothing listening, no answer. */
+  val cutsOff: Boolean
+    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER
+
   /** Whether the failure passes by itself: the way or the server failing, which a later read may get past. */
   val passes: Boolean
     get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER || this == OTHER

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.tone
@@ -483,7 +485,7 @@ private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
 private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
   val pods by remember(data) { data.nodeShellPods() }.collectOnPage()
-  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val off = rememberActionsOff()
   var deleting by remember { mutableStateOf<NodeShellPod?>(null) }
   val scope = rememberCoroutineScope()
   val list = pods.value.orEmpty()
@@ -504,7 +506,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
           }
         }
         CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
-        TextButton(onClick = { deleting = pod }, enabled = cluster.key !in readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (cluster.key in readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { deleting = pod }, enabled = off == null, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (off != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
       }
     }
   }

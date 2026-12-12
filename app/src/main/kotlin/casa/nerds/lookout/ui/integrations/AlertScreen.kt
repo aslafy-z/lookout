@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
@@ -76,7 +78,9 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
-  val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
+  // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
+  val off = rememberActionsOff()
+  val readOnly = off != null
   val loaded by data.alerts.collectOnPage()
   val alerts = loaded.value?.second.orEmpty()
   val alertmanager = loaded.value?.first?.service?.toString().orEmpty()
@@ -117,7 +121,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ) { open(it) } },
               PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true },
             ),
-            reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
+            reason = off?.reason(),
             notice = notice?.let { ActionNotices.done(raw(it)) },
           )
         }

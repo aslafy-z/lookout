@@ -215,6 +215,8 @@ class ClusterData(
   objectStoreHttp: OkHttpClient = OkHttpClient(),
   /** Where the nodes, the pods and Search's index are kept for a cold start; none keeps them in memory only. */
   heldLists: HeldLists? = null,
+  /** Whether the API server can be reached now: the phone's network and the last calls of [connect]'s client ([Reach.interceptor]). */
+  val reach: Reach = Reach(MutableStateFlow(true), scope),
 ) : Clients {
   private val objectStore = objectStoreHttp.newBuilder().connectTimeout(VELERO_CONNECT_S, java.util.concurrent.TimeUnit.SECONDS).readTimeout(VELERO_READ_S, java.util.concurrent.TimeUnit.SECONDS).build()
 
@@ -532,6 +534,18 @@ class ClusterData(
 
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
+
+  /**
+   * The phone found a network again: what failed on the way is read again at once, the events
+   * are listened to again, and the API server is asked once with short waits, so a server that
+   * still does not answer is told within seconds ([Reach]).
+   */
+  fun networkBack() {
+    reach.networkBack()
+    scope.coroutineContext[ResourceRegistry]?.retryFailed()
+    scope.launch { val _ = runCatching { events.refresh(Priority.VISIBLE) } }
+    scope.launch { val _ = runCatching { kube().probe() } }
+  }
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }

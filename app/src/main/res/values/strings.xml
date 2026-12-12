@@ -1696,6 +1696,8 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
+    <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
+    <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
     <string name="write_request">The request</string>
     <string name="write_option_prune">Prune</string>
     <string name="write_option_preview">Dry run</string>
