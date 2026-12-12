@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,15 +50,18 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
 fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) {
   val pane = LocalPane.current
   val span = pane.span
+  // DESIGN SPIKE (CL1, round 2): the handle of every sheet in the cluster's color, wider; no height added.
+  val tint = clusterTint()
+  val handle: @Composable () -> Unit = { if (tint != null) BottomSheetDefaults.DragHandle(width = 64.dp, color = tint.fill) else BottomSheetDefaults.DragHandle() }
   if (span == null) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, content = content)
+    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content)
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val (start, end) = pane.fold?.let { foldHalf(window, span.first, span.second, it) } ?: span
   val width = min(SHEET_MAX_WIDTH, if (pane.fold != null) end - start else window)
   val shift = if (pane.fold != null) (start + end) / 2 - window / 2 else sheetOffset(window, width, start, end)
-  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, content = content)
+  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content)
 }
 
 /**

@@ -4,6 +4,17 @@ import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
@@ -152,15 +163,30 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
       NavPlace.BAR -> NavigationSuiteType.NavigationBar
       NavPlace.RAIL -> NavigationSuiteType.NavigationRail
     }
+  // DESIGN SPIKE (CL1, round 2): the cluster's color on the status bar (D, F), on the bar or the rail (E), or as a line on its edge (F).
+  val design = casa.nerds.lookout.ui.components.identityDesign()
+  val tint = casa.nerds.lookout.ui.components.clusterTint()
+  val navFill = tint?.takeIf { design == casa.nerds.lookout.ui.components.IdentityDesign.NAVBAR }?.fill
+  val darkPage = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val edgeLine = tint?.takeIf { design == casa.nerds.lookout.ui.components.IdentityDesign.FRAME }?.let { if (darkPage) it.line else it.fill }
   Surface(color = NavigationSuiteScaffoldDefaults.containerColor, contentColor = NavigationSuiteScaffoldDefaults.contentColor) {
+    Box {
     NavigationSuiteScaffoldLayout(
       navigationSuite = {
         if (screen.nav == NavPlace.RAIL) {
-          Rail(current, onTab, switching, onSwitching, onSettings, label)
+          Rail(current, onTab, switching, onSwitching, onSettings, label, navFill, edgeLine)
         } else {
-          NavigationSuite(layoutType = type) {
+          val on = casa.nerds.lookout.ui.components.OnClusterColor
+          val itemColors =
+            if (navFill == null) NavigationSuiteDefaults.itemColors()
+            else NavigationSuiteDefaults.itemColors(navigationBarItemColors = NavigationBarItemDefaults.colors(selectedIconColor = navFill, selectedTextColor = on, indicatorColor = on, unselectedIconColor = on, unselectedTextColor = on))
+          NavigationSuite(
+            layoutType = type,
+            colors = if (navFill == null) NavigationSuiteDefaults.colors() else NavigationSuiteDefaults.colors(navigationBarContainerColor = navFill, navigationBarContentColor = on),
+            modifier = if (edgeLine == null) Modifier else Modifier.drawWithContent { drawContent(); drawRect(edgeLine, size = Size(size.width, EDGE_LINE.toPx())) },
+          ) {
             TopLevel.entries.forEach { tab ->
-              item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+              item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) }, colors = itemColors)
             }
           }
         }
@@ -186,16 +212,37 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
           Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { content() }
         }
     }
+    if (tint != null && (design == casa.nerds.lookout.ui.components.IdentityDesign.STATUS || design == casa.nerds.lookout.ui.components.IdentityDesign.FRAME)) StatusTint(tint.fill, darkPage)
+    }
   }
+}
+
+/** The thickness of the cluster's line on the edge of the bar or the rail (F): in its room, no height added. */
+private val EDGE_LINE = 3.dp
+
+/**
+ * Round 2: the room of the status bar painted in the cluster's [fill], over the whole window, the
+ * rail included, with white icons; the page's own icons come back when it goes.
+ */
+@Composable
+private fun StatusTint(fill: androidx.compose.ui.graphics.Color, darkPage: Boolean) {
+  Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(fill))
+  val window = LocalActivity.current?.window
+  val view = LocalView.current
+  SideEffect { window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = false } }
+  DisposableEffect(window, darkPage) { onDispose { window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !darkPage } } }
 }
 
 /** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
 @Composable
-private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit) {
-  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }) {
+private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, fill: androidx.compose.ui.graphics.Color? = null, edgeLine: androidx.compose.ui.graphics.Color? = null) {
+  val on = casa.nerds.lookout.ui.components.OnClusterColor
+  val edge = if (edgeLine == null) Modifier else Modifier.drawWithContent { drawContent(); drawRect(edgeLine, topLeft = Offset(size.width - EDGE_LINE.toPx(), 0f), size = Size(EDGE_LINE.toPx(), size.height)) }
+  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = edge, containerColor = fill ?: NavigationRailDefaults.ContainerColor, contentColor = if (fill != null) on else androidx.compose.material3.contentColorFor(NavigationRailDefaults.ContainerColor)) {
     Spacer(Modifier.weight(1f))
+    val colors = if (fill == null) NavigationRailItemDefaults.colors() else NavigationRailItemDefaults.colors(selectedIconColor = fill, selectedTextColor = on, indicatorColor = on, unselectedIconColor = on, unselectedTextColor = on)
     TopLevel.entries.forEach { tab ->
-      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) }, colors = colors)
     }
     Spacer(Modifier.weight(1f))
     SettingsGear(onClick = onSettings)
@@ -231,8 +278,9 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
       }.padding(vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+      val tint = casa.nerds.lookout.ui.components.clusterTint()
+      Surface(shape = Corners.pill, color = tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = if (tint != null) casa.nerds.lookout.ui.components.OnClusterColor else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
       }
       Spacer(Modifier.height(4.dp))
       // One line: smaller down to a floor, then cut in its middle; the menu names it whole.
@@ -245,7 +293,7 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         overflow = TextOverflow.MiddleEllipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = RAIL_NAME_LEAST, maxFontSize = style.fontSize),
       )
-      if (design == casa.nerds.lookout.ui.components.IdentityDesign.TAGS && tagged?.tag != null) {
+      if ((design == casa.nerds.lookout.ui.components.IdentityDesign.TAGS || design.colored) && tagged?.tag != null) {
         Spacer(Modifier.height(4.dp))
         casa.nerds.lookout.ui.components.ClusterTagPill(tagged.tag)
       } else if (cluster.demo) {

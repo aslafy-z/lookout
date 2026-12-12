@@ -120,13 +120,14 @@ class MainActivity : FragmentActivity() {
     intent.getIntExtra(DEMO_MACHINES, -1).takeIf { it >= 0 }?.let { app.demoMachines = it.coerceAtMost(DEMO_MACHINES_MOST) }
     // DESIGN SPIKE (CL1): the option of naming the cluster to show, and a tag and a name the demo poses with.
     if (intent.hasExtra(DESIGN_CLUSTER)) casa.nerds.lookout.ui.components.ClusterIdentity.design.value = casa.nerds.lookout.ui.components.ClusterIdentity.of(intent.getStringExtra(DESIGN_CLUSTER))
-    if (intent.hasExtra(DESIGN_TAG) || intent.hasExtra(DESIGN_NAME)) {
+    if (intent.hasExtra(DESIGN_TAG) || intent.hasExtra(DESIGN_NAME) || intent.hasExtra(DESIGN_COLOR)) {
       val tag = intent.getStringExtra(DESIGN_TAG)
       val name = intent.getStringExtra(DESIGN_NAME)
       lifecycleScope.launch {
         app.clusters.awaitLoaded()
         val demo = app.clusters.clusters.value.firstOrNull { it.demo } ?: return@launch
         if (tag != null) casa.nerds.lookout.ui.components.ClusterIdentity.setTag(demo.key, casa.nerds.lookout.ui.components.ClusterIdentity.tagOf(tag))
+        intent.getStringExtra(DESIGN_COLOR)?.let { casa.nerds.lookout.ui.components.ClusterIdentity.setColor(demo.key, casa.nerds.lookout.ui.components.ClusterIdentity.colorOf(it)) }
         if (name != null) app.clusters.setName(demo.key, name.ifEmpty { null })
       }
     }
@@ -189,6 +190,7 @@ class MainActivity : FragmentActivity() {
     const val DESIGN_CLUSTER = "design_cluster"
     const val DESIGN_TAG = "design_tag"
     const val DESIGN_NAME = "design_name"
+    const val DESIGN_COLOR = "design_color"
 
     /** The most of them: any app may send the extra, and each is a node to list and to draw. */
     const val DEMO_MACHINES_MOST = 2000

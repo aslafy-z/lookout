@@ -21,6 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,7 +55,38 @@ enum class IdentityDesign {
 
   /** C: a band across the top of the window, under the status bar, with the name and the tag. */
   BAND,
+
+  /** Round 2, D: the status bar's room takes the cluster's color. No height added. */
+  STATUS,
+
+  /** Round 2, E: the navigation bar, or the rail, takes the cluster's color. */
+  NAVBAR,
+
+  /** Round 2, F: the status bar's room and a line on the navigation bar's edge take it. */
+  FRAME;
+
+  /** Whether the option marks the cluster with the color the person picked (round 2). */
+  val colored: Boolean
+    get() = this == STATUS || this == NAVBAR || this == FRAME
 }
+
+/**
+ * Round 2: the colors a person picks for a cluster. One fill for both themes, so a cluster keeps
+ * its color whatever the theme: each holds white text at 6:1 or more. [line] is the fill of a
+ * thin line on a dark page, where the fill itself is under 3:1. DESIGN SPIKE: written here, they
+ * would be tokens of `ui/theme/Color.kt` under `ContrastTest`.
+ */
+enum class ClusterColor(val fill: Color, val line: Color, val label: Int) {
+  RED(Color(0xFFB42318), Color(0xFFFF6B5E), R.string.cluster_color_red),
+  ORANGE(Color(0xFFA33F00), Color(0xFFFF9A5C), R.string.cluster_color_orange),
+  GREEN(Color(0xFF006C54), Color(0xFF5ED8B0), R.string.cluster_color_green),
+  BLUE(Color(0xFF1F52C0), Color(0xFF8AB4FF), R.string.cluster_color_blue),
+  VIOLET(Color(0xFF7A3DC4), Color(0xFFC0A0FF), R.string.cluster_color_violet),
+  MAGENTA(Color(0xFFB0186A), Color(0xFFF878B0), R.string.cluster_color_magenta),
+}
+
+/** The text and icons on a [ClusterColor.fill]: white, 6:1 or more on each. */
+val OnClusterColor = Color.White
 
 /** What a person says a cluster is for. The order is the strength of its mark. */
 enum class ClusterTag(val label: Int) {
@@ -63,6 +99,13 @@ enum class ClusterTag(val label: Int) {
 object ClusterIdentity {
   val design = MutableStateFlow(IdentityDesign.NONE)
   val tags = MutableStateFlow<Map<String, ClusterTag>>(emptyMap())
+  val colors = MutableStateFlow<Map<String, ClusterColor>>(emptyMap())
+
+  fun setColor(clusterKey: String, color: ClusterColor?) {
+    colors.value = if (color == null) colors.value - clusterKey else colors.value + (clusterKey to color)
+  }
+
+  fun colorOf(name: String?): ClusterColor? = ClusterColor.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
   fun setTag(clusterKey: String, tag: ClusterTag?) {
     tags.value = if (tag == null) tags.value - clusterKey else tags.value + (clusterKey to tag)
@@ -73,6 +116,9 @@ object ClusterIdentity {
       "header", "a" -> IdentityDesign.HEADER
       "tags", "b" -> IdentityDesign.TAGS
       "band", "c" -> IdentityDesign.BAND
+      "status", "d" -> IdentityDesign.STATUS
+      "navbar", "e" -> IdentityDesign.NAVBAR
+      "frame", "f" -> IdentityDesign.FRAME
       else -> IdentityDesign.NONE
     }
 
@@ -80,7 +126,7 @@ object ClusterIdentity {
 }
 
 /** The cluster in use as the options name it: its name, its tag, whether it is the demo or read-only. */
-data class InUse(val key: String, val name: String, val tag: ClusterTag?, val demo: Boolean, val readOnly: Boolean)
+data class InUse(val key: String, val name: String, val tag: ClusterTag?, val demo: Boolean, val readOnly: Boolean, val color: ClusterColor? = null)
 
 @Composable
 fun identityDesign(): IdentityDesign = ClusterIdentity.design.collectAsStateWithLifecycle().value
@@ -91,10 +137,15 @@ fun inUse(): InUse? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val tags by ClusterIdentity.tags.collectAsStateWithLifecycle()
+  val colors by ClusterIdentity.colors.collectAsStateWithLifecycle()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   val tag = tags[cluster.key]
   // A tag set on the demo stands for a real cluster in the pictures: the Demo tag gives way to it.
-  return InUse(cluster.key, clusterName(cluster), tag, demo = cluster.demo && tag == null, readOnly = cluster.demo || cluster.key in readOnly)
+  return InUse(cluster.key, clusterName(cluster), tag, demo = cluster.demo && tag == null, readOnly = cluster.demo || cluster.key in readOnly, color = colors[cluster.key])
+
+/** Round 2: the color of the cluster in use, where the option shows one and the person picked one. */
+@Composable
+fun clusterTint(): ClusterColor? = if (identityDesign().colored) inUse()?.color else null
 }
 
 /**
@@ -203,6 +254,7 @@ fun SheetTitle(title: String, clusterName: String) {
     Text(title, style = MaterialTheme.typography.headlineSmall)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(stringResource(R.string.write_on), style = MaterialTheme.typography.titleLarge)
+      if (design.colored) cluster?.color?.let { ColorDot(it, 16.dp) }
       Text(clusterName, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
       if (design != IdentityDesign.HEADER && cluster != null && (cluster.tag != null || cluster.demo)) InUseTag(cluster)
     }
@@ -213,7 +265,7 @@ fun SheetTitle(title: String, clusterName: String) {
 @Composable
 fun asksTypedName(): Boolean {
   val design = identityDesign()
-  return (design == IdentityDesign.TAGS || design == IdentityDesign.BAND) && inUse()?.tag == ClusterTag.PROD
+  return (design == IdentityDesign.TAGS || design == IdentityDesign.BAND || design.colored) && inUse()?.tag == ClusterTag.PROD
 }
 
 /** The field a prod change waits on: the cluster's [name] typed, as a Namespace's before its delete. */
@@ -232,7 +284,7 @@ fun TypedName(name: String, typed: String, onTyped: (String) -> Unit) {
 @Composable
 fun ClusterTagRow(clusterKey: String) {
   val design = identityDesign()
-  if (design != IdentityDesign.TAGS && design != IdentityDesign.BAND) return
+  if (design != IdentityDesign.TAGS && design != IdentityDesign.BAND && !design.colored) return
   val app = LocalContext.current.applicationContext as LookoutApplication
   val tags by ClusterIdentity.tags.collectAsStateWithLifecycle()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
@@ -281,5 +333,40 @@ fun ClusterTagRow(clusterKey: String) {
       },
       dismissButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.write_cancel)) } },
     )
+  }
+}
+
+/** Round 2: a cluster's color as a dot, beside its name where it is named. */
+@Composable
+fun ColorDot(color: ClusterColor, size: Dp = 12.dp, modifier: Modifier = Modifier) {
+  androidx.compose.foundation.layout.Box(modifier.size(size).background(color.fill, CircleShape))
+}
+
+/**
+ * Round 2, on the cluster's page: the color, picked from [ClusterColor] or none. Under the tag,
+ * which still sets what a change on prod asks for.
+ */
+@Composable
+fun ClusterColorRow(clusterKey: String) {
+  if (!identityDesign().colored) return
+  val colors by ClusterIdentity.colors.collectAsStateWithLifecycle()
+  val picked = colors[clusterKey]
+  Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(stringResource(R.string.cluster_color), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.cluster_color_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      (listOf<ClusterColor?>(null) + ClusterColor.entries).forEach { option ->
+        val label = option?.let { stringResource(it.label) } ?: stringResource(R.string.cluster_tag_none)
+        androidx.compose.foundation.layout.Box(
+          Modifier.size(48.dp).clickable(onClickLabel = label) { ClusterIdentity.setColor(clusterKey, option) },
+          contentAlignment = Alignment.Center,
+        ) {
+          val ring = if (option == picked) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(4.dp) else Modifier.padding(4.dp)
+          androidx.compose.foundation.layout.Box(
+            ring.size(32.dp).background(option?.fill ?: MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).then(if (option == null) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape) else Modifier)
+          )
+        }
+      }
+    }
   }
 }

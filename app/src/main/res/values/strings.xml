@@ -438,6 +438,14 @@
     <string name="cluster_tag_text">Shown with the cluster\'s name on every page and on every change. Prod asks for the name typed before a change.</string>
     <string name="cluster_tag_read_only_too">Make it read-only too</string>
     <string name="cluster_tag_save">Save</string>
+    <string name="cluster_color">Color</string>
+    <string name="cluster_color_text">Tints the top and bottom of the window while this cluster is in use, so it is told apart without reading.</string>
+    <string name="cluster_color_red">Red</string>
+    <string name="cluster_color_orange">Orange</string>
+    <string name="cluster_color_green">Green</string>
+    <string name="cluster_color_blue">Blue</string>
+    <string name="cluster_color_violet">Violet</string>
+    <string name="cluster_color_magenta">Magenta</string>
     <string name="write_on">On</string>
     <string name="write_unlock_on">On %1$s</string>
     <string name="write_type_cluster">Type %1$s to send this change.</string>

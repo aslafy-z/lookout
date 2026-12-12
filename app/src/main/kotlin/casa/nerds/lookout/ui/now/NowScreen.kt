@@ -1186,16 +1186,19 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
     modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = PILL_HEIGHT),
   ) {
     Row(Modifier.padding(start = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
+      // DESIGN SPIKE (CL1, round 2): the circle takes the cluster's color.
+      val tint = casa.nerds.lookout.ui.components.clusterTint()
+      Surface(shape = Corners.pill, color = tint?.fill ?: MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = if (tint != null) casa.nerds.lookout.ui.components.OnClusterColor else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
       }
       Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
           val cluster = casa.nerds.lookout.ui.components.inUse()
-          if (casa.nerds.lookout.ui.components.identityDesign() == casa.nerds.lookout.ui.components.IdentityDesign.TAGS && cluster != null) casa.nerds.lookout.ui.components.InUseTag(cluster)
+          val showsTag = casa.nerds.lookout.ui.components.identityDesign().let { it == casa.nerds.lookout.ui.components.IdentityDesign.TAGS || it.colored }
+          if (showsTag && cluster != null && (cluster.tag != null || cluster.demo)) casa.nerds.lookout.ui.components.InUseTag(cluster)
           else if (demo) DemoTag()
         }
         if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)

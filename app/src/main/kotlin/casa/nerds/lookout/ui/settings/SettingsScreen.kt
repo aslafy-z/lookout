@@ -230,6 +230,11 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
         else -> Unit
       }
     }
+    // DESIGN SPIKE (CL1, round 2): each cluster's color, where the clusters are picked from.
+    if (casa.nerds.lookout.ui.components.identityDesign().colored) {
+      val colors by casa.nerds.lookout.ui.components.ClusterIdentity.colors.collectAsStateWithLifecycle()
+      colors[cluster.key]?.let { casa.nerds.lookout.ui.components.ColorDot(it, 16.dp, Modifier.padding(end = 12.dp)) }
+    }
     if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
       FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
     }

@@ -203,6 +203,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.SAFETY -> {
             item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
             item { casa.nerds.lookout.ui.components.ClusterTagRow(cluster.key) }
+            item { casa.nerds.lookout.ui.components.ClusterColorRow(cluster.key) }
             item { ReadOnlyRow(app, cluster.key) }
           }
           ClusterPart.NODE_SHELLS -> item { NodeShellPods(app, cluster) }
