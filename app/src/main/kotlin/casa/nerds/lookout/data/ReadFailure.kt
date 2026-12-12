@@ -72,6 +72,10 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   /** Whether the failure is about the way to the server or the credentials, the same for every read, as opposed to the thing read. */
   val connection: Boolean
     get() = this != OTHER && this != FORBIDDEN
+
+  /** Whether the failure passes by itself: the way or the server failing, which a later read may get past. */
+  val passes: Boolean
+    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER || this == OTHER
 }
 
 /**

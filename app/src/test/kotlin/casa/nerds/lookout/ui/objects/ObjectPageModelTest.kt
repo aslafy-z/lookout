@@ -14,11 +14,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Held
 
 class ObjectPageModelTest {
   private fun detail(key: ObjectKey, json: String) =
@@ -116,5 +118,30 @@ class ObjectPageModelTest {
     assertEquals(offline, kept.problem)
     assertEquals(since, kept.since)
     assertEquals(ObjectUiState.Failed(offline), ObjectUiState.Loading.failedWith(offline))
+  }
+
+  @Test
+  fun aPageOpenedAgainShowsWhatItHeldAndKeepsItOffline() {
+    val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("no network"))
+    val readAt = Instant.parse("2026-12-09T14:02:00Z")
+    val held = detail(ObjectKey("ConfigMap", "shop", "web"), "{}")
+    val opened = ObjectUiState.Loading.openedOn(Held.Value(held, readAt.toEpochMilli())) as ObjectUiState.Ready
+    assertEquals(held, opened.detail)
+    assertEquals(readAt, opened.since)
+    assertNull(opened.problem)
+    // The read that follows fails: the held page stays, dated by its own read, and says why.
+    val kept = opened.failedWith(offline) as ObjectUiState.Ready
+    assertEquals(held, kept.detail)
+    assertEquals(readAt, kept.since)
+    assertEquals(offline, kept.problem)
+  }
+
+  @Test
+  fun aPageShownOrWithNothingHeldIsNotOpenedOnAHeldOne() {
+    val held = Held.Value<Any>(detail(ObjectKey("ConfigMap", "shop", "web"), "{}"), 0L)
+    val shown = ObjectUiState.Ready(detail(ObjectKey("ConfigMap", "shop", "web"), "{\"data\":{}}"))
+    assertSame(shown, shown.openedOn(held))
+    assertEquals(ObjectUiState.Loading, ObjectUiState.Loading.openedOn(null))
+    assertEquals(ObjectUiState.Loading, ObjectUiState.Loading.openedOn(Held.Value("not a page", 0L)))
   }
 }

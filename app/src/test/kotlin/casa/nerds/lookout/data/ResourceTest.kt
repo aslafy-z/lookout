@@ -22,6 +22,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceTest {
+  private val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))
 
   @Test
   fun callersShareOneReadInFlight() = runTest {
@@ -343,5 +344,54 @@ class ResourceTest {
     assertEquals("services", resource.current())
     val never = Resource<String>(backgroundScope, FetchQueue()) { error("timeout") }
     assertNull(never.current())
+  }
+
+  @Test
+  fun aHeldValueShowsUntilAReadAnswersAndStaysWhenItFails() = runTest {
+    var down = true
+    val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }) { if (down) throw ReadFailedException(offline) else "new" }
+    resource.hold(Loaded("held", fetchedAt = START - 60_000))
+    assertEquals("held", resource.state.value.value)
+    assertEquals(START - 60_000, resource.state.value.fetchedAt)
+    resource.refresh(Priority.USER).await()
+    assertEquals("held", resource.state.value.value)
+    assertEquals(START - 60_000, resource.state.value.fetchedAt)
+    assertEquals(FailureKind.OFFLINE, resource.state.value.error?.kind)
+    down = false
+    resource.refresh(Priority.USER).await()
+    assertEquals("new", resource.state.value.value)
+    assertNull(resource.state.value.error)
+    // A value read is never replaced by a held one.
+    resource.hold(Loaded("older", fetchedAt = START - 120_000))
+    assertEquals("new", resource.state.value.value)
+  }
+
+  @Test
+  fun aReadTheNetworkFailedIsTriedAgainSoonWhateverItsPoll() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 5 * 60_000, clock = { START + testScheduler.currentTime }) { reads++; throw ReadFailedException(offline) }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(Resource.POLL)
+    runCurrent()
+    assertEquals(2, reads)
+    shown.cancel()
+  }
+
+  @Test
+  fun aRefusedReadKeepsItsOwnPoll() = runTest {
+    var reads = 0
+    val refused = ReadFailure(FailureKind.FORBIDDEN, raw("forbidden"), raw("forbidden"))
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 5 * 60_000, clock = { START + testScheduler.currentTime }) { reads++; throw ReadFailedException(refused) }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    advanceTimeBy(Resource.POLL)
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(5 * 60_000L)
+    runCurrent()
+    assertEquals(2, reads)
+    shown.cancel()
   }
 }

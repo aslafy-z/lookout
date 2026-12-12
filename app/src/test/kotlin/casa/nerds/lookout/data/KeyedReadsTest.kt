@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -23,6 +24,11 @@ class KeyedReadsTest {
     Resource(backgroundScope, FetchQueue(), clock = clock()) { "value" }
   }
 
+  /** A read made while the phone is offline. */
+  private fun TestScope.failing(): () -> Resource<String> = {
+    Resource(backgroundScope, FetchQueue(), clock = clock()) { throw ReadFailedException(ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))) }
+  }
+
   @Test
   fun aKeyGivesTheSameReadWhileItIsAskedFor() = runTest {
     val reads = KeyedReads(IDLE, clock())
@@ -35,15 +41,52 @@ class KeyedReadsTest {
   @Test
   fun anIdleReadIsDroppedWhenAnotherIsAskedFor() = runTest {
     val reads = KeyedReads(IDLE, clock())
-    val first = reads.get("a", resource())
-    first.refresh(Priority.USER).await()
+    reads.get("a", resource())
     advanceTimeBy(IDLE)
     reads.get("b", resource())
     assertEquals(1, reads.size)
     val again = reads.get("a", resource())
-    assertNotSame(first, again)
     assertNull(again.state.value.value)
     assertEquals(2, reads.size)
+  }
+
+  @Test
+  fun aDroppedReadMadeAgainOpensOnItsLastValueDatedByItsRead() = runTest {
+    val reads = KeyedReads(IDLE, clock())
+    val first = reads.get("a", resource())
+    first.refresh(Priority.USER).await()
+    val readAt = first.state.value.fetchedAt
+    advanceTimeBy(IDLE)
+    reads.get("b", resource())
+    val again = reads.get("a", failing())
+    assertNotSame(first, again)
+    assertEquals("value", again.state.value.value)
+    assertEquals(readAt, again.state.value.fetchedAt)
+    // Offline, its read fails: what it held stays, with the failure.
+    again.refresh(Priority.USER).await()
+    assertEquals("value", again.state.value.value)
+    assertEquals(FailureKind.OFFLINE, again.state.value.error?.kind)
+  }
+
+  @Test
+  fun onlyTheLastDroppedReadsKeepTheirValue() = runTest {
+    val reads = KeyedReads(IDLE, clock(), held = 1)
+    reads.get("a", resource()).refresh(Priority.USER).await()
+    reads.get("b", resource()).refresh(Priority.USER).await()
+    advanceTimeBy(IDLE)
+    reads.get("c", resource())
+    // Both were dropped; only one keeps its value.
+    assertEquals(1, listOf("a", "b").count { reads.get(it, failing()).state.value.value != null })
+  }
+
+  @Test
+  fun aClearedCacheOpensNothingOnDroppedReads() = runTest {
+    val reads = KeyedReads(IDLE, clock())
+    reads.get("a", resource()).refresh(Priority.USER).await()
+    advanceTimeBy(IDLE)
+    reads.get("b", resource())
+    reads.forgetHeld()
+    assertNull(reads.get("a", failing()).state.value.value)
   }
 
   @Test

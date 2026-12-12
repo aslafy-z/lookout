@@ -254,6 +254,13 @@ class Resource<T>(
   fun early(value: T) = _state.update { it.copy(value = value, fetchedAt = clock(), error = null) }
 
   /**
+   * Opens on [last], what an earlier read of the same thing gave, dated by when it was read: a
+   * page opened again shows it while it reads, and keeps it when that read fails. Nothing
+   * changes once a value is here.
+   */
+  fun hold(last: Loaded<T>) = _state.update { if (it.value == null && last.value != null) Loaded(last.value, last.fetchedAt) else it }
+
+  /**
    * The value for a page that reads it once and does not keep it polled: the last one while it
    * is younger than the poll, else read again first at [priority]. A failed read gives the last
    * value, null when there was none. Called outside a turn of the queue: the read takes its own.
@@ -293,13 +300,23 @@ class Resource<T>(
               if (stream != null && !follow(stream)) stream = null
               val retryAt = clock() + LIVE_RETRY
               while (stream == null || clock() < retryAt) {
-                if (clock() - triedAt >= poll) refresh(Priority.VISIBLE).await()
-                delay((poll - (clock() - triedAt)).coerceAtLeast(MIN_GAP))
+                if (dueIn() <= 0) refresh(Priority.VISIBLE).await()
+                delay(dueIn().coerceAtLeast(MIN_GAP))
               }
             }
           }
       }
     }
+
+  /**
+   * How long until the next poll is due. A read the way or the server failed ([FailureKind.passes])
+   * is tried again within [POLL] whatever its own poll, so a page reads again soon after the
+   * network comes back, as its notice says.
+   */
+  private fun dueIn(): Long {
+    val every = if (_state.value.error?.kind?.passes == true) minOf(poll, POLL) else poll
+    return every - (clock() - triedAt)
+  }
 
   /** Collects [stream] into [_state] until it fails or ends. Whether it is worth trying again. */
   private suspend fun follow(stream: Flow<T>): Boolean =

@@ -12,6 +12,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Held
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
@@ -135,6 +137,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -300,6 +303,13 @@ sealed interface ObjectUiState {
  * by the read that showed it, and says why it is old; a page with nothing shows the failure.
  */
 internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
+
+/** The page before its first read, opened on [held], the page its cluster held from an earlier visit, dated by that read; else unchanged. */
+internal fun ObjectUiState.openedOn(held: Held.Value<Any>?): ObjectUiState {
+  if (this !is ObjectUiState.Loading || held == null) return this
+  val detail = held.value as? ObjectDetail ?: return this
+  return ObjectUiState.Ready(detail, since = Instant.ofEpochMilli(held.readAt))
+}
 
 /** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
 /**
@@ -468,6 +478,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
           cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
           this@ObjectViewModel.data = data
+          val heldAt = openHeld(data)
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
@@ -480,7 +491,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
-          val read = data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
+          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } } }
+          // A held page older than a poll says it is read again, as a shared read's page does.
+          val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
+          val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
@@ -495,15 +509,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
-          ObjectUiState.Ready(
-            since = Instant.ofEpochMilli(startedAt),
-            detail = detail.copy(
+          val shown =
+            detail.copy(
               // The banner is the link to the owner: no chip repeats it.
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
               owner = owner,
             )
-          )
+          data.pages.keep(key.toString(), shown, startedAt)
+          ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
@@ -514,8 +528,22 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       readWrites = maxOf(readWrites, seen)
     }
 
+  /**
+   * A page opened again opens on what [data] held of it ([ClusterData.pages]), dated by the read
+   * that gave it, while it reads: a read that fails keeps it, as it keeps a page shown. The time
+   * of that read; null when the page shows something already or nothing was held.
+   */
+  private fun openHeld(data: ClusterData): Long? {
+    val held = data.pages[key.toString()]
+    val opened = _state.value.openedOn(held)
+    if (opened === _state.value) return null
+    _state.value = opened
+    return held?.readAt
+  }
+
   /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
   private suspend fun gone(): ObjectUiState {
+    data?.pages?.take(key.toString())
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null

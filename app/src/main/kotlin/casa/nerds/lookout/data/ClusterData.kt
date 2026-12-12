@@ -537,6 +537,8 @@ class ClusterData(
     helmHistory.clear()
     schemas.clear()
     skeletons.clear()
+    pages.clear()
+    reads.forgetHeld()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -1087,9 +1089,10 @@ class ClusterData(
   suspend fun kindOf(kind: String, group: String?): ApiKind? {
     // A built-in kind of an integration (HTTPRoute) is served at versions only the catalog knows.
     ResourceTypes.forKind(kind)?.takeIf { (group == null || it.group == group) && KnownVersions.of(it.group, it.kind) == null }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
+    // A catalog that could not be read is that failure (offline, say), not a kind the cluster does not serve.
     val known = catalog.state.value.value ?: run {
       catalog.refresh(Priority.USER).await()
-      catalog.state.value.value
+      catalog.state.value.let { it.value ?: it.error?.let { failure -> throw ReadFailedException(failure) } }
     }
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
     return known?.find(kind, group) ?: known?.resolve(kind, group)
@@ -1269,10 +1272,17 @@ class ClusterData(
   private val reads = KeyedReads()
 
   /**
+   * The last read of each page that reads outside a [Resource] (an object's, by its key), for
+   * that page opened again: it shows it at once, dated, and keeps it when its read fails.
+   */
+  val pages = Held<String, Any>(PAGES)
+
+  /**
    * The read kept under [key], for every screen that asks for it: a screen opened again shows
    * its last value at once, and it is read again every [poll] ms while shown. [fetch] must give
    * the same answer for the same key. A read nobody showed or asked for in [KeyedReads.IDLE] ms
-   * is forgotten.
+   * is dropped; made again, it opens on its last value while that is among the last
+   * [KeyedReads.HELD] dropped.
    */
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
     reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
@@ -1308,6 +1318,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How many pages keep their last read ([pages]). */
+    const val PAGES = 32
 
     /** How long etcd's member list is waited for by [talosRoster]: without a leader it answers only with a failure, late. */
     private const val ROSTER_ETCD_DEADLINE = 4_000L

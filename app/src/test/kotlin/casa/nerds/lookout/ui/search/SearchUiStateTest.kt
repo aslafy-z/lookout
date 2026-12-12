@@ -13,6 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Freshness
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
+import java.time.Instant
 
 class SearchUiStateTest {
 
@@ -301,5 +306,28 @@ class SearchUiStateTest {
     assertEquals(listOf("Secret"), s.notRead)
     assertTrue(s.kindNotSearched)
   }
-}
 
+  @Test
+  fun anIndexThatHoldsWhatItReadStaysSearchableUnderAStaleLine() {
+    val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("no network"))
+    val pods = Loaded(listOf("p"), fetchedAt = 2_000L, error = offline)
+    val metadata = Loaded(listOf("m"), fetchedAt = 1_000L, error = offline)
+    val problem = IndexProblem.of(pods, metadata)!!
+    // Dated by the older of the lists it holds.
+    assertEquals(1_000L, problem.since)
+    assertEquals(Freshness.Stale(Instant.ofEpochMilli(1_000L)), problem.stale?.freshness)
+    val s = searchUiState("c", index, null, "loki", 50, null, null, talos = false, stale = problem.stale)
+    assertEquals(listOf("loki", "loki-0"), s.hits.map { it.obj.name }.sorted())
+    assertNull(s.problem)
+    assertEquals(problem.stale, s.stale)
+  }
+
+  @Test
+  fun anIndexThatHoldsNothingSaysWhyInsteadOfAStaleLine() {
+    val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("no network"))
+    val problem = IndexProblem.of(Loaded<List<String>>(error = offline), Loaded(listOf("m"), fetchedAt = 1_000L))!!
+    assertNull(problem.since)
+    assertNull(problem.stale)
+    assertNull(IndexProblem.of(Loaded(listOf("p"), fetchedAt = 1L), Loaded(listOf("m"), fetchedAt = 1L)))
+  }
+}
