@@ -978,21 +978,24 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
   DiskPressure, PIDPressure) needs a look and says which.
 - **Machines, large clusters**: up to 12 machines the tab is as above, a
-  card per machine under its site. Beyond 12 (`FleetLayout`,
+  card per machine under its site, or under its value of the label chosen
+  for the cluster when one is chosen and carried (the summary line then
+  counts its values in place of the sites). Beyond 12 (`FleetLayout`,
   `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
   thing to know of it when there is one, the worst first (NotReady and for
   how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
   services, a KubeSpan link down, a finding of the fleet's health, a load
   above its CPUs, pods failing, degraded or pending, CPU or memory from
   85 %); a machine as expected is its name alone, and its page has the
-  rest. The rows are grouped, and the tab picks by what: by pool when the
+  rest. The rows are grouped, and the tab picks by what: by pool when a
+  label is chosen for the cluster and a node carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by
   pool when there is one, else by role. The menu at the end of the summary
   line (three dots, in place of a row of chips, which took a line of the
   page) has **Group by** with Pool, Zone, Role and None, the one in use
   checked, and under them **Grid** or **Rows**; both choices are kept per
   cluster. The label that names the pools can be chosen on the cluster's
-  page (see Node pools). A group's header has the glyph of its
+  page (see Node pools); saving it hands the grouping back to the tab. A group's header has the glyph of its
   worst machine, its name, how many of its machines are ready and, when
   some need a look, how many by rank ("2 down · 1 to look at"). The control
   planes are a group of their own, always the first, whatever the grouping

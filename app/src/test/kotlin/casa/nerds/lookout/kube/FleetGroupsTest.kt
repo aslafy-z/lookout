@@ -120,6 +120,40 @@ class FleetGroupsTest {
   }
 
   @Test
+  fun theLabelChosenForTheClusterDecidesTheGroupsOverTheZones() {
+    val arch = "kubernetes.io/arch"
+    // Six machines in five zones, as the Talos demo: one value of the chosen label still outranks the zones.
+    val nodes =
+      listOf(
+        node("cp-1", cp + (Fleet.ZONE to "z1") + (arch to "amd64")),
+        node("w-1", mapOf(Fleet.ZONE to "z1", arch to "amd64")),
+        node("w-2", mapOf(Fleet.ZONE to "z2", arch to "amd64")),
+        node("w-3", mapOf(Fleet.ZONE to "z3", arch to "amd64")),
+        node("w-4", mapOf(Fleet.ZONE to "z4", arch to "arm64")),
+        node("w-5", mapOf(Fleet.ZONE to "z5", arch to "amd64")),
+      )
+    val zoned = Fleet.machines(nodes, now)
+    assertEquals(FleetGrouping.ZONE, Fleet.grouping(zoned))
+    assertEquals(listOf("z1", "z2", "z3", "z4", "z5"), Fleet.sites(zoned).map { it.name })
+    assertEquals(FleetSummary(ready = 6, machines = 6, sites = 5), Fleet.summary(zoned))
+
+    val labelled = Fleet.machines(nodes, now, arch)
+    assertEquals(FleetGrouping.POOL, Fleet.grouping(labelled))
+    assertEquals(listOf("amd64", "arm64"), Fleet.groups(labelled, FleetGrouping.POOL).drop(1).map { it.name })
+    // A small cluster keeps its cards, under the values of the label.
+    val cards = Fleet.sites(labelled)
+    assertEquals(listOf("amd64", "arm64"), cards.map { it.name })
+    assertTrue(cards.all { it.pool })
+    assertEquals(listOf("cp-1", "w-1", "w-2", "w-3", "w-5"), cards.first().machines.map { it.name })
+    assertEquals(FleetSummary(ready = 6, machines = 6, sites = 5, label = arch, values = 2), Fleet.summary(labelled))
+
+    // One value alone still groups by it.
+    val one = Fleet.machines(nodes.filter { it.metadata.name != "w-4" }, now, arch)
+    assertEquals(FleetGrouping.POOL, Fleet.grouping(one))
+    assertEquals(listOf("amd64"), Fleet.sites(one).map { it.name })
+  }
+
+  @Test
   fun theMadeUpFleetOfTheDemoHasItsPoolsItsZonesAndItsTrouble() {
     for (count in listOf(194, 494)) {
       val nodes = DemoFleet.nodes(count, now).map { json.decodeFromJsonElement(KubeNode.serializer(), it) }

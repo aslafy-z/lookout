@@ -47,9 +47,9 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The node label that names the pools of [cluster], which the Machines tab groups a large
- * cluster by, and the way to name another: the label chosen here is tried before the ones
- * Lookout knows.
+ * The node label that names the pools of [cluster], which the Machines tab groups by, and the
+ * way to name another: the label chosen here is tried before the ones Lookout knows. Saving it
+ * hands the grouping back to the tab, which then groups by the label.
  */
 @Composable
 internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
@@ -62,7 +62,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
     else Text(stringResource(R.string.cluster_pool_label_auto), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cluster_pool_label_change)) }
   }
-  if (editing) PoolLabelSheet(app, cluster, chosen, onSave = { key -> app.machinesViews.change(cluster.key) { it.copy(poolLabel = key) } }) { editing = false }
+  if (editing) PoolLabelSheet(app, cluster, chosen, onSave = { key -> app.machinesViews.change(cluster.key) { it.copy(poolLabel = key, grouping = null) } }) { editing = false }
 }
 
 /**

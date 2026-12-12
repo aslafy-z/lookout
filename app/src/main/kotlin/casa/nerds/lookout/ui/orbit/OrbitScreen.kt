@@ -137,7 +137,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
             val sites = Fleet.sites(machines)
             sites.forEach { site ->
               // One group with no zone has nothing to tell apart; with Talos the header still carries the KubeSpan links.
-              if (sites.size > 1 || site.zone != null || s.talos) item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
+              if (sites.size > 1 || site.name != null || s.talos) item(key = "site-${site.pool}-${site.name}") { SiteHeader(site, s.talos) }
               items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
             }
           }
@@ -163,13 +163,22 @@ private fun usageSourceLine(usage: NodeUsages): String {
   return pluralStringResource(R.plurals.fleet_usage_sources, count, main, other, count)
 }
 
-/** How many machines are ready, in how many sites; in a large cluster ([compact]) the line ends with the menu of its view ([ViewMenu]). */
+/**
+ * How many machines are ready, in how many sites, or in how many values of the label chosen for
+ * the cluster while the list groups by it; in a large cluster ([compact]) the line ends with the
+ * menu of its view ([ViewMenu]).
+ */
 @Composable
 private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
   val sum = s.summary ?: return
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
-      listOfNotNull(stringResource(R.string.fleet_ready, sum.ready, sum.machines), sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) }).joinToString(" · "),
+      listOfNotNull(
+          stringResource(R.string.fleet_ready, sum.ready, sum.machines),
+          sum.label?.takeIf { !compact || grouping == FleetGrouping.POOL }?.let { pluralStringResource(R.plurals.fleet_label_values, sum.values, sum.values, it) }
+            ?: sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) },
+        )
+        .joinToString(" · "),
       style = MaterialTheme.typography.bodyMedium,
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
@@ -183,7 +192,7 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
   val links = site.machines.mapNotNull { it.link }
   val down = links.count { it != "up" }
   Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(site.zone ?: stringResource(R.string.sites_no_zone), fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+    Text(site.name ?: stringResource(if (site.pool) R.string.fleet_group_no_pool else R.string.sites_no_zone), fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
     if (talos && links.isNotEmpty()) {
       if (down > 0) HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
       Text(
