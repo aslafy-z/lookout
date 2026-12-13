@@ -134,6 +134,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -555,8 +556,9 @@ class ClusterData(
   private suspend fun askServer() {
     try {
       kube().probe()
-    } catch (e: java.net.SocketTimeoutException) {
-      reach.failed(failure(e))
+    } catch (e: java.io.InterruptedIOException) {
+      // A read or call timeout of OkHttp; a cancelled ask tells nothing.
+      if (currentCoroutineContext().isActive) reach.failed(failure(e))
     }
   }
 

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
@@ -196,14 +197,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
   /**
-   * Asks the API server whether it answers, on a connection of its own with waits of [PROBE_S]
-   * seconds: a server that cannot be reached is told within seconds, not after a read's own
-   * waits, and a connection kept open to a server gone since does not answer for it. Any answer
-   * will do.
+   * Asks the API server whether it answers, on a connection and a dispatcher of its own with
+   * waits of [PROBE_S] seconds: a server that cannot be reached is told within seconds, not after
+   * a read's own waits; a connection kept open to a server gone since does not answer for it, and
+   * the calls stuck on it do not hold the ask in their queue. Any answer will do.
    */
   suspend fun probe() =
     withContext(Dispatchers.IO) {
-      val quick = http.newBuilder().connectionPool(ConnectionPool()).connectTimeout(PROBE_S, TimeUnit.SECONDS).readTimeout(PROBE_S, TimeUnit.SECONDS).callTimeout(PROBE_S * 2, TimeUnit.SECONDS).build()
+      val quick = http.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool()).connectTimeout(PROBE_S, TimeUnit.SECONDS).readTimeout(PROBE_S, TimeUnit.SECONDS).callTimeout(PROBE_S * 2, TimeUnit.SECONDS).build()
       quick.newCall(request("/version")).await().close()
     }
 
