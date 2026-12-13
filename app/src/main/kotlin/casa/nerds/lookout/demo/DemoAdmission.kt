@@ -8,8 +8,10 @@ import kotlinx.serialization.json.JsonObject
  * Admission webhooks and policies for the demo cluster, so its pages have an Admission tab: a
  * policy engine whose webhooks catch pods, workloads, Services, ConfigMaps and Secrets outside the
  * system namespaces, cert-manager's own webhooks, a volume guard on the workloads and claims of
- * `media` whose Service has no ready endpoint (its tab says "1 down"), and three policies (Argo CD
- * apps, Nodes, Deployments).
+ * `media` whose Service has no ready endpoint and that fails closed (its tab says "1 down" in red),
+ * an image mirror on the pods and workloads of `home` whose Service has no ready endpoint either
+ * but that fails open (its tab says "1 down" in amber), and three policies (Argo CD apps, Nodes,
+ * Deployments).
  */
 object DemoAdmission {
   private val json = Json { ignoreUnknownKeys = true }
@@ -30,7 +32,15 @@ object DemoAdmission {
       "webhooks": [{"name": "webhook.cert-manager.io", "admissionReviewVersions": ["v1"],
         "clientConfig": {"service": {"name": "cert-manager-webhook", "namespace": "cert-manager", "path": "/mutate", "port": 443}},
         "failurePolicy": "Fail", "matchPolicy": "Equivalent", "sideEffects": "None", "timeoutSeconds": 30,
-        "rules": [{"apiGroups": ["cert-manager.io"], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["certificaterequests"]}]}]}]
+        "rules": [{"apiGroups": ["cert-manager.io"], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["certificaterequests"]}]}]},
+     {"apiVersion": "admissionregistration.k8s.io/v1", "kind": "MutatingWebhookConfiguration",
+      "metadata": {"name": "image-mirror", "uid": "7d0c4f0e-5a43-4a8e-9a55-0d6c1f1b2a16", "creationTimestamp": "2026-12-10T09:41:27Z"},
+      "webhooks": [{"name": "mutate.image-mirror.lookout.dev", "admissionReviewVersions": ["v1"],
+        "clientConfig": {"service": {"name": "image-mirror", "namespace": "kube-system", "path": "/mutate", "port": 443}},
+        "failurePolicy": "Ignore", "matchPolicy": "Equivalent", "sideEffects": "None", "timeoutSeconds": 3,
+        "namespaceSelector": {"matchExpressions": [{"key": "kubernetes.io/metadata.name", "operator": "In", "values": ["home"]}]},
+        "rules": [{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]},
+                  {"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["CREATE", "UPDATE"], "resources": ["deployments", "statefulsets"]}]}]}]
     """
 
   private val VALIDATING =
@@ -113,9 +123,9 @@ object DemoAdmission {
       "admissionregistration.k8s.io/v1/validatingwebhookconfigurations" to list(VALIDATING),
       "admissionregistration.k8s.io/v1/validatingadmissionpolicies" to list(POLICIES),
       "admissionregistration.k8s.io/v1/validatingadmissionpolicybindings" to list(BINDINGS),
-      "v1/services" to listOf(service("policy-engine", "11", "10.104.18.201"), service("volume-guard", "14", "10.104.18.202")).map { json.parseToJsonElement(it) as JsonObject },
+      "v1/services" to listOf(service("policy-engine", "11", "10.104.18.201"), service("volume-guard", "14", "10.104.18.202"), service("image-mirror", "17", "10.104.18.203")).map { json.parseToJsonElement(it) as JsonObject },
       "discovery.k8s.io/v1/endpointslices" to
-        listOf(slice("policy-engine", "x7k2p", "12", "10.244.2.31", ready = true), slice("volume-guard", "m4q8d", "15", "10.244.2.32", ready = false)).map { json.parseToJsonElement(it) as JsonObject },
+        listOf(slice("policy-engine", "x7k2p", "12", "10.244.2.31", ready = true), slice("volume-guard", "m4q8d", "15", "10.244.2.32", ready = false), slice("image-mirror", "p9w3z", "18", "10.244.2.33", ready = false)).map { json.parseToJsonElement(it) as JsonObject },
     )
   }
 
