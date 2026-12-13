@@ -43,6 +43,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
  * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
+ * [resources] is what a container asks for and may use, on a line of its own.
  */
 data class Entry(
   val title: String,
@@ -55,6 +56,7 @@ data class Entry(
   val url: String? = null,
   val search: String? = null,
   val look: Boolean = false,
+  val resources: Txt? = null,
 )
 
 /**
@@ -117,7 +119,10 @@ data class KindPage(
 
 object KindPages {
 
-  /** Deployment, StatefulSet, DaemonSet: how a rollout goes, and the containers. How many are ready is the headline of the page. */
+  /**
+   * Deployment, StatefulSet, DaemonSet: how a rollout goes, what a pod and all of them ask for,
+   * and the containers. How many are ready is the headline of the page.
+   */
   fun workload(obj: JsonObject, kind: String): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
@@ -151,7 +156,9 @@ object KindPages {
         obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(spec?.at("template", "spec")))
+    val pods = if (kind == "DaemonSet") status.int("desiredNumberScheduled") else spec.int("replicas", 1)
+    val template = spec?.at("template", "spec")
+    return KindPage(stats, rows + ContainerResources.rows(template, pods), txt(R.string.list_containers), containers(template))
   }
 
   /**
@@ -162,7 +169,8 @@ object KindPages {
     val available = obj.at("status").int("availableReplicas")
     val stats = listOf(stat("$available", R.string.stat_available, available < obj.at("spec").int("replicas", 1)))
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
+    val template = obj.at("spec", "template", "spec")
+    return KindPage(stats, rows + ContainerResources.rows(template, obj.at("spec").int("replicas", 1)), txt(R.string.list_containers), containers(template))
   }
 
   /**
@@ -302,7 +310,9 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns) })
+    val job = obj.at("spec", "jobTemplate", "spec")
+    val resources = ContainerResources.rows(job?.at("template", "spec"), atOnce(job), R.plurals.res_at_once)
+    return KindPage(stats, rows + resources, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns) })
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -324,7 +334,15 @@ object KindPages {
         start?.let { row(R.string.label_started, it.toString()) },
         end?.let { row(R.string.label_finished, it.toString()) },
       )
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
+    val template = obj.at("spec", "template", "spec")
+    return KindPage(stats, rows + ContainerResources.rows(template, atOnce(obj.at("spec")), R.plurals.res_at_once), txt(R.string.list_containers), containers(template))
+  }
+
+  /** How many pods of a Job spec run at once: its parallelism, at most its completions. */
+  private fun atOnce(jobSpec: JsonElement?): Int {
+    val parallelism = jobSpec.int("parallelism", 1)
+    val completions = (jobSpec?.at("completions") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+    return if (completions != null) minOf(parallelism, completions) else parallelism
   }
 
   private fun jobEntry(j: JsonObject, ns: String?): Entry {
@@ -356,20 +374,11 @@ object KindPages {
 
   /**
    * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
-   * each on one line: its name and its image as people say it. The full image, resources and
-   * ports fold under it.
+   * each with its name, its image as people say it and what it asks for and may use of each
+   * resource. The full image and the ports fold under it.
    */
   private fun containers(podSpec: JsonElement?): List<Entry> =
     ((podSpec?.at("initContainers") as? JsonArray).orEmpty().map { it to true } + (podSpec?.at("containers") as? JsonArray).orEmpty().map { it to false }).map { (c, init) ->
-      val req = c.at("resources", "requests")
-      val lim = c.at("resources", "limits")
-      // Request and limit side by side; a resource with neither is left out.
-      fun res(k: String, show: (String) -> String): Txt? {
-        val r = req?.at(k)?.text()
-        val l = lim?.at(k)?.text()
-        if (r == null && l == null) return null
-        return listOf(r?.let { txt(R.string.page_request, show(it)) } ?: txt(R.string.page_no_request), l?.let { txt(R.string.page_limit, show(it)) } ?: txt(R.string.page_no_limit)).joined(" · ")
-      }
       // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
       val ports =
         (c.at("ports") as? JsonArray).orEmpty().mapNotNull { p ->
@@ -382,11 +391,10 @@ object KindPages {
       Entry(
         c.at("name")?.text().orEmpty(),
         detail = listOfNotNull(role, image?.let { raw(shortImage(it)) }).joined(" · ").takeIf { role != null || image != null },
+        resources = ContainerResources.line(ContainerResources.of(c)),
         more =
           listOfNotNull(
             image?.let { row(R.string.label_image, it) },
-            res("cpu") { it }?.let { row(R.string.label_cpu, it) },
-            res("memory", ::bytes)?.let { row(R.string.label_memory, it) },
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
           ),
       )
