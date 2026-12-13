@@ -136,6 +136,15 @@ class AdmissionPagesTest {
   }
 
   @Test
+  fun aPolicyBoundTwiceHasARowForEachBindingNamingIt() {
+    val policy = Json.parseToJsonElement("""{"metadata": {"name": "labels"}, "spec": {"matchConstraints": {"resourceRules": [{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["configmaps"]}]}}}""").jsonObject
+    val bindings = listOf("labels-shop", "labels-all").map { Json.parseToJsonElement("""{"metadata": {"name": "$it"}, "spec": {"policyName": "labels", "validationActions": ["Deny"]}}""").jsonObject }
+    val read = AdmissionRead(Admission.policies(AdmissionKind.VALIDATING_POLICY, listOf(policy), bindings))
+    val rows = read.view(AdmissionTarget("", "v1", "configmaps", true, "shop", "settings")).rows
+    assertEquals(listOf("Validating policy · bound by labels-all · CREATE", "Validating policy · bound by labels-shop · CREATE"), rows.map { AdmissionPages.what(it.match).en() })
+  }
+
+  @Test
   fun theTabCountsTheWebhooksThatAreDownAndApplyForCertain() {
     val kyverno = items("kyverno").flatMap(Admission::webhooks)
     val down = AdmissionRead(kyverno, mapOf(kyvernoSvc to AdmissionBackend(0, 2)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))

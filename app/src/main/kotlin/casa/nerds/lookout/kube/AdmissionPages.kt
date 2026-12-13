@@ -143,10 +143,11 @@ object AdmissionPages {
   }
 
   /**
-   * What a check says on an object's page, under its name: its kind and the writes it catches
+   * What a check says on an object's page, under its name: its kind, for a policy the binding it
+   * applies through (a policy bound twice has a row for each), and the writes it catches
    * (`CREATE, UPDATE · scale: UPDATE`).
    */
-  fun what(m: AdmissionMatch): Txt = listOf(kindWord(m.check.kind), raw(opsText(m.ops))).joined(" · ")
+  fun what(m: AdmissionMatch): Txt = listOfNotNull(kindWord(m.check.kind), m.check.binding?.takeIf { !m.check.kind.webhook }?.let { txt(R.string.adm_bound_by, it) }, raw(opsText(m.ops))).joined(" · ")
 
   /** How a check stands, for its row: down and turning writes down, down and skipped, or what it does if it goes down. */
   fun how(c: AdmissionCheck, state: AdmissionState): Txt? =

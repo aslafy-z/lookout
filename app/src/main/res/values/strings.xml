@@ -4338,6 +4338,7 @@
     <string name="adm_label_param_ref">Settings object</string>
     <string name="adm_label_object_selector">Objects</string>
     <string name="adm_binding_of">Binds %1$s</string>
+    <string name="adm_bound_by">bound by %1$s</string>
     <string name="link_policy">policy</string>
     <plurals name="adm_down">
         <item quantity="one">%1$d down</item>

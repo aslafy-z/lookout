@@ -432,7 +432,7 @@ fun AdmissionRead.placed(target: AdmissionTarget): AdmissionTarget =
 fun AdmissionRead.rows(target: AdmissionTarget): List<AdmissionRow> =
   Admission.matching(checks, placed(target))
     .map { AdmissionRow(it, Admission.state(it.check, backends)) }
-    .sortedWith(compareBy({ STATE_ORDER.indexOf(it.state) }, { !it.match.check.kind.mutating }, { !it.match.check.kind.webhook }, { it.match.check.config }, { it.match.check.name }))
+    .sortedWith(compareBy({ STATE_ORDER.indexOf(it.state) }, { !it.match.check.kind.mutating }, { !it.match.check.kind.webhook }, { it.match.check.config }, { it.match.check.name }, { it.match.check.binding }))
 
 /** The checks of this read that apply to [target], with the kinds it could not read. */
 fun AdmissionRead.view(target: AdmissionTarget): AdmissionView = AdmissionView(rows(target), unread)
