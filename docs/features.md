@@ -2715,11 +2715,14 @@ every shell and every port-forward before anything is sent, and the buttons are 
 reason.
 
 A pod, a Service or a workload page forwards a port, from Forward port in
-the menu of its bar, as `kubectl port-forward` does: a port of the device, on `127.0.0.1`
+its bar (a button on a Service's page, in the menu elsewhere), as
+`kubectl port-forward` does: a port of the device, on `127.0.0.1`
 only, leads to a port of a pod through the API server's portforward
 subresource. A pod offers the TCP ports its containers declare and any other
 port typed in; a Service offers its ports, each led to its target port in
-the first ready pod behind it; a workload offers the ports of its first
+the first ready pod behind it (a Service that selects no pods, an
+ExternalName among them, or declares no TCP port keeps the action dimmed and
+says why); a workload offers the ports of its first
 ready pod. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
