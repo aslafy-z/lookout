@@ -429,12 +429,12 @@
     <string name="conditions_unchanged">unchanged for %1$s</string>
     <string name="conditions_time_unknown">Time not given</string>
     <plurals name="conditions_more_fine">
-        <item quantity="one">%d more fine</item>
-        <item quantity="other">%d more fine</item>
+        <item quantity="one">%d more as expected</item>
+        <item quantity="other">%d more as expected</item>
     </plurals>
     <plurals name="conditions_all_fine">
-        <item quantity="one">%d condition, fine</item>
-        <item quantity="other">All %d fine</item>
+        <item quantity="one">%d condition, as expected</item>
+        <item quantity="other">All %d as expected</item>
     </plurals>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
