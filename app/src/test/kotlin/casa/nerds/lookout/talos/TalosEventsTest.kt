@@ -162,6 +162,14 @@ class TalosEventsTest {
   }
 
   @Test
+  fun aFoldedRowKeepsItsKeyWhenARepeatArrives() {
+    fun failure(id: String, second: Long) = MachineEvent("w1", null, TalosEvent(id, Instant.ofEpochSecond(1_796_586_000 + second), "ServiceState", "kubelet", "FAILED", warning = true))
+    val alone = TalosEvents.rows(listOf(failure("a", 0)), warningsOnly = true, foldRepeats = true)
+    val repeated = TalosEvents.rows(listOf(failure("a", 0), failure("b", 60)), warningsOnly = true, foldRepeats = true)
+    assertEquals(alone.single().key, repeated.single().key)
+  }
+
+  @Test
   fun repeatsOfOneServiceOnOneMachineFoldIntoTheLast() {
     fun failure(machine: String, id: String, second: Long, text: String) =
       MachineEvent(machine, null, TalosEvent(id, Instant.ofEpochSecond(1_796_586_000 + second), "ServiceState", "kubelet", "FAILED: $text", warning = true))

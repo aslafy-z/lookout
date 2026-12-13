@@ -55,7 +55,7 @@ object EventFold {
   fun rows(events: Collection<KubeEvent>, warningsOnly: Boolean, foldRepeats: Boolean): List<EventRow> {
     val kept = if (warningsOnly) events.filter { it.isWarning } else events
     val groups = if (foldRepeats) kept.groupBy(::foldKey).values else kept.map { listOf(it) }
-    return groups.map(::row).sortedWith(compareByDescending<EventRow> { it.lastSeen }.thenBy { it.key })
+    return groups.map { row(it, foldRepeats) }.sortedWith(compareByDescending<EventRow> { it.lastSeen }.thenBy { it.key })
   }
 
   private fun foldKey(event: KubeEvent): String {
@@ -64,11 +64,12 @@ object EventFold {
     return "$target|${event.reason}|${event.type}"
   }
 
-  private fun row(group: List<KubeEvent>): EventRow {
+  /** [group] as one row. A folded row is keyed by what folds it, so a repeat that joins it later leaves the same row. */
+  private fun row(group: List<KubeEvent>, folded: Boolean): EventRow {
     val newest = group.maxBy { it.lastSeen ?: Instant.MIN }
     val o = newest.involvedObject
     return EventRow(
-      key = if (group.size == 1) newest.metadata.uid else foldKey(newest),
+      key = if (folded) foldKey(newest) else newest.metadata.uid,
       reason = newest.reason ?: "Event",
       message = newest.message?.trim().orEmpty(),
       isWarning = newest.isWarning,
