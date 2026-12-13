@@ -56,6 +56,12 @@ class ContrastTest {
       if (health != null) check(theme, "$health glyph on its pill", health.glyphColor(c), bg, GLYPH)
     }
     check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
+    // Design study AL1: an alerts count in the fail or warn color on a raised tile, and the paging strip's words on its wash.
+    for ((text, fg) in mapOf("healthFail" to c.healthFail, "healthWarn" to c.healthWarn)) check(theme, "$text count on surfaceContainerHigh", fg, s.surfaceContainerHigh, TEXT)
+    for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) check(theme, "$text on the critical wash", fg, c.noticeCritical.wash, TEXT)
+    check(theme, "fail glyph on the critical wash", c.glyphFail, c.noticeCritical.wash, GLYPH)
+    check(theme, "fail glyph on a chip", c.glyphFail, s.surface, GLYPH)
+    check(theme, "warn glyph on a chip", c.glyphWarn, s.surface, GLYPH)
     // A cluster color: the status bar's clock on it, and the fill as a 3 dp line on the page.
     assertEquals("one fill per cluster color", ClusterColor.entries.size, c.clusterFills.size)
     for (color in ClusterColor.entries) {

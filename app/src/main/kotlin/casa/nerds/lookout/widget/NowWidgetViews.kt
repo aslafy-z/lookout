@@ -180,6 +180,15 @@ object NowWidgetViews {
       views.setTextViewText(ids.first, tile.first)
       views.setTextViewText(ids.second, tile.second)
     }
+    // Design study AL1: the alerts count takes the text color of its worst severity, on every draw.
+    val tone = if (alerts != null) casa.nerds.lookout.ui.integrations.summaryHealth(m.pagingAlerts, m.warningAlerts) else null
+    val ink =
+      when (tone) {
+        casa.nerds.lookout.ui.components.Health.FAIL -> R.color.widget_text_fail
+        casa.nerds.lookout.ui.components.Health.WARN -> R.color.widget_text_warn
+        else -> R.color.widget_text
+      }
+    views.setTextColor(TILES[2].first, res.getColor(ink, null))
   }
 
   /** A tile's value, or that its list may not be read. */

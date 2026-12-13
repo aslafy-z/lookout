@@ -148,8 +148,14 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
-        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), Health.WARN)
+        if (AlertDesign.main) {
+          StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
+          if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), Health.WARN)
+        } else {
+          // Design study AL1: the severity's glyph alone carries its color; firing is the state, gray.
+          GlyphPill(AlertGroups.severityOf(alert), severityHealth(alert.severity).takeIf { it == Health.FAIL || it == Health.WARN })
+          if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), null)
+        }
         if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }

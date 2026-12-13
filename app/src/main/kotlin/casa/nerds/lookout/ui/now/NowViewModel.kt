@@ -152,6 +152,9 @@ sealed interface NowUiState {
     val alerts: List<AttentionItem> = emptyList(),
     /** The alerts told on the item of the object they name, by the item's key. */
     val alertsOn: Map<String, List<String>> = emptyMap(),
+    /** Design study AL1, option 3: the warning alerts firing, told only on the item of the object they name. */
+    val lookAlerts: List<AttentionItem.Alert> = emptyList(),
+    val lookOn: Map<String, List<String>> = emptyMap(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
     /** The kubeconfig's client certificate in its last days or over, from the stored kubeconfig, not from a read. */
@@ -324,9 +327,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val live = Snoozes.live(mine, folded.items, now)
             Triple(live, Snoozes.arrange(folded.items, live, now, s.argoUnderWay), folded.alerts)
           }
+        val lookOn = if (casa.nerds.lookout.ui.integrations.AlertDesign.onTheThing) withContext(Dispatchers.Default) { Attention.foldAlerts(items.filter { it !is AttentionItem.Alert } + s.lookAlerts).alerts } else emptyMap()
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
         if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
-        s.copy(list = list, alertsOn = alertsOn)
+        s.copy(list = list, alertsOn = alertsOn, lookOn = lookOn)
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
@@ -621,9 +625,15 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
         val firing = l.value?.second?.count { it.counted }
+        val paging = l.value?.second.orEmpty().count { it.counted && casa.nerds.lookout.ui.integrations.pages(it.severity) }
+        val warning = l.value?.second.orEmpty().count { it.counted && casa.nerds.lookout.ui.integrations.warns(it.severity) }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
-        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
+        val look = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it, setOf("warning")) } }
+        update { s ->
+          val summary = if (firing == null) s.summary.copy(firingAlerts = null) else s.summary.copy(firingAlerts = firing, pagingAlerts = paging, warningAlerts = warning)
+          s.copy(summary = summary, alerts = critical ?: s.alerts, lookAlerts = look ?: s.lookAlerts).let { if (critical != null) it.read(NowPart.ALERTS) else it }
+        }
       }
   }
 

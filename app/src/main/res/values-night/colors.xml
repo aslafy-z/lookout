@@ -11,4 +11,6 @@
     <color name="widget_text_tertiary">#FF8A939C</color>
     <color name="widget_glyph_warn">#FFF2B544</color>
     <color name="widget_glyph_fail">#FFFF6B5E</color>
+    <color name="widget_text_fail">#FFFF6B5E</color>
+    <color name="widget_text_warn">#FFF2B544</color>
 </resources>

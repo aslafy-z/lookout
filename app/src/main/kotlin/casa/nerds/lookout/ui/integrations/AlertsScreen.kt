@@ -125,6 +125,8 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                     selected = severity in chosen,
                     onClick = { severities = if (severity in chosen) severities - severity else severities + severity },
                     label = { Text("$severity ${inState.count { AlertGroups.severityOf(it) == severity }}") },
+                    // Design study AL1: a severity chip carries the glyph of its severity.
+                    leadingIcon = severityHealth(severity).takeIf { !AlertDesign.main && (it == Health.FAIL || it == Health.WARN) }?.let { h -> { HealthGlyph(h, size = 10.dp) } },
                     modifier = Modifier.heightIn(min = 48.dp),
                   )
                 }

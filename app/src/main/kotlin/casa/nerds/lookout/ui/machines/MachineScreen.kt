@@ -67,6 +67,11 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.ui.integrations.AlertDesign
+import casa.nerds.lookout.ui.integrations.AlertsChip
+import casa.nerds.lookout.ui.integrations.PagingStrip
+import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -269,13 +274,18 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
             (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
             val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
+            val about = if (detail != null && !AlertDesign.main) rememberAlertsAbout(nodeKey) else emptyList()
+            if (AlertDesign.onTheThing) PagingStrip(about) { navigate(AlertKey(it.fingerprint)) }
             // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
             // A control plane's etcd member, read through this machine: it opens with no Node too.
             val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
             val links = listOfNotNull(etcd) + detail?.links.orEmpty()
             if (alerts > 0 || links.isNotEmpty()) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                if (alerts > 0) item {
+                  if (AlertDesign.main) LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) }
+                  else AlertsChip(about) { navigate(AlertsKey) }
+                }
                 items(links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }

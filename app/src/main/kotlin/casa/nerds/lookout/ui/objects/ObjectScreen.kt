@@ -87,6 +87,11 @@ import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.navigation.VeleroFileKey
 import casa.nerds.lookout.ui.integrations.VeleroCommandSheet
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.ui.integrations.AlertDesign
+import casa.nerds.lookout.ui.integrations.AlertsChip
+import casa.nerds.lookout.ui.integrations.PagingStrip
+import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
@@ -368,10 +373,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
             val alerts = rememberFiringAlerts(key)
+            val about = if (AlertDesign.main) emptyList() else rememberAlertsAbout(key)
+            if (AlertDesign.onTheThing) PagingStrip(about) { navigate(AlertKey(it.fingerprint)) }
             val links = remember(d) { d.links.filter { it.target !in d.listed() } }
             if (links.isNotEmpty() || alerts > 0) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                if (alerts > 0) item {
+                  if (AlertDesign.main) LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) }
+                  else AlertsChip(about) { navigate(AlertsKey) }
+                }
                 items(links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }
