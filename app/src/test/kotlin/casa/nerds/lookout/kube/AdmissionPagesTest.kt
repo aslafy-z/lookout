@@ -136,15 +136,18 @@ class AdmissionPagesTest {
   }
 
   @Test
-  fun theTabCountsTheWebhooksThatAreDownFailingClosedOrOpen() {
+  fun theTabCountsTheWebhooksThatAreDownAndApplyForCertain() {
     val kyverno = items("kyverno").flatMap(Admission::webhooks)
     val down = AdmissionRead(kyverno, mapOf(kyvernoSvc to AdmissionBackend(0, 2)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
     val pod = AdmissionTarget("", "v1", "pods", true, "shop", "web-0")
     val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings")
     // Both webhooks on a pod fail closed: two down.
     assertEquals(2, down.view(pod).down)
-    // The one on a ConfigMap fails open: down all the same, its writes go through unchecked.
-    assertEquals(1, down.view(cm).down)
+    // The one on a ConfigMap only may apply (its matchConditions decide): not counted.
+    assertEquals(0, down.view(cm).down)
+    // Nor is a webhook on a pod whose namespace could not be read.
+    val selecting = kyverno.map { c -> c.copy(scopes = c.scopes.map { it.copy(namespaceSelector = Json.parseToJsonElement("""{"matchLabels": {"team": "shop"}}""")) }) }
+    assertEquals(0, AdmissionRead(selecting, down.backends, null).view(pod).down)
     // A ready endpoint: none down.
     assertEquals(0, down.copy(backends = mapOf(kyvernoSvc to AdmissionBackend(1, 2))).view(pod).down)
     // Endpoints not read are not known to be down.

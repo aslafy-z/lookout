@@ -407,9 +407,12 @@ data class AdmissionRow(val match: AdmissionMatch, val state: AdmissionState)
 
 /** The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead]. */
 data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList()) {
-  /** The checks whose webhook has no ready endpoint, writes turned down or not: the red count of the Admission tab. */
+  /**
+   * The checks that apply for certain and whose webhook has no ready endpoint, writes turned down
+   * or not: the count of the Admission tab. A check that only may apply ("May apply") is left out.
+   */
   val down: Int
-    get() = rows.count { it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED }
+    get() = rows.count { it.match.certain && (it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED) }
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */
