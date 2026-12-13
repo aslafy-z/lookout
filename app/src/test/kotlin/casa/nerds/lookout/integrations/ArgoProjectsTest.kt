@@ -231,4 +231,23 @@ class ArgoProjectsTest {
     assertNull(goDuration("1 day"))
     assertNull(goDuration(""))
   }
+
+  @Test
+  fun globsTakeClassesAndAlternativesAsArgoCdDoes() {
+    assertTrue(globMatches("{grafana,loki}-*", "loki-0"))
+    assertFalse(globMatches("{grafana,loki}-*", "tempo-0"))
+    assertTrue(globMatches("{a,b*}", "bcd"))
+    assertTrue(globMatches("web-[abc]", "web-b"))
+    assertFalse(globMatches("web-[!abc]", "web-a"))
+    assertTrue(globMatches("web-[0-9]", "web-7"))
+    assertTrue(globMatches("sh.helm.release.*", "sh.helm.release.v1.kuma.v3"))
+    assertFalse(globMatches("sh.helm.release.*", "shXhelm.release.v1"))
+  }
+
+  @Test
+  fun anIgnoreEntryWithoutGroupIsTheCoreGroupOnly() {
+    assertFalse(OrphanIgnore("", "Deployment", "").matches("apps", "Deployment", "kuma"))
+    assertTrue(OrphanIgnore("apps", "Deployment", "").matches("apps", "Deployment", "kuma"))
+    assertTrue(OrphanIgnore("", "", "").matches("", "Secret", "any"))
+  }
 }
