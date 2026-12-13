@@ -1583,8 +1583,8 @@ corners of a control:
   dp in a square, as in the action bar's menu. The error glyph
   (`ic_log_errors`) is the fail diamond drawn with a stroke, as the chips
   beside it: the filled icons are a notice's. The clock (`ic_history`) is
-  drawn as the stale notice's clock turned back: no stale notice shows on a
-  log, and the two are kept apart so either can change alone.
+  a stroke clock turned back, kept apart from the stale notice's filled
+  clock: no stale notice shows on a log.
 - **One loud control.** A square button fills with the accent while the
   log is not live, as the way back: Follow once paused (grown by its count), the clock on a
   previous run or a history (the menu, when the clock is in it); not on
