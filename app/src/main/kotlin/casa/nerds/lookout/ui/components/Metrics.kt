@@ -25,8 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Mimir
@@ -100,9 +102,9 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
 
 /**
  * One or two lines of a machine over [window] in one chart, [lines] each a query and its name in
- * the legend (the second in the softer gray). The card's value is the first line's. A chart
- * whose queries answer no series leaves, so a store without node-exporter shows only what it
- * has, unless it is [always] there (CPU and memory, which cAdvisor answers).
+ * the legend (the second in the softer gray). The card's value is the first line's. Unless it is
+ * [always] there (CPU and memory, which cAdvisor answers), the chart is one a store may not have
+ * the series of ([optionalCard]): a store without node-exporter shows only what it has.
  */
 @Composable
 private fun NodeLines(key: String, title: String, lines: List<Pair<String, String?>>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), always: Boolean = false) {
@@ -113,7 +115,8 @@ private fun NodeLines(key: String, title: String, lines: List<Pair<String, Strin
     fetch = { prom -> readLines(queries.map { q -> { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }) },
     value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
     valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
-    empty = { all -> !always && all.all { it.isEmpty() } },
+    optional = key.takeIf { !always },
+    empty = { all -> all.all { it.isEmpty() } },
   ) { all ->
     LineChart(title, all.mapIndexed { i, points -> ChartLine(points, if (i == 0) LookoutTheme.colors.usage else LookoutTheme.colors.usageSoft, lines[i].second.takeIf { lines.size > 1 }) }, window, format, unit, levels)
   }
@@ -170,6 +173,48 @@ private fun FilesystemCharts(node: String, window: MetricWindow) {
 
 /** The filesystems a machine's Metrics tab draws at most: the fullest ones. */
 private const val MAX_FILESYSTEMS = 4
+
+/**
+ * What the panels learnt this session of the series each store has, by chart (true when it has
+ * them): a chart of a machine whose series the store does not have is read every
+ * [ClusterData.SLOW_POLL] rather than with the charts, and takes no room ([optionalCard]). A Retry
+ * asks again at once.
+ */
+internal class SeriesMemory {
+  private val known = mutableStateMapOf<String, Boolean>()
+
+  fun state(key: String): Boolean? = known[key]
+
+  fun saw(key: String, present: Boolean) {
+    if (known[key] != present) known[key] = present
+  }
+
+  fun forgetAbsent() = known.filterValues { !it }.keys.forEach { known.remove(it) }
+}
+
+private val seriesMemory = SeriesMemory()
+
+/** A chart of [store] under [key]: another store or tenant is another chart. */
+private fun seriesKey(store: Integration?, key: String) = "${store?.id}|${store?.headers?.values?.joinToString()}|$key"
+
+/** Whether a chart a store may not have the series of takes room in its panel. */
+internal enum class OptionalCard {
+  SHOW,
+  HIDE,
+}
+
+/**
+ * Whether a chart whose series a store may not have shows, from what is [known] of them (null on
+ * the first read) and its read: [answered], [empty], [failed]. A chart not yet known takes no
+ * room until it has something to draw, so a store without node-exporter shows no card that comes
+ * and goes; one known to exist keeps its card while another window is read; a failure is told.
+ */
+internal fun optionalCard(known: Boolean?, answered: Boolean, empty: Boolean, failed: Boolean): OptionalCard =
+  when {
+    answered -> if (empty) OptionalCard.HIDE else OptionalCard.SHOW
+    known == true || failed -> OptionalCard.SHOW
+    else -> OptionalCard.HIDE
+  }
 
 /**
  * The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. CPU
@@ -295,6 +340,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     RangeBar(window, pick, back)
     val retry = {
       circuit.retry()
+      seriesMemory.forgetAbsent()
       panel.reads.forEach { it.refresh(Priority.USER) }
     }
     val name = source?.kind?.title ?: stringResource(R.string.metrics_source_generic)
@@ -504,6 +550,10 @@ private class MetricState<T : Any>(
   private val store: Source?,
   private val retry: () -> Unit,
 ) {
+  /** Whether the last read failed. */
+  val failed: Boolean
+    get() = error != null
+
   /** A chart with nothing to draw while the panel already says why. */
   val hidden: Boolean
     get() = answer == null && down
@@ -538,13 +588,13 @@ private class MetricState<T : Any>(
  * others their wait.
  */
 @Composable
-private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
+private fun <T : Any> rememberMetric(key: String, slow: Boolean = false, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val store = rememberMetricsStore()
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
   val read =
-    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key", LocalWindowPoll.current) {
+    rememberRead("metrics|${seriesKey(store, key)}", if (slow) maxOf(LocalWindowPoll.current, ClusterData.SLOW_POLL) else LocalWindowPoll.current) {
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
@@ -573,11 +623,28 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
  * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
-private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, valueAt: ((T, Instant) -> String?)? = null, empty: (T) -> Boolean = { false }, chart: @Composable ColumnScope.(T) -> Unit) {
-  val read = rememberMetric(key, fetch)
+private fun <T : Any> MetricRead(
+  key: String,
+  title: String,
+  fetch: suspend (Prom) -> T,
+  value: (T) -> String?,
+  valueAt: ((T, Instant) -> String?)? = null,
+  optional: String? = null,
+  empty: (T) -> Boolean = { false },
+  chart: @Composable ColumnScope.(T) -> Unit,
+) {
+  // A chart whose series the store was found not to have is read slowly, under a key of its own.
+  val seen = optional?.let { seriesKey(rememberMetricsStore(), it) }
+  val known = seen?.let(seriesMemory::state)
+  val read = rememberMetric(if (known == false) "$key|absent" else key, slow = known == false, fetch)
   val covered = toldByPanel(key, read.notice)
-  // Nothing to draw and the panel says why: the card leaves, as it does while the store is down, or when the store has no such series.
-  if (read.hidden || (covered && read.answer == null) || read.answer?.let(empty) == true) return
+  if (seen != null) {
+    val none = read.answer?.let(empty)
+    LaunchedEffect(seen, none) { if (none != null) seriesMemory.saw(seen, present = !none) }
+    if (optionalCard(known, read.answer != null, none == true, read.failed) == OptionalCard.HIDE) return
+  }
+  // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
+  if (read.hidden || (covered && read.answer == null)) return
   // While a finger stands on a chart of the panel, the value is the one at that instant: "–" where the chart has no point near it.
   val at = panelCursor()
   ChartCard(title, read.answer?.let { answer -> if (at != null && valueAt != null) valueAt(answer, at) ?: "–" else value(answer) }) {

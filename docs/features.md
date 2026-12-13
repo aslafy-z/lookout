@@ -850,12 +850,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   line) and memory (with the page cache): the 1 minute load against the
   CPU count, pressure stall (percent of time tasks waited on memory and on
   IO), disk throughput read and written, how full each filesystem that
-  holds data is (the 4 fullest, flagged from 85 %), network throughput of
-  the machine's own interfaces, pods placed on it against its max pods
+  holds data is (the 4 fullest, flagged from 85 %; pod volumes under the
+  kubelet's directory and network filesystems are the volume's, not the
+  machine's, and left out), network throughput of the machine's own
+  interfaces, pending and running pods placed on it against its max pods
   (kube-state-metrics) and the hottest temperature sensor. All of them
-  come from node-exporter, joined to the Node by its host name; a chart
-  whose series the store does not have leaves, so a store with cAdvisor
-  alone shows CPU and memory as before.
+  come from node-exporter, joined to the Node by its host name. Such a
+  chart takes no room until it has something to draw; one whose series
+  the store does not have stays out, and the app remembers that for the
+  session (until a Retry), asking again every 5 min rather than with the
+  charts, so a store with cAdvisor alone shows CPU and memory as before.
+  A softer second line that fails to read (a query the store refuses)
+  leaves the chart drawn with its first line.
   For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
