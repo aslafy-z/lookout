@@ -62,7 +62,7 @@ object AdmissionPages {
           look = state == AdmissionState.SKIPPED,
           target = c.service?.let { Ref("Service", it.namespace, it.name) },
           lines = raw(rulesBlock(c)),
-          facts = listOfNotNull(namespacesPicked(c, read)?.let { txt(R.string.adm_label_namespaces) to it }),
+          facts = listOfNotNull(namespacesPicked(c, read)?.let { txt(R.string.adm_label_in) to it }),
         )
       }
     return KindPage(

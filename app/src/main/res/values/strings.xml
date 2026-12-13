@@ -4191,6 +4191,7 @@
     <string name="adm_every_kind">Every kind the cluster serves</string>
     <string name="adm_every_kind_of">Every kind of %1$s</string>
     <string name="adm_label_namespaces">Namespaces</string>
+    <string name="adm_label_in">In</string>
     <string name="adm_namespaces_none">None of them</string>
     <string name="adm_namespaces_some">%1$d of %2$d</string>
     <string name="adm_endpoints_ready">%1$d of %2$d endpoints ready</string>

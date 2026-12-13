@@ -40,7 +40,7 @@ class AdmissionPagesTest {
     assertEquals("No ready endpoint: the writes it catches fail", fail.detail)
     assertEquals(false, fail.ok)
     assertEquals(Ref("Service", "kyverno", "kyverno-svc"), fail.target)
-    assertEquals(listOf("Namespaces" to "shop"), fail.facts)
+    assertEquals(listOf("In" to "shop"), fail.facts)
     assertEquals(
       """
       CREATE, UPDATE, DELETE, CONNECT  pods, pods/ephemeralcontainers
