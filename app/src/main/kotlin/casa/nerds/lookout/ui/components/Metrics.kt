@@ -3,9 +3,7 @@ package casa.nerds.lookout.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
@@ -15,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +45,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.data.toNotice
@@ -160,12 +160,26 @@ private val LocalPanelFixes = compositionLocalOf { emptyMap<Fix, () -> Unit>() }
 /** Whether the panel around a chart already says that the store does not answer. */
 private val LocalStoreDown = compositionLocalOf { false }
 
+/** How often the reads of the window shown are asked again: a window with an end once ([MetricWindow.poll]). */
+private val LocalWindowPoll = compositionLocalOf { Resource.POLL }
+
+/** The window the panel shows, which the cursor ([LocalChartCursor]) must fall in to be read. */
+private val LocalChartWindow = compositionLocalOf<MetricWindow?> { null }
+
+/** The instant a finger stands on over a chart of the panel, when it falls in the window shown; else null. */
+@Composable
+private fun panelCursor(): Instant? {
+  val at = LocalChartCursor.current?.value ?: return null
+  return at.takeIf { LocalChartWindow.current?.holds(it) == true }
+}
+
 /** Whether a person picked the window shown: the reads of a window picked are waited for by the page. */
 private val LocalWindowPicked = compositionLocalOf { false }
 
 /**
- * The window to look back over (1 h at first), [charts] for it, then where the numbers come
- * from. The window is a choice about the charts, so it stays with them. When the store does not
+ * The window to look back over (1 h at first, [RangeBar]), [charts] for it, then where the
+ * numbers come from. The window is a choice about the charts, so it stays with them; a span
+ * dragged across a chart shows every chart over it, with the way back to the window before. When the store does not
  * answer, the panel says so once, as a notice with Retry: the charts with nothing to draw leave,
  * and the ones already drawn stay as they were last read. What several charts share (one store,
  * one failure) the panel tells once too, above them ([panelNotices]).
@@ -177,20 +191,26 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
   val circuit = app.integrations.metricsCircuit
   val down = circuit.down.collectAsStateWithLifecycle().value?.takeIf { it.store == source?.let(StoreCircuit::key) }
   val panel = remember { PanelReads() }
-  var window by rememberSaveable { mutableStateOf(MetricWindow.HOUR) }
+  var window by rememberSaveable(stateSaver = WindowSaver) { mutableStateOf(MetricWindow.HOUR) }
+  // The last window up to now that was shown: where a zoom or a pick goes back to.
+  var back by rememberSaveable(stateSaver = WindowSaver) { mutableStateOf(MetricWindow.HOUR) }
   var picked by remember { mutableStateOf(false) }
+  // The instant a finger stands on over any chart of the panel: every chart reads it.
+  val cursor = remember { mutableStateOf<Instant?>(null) }
+  val pick = { w: MetricWindow ->
+    picked = picked || w != window
+    if (window.last && !w.last) back = window
+    window = w
+    // An instant of the window before is not one of this window's.
+    cursor.value = null
+  }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      MetricWindow.entries.forEach { w ->
-        FilterChip(
-          selected = w == window,
-          onClick = {
-            picked = picked || w != window
-            window = w
-          },
-          label = { Text(w.label) },
-        )
-      }
+    RangeBar(window, pick, back)
+    // A window that ended less than two minutes ago is polled until the store settles, then read once: the poll is in each read's key.
+    var poll by remember(window) { mutableLongStateOf(window.poll()) }
+    LaunchedEffect(window) {
+      window.untilSettled()?.let { delay(it.toMillis()) }
+      poll = window.poll()
     }
     val retry = {
       circuit.retry()
@@ -206,7 +226,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides poll, LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -219,12 +239,13 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
 @Composable
 private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList()) {
   MetricRead(
-    "$key|${window.name}|$query",
+    "$key|${window.key}|$query",
     title,
-    fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
+    fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+    valueAt = { points, at -> points.filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
   ) { points ->
-    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window.label, format, unit, levels)
+    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window, format, unit, levels)
   }
 }
 
@@ -235,12 +256,12 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
   val receive = window.stretch(Prom.networkReceive(namespace, matcher))
   val transmit = window.stretch(Prom.networkTransmit(namespace, matcher))
   MetricRead(
-    "network|${window.name}|$receive",
+    "network|${window.key}|$receive",
     title,
     fetch = { prom ->
       coroutineScope {
-        val received = async { prom.range(receive, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
-        val transmitted = async { prom.range(transmit, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
+        val received = async { prom.range(receive, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() }
+        val transmitted = async { prom.range(transmit, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() }
         received.await() to transmitted.await()
       }
     },
@@ -252,7 +273,7 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
         ChartLine(received, LookoutTheme.colors.usage, stringResource(R.string.metrics_receive)),
         ChartLine(transmitted, LookoutTheme.colors.usageSoft, stringResource(R.string.metrics_transmit)),
       ),
-      window.label,
+      window,
       ::bytesPerSecond,
       ChartUnit.BYTES_PER_SECOND,
     )
@@ -268,12 +289,13 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
   val bars = window.bars
   val query = window.stretch(Prom.restarts(namespace, matcher), bars)
   MetricRead(
-    "restarts|${window.name}|$query",
+    "restarts|${window.key}|$query",
     stringResource(R.string.metrics_restarts),
     fetch = { prom ->
-      val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT).firstOrNull()?.points
+      val end = window.endAt()
+      val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT, end).firstOrNull()?.points
       when {
-        points != null -> RestartHistory(MetricShapes.restartBars(points, bars, window.step(bars), Instant.now()))
+        points != null -> RestartHistory(MetricShapes.restartBars(points, bars, window.step(bars), end))
         // No series for these pods: either nothing counts restarts, or it does not know them yet.
         prom.range(Prom.RESTARTS_KNOWN, Duration.ofMinutes(5), 1, PANEL_TIMEOUT).isEmpty() -> RestartHistory(null)
         else -> RestartHistory(emptyList())
@@ -284,11 +306,11 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
     val counts = history.bars
     when {
       counts == null -> MetricsStatus(stringResource(R.string.metrics_restarts_unknown, sinceStart))
-      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, window.label))
-      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, window.label))
+      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, windowPhrase(window)))
+      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, windowPhrase(window)))
       else -> {
         Text(stringResource(R.string.metrics_restarts_scale, span(window.step(bars)), window.label), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
-        BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, window.label))
+        BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, windowPhrase(window)))
       }
     }
   }
@@ -303,12 +325,12 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
   val matcher = Prom.claimMatcher(claims)
   val used = Prom.volumeUsed(namespace, matcher)
   val capacity = Prom.volumeCapacity(namespace, matcher)
-  val key = "volumes|${window.name}|$used"
+  val key = "volumes|${window.key}|$used"
   val read =
     rememberMetric(key) { prom ->
       coroutineScope {
-        val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT) }
-        val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT) }
+        val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end) }
+        val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end) }
         MetricShapes.volumeFills(claims, usedSeries.await(), capacitySeries.await())
       }
     }
@@ -318,19 +340,22 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
     if (!read.hidden && !covered) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
     return
   }
+  val cursor = panelCursor()
   fills.forEachIndexed { i, fill ->
     val title = stringResource(R.string.metrics_volume, fill.claim)
     val now = fill.now
-    ChartCard(title, now?.let(::percent), warn = fill.warn) {
+    // At the cursor, the fill there, or "–" where the series has no point near it.
+    val shown = cursor?.let { fill.percent.filter { p -> !p.value.isNaN() }.nearest(it, window.reach())?.value?.let(::percent) ?: "–" } ?: now?.let(::percent)
+    ChartCard(title, shown, warn = fill.warn) {
       if (now == null) {
-        MetricsStatus(stringResource(R.string.metrics_volume_none, window.label))
+        MetricsStatus(stringResource(R.string.metrics_volume_none, windowPhrase(window)))
       } else {
         val sizes = stringResource(R.string.metrics_volume_sizes, bytes(fill.used ?: 0.0), bytes(fill.capacity ?: 0.0))
         val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
         LineChart(
           title,
           listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
-          window.label,
+          window,
           ::percent,
           ChartUnit.PERCENT,
           levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
@@ -437,8 +462,9 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
   val store = rememberMetricsStore()
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
+  val poll = LocalWindowPoll.current
   val read =
-    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key") {
+    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key|$poll", poll) {
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
@@ -467,12 +493,14 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
  * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
-private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
+private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, valueAt: ((T, Instant) -> String?)? = null, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
   val covered = toldByPanel(key, read.notice)
   // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
   if (read.hidden || (covered && read.answer == null)) return
-  ChartCard(title, read.answer?.let(value)) {
+  // While a finger stands on a chart of the panel, the value is the one at that instant: "–" where the chart has no point near it.
+  val at = panelCursor()
+  ChartCard(title, read.answer?.let { answer -> if (at != null && valueAt != null) valueAt(answer, at) ?: "–" else value(answer) }) {
     read.answer?.let { chart(it) }
     read.Status(covered)
   }

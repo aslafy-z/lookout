@@ -147,6 +147,26 @@ The grammar, in the order a screen is checked against it:
    line over the chart tells the peak against one of them, the reference:
    "peak 1.9 cores, 24 % of capacity 8 cores · 6 h" (a machine's capacity,
    a pod's limit, else its request); without one, "max 195 m · 1 h".
+   A chart places its points by their time in the window, so charts over
+   one window line up. A span of time is chosen in one place, the range
+   bar (`RangeBar`, `ui/components/TimeRange.kt`), the same above the
+   charts of a panel and above a log's history: the windows of
+   `MetricWindow.chips` as filter chips, as many as the width holds, then a
+   chip that opens the rest and "Pick a window…" (a day, from and to). That
+   chip is selected and names the window when the window is not on a chip
+   of its own. A finger on a chart does one of two things, told apart by
+   how it starts. Sliding sideways scrubs: every chart of the panel draws
+   a thin usage-gray line at the instant under the finger, its card's
+   value (beside the title) and its legend give the value there ("–"
+   where the series has no point within one and a half steps), and the
+   line over the chart says "at 14:12"; letting go, or picking another
+   window, brings the latest values back. A refresh under the finger
+   keeps the scrub going. Holding still for a long press selects: a drag from there
+   washes the span in the usage gray ("Zoom to 14:05–14:20") and, let go,
+   shows every chart of the panel over it, with "Back to last 6 h" under
+   the chips. A finger that moves up or down first is the page's scroll.
+   A swipe between tabs that starts on a chart scrubs instead: tabs swipe
+   from anywhere else on the page.
 
 Not colors of the interface:
 
@@ -1200,7 +1220,7 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   Restart, a Scale, a cordon, a Talos service restart), or what the page shows
   is older than its poll and is being read again (a page opened again on an
   old value). A person's choice of what the page shows counts as asking:
-  the window of a chart (1 h, 6 h, 24 h, 7 d, through `Resource.ask`,
+  the window of a chart (a chip, the menu, a zoom, through `Resource.ask`,
   which reads only what is not current), a log's history, window,
   container, previous run or return to the live log (its loads run under
   `Waiting`). A routine poll, a first read (the spinner says it) and a
@@ -1443,7 +1463,8 @@ is drawn, with the lines around it, is worked out off the main thread,
   gray card of a fact that asks nothing, as #175 made the empty answers): "No older lines from the node." (the kubelet gives
   the run's current file: from its start, or from where the node rotated
   it), "No older lines from the machine.", "No older messages in the
-  kernel's buffer.", "No older lines in the last 1 h." for a history. A
+  kernel's buffer.", "No older lines in the last 1 h." (or "in 14:02–14:17")
+  for a history. A
   scroll near the oldest line of a paused log, or of a previous run, reads
   1,000 more the same way. A source that does not answer is left out of a
   read back; when none gave a line, the row says "Older lines not read"
