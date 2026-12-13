@@ -55,6 +55,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ActionsOff
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Fix
@@ -136,7 +139,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val atRest = LocalPane.current.atRest
   val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+  // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer;
+  // what goes through the Talos API only on the first two, as the machine may answer when Kubernetes does not.
+  val off = rememberActionsOff()
+  val talosOff = rememberActionsOff(talos = true)
+  val readOnly = off != null
+  val talosReads = talosOff == null || talosOff == ActionsOff.READ_ONLY
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   // While the page is on screen it reads the Node again now and then, as the shared lists poll.
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -336,7 +344,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             when (tabs.getOrNull(page)) {
               MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
-              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
+              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
@@ -347,16 +355,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // What is used day to day keeps a button longest; the rest goes in the menu first when the row is short.
         val actions =
           listOfNotNull(
-            if (talos) PageAction(stringResource(R.string.machine_kernel_log), ActionRole.READ) { navigate(TalosLogKey(address, key.name, null)) } else null,
-            if (talos) PageAction(stringResource(R.string.machine_files), ActionRole.READ, menu = true) { navigate(TalosFilesKey(address, key.name, "/")) } else null,
+            if (talos) PageAction(stringResource(R.string.machine_kernel_log), ActionRole.READ, enabled = talosReads) { navigate(TalosLogKey(address, key.name, null)) } else null,
+            if (talos) PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = talosReads, menu = true) { navigate(TalosFilesKey(address, key.name, "/")) } else null,
           ) +
             detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly) { pending = action } } +
             listOfNotNull(
               if (detail != null) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
               // A change, not a read: it creates a privileged pod on the node.
               if (detail != null) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly, menu = talos) { nodeShell = true } else null,
-              if (talos) PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = !readOnly, menu = true) { debugShell = true } else null,
-              if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
+              if (talos) PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = talosOff == null, menu = true) { debugShell = true } else null,
+              if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = talosOff == null, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
               detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
             )
         // A drain held by a budget is drained again from its sheet, or its budget opened.
@@ -365,7 +373,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             if (!readOnly && detail != null) put(Fix.RETRY) { draining = true }
             heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
           }
-        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice, fixes = fixes)
+        // Kubernetes not answering leaves the Talos actions on: the line says so on a machine read through Talos.
+        val reason = if (off == ActionsOff.UNREACHABLE && talos && talosOff == null) stringResource(R.string.actions_unreachable_talos_reason) else (off ?: talosOff)?.reason()
+        ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = notice, fixes = fixes)
       }
     }
   }

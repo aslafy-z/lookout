@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -235,21 +237,20 @@ fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
 
 /**
  * The row of Search that starts a creation: on the browse page, and over a list of one kind or
- * one namespace, which [start] names under its title. Dimmed, saying why, on a read-only cluster.
+ * one namespace, which [start] names under its title. Dimmed, saying why, while changes are off
+ * ([rememberActionsOff]).
  */
 @Composable
 fun CreateRow(start: CreateStart, onClick: () -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
-  val enabled = selected?.key !in readOnly
+  val off = rememberActionsOff()
+  val enabled = off == null
   Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
       Column(Modifier.weight(1f)) {
         Text(stringResource(R.string.create_yaml), style = MaterialTheme.typography.bodyMedium, color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         when {
-          !enabled -> Text(stringResource(R.string.read_only_reason), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          off != null -> Text(off.reason(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           start.kind != null || start.namespace != null ->
             Text(listOfNotNull(start.kind, start.namespace).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

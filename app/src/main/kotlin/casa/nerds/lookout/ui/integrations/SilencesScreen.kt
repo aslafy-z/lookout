@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +183,9 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
-  val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
+  // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
+  val off = rememberActionsOff()
+  val readOnly = off != null
   val loadedAlerts by data.alerts.collectOnPage()
   val alerts = loadedAlerts.value?.second
   val alertmanager = loadedAlerts.value?.first?.service?.toString().orEmpty()
@@ -211,7 +215,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           val over = state == SilenceState.EXPIRED
           ActionBar(
             listOf(PageAction(stringResource(R.string.silence_expire), ActionRole.CHANGE, enabled = !readOnly && !over && alertmanager.isNotEmpty()) { expiring = true }),
-            reason = if (over) stringResource(R.string.silence_expired_reason) else if (readOnly) stringResource(R.string.read_only_reason) else null,
+            reason = if (over) stringResource(R.string.silence_expired_reason) else off?.reason(),
             notice = notice?.let { ActionNotices.done(raw(it)) },
           )
         }

@@ -450,6 +450,31 @@ class ResourceTest {
   }
 
   @Test
+  fun aNetworkFoundAgainReadsAtOnceWhatFailedOnTheWay() = runTest {
+    val registry = ResourceRegistry()
+    val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + registry)
+    var down = true
+    var reads = 0
+    val cut = Resource(scope, FetchQueue(), poll = 5 * 60_000, clock = { START + testScheduler.currentTime }) { reads++; if (down) throw ReadFailedException(offline) else "nodes" }
+    val refused = ReadFailure(FailureKind.FORBIDDEN, raw("forbidden"), raw("forbidden"))
+    var refusals = 0
+    val denied = Resource<String>(scope, FetchQueue(), poll = 5 * 60_000, clock = { START + testScheduler.currentTime }) { refusals++; throw ReadFailedException(refused) }
+    val shown = launch { cut.state.collect {} }
+    val shownToo = launch { denied.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    down = false
+    registry.retryFailed()
+    runCurrent()
+    assertEquals(2, reads)
+    assertEquals("nodes", cut.state.value.value)
+    // A refusal is no failure of the way: it waits for its poll.
+    assertEquals(1, refusals)
+    shown.cancel()
+    shownToo.cancel()
+  }
+
+  @Test
   fun anUnchangedValueIsWrittenAgainOnlySeldom() = runTest {
     val disk = Disk<String>()
     val resource = Resource(backgroundScope, FetchQueue(), poll = 30_000, clock = { START + testScheduler.currentTime }, saved = disk) { "same" }

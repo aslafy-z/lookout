@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
@@ -195,6 +196,23 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
+  /**
+   * Asks the API server whether it answers, on a connection and a dispatcher of its own with
+   * waits of [PROBE_S] seconds: a server that cannot be reached is told within seconds, not after
+   * a read's own waits; a connection kept open to a server gone since does not answer for it, and
+   * the calls stuck on it do not hold the ask in their queue. Any answer will do.
+   */
+  suspend fun probe() =
+    withContext(Dispatchers.IO) { prober.newCall(request("/version").newBuilder().tag(Probe::class.java, Probe).build()).await().close() }
+
+  /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */
+  private val prober by lazy {
+    http.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).connectTimeout(PROBE_S, TimeUnit.SECONDS).readTimeout(PROBE_S, TimeUnit.SECONDS).callTimeout(PROBE_S * 2, TimeUnit.SECONDS).build()
+  }
+
+  /** The tag of a [probe]'s request: its own timeout says nothing more than the ask does. */
+  object Probe
+
   /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document. */
   suspend fun text(path: String): String =
     withContext(Dispatchers.IO) {
@@ -354,6 +372,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
+    /** How long [probe] waits to connect, and then for an answer. */
+    const val PROBE_S = 3L
+
     /** How often an open stream's connection is pinged: one that does not answer fails within twice this. */
     private const val STREAM_PING_SECONDS = 15L
 

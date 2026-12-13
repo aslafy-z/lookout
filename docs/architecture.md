@@ -38,6 +38,29 @@ package `casa.nerds.lookout`).
   Machines and Search open on them after a cold start, dated by their read
   (`Loaded.held` until a read of this run answers). Now opens on its own
   snapshot and takes those lists only once this run read them.
+- Whether a cluster can be reached is known at once, in `data/Reach.kt`:
+  the phone's network from a `ConnectivityManager` callback kept for the
+  life of the process (`LookoutApplication.deviceOnline`), and the last
+  call to the API server, which an interceptor on the cluster's client
+  reports (any answer is the server reached; a failure to connect,
+  `Reach.connectFailed`, is not). A call of the API server itself (not a
+  proxied service, a watch, a followed log or a probe) still waiting after
+  `Reach.SLOW_MS`, or timed out, with no answer of the server since it
+  started, asks for one look on a fresh connection (`Reach.suspects`), at
+  most every 10 s and not while the server is told unreachable:
+  `KubeClient.probe`, one client of its own that keeps no connection,
+  whose failure to connect, or to answer in 3 s while no other call is
+  answered, decides. A server gone behind a kept HTTP/2 connection is told
+  within seconds of a read. It decides the actions a page offers
+  (`actionsOff`). A network found again reads at once what failed on the
+  way (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, an
+  object's page, a log not opened) and, for the cluster a started screen
+  shows (`LookoutApplication.foreground` and the selection), listens to
+  the events again and asks the API server once with 3 s waits
+  (`KubeClient.probe`). While that cluster's server does not answer it is
+  asked again after 5 s, each wait twice the last up to 1 min
+  (`probeWhileUnreachable`); a cluster no started screen shows is never
+  asked in the background.
 - A call that waits for an answer holds nothing another cluster needs:
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`

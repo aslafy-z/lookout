@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Held
+import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
@@ -131,7 +132,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -141,6 +141,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -346,11 +348,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private var data: ClusterData? = null
 
-  /** Whether that cluster is set read-only: the page dims what would change it, and the data layer refuses anyway. */
-  val readOnly: StateFlow<Boolean> =
-    combine(app.clusters.readOnly, app.clusters.selected) { keys, selected -> selected?.key in keys }
-      .stateIn(viewModelScope, SharingStarted.Eagerly, app.clusters.selected.value?.key in app.clusters.readOnly.value)
-
   /** The plain fields of `spec` a form may offer for the object of [source], from the schema of its kind. */
   suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
     source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
@@ -468,6 +465,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   init {
     reading = read()
+    // The cluster can be reached again (a network found, the API server back): a page that could not be read is read at once, not at its next poll.
+    viewModelScope.launch {
+      val reach = app.currentData()?.reach ?: return@launch
+      reach.state.drop(1).filter { it is ReachState.Reachable }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() }
+    }
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */
