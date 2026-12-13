@@ -57,6 +57,9 @@ fun IncomingConfig(open: Boolean) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val incoming by app.intake.pending.collectAsStateWithLifecycle()
   val waiting = incoming ?: return
+  // A wizard on its source step takes a kubeconfig itself (design study AW1).
+  val taking by casa.nerds.lookout.ui.onboarding.OnboardingDesign.taking.collectAsStateWithLifecycle()
+  if (taking && waiting.text?.let { casa.nerds.lookout.store.PastedConfig.of(it) } == casa.nerds.lookout.store.PastedConfig.KUBECONFIG) return
   val preview by produceState<ConfigPreview?>(null, waiting) {
     value = waiting.refusal?.let { ConfigPreview.Refused(it) } ?: withContext(Dispatchers.Default) { ConfigPreview.of(waiting.text.orEmpty()) }
   }

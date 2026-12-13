@@ -72,6 +72,8 @@ fun fillOf(cluster: StoredCluster?): Color? = markOf(cluster)?.color?.let { Look
 @Composable
 fun inUseFill(): Color? {
   val app = LocalContext.current.applicationContext as LookoutApplication
+  // A first-run screen or the wizard covers the app and its status bar: no cluster's fill under them (design study AW1).
+  if (casa.nerds.lookout.ui.onboarding.OnboardingDesign.covering.collectAsStateWithLifecycle().value > 0) return null
   return fillOf(app.clusters.selected.collectAsStateWithLifecycle().value)
 }
 

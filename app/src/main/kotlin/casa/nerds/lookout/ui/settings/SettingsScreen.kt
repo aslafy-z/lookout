@@ -91,6 +91,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.settings_title), null, onBack)
     LazyColumn(Modifier.readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      item { casa.nerds.lookout.ui.onboarding.DesignChoice(onShow = { app.onboarding.show() }) }
       item { Section(stringResource(R.string.settings_clusters)) }
       if (clusters.isEmpty()) item { EmptyNote(stringResource(R.string.fleet_empty)) }
       item {

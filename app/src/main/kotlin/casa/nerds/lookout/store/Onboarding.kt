@@ -22,6 +22,11 @@ class Onboarding(done: Boolean, private val markDone: () -> Unit) {
     if (hasClusters) finish() else _showing.value = true
   }
 
+  /** Shows the first run again (design study AW1, from Settings). */
+  fun show() {
+    _showing.value = true
+  }
+
   fun finish() {
     markDone()
     _showing.value = false
