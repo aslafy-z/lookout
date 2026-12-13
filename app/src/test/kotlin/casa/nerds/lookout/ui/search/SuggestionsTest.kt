@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.search
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SuggestionsTest {
@@ -32,6 +33,8 @@ class SuggestionsTest {
     assertEquals("kind:pod ns:monitoring ", pick("kind:pod ns:mon", "ns:monitoring"))
     assertEquals("kind:pod ", pick("kind:po", "kind:pod"))
     assertEquals("talos:staticpods ", pick("kind:sta", "talos:staticpods"))
+    // A value may hold a colon of its own: the whole word is replaced.
+    assertEquals("kind:pod on:node:a ", pick("kind:pod on:node", "on:node:a"))
   }
 
   @Test
@@ -62,5 +65,12 @@ class SuggestionsTest {
   @Test
   fun completionsOfTheWordComeAlone() {
     assertEquals(listOf("ns:media", "ns:monitoring"), bar("ns:m", listOf("ns:media", "ns:monitoring")))
+  }
+
+  @Test
+  fun aFilterTypedCapitalizedOrAfterATabIsKnown() {
+    // Keyboards capitalize the first letter: `Kind:pod` already holds the kind filter.
+    assertFalse("kind:" in suggestions("Kind:pod ", emptyList(), talos = false, pools = false))
+    assertEquals("nginx\tkind:", pick("nginx\tki", "kind:"))
   }
 }

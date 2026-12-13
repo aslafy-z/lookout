@@ -7,7 +7,7 @@ internal const val POOL_TOKEN = "pool:"
 internal val FILTERS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
 
 /** The word of [query] being typed: its last, empty after a space. */
-private fun typedWord(query: String): String = if (query.isEmpty() || query.last().isWhitespace()) "" else query.substringAfterLast(' ')
+private fun typedWord(query: String): String = if (query.isEmpty() || query.last().isWhitespace()) "" else query.takeLastWhile { !it.isWhitespace() }
 
 /**
  * What the bar above the keyboard offers for [query]: the [completions] of the word being typed,
@@ -16,7 +16,7 @@ private fun typedWord(query: String): String = if (query.isEmpty() || query.last
  */
 internal fun suggestions(query: String, completions: List<String>, talos: Boolean, pools: Boolean): List<String> {
   if (completions.isNotEmpty()) return completions
-  val offered = FILTERS.filter { it !in query && (it != TALOS_TOKEN || talos) && (it != POOL_TOKEN || pools) }
+  val offered = FILTERS.filter { !query.contains(it, ignoreCase = true) && (it != TALOS_TOKEN || talos) && (it != POOL_TOKEN || pools) }
   val word = typedWord(query)
   if (word.isEmpty()) return offered
   val (started, others) = offered.partition { it.startsWith(word, ignoreCase = true) }
