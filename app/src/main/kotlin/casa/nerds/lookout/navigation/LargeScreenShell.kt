@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,8 +74,6 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.clusterName
-import casa.nerds.lookout.ui.components.TextButton
-import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -249,16 +246,12 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
 }
 
 /**
- * The clusters to pick from, in a menu that hangs from what was tapped ([offset] from it), with
- * the way to Settings ([onManage]) at its foot: the rail's cluster, and the pill of a list beside
- * a page, where a sheet across the window would cross a fold.
+ * The clusters to pick from, in a menu that hangs from what was tapped ([offset] from it), each
+ * with its pencil to its page ([onEdit]) and "Add a cluster" at its foot: the rail's cluster, and
+ * the pill of a list beside a page, where a sheet across the window would cross a fold.
  */
 @Composable
 fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, onEdit: (String) -> Unit, offset: DpOffset = DpOffset.Zero) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
-  val switch = LocalClusterSwitch.current
   DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, shape = Corners.card) {
     Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))

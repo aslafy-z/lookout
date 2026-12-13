@@ -70,7 +70,6 @@ import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
-import casa.nerds.lookout.navigation.LocalClusterSwitch
 import casa.nerds.lookout.navigation.ClusterMenu
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.runtime.compositionLocalOf
@@ -160,7 +159,6 @@ import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
-import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -323,9 +321,6 @@ private fun clockTime(epochMillis: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
-  val selected by app.clusters.selected.collectAsStateWithLifecycle()
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
