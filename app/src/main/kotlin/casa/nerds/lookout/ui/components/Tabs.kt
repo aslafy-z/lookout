@@ -141,7 +141,7 @@ class TabPages<K>(val keys: List<K>, enabled: List<Boolean>, held: K?) {
  * once events arrive). The row shows when there is more than one tab. [tab] is the screen's to
  * keep, told by [onTab]: back on the page it may come later (Metrics, System), and until it is
  * there, or the person picks another, the page position does not replace it. A tab kept that no
- * longer takes a tap opens the first.
+ * longer takes a tap opens the first. A [tab] the screen sets itself scrolls the pager to it.
  */
 @Composable
 fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab: K, onTab: (K) -> Unit, page: @Composable (K) -> Unit) {
@@ -169,6 +169,12 @@ fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab:
     }
   }
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+  // A tab the screen picks itself (a row of the Overview that opens the Resources tab) moves the pager there.
+  LaunchedEffect(tab) {
+    if (restoring) return@LaunchedEffect
+    val i = current.pages.indexOf(tab)
+    if (i >= 0 && current.pages.getOrNull(pager.currentPage) != tab) pager.animateScrollToPage(i)
+  }
   // By index alone: a list that just changed is read once the pager has placed its pages again.
   LaunchedEffect(pager.currentPage, restoring) { if (!restoring) current.pages.getOrNull(pager.currentPage)?.let(onTab) }
   LaunchedEffect(pager.settledPage) { held = current.pages.getOrNull(pager.settledPage) }
