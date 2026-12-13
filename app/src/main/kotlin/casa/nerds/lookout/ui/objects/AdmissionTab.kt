@@ -76,9 +76,13 @@ private fun AdmissionRowView(r: AdmissionRow, navigate: (NavKey) -> Unit) {
     }
     Text(AdmissionPages.what(r.match).text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     AdmissionPages.how(c, r.state)?.let { how ->
-      // The glyph says the state; the line that explains it takes the first text color (docs/ui.md, rules 4 and 5).
-      val down = r.state == AdmissionState.BLOCKS || r.state == AdmissionState.SKIPPED
-      Text(how.text(), style = MaterialTheme.typography.bodySmall, color = if (down) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+      val color =
+        when (r.state) {
+          AdmissionState.BLOCKS -> MaterialTheme.colorScheme.error
+          AdmissionState.SKIPPED -> MaterialTheme.colorScheme.onSurface
+          else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+      Text(how.text(), style = MaterialTheme.typography.bodySmall, color = color)
     }
     AdmissionPages.doubt(r.match)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
