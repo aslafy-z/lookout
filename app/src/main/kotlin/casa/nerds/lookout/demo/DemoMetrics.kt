@@ -20,8 +20,9 @@ import okhttp3.HttpUrl
 /**
  * A VictoriaMetrics of the demo: a Service `monitoring/vmsingle-homelab` and the range queries
  * Lookout asks of it, answered with made-up series. Each series starts from what
- * metrics-server said of the machine or the pods at the capture, so the charts meet "Right now"
- * at the end, and moves around it by the time of day: a daily wave, some noise, a burst every day
+ * metrics-server said of the machine or the pods at the capture and moves around it by the time
+ * of day (UTC): a daily wave that stands at 1 at 16:30, so a chart ending then meets "Right now"
+ * while the CPU of one ending 12 h away reads a quarter under it, some noise, a burst every day
  * at 14:05 to 14:20 (UTC) that is loud on `worker-1` and the `media` pods, and a short backup
  * bump at 02:14. The same time always gives the same value, so a zoom finds what the wide view
  * showed.
@@ -226,7 +227,7 @@ class DemoMetrics(private val data: DemoData) {
 
     private fun timeOfDay(t: Long): Double = ((t % DAY + DAY) % DAY).toDouble()
 
-    /** The day's wave, at 1 at 16:30, when the demo was captured. */
+    /** The day's wave, at 1 at 16:30 UTC, about when the demo was captured. */
     private fun wave(t: Long, amplitude: Double): Double = 1 + amplitude * sin(2 * PI * (timeOfDay(t) - 16.5 * 3600) / DAY)
 
     private fun burst(t: Long): Double = bump(timeOfDay(t), 14 * 3600 + 5 * 60.0, 14 * 3600 + 20 * 60.0)
