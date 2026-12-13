@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import casa.nerds.lookout.kube.KubeClient
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -210,5 +211,34 @@ class ReachTest {
     assertFalse(tells("https://api.test/api/v1/namespaces/m/services/vm:8429/proxy/api/v1/query"))
     assertFalse(tells("https://api.test/api/v1/events?watch=true&resourceVersion=1"))
     assertFalse(tells("https://api.test/api/v1/namespaces/m/pods/web/log?follow=true"))
+  }
+
+  @Test
+  fun aProbeThatTimesOutAsksForNoOtherProbe() = runTest {
+    // A server that accepts and never answers: the probe's own read timeout is the ask, not a reason for another.
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    var suspects = 0
+    backgroundScope.launch { reach.suspects.collect { suspects++ } }
+    runCurrent()
+    val silent = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.NO_ANSWER) }).addInterceptor { throw java.net.SocketTimeoutException("Read timed out") }.build()
+    val probe = Request.Builder().url("https://api.test/version").tag(KubeClient.Probe::class.java, KubeClient.Probe).build()
+    val _ = runCatching { silent.newCall(probe).execute() }
+    runCurrent()
+    assertEquals(0, suspects)
+    assertEquals(ReachState.Reachable, reach.state.value)
+  }
+
+  @Test
+  fun aCallOnlySlowWhileOthersAreAnsweredAsksForNothing() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    var suspects = 0
+    backgroundScope.launch { reach.suspects.collect { suspects++ } }
+    runCurrent()
+    // The big list times out, but another call was answered meanwhile: the server is there.
+    val answersMeanwhile = Interceptor { reach.answered(); throw java.net.SocketTimeoutException("timeout") }
+    val client = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.NO_ANSWER) }).addInterceptor(answersMeanwhile).build()
+    val _ = runCatching { client.newCall(Request.Builder().url("https://api.test/apis/apps/v1/replicasets").build()).execute() }
+    runCurrent()
+    assertEquals(0, suspects)
   }
 }

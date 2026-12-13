@@ -44,12 +44,15 @@ package `casa.nerds.lookout`).
   call to the API server, which an interceptor on the cluster's client
   reports (any answer is the server reached; a failure to connect,
   `Reach.connectFailed`, is not). A call of the API server itself (not a
-  proxied service, a watch or a followed log) still waiting after
-  `Reach.SLOW_MS`, or timed out, on a connection already open asks for one
-  look on a fresh connection (`Reach.suspects`, `KubeClient.probe` on a pool
-  of its own), whose failure to connect or to answer in 3 s decides: a
-  server gone behind a kept HTTP/2 connection is told within seconds. It decides the actions a page offers (`actionsOff`). A network
-  found again reads at once what failed on the way
+  proxied service, a watch, a followed log or a probe) still waiting after
+  `Reach.SLOW_MS`, or timed out, with no answer of the server since it
+  started, asks for one look on a fresh connection (`Reach.suspects`), at
+  most every 30 s and not while the server is told unreachable:
+  `KubeClient.probe`, one client of its own that keeps no connection,
+  whose failure to connect, or to answer in 3 s while no other call is
+  answered, decides. A server gone behind a kept HTTP/2 connection is told
+  within seconds of a read. It decides the actions a page offers
+  (`actionsOff`). A network found again reads at once what failed on the way
   (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, an object's
   page, a log not opened) and, for the cluster a started screen shows
   (`LookoutApplication.foreground` and the selection), listens to the

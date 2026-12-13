@@ -553,10 +553,17 @@ class ClusterData(
    * ([KubeClient.probe]): a failure to connect is told by the client ([Reach.interceptor]), and
    * no answer in time on that fresh connection is told here.
    */
+  /** When the API server was last asked ([askServer]). */
+  @Volatile private var askedAt = 0L
+
   private suspend fun askServer() {
+    askedAt = System.currentTimeMillis()
+    val since = reach.answers
     try {
       kube().probe()
     } catch (e: java.io.InterruptedIOException) {
+      // An overloaded server slow on this ask while it answers others is no server gone.
+      if (reach.answers != since) return
       // A read or call timeout of OkHttp; a cancelled ask tells nothing.
       if (currentCoroutineContext().isActive) reach.failed(failure(e))
     }
@@ -1359,7 +1366,15 @@ class ClusterData(
     // more seldom as it goes on; its return turns the actions on and reads again what failed, without waiting for a poll.
     scope.probeWhileUnreachable(reach, active, PROBE_FIRST, PROBE_MOST, ::askServer)
     // A call that timed out on a connection already open: one fresh ask decides, for a cluster a started screen shows.
-    scope.launch { reach.suspects.collect { if (active.value) { val _ = runCatching { askServer() } } } }
+    // Not while it is told unreachable (the asks above run then) nor right after an ask.
+    scope.launch {
+      reach.suspects.collect {
+        val due = System.currentTimeMillis() - askedAt >= SUSPECT_COOLDOWN
+        if (active.value && due && reach.state.value !is ReachState.Unreachable) {
+          val _ = runCatching { askServer() }
+        }
+      }
+    }
     scope.launch {
       reach.state.map { it is ReachState.Unreachable }.distinctUntilChanged().drop(1).filter { cut -> !cut }.collect {
         scope.coroutineContext[ResourceRegistry]?.retryFailed()
@@ -1383,6 +1398,9 @@ class ClusterData(
     /** How long after an API server stopped answering it is asked again, and the longest wait between two asks. */
     private const val PROBE_FIRST = 5_000L
     private const val PROBE_MOST = 60_000L
+
+    /** How long after an ask a call slow on an open connection may ask again. */
+    private const val SUSPECT_COOLDOWN = 30_000L
 
     /** How many pages keep their last read ([pages]). */
     const val PAGES = 32

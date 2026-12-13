@@ -1595,8 +1595,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   stay enabled while the cluster answers (a 5xx, a refused role); while it
   cannot be reached they are off (see "Dimmed, never hidden"). Most are
   held to the live object when sent, never to the page's old copy: a
-  scale reads the live count and is held to its version, a delete to the object's uid, an edit to the version the page
-  read, a restart sets a time and changes nothing else, a drain reads the
+  scale reads the live count and is held to its version, a delete to the
+  object's uid, an edit to the version the page read, a restart sets a time and changes nothing else, a drain reads the
   node's pods again once it is cordoned and holds each eviction to the
   pod's uid, and the reboot of a control-plane machine or a restart of its
   etcd reads etcd again right before the call. A change the cluster moved
