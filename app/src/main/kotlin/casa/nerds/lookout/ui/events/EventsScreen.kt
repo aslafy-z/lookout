@@ -317,7 +317,8 @@ private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () ->
   SideEffect {
     val before = placed.value
     placed.value = keys
-    if (before == null) return@SideEffect
+    // A scroll the person is making wins: holding the place would stop a fling or a drag.
+    if (before == null || list.isScrollInProgress) return@SideEffect
     val visible = list.layoutInfo.visibleItemsInfo.filter { it.index >= list.firstVisibleItemIndex }.map { it.key to it.offset }
     holdPlace(before, keys, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, visible)?.let { (index, scroll) -> list.requestScrollToItem(index, scroll) }
   }
