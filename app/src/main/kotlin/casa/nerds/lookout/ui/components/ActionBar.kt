@@ -56,24 +56,24 @@ enum class ActionRole {
 /**
  * One action of a page. [primary] marks the one the page is most opened for; a page has at most
  * one. An action that cannot run now is not [enabled]: it stays in its place, dimmed. A [menu]
- * action is seldom needed: it stays in the menu, leaving its room to the others. A [busy] action
- * runs: dimmed, its button turns while it does.
+ * action is seldom needed: it keeps a button while the row has room, and is the first to go in the
+ * menu when the row is short. A [busy] action runs: dimmed, its button turns while it does.
  */
 class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val busy: Boolean = false, val onClick: () -> Unit)
 
 /**
  * The actions of a page, in one row at its bottom, above the navigation bar: where the thumb
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
- * sit apart at the end in the error color. Each has a button as long as the row has room, in
- * that order; the others are in the menu at the end. [reason] says why some are dimmed,
+ * sit apart at the end in the error color. Each has a button while they all fit; otherwise the
+ * ones that do not fit go in the menu at the end, [PageAction.menu] ones first, each from the end of
+ * the row ([buttonsThatFit]). [reason] says why some are dimmed,
  * [notice] what the last one answered ([casa.nerds.lookout.data.ActionNotices]), with the [fixes] the page can do for it.
  * A page without actions has no bar.
  */
 @Composable
 fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: Notice? = null, fixes: Map<Fix, () -> Unit> = emptyMap()) {
   if (actions.isEmpty()) return
-  val ordered = actions.filterNot { it.menu }.sortedBy { it.role }
-  val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
+  val ordered = actions.sortedBy { it.role }
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -81,32 +81,31 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
       // In a pane the buttons gather at the end: why some are dimmed goes in the room they leave at the start.
       val beside = LocalPane.current.large
       if (!beside) reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      ActionRow(ordered, menuOnly, reason.takeIf { beside })
+      ActionRow(ordered, reason.takeIf { beside })
     }
   }
 }
 
 /**
- * The buttons of [actions] that fit the width, removals at the end, then the menu with the rest
- * and [menuOnly]. [reason] goes at the start of the row, before the buttons gathered at the end,
- * or above them where the row leaves it too little room.
+ * The buttons of [actions] that fit the width, removals at the end, then the menu with the rest.
+ * [reason] goes at the start of the row, before the buttons gathered at the end, or above them
+ * where the row leaves it too little room.
  */
 @Composable
-private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>, reason: String? = null) {
+private fun ActionRow(actions: List<PageAction>, reason: String? = null) {
   // In a pane of a large screen the buttons gather at the end, by the menu and under the hand that holds the tablet.
   val atEnd = LocalPane.current.large
   SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
     val gap = GAP.roundToPx()
-    val buttons = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
-    // A menu-only action keeps the menu there: a width that never fits makes the row leave it room.
-    val widths = buttons.map { it.width } + if (menuOnly.isEmpty()) emptyList() else listOf(Int.MAX_VALUE / 2)
-    val fitting = buttonsThatFit(widths, gap, TARGET.roundToPx(), constraints.maxWidth).coerceAtMost(buttons.size)
+    val measured = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
+    val keeps = buttonsThatFit(measured.map { it.width }, actions.map { it.menu }, gap, TARGET.roundToPx(), constraints.maxWidth)
+    val shown = actions.indices.filter { keeps[it] }
     // Removals stay last in the menu too.
-    val inMenu = (actions.drop(fitting) + menuOnly).sortedBy { it.role }
+    val inMenu = actions.filterIndexed { i, _ -> !keeps[i] }
     val more = if (inMenu.isNotEmpty()) subcompose(Slot.MORE) { MoreActions(inMenu) }.first().measure(Constraints()) else null
-    val rowHeight = (buttons.take(fitting) + listOfNotNull(more)).maxOf { it.height }
+    val rowHeight = (shown.map { measured[it] } + listOfNotNull(more)).maxOf { it.height }
     // Where the buttons gathered at the end start: the room before them holds the reason.
-    val used = (more?.let { it.width + gap } ?: 0) + (0 until fitting).sumOf { buttons[it].width + gap }
+    val used = (more?.let { it.width + gap } ?: 0) + shown.sumOf { measured[it].width + gap }
     val room = constraints.maxWidth - used
     val inline = room >= REASON_MIN.roundToPx()
     val said = reason?.let { r -> subcompose(Slot.REASON) { Text(r, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (inline) 3 else Int.MAX_VALUE) }.first().measure(Constraints(maxWidth = if (inline) room else constraints.maxWidth)) }
@@ -122,17 +121,17 @@ private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>, rea
         it.placeRelative(end, top + (rowHeight - it.height) / 2)
         end -= gap
       }
-      for (i in fitting - 1 downTo 0) {
-        if (actions[i].role != ActionRole.DESTRUCTIVE) break
-        end -= buttons[i].width
-        buttons[i].placeRelative(end, top + (rowHeight - buttons[i].height) / 2)
+      val removals = shown.filter { actions[it].role == ActionRole.DESTRUCTIVE }
+      for (i in removals.reversed()) {
+        end -= measured[i].width
+        measured[i].placeRelative(end, top + (rowHeight - measured[i].height) / 2)
         end -= gap
       }
-      val leading = (0 until fitting).takeWhile { actions[it].role != ActionRole.DESTRUCTIVE }
-      if (atEnd) start = (end - leading.sumOf { buttons[it].width + gap } + gap).coerceAtLeast(0)
+      val leading = shown - removals.toSet()
+      if (atEnd) start = (end - leading.sumOf { measured[it].width + gap } + gap).coerceAtLeast(0)
       for (i in leading) {
-        buttons[i].placeRelative(start, top + (rowHeight - buttons[i].height) / 2)
-        start += buttons[i].width + gap
+        measured[i].placeRelative(start, top + (rowHeight - measured[i].height) / 2)
+        start += measured[i].width + gap
       }
     }
   }
@@ -144,15 +143,21 @@ private enum class Slot { BUTTONS, MORE, REASON }
 private val REASON_MIN = 160.dp
 
 /**
- * How many buttons of [widths], from the first, fit in [max] with [gap] between them. When not
- * all do, the ones that stay leave room for the menu, [more] wide.
+ * Which of the buttons of [widths], in the order of the row, keep their place in [max] with [gap]
+ * between them. All do while they fit. Otherwise buttons go in the menu, [more] wide, until the
+ * rest fit next to it: the [seldom] ones first, then the others, each from the end of the row, so
+ * a later button never stays while the one before it of the same kind goes.
  */
-internal fun buttonsThatFit(widths: List<Int>, gap: Int, more: Int, max: Int): Int {
-  if (widths.sum() + gap * (widths.size - 1) <= max) return widths.size
-  var used = more
-  var count = 0
-  while (count < widths.size && used + gap + widths[count] <= max) used += gap + widths[count++]
-  return count
+internal fun buttonsThatFit(widths: List<Int>, seldom: List<Boolean>, gap: Int, more: Int, max: Int): List<Boolean> {
+  val keeps = MutableList(widths.size) { true }
+  fun row() = widths.indices.filter { keeps[it] }.let { kept -> kept.sumOf { widths[it] } + gap * (kept.size - 1).coerceAtLeast(0) }
+  if (row() <= max) return keeps
+  val folds = widths.indices.filter { seldom[it] }.reversed() + widths.indices.filterNot { seldom[it] }.reversed()
+  for (i in folds) {
+    if (keeps.none { it } || row() + gap + more <= max) break
+    keeps[i] = false
+  }
+  return keeps
 }
 
 @Composable

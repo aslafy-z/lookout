@@ -2311,8 +2311,8 @@ own tool does:
   custom resources included. It starts from three places: a row at the end
   of Search's browse page (an empty text), a row over a list of one kind or
   one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
-  in that namespace), and the menu of an object's page: Create in this
-  namespace on a Namespace, Duplicate as new on any other object but a
+  in that namespace), and the action bar of an object's page: Create in
+  this namespace on a Namespace, Duplicate on any other object but a
   Secret. A skeleton is built from the kind's OpenAPI schema, read when the
   editor opens (`/openapi/v3/apis/<group>/<version>`, the
   CustomResourceDefinition where that is not served) and kept until the

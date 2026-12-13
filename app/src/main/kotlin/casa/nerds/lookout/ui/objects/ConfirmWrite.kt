@@ -396,7 +396,7 @@ fun veleroLabel(a: WriteAction.VeleroDownload): Int =
     else -> R.string.write_velero_results
   }
 
-/** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
+/** Whether [a] is seldom needed on its page: the first to go in the menu of a short action bar ([PageAction.menu]). */
 fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || a is WriteAction.VeleroDeleteBackup
 
 /** Where the button that starts [a] sits among a page's actions. */
