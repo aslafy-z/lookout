@@ -54,6 +54,9 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberLogsOn
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.data.Fix
@@ -1283,6 +1286,9 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 @Composable
 private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
+  val logs = podLogs(pod, preferPrevious = true)
+  val off = rememberActionsOff()
+  val logsOn = rememberLogsOn(off)(logs)
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, border = if (LocalRowSelected.current) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }, color = MaterialTheme.colorScheme.errorContainer) {
@@ -1306,9 +1312,12 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
           Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(12.dp))
         }
       }
+      // As over an action bar, one line says why Logs is dimmed.
+      if (!logsOn) off?.let { Text(it.reason(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
-          onClick = { navigate(podLogs(pod, preferPrevious = true)) },
+          onClick = { navigate(logs) },
+          enabled = logsOn,
           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         ) {
           Text(stringResource(R.string.now_logs))
@@ -1326,7 +1335,11 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
 /** A failing workload of an open group: what fails and why, its last log line, and Logs within reach. A tap opens the workload. */
 @Composable
 private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
-  val pod = item.pods.first()
+  val logs = podLogs(item.pods.first(), preferPrevious = true)
+  val off = rememberActionsOff()
+  val logsOn = rememberLogsOn(off)(logs)
+  // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
+  val why = off?.takeIf { !logsOn }?.reason()
   Row(
     Modifier.flatRow(nested, end = 0.dp) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) },
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1343,7 +1356,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
-    TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
+    TextButton(onClick = { navigate(logs) }, enabled = logsOn, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }

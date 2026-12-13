@@ -107,6 +107,21 @@ class ReachTest {
   }
 
   @Test
+  fun logsStayOnReadOnlyAndForAHeldLog() {
+    val asked = mutableListOf<Boolean>()
+    val held = { v: Boolean -> { asked += v; v } }
+    assertTrue(logsOn(null, held(false)))
+    // A read-only cluster still reads: only changes and shells are off.
+    assertTrue(logsOn(ActionsOff.READ_ONLY, held(false)))
+    assertTrue(asked.isEmpty())
+    for (off in listOf(ActionsOff.OFFLINE, ActionsOff.UNREACHABLE)) {
+      assertFalse(logsOn(off, held(false)))
+      assertTrue(logsOn(off, held(true)))
+    }
+    assertEquals(4, asked.size)
+  }
+
+  @Test
   fun anUnansweringServerIsAskedOnlyWhileAScreenShowsItLessOftenAsItGoesOn() = runTest {
     val reach = Reach(MutableStateFlow(true), backgroundScope)
     val shown = MutableStateFlow(true)

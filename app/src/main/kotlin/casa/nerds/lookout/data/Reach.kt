@@ -196,3 +196,10 @@ fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false): Ac
     reach is ReachState.Unreachable && !talos -> ActionsOff.UNREACHABLE
     else -> null
   }
+
+/**
+ * Whether Logs opens while the actions are [off] ([actionsOff]): a read-only cluster still reads
+ * its logs; offline, or while its API server does not answer, only a log whose lines the app
+ * holds ([held], asked only then) opens.
+ */
+fun logsOn(off: ActionsOff?, held: () -> Boolean): Boolean = off == null || off == ActionsOff.READ_ONLY || held()

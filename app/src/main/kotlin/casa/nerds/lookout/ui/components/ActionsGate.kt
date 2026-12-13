@@ -12,6 +12,11 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.actionsOff
+import casa.nerds.lookout.data.logsOn
+import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.OwnedLog
+import casa.nerds.lookout.ui.logs.holdsLog
+import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -29,6 +34,16 @@ fun rememberActionsOff(talos: Boolean = false, cluster: StoredCluster? = null): 
   val reachFlow = remember(of?.key) { of?.let { app.data(it).reach.state } ?: MutableStateFlow<ReachState>(ReachState.Reachable) }
   val reach by reachFlow.collectAsStateWithLifecycle()
   return actionsOff(of?.key in readOnly, reach, talos)
+}
+
+/**
+ * Whether the log a key opens (a [LogsKey], or an [OwnedLog] around one) opens now on the selected
+ * cluster ([logsOn]): with the actions [off], only a log whose lines the app holds.
+ */
+@Composable
+fun rememberLogsOn(off: ActionsOff? = rememberActionsOff()): (NavKey) -> Boolean {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  return { key -> logsOn(off) { ((key as? OwnedLog)?.log ?: key).let { it is LogsKey && app.holdsLog(it) } } }
 }
 
 /** The line an action bar puts over the actions this turned off, as the read-only switch words its own. */

@@ -1727,7 +1727,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   reads of a machine's page (Kernel log, Files) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
   then says the Talos actions stay on. Logs stays on offline for a log
-  whose lines the app holds. What the last action did shows there too: the page
+  whose lines the app holds (`logsOn`, through `rememberLogsOn`), and the
+  shortcuts in cards and rows follow the same rule: Logs on a failing
+  workload of Now, in a container's row, on a gone object's page. A card
+  says why over its buttons as an action bar does; a row, with no room for
+  the line, gives the reason to its dimmed button's description. Opening a
+  page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
   the fixes it can do for it. A green note when it worked, a gray one while
   what it started still runs, an amber inline notice when it did only part
