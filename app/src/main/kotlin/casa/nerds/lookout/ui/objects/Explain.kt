@@ -105,20 +105,27 @@ private fun VersionChips(versions: List<Pair<String, String>>, shown: String?, o
 /** A field shown at its [depth] under the root. */
 private class FieldLine(val entry: SchemaEntry, val depth: Int)
 
-private val openSaver = listSaver<androidx.compose.runtime.MutableState<Set<String>>, String>(save = { it.value.toList() }, restore = { mutableStateOf(it.toSet()) })
+/** The fields unfolded, by version, saved as `version` and path on one line each. */
+private val openSaver =
+  listSaver<androidx.compose.runtime.MutableState<Map<String, Set<String>>>, String>(
+    save = { state -> state.value.flatMap { (version, paths) -> paths.map { "$version\n$it" } } },
+    restore = { lines -> mutableStateOf(lines.groupBy({ it.substringBefore('\n') }, { it.substringAfter('\n') }).mapValues { it.value.toSet() }) },
+  )
 
 /**
  * The fields of [schema], as `kubectl explain` tells them: each a row with its name, type and
  * the start of its description, that a tap unfolds in place into all the schema says of it
  * (its path with Copy, its default, values, pattern, bounds, rules, what its extensions mean)
- * and its own fields under it. [field], a path, is unfolded and scrolled to when the list opens.
- * What is unfolded is kept per [version]. [top] goes above the fields.
+ * and its own fields under it. [field], a path, is unfolded with the fields above it and
+ * scrolled to when the list opens.
+ * What is unfolded is kept per [version] while the list shows. [top] goes above the fields.
  */
 @Composable
 internal fun SchemaFields(schema: KindSchema, version: String, field: String? = null, top: @Composable () -> Unit = {}) {
   val roots = remember(schema) { KindSchemas.fields(schema) }
   val found = remember(schema, field) { field?.let { KindSchemas.locate(schema, it) }.orEmpty() }
-  var open by rememberSaveable(version, saver = openSaver) { mutableStateOf(found.dropLast(1).toSet()) }
+  var unfolded by rememberSaveable(saver = openSaver) { mutableStateOf(emptyMap()) }
+  val open = unfolded[version] ?: found.toSet()
   val children = remember(schema) { HashMap<String, List<SchemaEntry>>() }
   val lines =
     remember(schema, open) {
@@ -142,8 +149,8 @@ internal fun SchemaFields(schema: KindSchema, version: String, field: String? = 
     item(key = "top") { top() }
     if (roots.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.schema_no_fields), Modifier.padding(16.dp)) }
     itemsIndexed(lines, key = { _, l -> l.entry.path }) { index, line ->
-      val unfolded = line.entry.path in open
-      FieldRow(line.entry, line.depth, unfolded, first = index == 0) { open = if (unfolded) open - line.entry.path else open + line.entry.path }
+      val shown = line.entry.path in open
+      FieldRow(line.entry, line.depth, shown, first = index == 0) { unfolded = unfolded + (version to if (shown) open - line.entry.path else open + line.entry.path) }
     }
   }
 }

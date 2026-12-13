@@ -1049,7 +1049,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       forwardBlock = forwardBlock,
       customKind = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) CustomKinds.of(raw) else null,
       schemas = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) KindSchemas.fromCrd(raw) else null,
-      explain = ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
+      // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
+      explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,

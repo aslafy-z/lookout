@@ -1647,7 +1647,7 @@ list of tabs changed meanwhile.
 The fields of a kind are told as `kubectl explain` tells them, in one list
 (`SchemaFields`, `ui/objects/Explain.kt`) shown by two pages: the Schema tab
 of a CustomResourceDefinition, from the definition already read, and the
-page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any
+page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any other
 object's page, or a `lookout://explain/` link), from the cluster.
 
 - **One row per field**, flat, a hairline between two: its name in Mono,
@@ -1667,7 +1667,7 @@ object's page, or a `lookout://explain/` link), from the cluster.
 - **Versions are chips** over the list when there are several, the stored
   one (a CRD) or the preferred one (the cluster's catalog) first selected;
   on a definition's tab a version not served or deprecated says so on its
-  chip. What is unfolded is kept per version.
+  chip. What is unfolded is kept per version while the list shows.
 - A schema read once is kept on the device, so the page opens on it
   offline, under the strip that says how old it is.
 
