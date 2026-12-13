@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import casa.nerds.lookout.text.en
 
 class ForwardPortsTest {
 
@@ -84,5 +85,24 @@ class ForwardPortsTest {
     assertEquals("https", ForwardPorts.scheme("api", 6000, "HTTPS"))
     assertNull(ForwardPorts.scheme("postgres", 5432))
     assertNull(ForwardPorts.scheme(null, 6379))
+  }
+
+  @Test
+  fun aServiceWithASelectorAndATcpPortCanBeForwarded() {
+    // Named, by-number and absent target ports, and every type that selects pods.
+    listOf(
+      """{"spec":{"selector":{"app":"web"},"ports":[{"name":"web","port":9090,"targetPort":"http"}]}}""",
+      """{"spec":{"type":"NodePort","selector":{"app":"web"},"ports":[{"port":80,"targetPort":80}]}}""",
+      """{"spec":{"type":"LoadBalancer","selector":{"app":"web"},"ports":[{"port":80}]}}""",
+      """{"spec":{"clusterIP":"None","selector":{"app":"web"},"ports":[{"port":80}]}}""",
+    ).forEach { assertNull(it, ForwardPorts.serviceBlock(json(it))) }
+  }
+
+  @Test
+  fun aServiceWithoutAPodOrATcpPortSaysWhy() {
+    assertEquals("No pod to forward to: this Service selects no pods.", ForwardPorts.serviceBlock(json("""{"spec":{"type":"ExternalName","externalName":"example.com"}}"""))?.en())
+    assertEquals("No pod to forward to: this Service selects no pods.", ForwardPorts.serviceBlock(json("""{"spec":{"ports":[{"port":80}]}}"""))?.en())
+    assertEquals("No port to forward: this Service declares no TCP port.", ForwardPorts.serviceBlock(json("""{"spec":{"clusterIP":"None","selector":{"app":"web"}}}"""))?.en())
+    assertEquals("No port to forward: this Service declares no TCP port.", ForwardPorts.serviceBlock(json("""{"spec":{"selector":{"app":"dns"},"ports":[{"port":53,"protocol":"UDP"}]}}"""))?.en())
   }
 }

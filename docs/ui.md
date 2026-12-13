@@ -562,8 +562,12 @@ snapshot fills both panes as it does a phone.
 (`primaryContainer`) on the box a press lights, the row's whole line (see
 "Lists are flat" below), in a full list and a compact one, its text in
 `onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of the page under it is
-marked, else the row of what it reads, and in Events the newest event of
-that object only. A log a list opens sits over its owner ("Back goes
+marked, else the row of what it reads, and in Events one event of that
+object only: the one last pressed while that object shows (at rest
+after Back, or after a link to that same object, too), else the newest;
+another cluster starts afresh. An event seen again goes back to the top
+of Events without taking the list with it: the rows on screen stay where
+they are (`holdPlace`). A log a list opens sits over its owner ("Back goes
 back"), so the owner's row is the one marked: on Now the failing
 workload's card, in Search after a link the workload's row (the pod's
 until the pod is read). Beside the page of a machine its card would say the
@@ -1611,8 +1615,11 @@ it a list of `PageAction` and never lays out action buttons itself.
   becomes Force delete once the pod is being deleted; Delete, on the page
   of any other object, is seldom needed and stays in the menu
   (`PageAction.menu`), last and in the error color.
-  Forward port is a read, like Shell: it changes no object. It is seldom
-  needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
+  Forward port is a read, like Shell: it changes no object. On a pod or a
+  workload it is seldom needed, so it stays in the menu (`PageAction.menu`)
+  and leaves its button to Edit. On a Service's page it is the read the page
+  is opened for and keeps a button before Edit; a Service that selects no
+  pods or declares no TCP port keeps it dimmed, with why above the buttons.
   On an object's page Edit is the first change, so it keeps a button where
   the row is short and the other changes go to the menu. Roll back and
   Pause or Resume rollout are seldom needed and stay in the menu
@@ -1818,7 +1825,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 |---|---|---|
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
-| The pool of a node, and the label that names the pools of a cluster | Machines (its groups, when it groups by pool); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
+| The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
 | One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version under the headline (the OS row leaves a Talos image out), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |

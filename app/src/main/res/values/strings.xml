@@ -453,7 +453,7 @@
     <string name="cluster_pool_label">Group nodes by label</string>
     <string name="cluster_pool_label_auto">found by itself</string>
     <string name="cluster_pool_label_change">Change</string>
-    <string name="cluster_pool_label_hint">The Machines tab groups the nodes of a large cluster by pool. It knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and its value is the pool, wherever a node carries it.</string>
+    <string name="cluster_pool_label_hint">The Machines tab finds the pool of each node: it knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a worker carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
     <string name="cluster_pool_label_carried">Labels the nodes carry</string>
     <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
     <string name="cluster_pool_label_save">Group by %1$s</string>
@@ -1545,6 +1545,8 @@
     <string name="forward_port">Forward port</string>
     <string name="forward_title">Forward a port</string>
     <string name="forward_loading">Reading the ports…</string>
+    <string name="forward_service_no_selector">No pod to forward to: this Service selects no pods.</string>
+    <string name="forward_service_no_port">No port to forward: this Service declares no TCP port.</string>
     <string name="forward_no_pod">No ready pod with a TCP port to forward to.</string>
     <string name="forward_other">Other port</string>
     <string name="forward_other_hint">Port in the pod, 1 to 65535</string>
@@ -2050,6 +2052,7 @@
     <string name="fleet_memory_short">memory %1$d%%</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
     <string name="fleet_ready_count">%1$d/%2$d</string>
+    <plurals name="fleet_label_values"><item quantity="one">%1$d label value</item><item quantity="other">%1$d label values</item></plurals>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
     <string name="fleet_links_up">links up</string>
     <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>

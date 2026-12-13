@@ -103,16 +103,17 @@ object TalosEvents {
   fun rows(events: Collection<MachineEvent>, warningsOnly: Boolean, foldRepeats: Boolean): List<EventRow> {
     val kept = if (warningsOnly) events.filter { it.event.warning } else events
     val groups = if (foldRepeats) kept.groupBy(::foldKey).values else kept.map { listOf(it) }
-    return groups.map(::row).sortedWith(compareByDescending<EventRow> { it.lastSeen }.thenBy { it.key })
+    return groups.map { row(it, foldRepeats) }.sortedWith(compareByDescending<EventRow> { it.lastSeen }.thenBy { it.key })
   }
 
   private fun foldKey(e: MachineEvent) = "talos|${e.machine}|${e.event.type}|${e.event.source}|${e.event.warning}"
 
-  private fun row(group: List<MachineEvent>): EventRow {
+  /** [group] as one row. A folded row is keyed by what folds it, so a repeat that joins it later leaves the same row. */
+  private fun row(group: List<MachineEvent>, folded: Boolean): EventRow {
     val newest = group.maxWith(compareBy<MachineEvent> { it.event.at ?: Instant.MIN }.thenBy { it.event.id })
     val e = newest.event
     return EventRow(
-      key = if (group.size == 1) "talos|${newest.machine}|${e.id}" else foldKey(newest),
+      key = if (folded) foldKey(newest) else "talos|${newest.machine}|${e.id}",
       reason = e.type,
       message = listOf(e.source, e.message).filter { it.isNotEmpty() }.joinToString(" "),
       isWarning = e.warning,

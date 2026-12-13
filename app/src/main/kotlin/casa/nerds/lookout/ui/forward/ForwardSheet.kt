@@ -73,6 +73,9 @@ private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>
 /** Whether a forward can be asked from the page of an object of [kind] with [pods] under it. */
 fun forwardable(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.isNotEmpty()
 
+/** Whether Forward port stays in the menu: on a Service's page it is the read the page is opened for and keeps a button. */
+fun forwardInMenu(kind: String, group: String?): Boolean = !(group.isNullOrEmpty() && kind == "Service")
+
 /** Whether a forward can start now: a Service finds its pod when asked, a pod or workload needs a container that runs. */
 fun canForward(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.any { it.runningContainers.isNotEmpty() }
 

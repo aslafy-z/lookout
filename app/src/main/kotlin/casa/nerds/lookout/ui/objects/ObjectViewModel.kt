@@ -62,6 +62,7 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroPages
@@ -241,6 +242,8 @@ data class ObjectDetail(
   val designed: DesignedObject? = null,
   /** The network policies that pick a Pod; null where none could be read. */
   val policies: PodPolicies? = null,
+  /** Why a Service cannot be forwarded whatever its pods do (no selector, no TCP port); null when it can or for any other kind. */
+  val forwardBlock: Txt? = null,
 )
 
 /** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
@@ -694,6 +697,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var forwardBlock: Txt? = null
     var argoProject: ArgoProjectView? = null
     var designedObject: DesignedObject? = null
     var guards: List<Entry> = emptyList()
@@ -870,6 +874,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Service" -> {
         facts = ObjectFacts.service(raw)
         urls = ObjectFacts.serviceUrls(raw)
+        forwardBlock = ForwardPorts.serviceBlock(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
         val slices = endpointSlices.await()
         val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
@@ -999,6 +1004,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
       urls = urls,
+      forwardBlock = forwardBlock,
       rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,
