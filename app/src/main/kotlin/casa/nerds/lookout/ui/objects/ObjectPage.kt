@@ -103,7 +103,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * The page of one object under its header, from its [model]: the banners, the headline and the
  * problem under it, the [links] row, then the tabs, Overview, the objects of [objects] when
  * given, the fields of a kind's [schema] when given, Metrics when [metrics] is given, Events when
- * the model has them, and YAML. The Overview holds [top], what only one kind has (a
+ * the model has them (a failed read of them with [seeAccess] when a role may not list them), and YAML. The Overview holds [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
@@ -126,6 +126,7 @@ fun PageBody(
   objects: ObjectsTab? = null,
   schema: (@Composable () -> Unit)? = null,
   browse: (String) -> Unit = {},
+  seeAccess: (() -> Unit)? = null,
   bottom: @Composable () -> Unit = {},
 ) {
   val collapsing = rememberCollapsingHeader()
@@ -150,7 +151,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, schema, browse, onPull)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, schema, browse, onPull, seeAccess)
         }
         bottom()
       }
@@ -188,6 +189,7 @@ private fun ColumnScope.PageTabs(
   schema: (@Composable () -> Unit)?,
   browse: (String) -> Unit,
   onPull: (() -> Unit)?,
+  seeAccess: (() -> Unit)?,
 ) {
   val events = model.events
   val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.INSTANCES.takeIf { objects != null }, PageTab.SCHEMA.takeIf { schema != null }, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
@@ -215,7 +217,7 @@ private fun ColumnScope.PageTabs(
       PageTab.INSTANCES -> if (objectsSeen) objects?.content?.invoke()
       PageTab.SCHEMA -> schema?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
+      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
       else -> Overview(model, overview, top, browse)
     }

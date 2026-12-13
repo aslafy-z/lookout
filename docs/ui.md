@@ -287,8 +287,8 @@ of the navigation bar stay as Material draws them.
   more than its neighbour.
 - Shown at 24 dp in a header, the navigation bar and an icon button, at
   20 dp inside a row, a chip or a button with words. A notice's icon is 24 dp expanded, 20 dp compact
-  or inline, and 16 dp on a row, a note (its chevron too) or a part of a
-  partial result.
+  or inline, and 16 dp on a row, a note (its chevron too), a part of a
+  partial result or a gray `ReadFailed`.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
   names the nature of the problem (stale, disconnected, denied, rejected,
@@ -994,11 +994,13 @@ editor names them for the person to set.
   own words folded under Details, and Retry when asking again may help
   (the sentence centered on Retry, the glyph on its first line, Details
   under both so that unfolding it moves neither):
-  amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when the credentials are refused or not trusted, and gray
-  with See access when a role may not read it (a fact of the credentials,
-  not a fault). A row of a list
-  keeps its one plain sentence (rule 6). The answer of a write, a field
+  the tone of the same failure's notice (`FailureKind.tone()`, from
+  `FailureKind.toNotice()`, so the two never disagree): amber when the way
+  or the server fails, red when the credentials are refused or not
+  trusted, and gray, with the gray icon of its notice and See access, when
+  a role may not read it (a fact of the credentials, not a fault). A row
+  of a list keeps its one plain sentence (rule 6), red only when a person
+  must act. The answer of a write, a field
   that does not validate and a refusal of a gate are not failed reads and
   keep their own lines. See "Notices" for the tones, the words and the
   fixes.
