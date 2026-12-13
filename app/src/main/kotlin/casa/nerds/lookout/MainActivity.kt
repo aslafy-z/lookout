@@ -113,6 +113,7 @@ class MainActivity : FragmentActivity() {
     // cluster never reads.
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
+    if (intent.hasExtra(DEMO_BUSY)) app.demoBusy = intent.getBooleanExtra(DEMO_BUSY, false)
     // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.
     if (intent.hasExtra(DEMO_STORY)) app.demoStory = casa.nerds.lookout.demo.DemoStory.of(intent.getStringExtra(DEMO_STORY))
     // The day the demo's Kubernetes API is down, from its start; false ends it.
@@ -178,6 +179,9 @@ class MainActivity : FragmentActivity() {
 
     /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
     const val DEMO_QUIET = "demo_quiet"
+
+    /** Whether the demo's Argo CD app `monitoring` is the busy one of `DemoBusy`. */
+    const val DEMO_BUSY = "demo_busy"
 
     /** The story the demo cluster is on the day of (`DemoStory`), by the name of its road. */
     const val DEMO_STORY = "demo_story"
