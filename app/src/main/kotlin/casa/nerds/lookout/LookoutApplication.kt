@@ -260,6 +260,12 @@ class LookoutApplication : Application() {
   /** What the start found of an etcd snapshot the last process did not see the end of, told once ([SnapshotDocument.sweep]). */
   val snapshotLeftover = MutableStateFlow<Txt?>(null)
 
+  /** The dialog about a snapshot cut short was closed: it is not said again. */
+  fun leftoverShown() {
+    snapshotLeftover.value = null
+    appScope.launch(Dispatchers.IO) { SnapshotDocument.leftovers(this@LookoutApplication).shown() }
+  }
+
   /** The removal of that snapshot at the start; a new save waits for it. */
   lateinit var snapshotSweep: Job
 

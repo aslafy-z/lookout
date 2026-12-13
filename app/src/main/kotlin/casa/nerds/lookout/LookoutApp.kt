@@ -574,10 +574,10 @@ fun LookoutApp() {
   leftover?.takeIf { !locked && onboarding == false }?.let { told ->
     CompositionLocalProvider(LocalPane provides sheetPane) {
       PaneDialog(
-        onDismissRequest = { app.snapshotLeftover.value = null },
+        onDismissRequest = { app.leftoverShown() },
         title = { Text(stringResource(R.string.etcd_snapshot_leftover_title)) },
         text = { Text(told.text()) },
-        confirmButton = { TextButton(onClick = { app.snapshotLeftover.value = null }) { Text(stringResource(R.string.drain_close)) } },
+        confirmButton = { TextButton(onClick = { app.leftoverShown() }) { Text(stringResource(R.string.drain_close)) } },
       )
     }
   }

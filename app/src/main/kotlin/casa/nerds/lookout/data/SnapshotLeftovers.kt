@@ -38,10 +38,22 @@ class SnapshotLeftovers(private val file: File) {
    * the provider still says, or what to delete and where. Null when no save was cut short.
    */
   fun sweep(delete: (String) -> Boolean, nameOf: (String) -> String?): Txt? {
-    val uri = recorded() ?: return null
+    val uri = recorded() ?: return told()
     val name = runCatching { nameOf(uri) }.getOrNull()
     val removed = runCatching { delete(uri) }.getOrDefault(false)
+    // What to say is kept until it was shown: a start in the background (a widget, the update
+    // worker) may sweep and end before Lookout is opened, and a file left in place must be told.
+    tell.parentFile?.mkdirs()
+    tell.writeText((if (removed) "removed" else "stays") + "\n" + name.orEmpty())
     file.delete()
+    return told()
+  }
+
+  /** What a sweep has to say and was not shown yet ([shown] forgets it), or null. */
+  fun told(): Txt? {
+    val lines = tell.takeIf { it.exists() }?.readLines() ?: return null
+    val removed = lines.firstOrNull() == "removed"
+    val name = lines.getOrNull(1)?.takeIf { it.isNotEmpty() }
     return when {
       removed && name != null -> txt(R.string.etcd_snapshot_leftover_removed, name)
       removed -> txt(R.string.etcd_snapshot_leftover_removed_unnamed)
@@ -49,4 +61,11 @@ class SnapshotLeftovers(private val file: File) {
       else -> txt(R.string.etcd_snapshot_leftover_lost)
     }
   }
+
+  /** The sweep's message was shown: it is not said again. */
+  fun shown() {
+    tell.delete()
+  }
+
+  private val tell = File(file.path + ".told")
 }

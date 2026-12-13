@@ -27,8 +27,9 @@ class SnapshotDocument(private val context: Context, private val uri: Uri, priva
   override val name: String = displayName(context, uri) ?: context.getString(R.string.etcd_snapshot_title)
 
   override fun open(): OutputStream {
-    keep(uri)
+    // The record first: a death between the two then leaves a record the next start sweeps, never a grant nothing releases.
     leftovers.record(uri.toString())
+    keep(uri)
     return runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull() ?: throw TxtException(txt(R.string.etcd_snapshot_cannot_write))
   }
 
@@ -70,7 +71,7 @@ class SnapshotDocument(private val context: Context, private val uri: Uri, priva
      */
     fun sweep(context: Context): Txt? {
       val leftovers = leftovers(context)
-      val recorded = leftovers.recorded() ?: return null
+      val recorded = leftovers.recorded() ?: return leftovers.told()
       val uri = Uri.parse(recorded)
       return leftovers.sweep(delete = { DocumentsContract.deleteDocument(context.contentResolver, uri) }, nameOf = { displayName(context, uri) }).also {
         val _ = runCatching { context.contentResolver.releasePersistableUriPermission(uri, GRANT) }

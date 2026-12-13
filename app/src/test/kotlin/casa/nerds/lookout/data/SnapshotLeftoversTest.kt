@@ -52,8 +52,10 @@ class SnapshotLeftoversTest {
     val told = leftovers().sweep(delete = { deleted += it; true }, nameOf = { "etcd-cp-1-20261213T095802Z.db" })
     assertEquals(listOf(uri), deleted)
     assertEquals("Lookout stopped while it saved an etcd snapshot. The partial file, etcd-cp-1-20261213T095802Z.db, was removed.", told?.en())
-    // Told once: the next start finds nothing.
+    // Removed once; told again at each start until the dialog was shown (a start in the background shows nothing).
     assertNull(leftovers().recorded())
+    assertEquals(told?.en(), leftovers().sweep(delete = { fail() }, nameOf = { null })?.en())
+    leftovers().shown()
     assertNull(leftovers().sweep(delete = { fail() }, nameOf = { null }))
   }
 
