@@ -564,7 +564,10 @@ snapshot fills both panes as it does a phone.
 `onPrimaryContainer` where it was; a 2 dp `primary` outline for a card. Beside a log or a shell the row of the page under it is
 marked, else the row of what it reads, and in Events one event of that
 object only: the one last pressed while that object shows (at rest
-after Back too), else (another object's row pressed, a link) the newest. A log a list opens sits over its owner ("Back goes
+after Back, or after a link to that same object, too), else the newest;
+another cluster starts afresh. An event seen again goes back to the top
+of Events without taking the list with it: the rows on screen stay where
+they are (`holdPlace`). A log a list opens sits over its owner ("Back goes
 back"), so the owner's row is the one marked: on Now the failing
 workload's card, in Search after a link the workload's row (the pod's
 until the pod is read). Beside the page of a machine its card would say the

@@ -51,6 +51,9 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.node.Ref
+import casa.nerds.lookout.ui.components.holdPlace
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,8 +123,9 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
-  // The row last pressed, by key: beside its page it stays the marked one.
-  var tapped by rememberSaveable { mutableStateOf<String?>(null) }
+  // The row last pressed, by key: beside its page it stays the marked one. Another cluster starts afresh.
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  var tapped by rememberSaveable(cluster) { mutableStateOf<String?>(null) }
   val clear = {
     text = ""
     viewModel.clearQuery()
@@ -307,6 +311,16 @@ private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () ->
   // on the way back from an object, when they are the rows that were left.
   val narrowedBy by rememberUpdatedState(state.query)
   LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
+  // An event seen again goes back to the top: the list keeps what it showed rather than follow it there.
+  val keys = remember(state.talos != null, state.query.isEmpty, state.rows) { listOfNotNull("talos-state".takeIf { state.talos != null }, "narrowed".takeIf { !state.query.isEmpty }) + state.rows.map { "row|" + it.key } }
+  val placed = remember { Ref<List<String>>() }
+  SideEffect {
+    val before = placed.value
+    placed.value = keys
+    if (before == null) return@SideEffect
+    val visible = list.layoutInfo.visibleItemsInfo.filter { it.index >= list.firstVisibleItemIndex }.map { it.key to it.offset }
+    holdPlace(before, keys, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, visible)?.let { (index, scroll) -> list.requestScrollToItem(index, scroll) }
+  }
   // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
   var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
   LazyColumn(
