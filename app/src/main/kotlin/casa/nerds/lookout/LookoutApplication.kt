@@ -50,6 +50,7 @@ import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
@@ -481,6 +482,15 @@ class LookoutApplication : Application() {
     }
   }
 
+  /**
+   * Sets who [cluster] acts as (null: the kubeconfig's `as` fields). What was read as the identity
+   * before is forgotten, as by a cleared cache, and every read is made anew as the new one.
+   */
+  suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
+    clusters.setActAs(cluster.key, impersonation)
+    clearCache(cluster)
+  }
+
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
     // A file that cannot be opened names no context: its Talos pairings are found by its id.
@@ -544,7 +554,7 @@ class LookoutApplication : Application() {
 
   private suspend fun kubeClient(cluster: StoredCluster, reach: Interceptor): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo }.newBuilder().addInterceptor(reach).build())
-    val context = clusters.resolve(cluster)
+    val context = clusters.resolve(cluster).copy(impersonation = clusters.actAsOf(cluster))
     val auth = context.auth
     val bearer =
       when (auth) {

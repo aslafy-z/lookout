@@ -254,6 +254,7 @@
     <string name="notice_credentials">Credentials refused</string>
     <string name="notice_talos_credentials">Talosconfig refused</string>
     <string name="notice_forbidden">Access denied</string>
+    <string name="notice_impersonation">Act as refused</string>
     <string name="notice_server">Server error</string>
     <string name="notice_failed">Read failed</string>
     <string name="notice_stale">Data from %1$s</string>
@@ -327,6 +328,10 @@
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
     <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="act_as_needs_user">Groups, a UID and extra fields need a user to act as.</string>
+    <string name="read_impersonation">These credentials may not act as the user set under Act as.</string>
+    <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
+    <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>
     <string name="read_list_refused">%1$s may not be listed with these credentials</string>
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>

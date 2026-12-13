@@ -2,11 +2,13 @@ package casa.nerds.lookout.data
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -64,6 +66,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   /** Allowed to connect, not to read this. */
   FORBIDDEN(R.string.read_forbidden),
 
+  /** The API server refused to let the credentials act as the cluster's Act as user or groups: every call fails the same. */
+  IMPERSONATION(R.string.read_impersonation),
+
   /** The API server answered 5xx. */
   SERVER(R.string.read_server),
 
@@ -118,6 +123,8 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false): ReadFailure {
       val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
+      // Its words say what to allow; the API server's are kept as said.
+      chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
       val said = e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE

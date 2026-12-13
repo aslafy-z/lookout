@@ -69,6 +69,12 @@ object KubeTls {
       .sslSocketFactory(sockets, trustManager)
       .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {
+        // Who the calls act as goes on every call to the API server, the access reviews included, and nowhere else.
+        Impersonation.refusal(context.impersonation)?.let(::addInterceptor)
+        Impersonation.interceptor(context.server, context.impersonation)?.let(::addInterceptor)
+        Impersonation.stripElsewhere(context.server, context.impersonation)?.let(::addNetworkInterceptor)
+      }
+      .apply {
         // The proxy of the kubeconfig stands in for the one of the system, as with kubectl and its environment.
         context.proxy?.let {
           proxy(Proxy.NO_PROXY)

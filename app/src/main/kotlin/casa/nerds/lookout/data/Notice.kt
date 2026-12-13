@@ -217,6 +217,7 @@ fun FailureKind.toNotice(): Notice {
       FailureKind.SERVER, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, Recovery.AUTOMATIC)
       FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, Recovery.PERSON)
+      FailureKind.IMPERSONATION -> Triple(Cause.DENIED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.UNTRUSTED,
       FailureKind.WRONG_NAME,
       FailureKind.SERVER_EXPIRED,
@@ -264,6 +265,7 @@ private val FailureKind.title: Int
       FailureKind.CREDENTIALS -> R.string.notice_credentials
       FailureKind.TALOS_CREDENTIALS -> R.string.notice_talos_credentials
       FailureKind.FORBIDDEN -> R.string.notice_forbidden
+      FailureKind.IMPERSONATION -> R.string.notice_impersonation
       FailureKind.SERVER -> R.string.notice_server
       FailureKind.OTHER -> R.string.notice_failed
     }

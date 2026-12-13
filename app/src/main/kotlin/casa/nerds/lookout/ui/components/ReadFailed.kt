@@ -47,6 +47,7 @@ fun FailureKind.tone(): FailureTone =
     FailureKind.SIGN_IN,
     FailureKind.CREDENTIALS,
     FailureKind.TALOS_CREDENTIALS,
+    FailureKind.IMPERSONATION,
     FailureKind.FORBIDDEN -> FailureTone.FAILING
   }
 

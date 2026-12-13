@@ -1,5 +1,6 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -309,5 +310,41 @@ class ClusterStoreTest {
     s.remove(labFile)
     assertEquals(mapOf(work.key to "Office"), s.names.value)
     assertEquals(mapOf(work.key to "Office"), store().names.value)
+  }
+
+  @Test
+  fun actAsIsKeptPerClusterAndComesBackAtTheNextStart() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val (labCluster, homeCluster) = s.clusters.value
+    assertEquals(Impersonation.NONE, s.actAsOf(labCluster))
+    val alice = Impersonation("alice", listOf("devs", "oncall"), "42", mapOf("scopes" to listOf("view")))
+    s.setActAs(labCluster.key, alice.copy(user = " alice ", groups = listOf("devs", "", "oncall")))
+    assertEquals(alice, s.actAsOf(labCluster))
+    assertEquals(Impersonation.NONE, s.actAsOf(homeCluster))
+    val again = store()
+    assertEquals(alice, again.actAsOf(again.clusters.value.first()))
+    // Emptied, the kubeconfig's (none) is back and nothing is kept.
+    again.setActAs(labCluster.key, Impersonation(" "))
+    assertEquals(emptyMap<String, Impersonation>(), store().actAs.value)
+  }
+
+  @Test
+  fun theKubeconfigAsFieldsAreTheDefaultTheSettingStandsInFor() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab).replace("    token: abc123\n", "    token: abc123\n    as: ci-bot\n    as-groups: [deployers]\n"))
+    val c = s.clusters.value.single()
+    val fromFile = Impersonation("ci-bot", listOf("deployers"))
+    assertEquals(fromFile, c.kubeconfigActAs)
+    assertEquals(fromFile, s.actAsOf(c))
+    // Cleared by the person: the credentials act as themselves, whatever the file says.
+    s.setActAs(c.key, Impersonation.NONE)
+    assertEquals(Impersonation.NONE, store().let { it.actAsOf(it.clusters.value.single()) })
+    // Set back to what the file says: nothing of the person's is kept.
+    s.setActAs(c.key, fromFile)
+    assertEquals(emptyMap<String, Impersonation>(), s.actAs.value)
+    s.setActAs(c.key, Impersonation("other"))
+    s.remove(c.fileId)
+    assertEquals(emptyMap<String, Impersonation>(), store().actAs.value)
   }
 }
