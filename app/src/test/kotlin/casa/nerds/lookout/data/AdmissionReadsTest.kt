@@ -1,0 +1,56 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.AdmissionBackend
+import casa.nerds.lookout.kube.AdmissionService
+import casa.nerds.lookout.kube.AdmissionState
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.testing.FakeServer
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The admission read against a cluster that refuses or drops some of its lists. */
+class AdmissionReadsTest {
+
+  private val server = FakeServer()
+
+  private fun kube() = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+
+  /** The cluster serves the webhook configurations only, as a cluster before admission policies does. */
+  private val versionOf: casa.nerds.lookout.kube.VersionOf = { _, kind -> if (kind.endsWith("WebhookConfiguration")) "v1" else null }
+
+  private fun webhook(name: String, namespace: String, service: String) =
+    """{"name": "$name", "failurePolicy": "Fail", "clientConfig": {"service": {"namespace": "$namespace", "name": "$service", "port": 443}},
+       "rules": [{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["configmaps"]}]}"""
+
+  private val configurations =
+    """{"items": [{"kind": "ValidatingWebhookConfiguration", "metadata": {"name": "guards"}, "webhooks": [
+         ${webhook("a.lookout.dev", "ok", "svc-a")}, ${webhook("b.lookout.dev", "denied", "svc-b")}, ${webhook("c.lookout.dev", "slow", "svc-c")}]}]}"""
+
+  private val readySlice = """{"items": [{"metadata": {"namespace": "ok", "labels": {"kubernetes.io/service-name": "svc-a"}}, "endpoints": [{"conditions": {"ready": true}}]}]}"""
+
+  private val forbidden = MockResponse(code = 403, body = """{"kind": "Status", "code": 403, "reason": "Forbidden"}""")
+
+  @Test
+  fun aNamespaceWhoseSlicesFailLeavesItsWebhooksUnknownAndTheRestRead() = runTest {
+    server.dispatcher = { r ->
+      val path = r.url.encodedPath
+      when {
+        path.endsWith("/validatingwebhookconfigurations") -> MockResponse(body = configurations)
+        path.endsWith("/mutatingwebhookconfigurations") -> forbidden
+        path == "/apis/discovery.k8s.io/v1/namespaces/ok/endpointslices" -> MockResponse(body = readySlice)
+        path == "/apis/discovery.k8s.io/v1/namespaces/denied/endpointslices" -> forbidden
+        path == "/apis/discovery.k8s.io/v1/namespaces/slow/endpointslices" -> throw java.net.SocketTimeoutException("timeout")
+        else -> throw AssertionError("unexpected ${r.target}")
+      }
+    }
+    val read = AdmissionReads.read(kube(), versionOf)
+    // A kind the credentials may not list is told; the read goes on.
+    assertEquals(listOf("MutatingWebhookConfiguration"), read.unread)
+    assertEquals(mapOf(AdmissionService("ok", "svc-a") to AdmissionBackend(1, 1)), read.backends)
+    // The refused namespace and the one that did not answer: neither down nor answering.
+    assertEquals(listOf(AdmissionState.ANSWERS, AdmissionState.UNKNOWN, AdmissionState.UNKNOWN), read.checks.map { Admission.state(it, read.backends) })
+  }
+}
