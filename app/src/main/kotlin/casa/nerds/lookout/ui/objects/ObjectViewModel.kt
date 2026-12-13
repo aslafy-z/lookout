@@ -310,6 +310,10 @@ internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if 
 internal val ObjectKey.holdable: Boolean
   get() = !(kind == "Secret" && group.isNullOrEmpty())
 
+/** Whether this page is held for a page opened again: not a Secret's, nor one of a kind holding a credential in clear ([maskedYaml], `InlineCredentials`). */
+internal val ObjectDetail.holdable: Boolean
+  get() = key.holdable && maskedYaml == null
+
 /** The page before its first read, opened on [held], the page its cluster held from an earlier visit, dated by that read; else unchanged. */
 internal fun ObjectUiState.openedOn(held: Held.Value<Any>?): ObjectUiState {
   if (this !is ObjectUiState.Loading || held == null) return this
@@ -522,7 +526,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               gitOpsDrift = argoApp?.drift,
               owner = owner,
             )
-          if (key.holdable) data.pages.keep(key.toString(), shown, startedAt)
+          if (shown.holdable) data.pages.keep(key.toString(), shown, startedAt)
           ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e

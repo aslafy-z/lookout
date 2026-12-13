@@ -58,7 +58,10 @@ interface Saved<T> {
   /** The value last written, dated by its read; null when none was. */
   suspend fun read(): Loaded<T>?
 
-  suspend fun write(value: T, readAt: Long)
+  /** Which keeping the next write belongs to, taken when its read ends: a write of a keeping forgotten since is dropped. */
+  fun epoch(): Int = 0
+
+  suspend fun write(value: T, readAt: Long, epoch: Int)
 }
 
 /** Whether nothing was ever read because the credentials may not read it ([FailureKind.FORBIDDEN]). */
@@ -301,7 +304,8 @@ class Resource<T>(
     savedAt = at
     savedValue = value
     val gen = generation
-    scope.launch { if (gen == generation) to.write(value, at) }
+    val epoch = to.epoch()
+    scope.launch { if (gen == generation) to.write(value, at, epoch) }
   }
 
   /**

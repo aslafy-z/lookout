@@ -326,13 +326,18 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * The system asks for memory back: a process gone to the background drops the held logs and
-   * keyed reads, the heaviest of what is held for pages opened again; low on memory, it drops
-   * the held pages too.
+   * The system is short of memory: what is held for pages opened again goes, the held logs and
+   * keyed reads first. Not on a process merely gone to the background (`TRIM_MEMORY_BACKGROUND`,
+   * sent soon after the app is left): a warm return offline needs exactly that. Android 14 and
+   * later send neither level here; [onLowMemory] stands for them.
    */
+  @Suppress("DEPRECATION")
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
-    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) clusterData.values.forEach { it.forgetHeld(all = false) }
+    when {
+      level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> clusterData.values.forEach { it.forgetHeld() }
+      level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> clusterData.values.forEach { it.forgetHeld(all = false) }
+    }
   }
 
   override fun onLowMemory() {

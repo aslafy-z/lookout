@@ -23,9 +23,10 @@ package `casa.nerds.lookout`).
   and opens on it, dated by that read, while it reads again; a live log
   leaves its newest `HELD_LOG_LINES` in `ClusterData.logs` (the last
   `ClusterData.HELD_LOGS`), shown when it cannot be opened again. A Helm
-  release's payload is never held. In the background the process drops
-  the held logs and keyed reads (`onTrimMemory`), and the pages too when
-  low on memory. A read that the
+  release's payload is never held, nor the page of a kind holding a
+  credential in clear (`InlineCredentials`). Short of memory the process
+  drops the held logs and keyed reads, then the pages (`onTrimMemory`,
+  `onLowMemory`); merely going to the background drops nothing. A read that the
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
   reads again soon after the network is back. Clearing the cache forgets

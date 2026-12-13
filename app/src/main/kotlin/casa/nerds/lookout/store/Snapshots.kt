@@ -137,13 +137,25 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
     }
 
   /** Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a crash never meets half a file. */
-  suspend fun write(cluster: String, value: T) =
+  /** How many times each cluster's snapshot was forgotten: a write that began before the last [forget] is dropped. */
+  private val epochs = HashMap<String, Int>()
+
+  /** The [forget]s of [cluster] so far, for a write to say which snapshot it belongs to. */
+  fun epoch(cluster: String): Int = synchronized(dir) { epochs[cluster] ?: 0 }
+
+  /**
+   * Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a
+   * crash never meets half a file. With [epoch], nothing is written once [cluster] was forgotten
+   * after that epoch was taken.
+   */
+  suspend fun write(cluster: String, value: T, epoch: Int? = null) =
     withContext(Dispatchers.IO) {
       runCatching {
         val sealed = box.seal(json.encodeToString(serializer, value).toByteArray())
         synchronized(dir) {
+          if (epoch != null && epoch != (epochs[cluster] ?: 0)) return@synchronized
           val target = file(cluster)
-          val next = File(dir, target.name + ".new")
+          val next = File(dir, target.name + NEXT)
           next.writeBytes(sealed)
           if (!next.renameTo(target)) error("not moved over ${target.name}")
         }
@@ -151,8 +163,20 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
     }
 
   fun forget(clusters: Collection<String>) {
-    synchronized(dir) { clusters.forEach { file(it).delete() } }
+    synchronized(dir) {
+      clusters.forEach {
+        epochs[it] = (epochs[it] ?: 0) + 1
+        val target = file(it)
+        target.delete()
+        // A write a crash cut off leaves its file beside the snapshot.
+        File(dir, target.name + NEXT).delete()
+      }
+    }
     _changes.update { it + 1 }
+  }
+
+  private companion object {
+    const val NEXT = ".new"
   }
 
   private fun file(cluster: String): File {
@@ -170,8 +194,10 @@ fun <T> Snapshots<ReadSnapshot<T>>.savedFor(cluster: String): Saved<T> {
   return object : Saved<T> {
     override suspend fun read(): Loaded<T>? = snapshots.read(cluster)?.let { Loaded(it.value, it.readAt) }
 
-    override suspend fun write(value: T, readAt: Long) {
-      snapshots.write(cluster, ReadSnapshot(value, readAt))
+    override fun epoch(): Int = snapshots.epoch(cluster)
+
+    override suspend fun write(value: T, readAt: Long, epoch: Int) {
+      snapshots.write(cluster, ReadSnapshot(value, readAt), epoch)
     }
   }
 }

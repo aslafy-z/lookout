@@ -153,4 +153,12 @@ class ObjectPageModelTest {
     // A custom kind named Secret is no core Secret.
     assertTrue(ObjectKey("Secret", "shop", "db", "example.com").holdable)
   }
+
+  @Test
+  fun aPageOfAKindHoldingACredentialInClearIsNeverHeld() {
+    val page = detail(ObjectKey("ConfigMap", "shop", "web"), "{}")
+    assertTrue(page.holdable)
+    // A VMUser's password, a licensed kind's key: the page keeps an unredacted YAML for its edits.
+    assertFalse(page.copy(maskedYaml = "spec:\n  password: hunter2\n").holdable)
+  }
 }
