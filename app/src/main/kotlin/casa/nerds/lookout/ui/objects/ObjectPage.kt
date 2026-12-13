@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.PageTabItem
-import casa.nerds.lookout.ui.components.PageTabRow
+import casa.nerds.lookout.ui.components.TabPager
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +77,6 @@ import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
-import kotlinx.coroutines.launch
 
 /**
  * The header of an object's page: Back, the name and what it is under it, both data, then the
@@ -150,7 +146,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse, onPull)
+          PageTabs(model, tab, onTab, overview, top, metrics, browse, onPull)
         }
         bottom()
       }
@@ -177,46 +173,25 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
+private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
   val events = model.events
   val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
-  val labels =
+  val items =
     keys.map { k ->
       when (k) {
-        PageTab.OVERVIEW -> stringResource(R.string.object_overview)
-        PageTab.METRICS -> stringResource(R.string.object_metrics)
-        PageTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
-        else -> stringResource(R.string.object_yaml)
+        PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
+        PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+        PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
+        else -> PageTabItem(stringResource(R.string.object_yaml))
       }
     }
-  val pager = rememberPagerState(initialPage = keys.indexOf(tab).coerceAtLeast(0)) { keys.size }
-  val scope = rememberCoroutineScope()
-  // Back on the page, the tab left may come later (Metrics once the metrics source is known):
-  // until it is there, or until the person picks another, the page position does not replace it.
-  var restoring by remember { mutableStateOf(true) }
-  LaunchedEffect(keys) {
-    val i = keys.indexOf(tab)
-    if (i >= 0) {
-      if (i != pager.currentPage) pager.scrollToPage(i)
-      restoring = false
-    }
-  }
-  LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
-  if (keys.size > 1) {
-    val items = labels.mapIndexed { i, label -> PageTabItem(label, keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)) }
-    PageTabRow(items, pager.currentPage) { i ->
-      restoring = false
-      scope.launch { pager.animateScrollToPage(i) }
-    }
-  }
-  // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+  // Metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == PageTab.METRICS) metricsSeen = true }
-  HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-    when (keys[page]) {
+  LaunchedEffect(tab) { if (tab == PageTab.METRICS) metricsSeen = true }
+  TabPager(keys, items, tab, onTab) { key ->
+    when (key) {
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
