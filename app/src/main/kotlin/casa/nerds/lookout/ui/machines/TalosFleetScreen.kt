@@ -148,7 +148,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     val group = key.type.substringAfter('.')
     // The count sits under the name: most type names leave it no room beside them.
-    ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
+    ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(stringResource(R.string.copy_type)) { key.type } }
     ScrollEdge(listState)
     PullToRead(pull, Modifier.weight(1f), refreshing = revealed?.opening == true) {
       SensitiveCopies {

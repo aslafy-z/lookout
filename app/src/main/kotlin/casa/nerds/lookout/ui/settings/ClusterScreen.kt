@@ -507,7 +507,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
             Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
-        CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
+        CopyButton(stringResource(R.string.copy_pod_ref)) { "${pod.namespace}/${pod.name}" }
         TextButton(onClick = { deleting = pod }, enabled = off == null, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (off != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
       }
     }

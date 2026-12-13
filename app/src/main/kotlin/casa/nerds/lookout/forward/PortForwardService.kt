@@ -126,7 +126,7 @@ class PortForwardService : Service() {
           addAction(Notification.Action.Builder(null, getString(R.string.forwards_open_browser), browse).build())
         }
       }
-      .addAction(Notification.Action.Builder(null, getString(if (forward.url != null) R.string.forwards_copy_url else R.string.copy_address), PendingIntent.getService(this, requestCode(forward.id, COPY), copy, immutable)).build())
+      .addAction(Notification.Action.Builder(null, getString(if (forward.url != null) R.string.forwards_copy_url else R.string.forwards_copy_address), PendingIntent.getService(this, requestCode(forward.id, COPY), copy, immutable)).build())
       .addAction(Notification.Action.Builder(null, getString(R.string.forwards_stop), PendingIntent.getService(this, requestCode(forward.id, STOP), stop, immutable)).build())
       .build()
   }

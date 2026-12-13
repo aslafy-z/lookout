@@ -151,7 +151,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
             Text(stringResource(R.string.write_target, namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          CopyButton(name) { name }
+          CopyButton(stringResource(R.string.copy_target_name)) { name }
         }
       }
       when {

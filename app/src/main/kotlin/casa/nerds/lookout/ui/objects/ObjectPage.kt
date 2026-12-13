@@ -58,6 +58,7 @@ import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
@@ -93,7 +94,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
     }
-    if (copies.isNotEmpty()) CopyMenu(title, copies.map { c -> c.label.text() to { c.text } })
+    if (copies.isNotEmpty()) CopyMenu(title, copies)
     trailing()
   }
 }
@@ -343,7 +344,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       if (value != null) {
         CopyMenu(
           v.key,
-          listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { v.key }, stringResource(R.string.copy_pair) to { "${v.key}=$value" }),
+          Copies.keyValue(v.key, value),
           sensitive = sensitive || v.hidden,
         )
       }

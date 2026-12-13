@@ -360,15 +360,6 @@ class ArgoTest {
   }
 
   @Test
-  fun anImageCopiesPinnedToItsDigest() {
-    val digest = "sha256:" + "e7".repeat(32)
-    assertEquals("ghcr.io/acme/web:1.4.2@$digest", ArgoImage("ghcr.io/acme/web:1.4.2", digest).reference)
-    assertEquals("ghcr.io/acme/web:1.4.2", ArgoImage("ghcr.io/acme/web:1.4.2", null).reference)
-    // An image the manifest already pins keeps its own digest.
-    assertEquals("ghcr.io/acme/web@$digest", ArgoImage("ghcr.io/acme/web@$digest", digest).reference)
-  }
-
-  @Test
   fun theDigestIsTheRepositoryDigestOfTheImageID() {
     val digest = "sha256:" + "e7".repeat(32)
     assertEquals(digest, Argo.digest("ghcr.io/acme/web@$digest"))
@@ -424,9 +415,9 @@ class ArgoTest {
         "nginx:1.25@${digestOf('b')}",
         "postgres:17@${digestOf('c')}",
       ),
-      Argo.images(running, pods).map { it.reference },
+      Argo.images(running, pods).map { it.line },
     )
-    assertEquals(listOf("ghcr.io/acme/worker:2.0", "nginx:1.25", "postgres:17"), Argo.images(running, emptyList()).map { it.reference })
+    assertEquals(listOf("ghcr.io/acme/worker:2.0", "nginx:1.25", "postgres:17"), Argo.images(running, emptyList()).map { it.line })
   }
 
   @Test
@@ -453,7 +444,7 @@ class ArgoTest {
       )
     assertEquals(
       listOf("ghcr.io/acme/worker:2.0", "ghcr.io/restic/restic:0.18.1@${digestOf('d')}", "nginx:1.25@${digestOf('a')}", "postgres:17"),
-      Argo.images(running, pods).map { it.reference },
+      Argo.images(running, pods).map { it.line },
     )
     // A new pod still pulls the image: the digest an ended pod ran may no longer be the one.
     val pulling =
@@ -483,3 +474,7 @@ class ArgoTest {
     assertEquals(PageHealth.FAIL, Argo.pageHealth(unreadable))
   }
 }
+
+/** An image as one line: pinned to the digest its pods run, when they tell one. */
+private val ArgoImage.line: String
+  get() = if (digest == null) image else "$image@$digest"

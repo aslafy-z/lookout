@@ -116,7 +116,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
             Selectable { Text(target.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          CopyButton(target.pod) { target.pod }
+          CopyButton(stringResource(R.string.copy_pod_name)) { target.pod }
         }
       }
       if (reuse != null) {
@@ -142,7 +142,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
                   }
                 }
               }
-              CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
+              CopyButton(stringResource(R.string.copy_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
             }
           }
         }

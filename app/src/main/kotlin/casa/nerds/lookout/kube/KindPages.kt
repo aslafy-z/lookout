@@ -43,6 +43,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
  * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
+ * [image] is the image a container runs, as its spec writes it: it folds first under the row, with the copies of an image.
  */
 data class Entry(
   val title: String,
@@ -55,6 +56,7 @@ data class Entry(
   val url: String? = null,
   val search: String? = null,
   val look: Boolean = false,
+  val image: String? = null,
 )
 
 /**
@@ -77,7 +79,7 @@ val Entry.tap: RowTap
   get() =
     when {
       target != null || search != null -> RowTap.OPEN
-      more.isNotEmpty() -> RowTap.UNFOLD
+      more.isNotEmpty() || image != null -> RowTap.UNFOLD
       else -> RowTap.NONE
     }
 
@@ -351,7 +353,7 @@ object KindPages {
     val named = entries.mapTo(HashSet()) { it.title }
     fun row(spec: Entry, status: ContainerStatus?) = PodContainer(spec, status, stopped = status != null && PodDeletion.stoppedBy(pod, status))
     return entries.map { row(it, statuses[it.title]) } +
-      statuses.values.filter { it.name !in named }.map { row(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
+      statuses.values.filter { it.name !in named }.map { row(it.image.takeIf { i -> i.isNotBlank() }.let { i -> Entry(it.name, i?.let { raw(shortImage(it)) }, image = i) }, it) }
   }
 
   /**
@@ -382,9 +384,9 @@ object KindPages {
       Entry(
         c.at("name")?.text().orEmpty(),
         detail = listOfNotNull(role, image?.let { raw(shortImage(it)) }).joined(" · ").takeIf { role != null || image != null },
+        image = image,
         more =
           listOfNotNull(
-            image?.let { row(R.string.label_image, it) },
             res("cpu") { it }?.let { row(R.string.label_cpu, it) },
             res("memory", ::bytes)?.let { row(R.string.label_memory, it) },
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
