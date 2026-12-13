@@ -826,7 +826,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the value at each instant on every chart of the panel (the value beside
   each title follows it); a long press, then a drag across a chart, shows every chart
   of the panel over that span, with "Back to last 6 h" under the chips. A window with an
-  end is read once; a window up to now is read again with the charts.
+  end is read once, after the store had two minutes to take in its last
+  scrapes; a window up to now is read again with the charts.
   On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step; on windows of
   30 min and less it covers 2 minutes, so a short window is not one

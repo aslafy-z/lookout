@@ -206,7 +206,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides window.poll, LocalChartCursor provides cursor) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides window.poll(), LocalChartCursor provides cursor) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]

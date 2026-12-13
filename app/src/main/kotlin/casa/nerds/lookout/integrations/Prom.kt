@@ -47,12 +47,12 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
     get() = if (end == null) length(duration) else WindowLabel.between(end.minus(duration), end, ZoneId.systemDefault(), Instant.now())
 
   /**
-   * How often a read of the window is asked again while shown: a window up to now as any read
-   * ([Resource.POLL]); a window with an end holds what was stored then and never changes, so it
-   * is read once (a failed read is still tried again, as every read is).
+   * How often a read of the window is asked again while shown, as of [now]: a window up to now
+   * as any read ([Resource.POLL]), and so is one whose end is so recent that the store may not
+   * hold its last scrapes yet ([SETTLED]); one that ended before holds what was stored then and
+   * never changes, so it is read once (a failed read is still tried again, as every read is).
    */
-  val poll: Long
-    get() = if (end == null) Resource.POLL else ONCE
+  fun poll(now: Instant = Instant.now()): Long = if (end == null || end.isAfter(now.minus(SETTLED))) Resource.POLL else ONCE
 
   /** Where the window ends: [end], else [now]. */
   fun endAt(now: Instant = Instant.now()): Instant = end ?: now
@@ -101,6 +101,9 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
 
     /** A poll long enough never to come while a page is open, short enough to add to a clock. */
     private const val ONCE = 365L * 24 * 60 * 60 * 1000
+
+    /** How long after an instant a store may still be taking in the scrapes up to it. */
+    private val SETTLED: Duration = Duration.ofMinutes(2)
 
     /** The shortest window: a zoom or a pick narrower than it widens to it, around its middle. */
     val SHORTEST: Duration = Duration.ofMinutes(5)

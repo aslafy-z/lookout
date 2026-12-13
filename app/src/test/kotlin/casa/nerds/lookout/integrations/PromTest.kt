@@ -131,6 +131,14 @@ class PromTest {
   }
 
   @Test
+  fun aWindowWithAnEndIsReadAgainUntilItIsWellPast() {
+    val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+    assertEquals(casa.nerds.lookout.data.Resource.POLL, MetricWindow.HOUR.poll(now))
+    assertEquals(casa.nerds.lookout.data.Resource.POLL, MetricWindow(java.time.Duration.ofMinutes(30), now.minusSeconds(60)).poll(now))
+    assertEquals(true, MetricWindow(java.time.Duration.ofMinutes(30), now.minusSeconds(600)).poll(now) > casa.nerds.lookout.data.Resource.POLL * 1000)
+  }
+
+  @Test
   fun windowLabelsSayTheDayOnlyWhenItIsNotToday() {
     val zone = java.time.ZoneOffset.UTC
     val now = java.time.Instant.parse("2026-12-07T16:31:00Z")
