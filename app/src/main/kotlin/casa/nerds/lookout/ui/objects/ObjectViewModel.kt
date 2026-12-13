@@ -58,6 +58,8 @@ import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.CustomKind
 import casa.nerds.lookout.kube.CustomKinds
+import casa.nerds.lookout.kube.KindSchemas
+import casa.nerds.lookout.kube.SchemaVersion
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EndpointSlices
@@ -108,6 +110,7 @@ import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.FluxOwner
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.Owner
@@ -250,6 +253,10 @@ data class ObjectDetail(
   val forwardBlock: Txt? = null,
   /** The kind a CustomResourceDefinition defines, whose objects its Instances tab lists; null on any other page. */
   val customKind: CustomKind? = null,
+  /** The versions of a CustomResourceDefinition with their schemas, for its Schema tab; null on any other page. */
+  val schemas: List<SchemaVersion>? = null,
+  /** The page that explains the kind of the object, at the version it was read at. */
+  val explain: ExplainKey? = null,
 )
 
 /** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
@@ -1041,6 +1048,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       urls = urls,
       forwardBlock = forwardBlock,
       customKind = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) CustomKinds.of(raw) else null,
+      schemas = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) KindSchemas.fromCrd(raw) else null,
+      explain = ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,

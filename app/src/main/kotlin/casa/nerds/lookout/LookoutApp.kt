@@ -113,7 +113,9 @@ import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.KindKey
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.ui.objects.KindScreen
+import casa.nerds.lookout.ui.objects.ExplainScreen
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -465,6 +467,7 @@ fun LookoutApp() {
             entry<TalosFleetTypesKey> { key -> TalosFleetTypesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<KindKey> { key -> KindScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<ExplainKey> { key -> ExplainScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
           }
         // The page a list shows beside it at rest is no entry of the back stack: it keeps its view
         // models in a store of its own, emptied when another page takes its place.
