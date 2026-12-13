@@ -189,22 +189,26 @@ object Admission {
   fun policies(kind: AdmissionKind, policies: List<JsonObject>, bindings: List<JsonObject>): List<AdmissionCheck> {
     val byName = policies.associateBy { it.at("metadata", "name").str().orEmpty() }
     return bindings.mapNotNull { b ->
-      val policyName = b.at("spec", "policyName").str() ?: return@mapNotNull null
-      val policy = byName[policyName] ?: return@mapNotNull null
-      val spec = policy["spec"] as? JsonObject
+      val policy = byName[b.at("spec", "policyName").str() ?: return@mapNotNull null] ?: return@mapNotNull null
+      val alone = policy(kind, policy)
       val narrowed = (b.at("spec", "matchResources") as? JsonObject)?.let { scope(it, narrowing = true) }
-      AdmissionCheck(
-        kind = kind,
-        config = policyName,
-        name = policyName,
-        scopes = listOfNotNull(scope(spec?.at("matchConstraints") as? JsonObject ?: JsonObject(emptyMap())), narrowed),
-        conditions = spec?.arr("matchConditions").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") },
-        failClosed = spec?.str("failurePolicy") != "Ignore",
-        binding = b.at("metadata", "name").str(),
-        actions = (b.at("spec", "validationActions") as? JsonArray).orEmpty().mapNotNull { it.str() },
-        params = (spec?.at("paramKind") as? JsonObject)?.str("kind"),
-      )
+      alone.copy(scopes = alone.scopes + listOfNotNull(narrowed), binding = b.at("metadata", "name").str(), actions = (b.at("spec", "validationActions") as? JsonArray).orEmpty().mapNotNull { it.str() })
     }
+  }
+
+  /** A policy on its own, matched on its `matchConstraints`: what it catches through a binding that does not narrow it. */
+  fun policy(kind: AdmissionKind, policy: JsonObject): AdmissionCheck {
+    val name = policy.at("metadata", "name").str().orEmpty()
+    val spec = policy["spec"] as? JsonObject
+    return AdmissionCheck(
+      kind = kind,
+      config = name,
+      name = name,
+      scopes = listOf(scope(spec?.at("matchConstraints") as? JsonObject ?: JsonObject(emptyMap()))),
+      conditions = spec?.arr("matchConditions").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") },
+      failClosed = spec?.str("failurePolicy") != "Ignore",
+      params = (spec?.at("paramKind") as? JsonObject)?.str("kind"),
+    )
   }
 
   /**
@@ -306,6 +310,19 @@ object Admission {
   private val CONNECTS = setOf("exec", "attach", "portforward", "proxy")
 
   /**
+   * The write [action] makes on the page's object, before a dry run has given its request: a
+   * delete, a scale, else an update. Null for an action on another object (a run that creates a
+   * Job), which the page did not read.
+   */
+  fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp? =
+    when {
+      action.name != target.name || action.namespace != target.namespace.orEmpty() -> null
+      action is WriteAction.Delete -> AdmissionOp("DELETE")
+      action is WriteAction.Scale -> AdmissionOp("UPDATE", "scale")
+      else -> AdmissionOp("UPDATE")
+    }
+
+  /**
    * The resources a check names, for the page of its configuration: (group, resource,
    * subresource) once each, `*` kept as written. Every group and resource is one entry.
    */
@@ -384,4 +401,72 @@ object Admission {
   private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
   private fun JsonObject.arr(key: String): JsonArray = this[key] as? JsonArray ?: JsonArray(emptyList())
+}
+
+/**
+ * The admission checks of a cluster as one read: every webhook and bound policy, how the Service
+ * of each webhook answers ([backends], null when endpoint slices could not be read), the labels
+ * of each namespace when a check picks namespaces by them ([namespaceLabels], null when they
+ * could not be read), and the kinds of configuration the credentials may not list ([unread]).
+ */
+data class AdmissionRead(
+  val checks: List<AdmissionCheck> = emptyList(),
+  val backends: Map<AdmissionService, AdmissionBackend>? = emptyMap(),
+  val namespaceLabels: Map<String, Map<String, String>>? = emptyMap(),
+  val unread: List<String> = emptyList(),
+)
+
+/** A check that applies to an object, and how it answers. */
+data class AdmissionRow(val match: AdmissionMatch, val state: AdmissionState)
+
+/** The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead]. */
+data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList()) {
+  /** The checks that turn down the writes they catch now: their Service has no ready endpoint. */
+  val blocking: List<AdmissionRow>
+    get() = rows.filter { it.state == AdmissionState.BLOCKS }
+}
+
+/** [target] with the labels of its namespace as this read has them (null when they were not read). */
+fun AdmissionRead.placed(target: AdmissionTarget): AdmissionTarget =
+  target.copy(namespaceLabels = if (!target.namespaced || target.namespace == null) emptyMap() else namespaceLabels?.get(target.namespace))
+
+/** The checks of this read that apply to [target], for [ops] when given, those that stop writes first, then as the API server runs them: mutating before validating. */
+fun AdmissionRead.rows(target: AdmissionTarget, ops: List<AdmissionOp>? = null): List<AdmissionRow> =
+  Admission.matching(checks, placed(target), ops)
+    .map { AdmissionRow(it, Admission.state(it.check, backends)) }
+    .sortedWith(compareBy({ STATE_ORDER.indexOf(it.state) }, { !it.match.check.kind.mutating }, { !it.match.check.kind.webhook }, { it.match.check.config }, { it.match.check.name }))
+
+/** The checks of this read that apply to [target], with the kinds it could not read. */
+fun AdmissionRead.view(target: AdmissionTarget): AdmissionView = AdmissionView(rows(target), unread)
+
+/**
+ * What a write sheet asks admission about: the checks of the cluster ([read]) and the object its
+ * page read ([target]). A write that goes to another object (the Job a CronJob starts) asks
+ * nothing: the page did not read that object.
+ */
+data class AdmissionAsk(val read: AdmissionRead, val target: AdmissionTarget) {
+  /** The checks that may act on the request a dry run gave, by its method and path. */
+  fun rows(method: String, path: String): List<AdmissionRow> = Admission.opOf(method, path, target)?.let { read.rows(target, listOf(it)) }.orEmpty()
+
+  /** The checks that may act on [op] on the object. */
+  fun rows(op: AdmissionOp): List<AdmissionRow> = read.rows(target, listOf(op))
+}
+
+private val STATE_ORDER = listOf(AdmissionState.BLOCKS, AdmissionState.SKIPPED, AdmissionState.UNKNOWN, AdmissionState.ANSWERS)
+
+/**
+ * The ready endpoints of each Service of [services], from the EndpointSlices of their namespaces
+ * (`kubernetes.io/service-name` names a slice's Service). An endpoint whose `ready` is not said
+ * is ready, as the API defines it. A Service no slice names has none.
+ */
+fun admissionBackends(services: Collection<AdmissionService>, slices: List<JsonObject>): Map<AdmissionService, AdmissionBackend> {
+  fun JsonElement?.at(key: String) = (this as? JsonObject)?.get(key)
+  fun JsonElement?.text() = (this as? JsonPrimitive)?.contentOrNull
+  val endpoints =
+    slices.groupBy { s -> s.at("metadata").at("namespace").text().orEmpty() to s.at("metadata").at("labels").at("kubernetes.io/service-name").text().orEmpty() }
+      .mapValues { (_, of) -> of.flatMap { (it["endpoints"] as? JsonArray).orEmpty() } }
+  return services.map { it.copy(port = null, path = null) }.distinct().associateWith { svc ->
+    val eps = endpoints[svc.namespace to svc.name].orEmpty()
+    AdmissionBackend(ready = eps.count { it.at("conditions").at("ready").text() != "false" }, total = eps.size)
+  }
 }

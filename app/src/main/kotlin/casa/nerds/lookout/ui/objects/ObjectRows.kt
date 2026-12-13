@@ -33,6 +33,12 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.kube.ImageRef
+import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.AdmissionRow
+import casa.nerds.lookout.kube.AdmissionState
+import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.ui.components.EmptyNote
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
@@ -296,5 +302,55 @@ private const val PREVIEW_LINES = 12
 internal fun OpenInBrowser(url: String, browse: (String) -> Unit) {
   IconButton(onClick = { browse(url) }) {
     Icon(painterResource(R.drawable.ic_open), contentDescription = stringResource(R.string.host_open_browser, url), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+  }
+}
+
+/**
+ * The admission webhooks and policies an object's writes go through, under their title: those
+ * that stop writes first, each opening the configuration or policy it is set in; past the cap the
+ * rest unfold in place. A note says when some configurations could not be read.
+ */
+internal fun LazyListScope.admissionSection(view: AdmissionView, unfolded: List<String>, onUnfold: (String) -> Unit, navigate: (NavKey) -> Unit) {
+  val cap = ObjectLists.CAP
+  val open = "admission" in unfolded
+  val more: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (view.rows.size > cap) ({ SeeAll(view.rows.size, null, open, counted = false, { onUnfold("admission") }, navigate) }) else null
+  item(key = "admission") { SectionTitle(stringResource(R.string.adm_section), trailing = more) }
+  rowList("admission-rows", view.rows, if (open) view.rows.size else cap) { r -> AdmissionRowView(r, navigate) }
+  if (view.unread.isNotEmpty()) item(key = "admission-unread") { EmptyNote(stringResource(R.string.adm_unread)) }
+}
+
+/**
+ * One admission check on an object's page: its name, what it is and the writes it catches, how it
+ * stands (its Service down, or what it does if it goes down) and why it only may apply. Its glyph
+ * tells its Service: red when it fails closed with no ready endpoint, amber when it is skipped
+ * for that, a ring when it could not be told.
+ */
+@Composable
+internal fun AdmissionRowView(r: AdmissionRow, navigate: (NavKey) -> Unit) {
+  val c = r.match.check
+  val health =
+    when (r.state) {
+      AdmissionState.ANSWERS -> Health.OK
+      AdmissionState.BLOCKS -> Health.FAIL
+      AdmissionState.SKIPPED -> Health.WARN
+      AdmissionState.UNKNOWN -> Health.PENDING
+    }
+  val target = AdmissionPages.refOf(c).let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
+  ListRow(onClick = { navigate(target) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+      OpensChevron()
+    }
+    Text(AdmissionPages.what(r.match).text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AdmissionPages.how(c, r.state)?.let { how ->
+      val color =
+        when (r.state) {
+          AdmissionState.BLOCKS -> MaterialTheme.colorScheme.error
+          AdmissionState.SKIPPED -> MaterialTheme.colorScheme.onSurface
+          else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+      Text(how.text(), style = MaterialTheme.typography.bodySmall, color = color)
+    }
+    AdmissionPages.doubt(r.match)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }

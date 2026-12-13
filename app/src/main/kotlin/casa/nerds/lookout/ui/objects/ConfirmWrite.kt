@@ -40,6 +40,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.AdmissionAsk
+import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.AdmissionRow
+import casa.nerds.lookout.kube.AdmissionState
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.DiffLine
 import casa.nerds.lookout.kube.DiffMark
@@ -87,7 +94,7 @@ import casa.nerds.lookout.ui.components.OnCluster
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, admission: AdmissionAsk? = null, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -221,6 +228,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
         }
       }
+      // The webhooks and policies that may act on the change: from the request a dry run gave, else from what the action is.
+      val through = remember(action, request, admission) { admission?.let { a -> request?.let { a.rows(it.method, it.path) } ?: Admission.opBefore(action, a.target)?.let(a::rows) }.orEmpty() }
+      if (through.isNotEmpty()) AdmissionThrough(through)
       CheckLine(passed, error ?: checkNotice)
       Button(
         enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
@@ -256,6 +266,37 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (edit) R.string.write_back else R.string.write_cancel)) }
+    }
+  }
+}
+
+/**
+ * The admission webhooks and policies that may act on a change, each by name with what it is and
+ * how it stands, its glyph telling its Service as on the object's page: the webhook whose Service
+ * is down shows here when the dry run fails on it.
+ */
+@Composable
+private fun AdmissionThrough(rows: List<AdmissionRow>) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(stringResource(R.string.adm_sheet_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      rows.forEach { r ->
+        val health =
+          when (r.state) {
+            AdmissionState.ANSWERS -> Health.OK
+            AdmissionState.BLOCKS -> Health.FAIL
+            AdmissionState.SKIPPED -> Health.WARN
+            AdmissionState.UNKNOWN -> Health.PENDING
+          }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          HealthGlyph(health, Modifier.padding(top = 4.dp), size = 10.dp)
+          Column {
+            Selectable { Text(r.match.check.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            val words = listOfNotNull(AdmissionPages.kindWord(r.match.check.kind), AdmissionPages.how(r.match.check, r.state), AdmissionPages.doubt(r.match)).joined(" · ")
+            Text(words.text(), style = MaterialTheme.typography.bodySmall, color = if (r.state == AdmissionState.BLOCKS) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+      }
     }
   }
 }
