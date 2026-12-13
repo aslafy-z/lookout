@@ -1,5 +1,7 @@
 package casa.nerds.lookout.data
 
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 
 /** Whether a cluster can be reached now. */
@@ -41,8 +44,18 @@ sealed interface ReachState {
  * failure, so what needs the cluster is offered again at once; the reads made then tell again
  * if the server still does not answer.
  */
-class Reach(private val device: StateFlow<Boolean>, scope: CoroutineScope) {
+class Reach(private val device: StateFlow<Boolean>, private val scope: CoroutineScope) {
   private val api = MutableStateFlow<ReadFailure?>(null)
+
+  private val _suspects = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+  /**
+   * A call on a connection already open is slow to answer ([SLOW_MS]) or got no answer in time:
+   * the server may be gone with the connection still up (HTTP/2 keeps one), which no connect
+   * failure would tell. Whoever collects this asks the server on a fresh connection, whose
+   * outcome decides.
+   */
+  val suspects: Flow<Unit> = _suspects
 
   val state: StateFlow<ReachState> = combine(device, api, ::reach).stateIn(scope, SharingStarted.Eagerly, reach(device.value, api.value))
 
@@ -67,15 +80,31 @@ class Reach(private val device: StateFlow<Boolean>, scope: CoroutineScope) {
    * log) says nothing of the way to the server, nor does a cancelled one.
    */
   fun interceptor(diagnose: (Throwable) -> ReadFailure): Interceptor = Interceptor { chain ->
+    val told = tells(chain.request().url)
+    // A call of the API server itself that waits long for its answer asks for a fresh look meanwhile.
+    val slow = if (told) scope.launch { delay(SLOW_MS); _suspects.tryEmit(Unit) } else null
     try {
       chain.proceed(chain.request()).also { answered() }
     } catch (e: IOException) {
-      if (!chain.call().isCanceled() && connectFailed(e)) failed(diagnose(e))
+      if (!chain.call().isCanceled()) {
+        if (connectFailed(e)) failed(diagnose(e)) else if (e is SocketTimeoutException && told) _suspects.tryEmit(Unit)
+      }
       throw e
+    } finally {
+      slow?.cancel()
     }
   }
 
   companion object {
+    /** How long a call of the API server waits for its answer before a fresh look is asked for ([suspects]). */
+    const val SLOW_MS = 8_000L
+
+    /**
+     * Whether a call to [url] being slow says something of the API server: not one to a service
+     * behind its proxy, which may hang by itself, nor a watch or a followed log, which wait by design.
+     */
+    fun tells(url: HttpUrl): Boolean = "/proxy/" !in url.encodedPath && url.queryParameter("watch") != "true" && url.queryParameter("follow") != "true"
+
     /** Whether [e] failed before the server was reached: no address, nothing listening, no route, or no connection in time. */
     fun connectFailed(e: Throwable): Boolean =
       generateSequence(e) { it.cause }.take(8).any {
@@ -115,6 +144,19 @@ fun CoroutineScope.probeWhileUnreachable(reach: Reach, active: Flow<Boolean>, fi
         }
       }
   }
+
+/**
+ * A network found again: [reach] forgets its last failure and [retry] marks what failed to be
+ * read again where shown. Only a cluster [active] (shown by a started screen) also listens to its
+ * events again ([relist]) and asks its server ([probe]): none is asked in the background.
+ */
+fun CoroutineScope.networkBack(reach: Reach, active: Boolean, retry: () -> Unit, relist: suspend () -> Unit, probe: suspend () -> Unit) {
+  reach.networkBack()
+  retry()
+  if (!active) return
+  launch { val _ = runCatching { relist() } }
+  launch { val _ = runCatching { probe() } }
+}
 
 /** Why the actions that need a cluster (changes, shells, forwards, new logs) are off now; null when they are on. */
 enum class ActionsOff {

@@ -545,13 +545,19 @@ class ClusterData(
    * are listened to again, and the API server is asked once with short waits, so a server that
    * still does not answer is told within seconds ([Reach]).
    */
-  fun networkBack() {
-    reach.networkBack()
-    scope.coroutineContext[ResourceRegistry]?.retryFailed()
-    // A cluster no started screen shows asks nothing in the background.
-    if (!active.value) return
-    scope.launch { val _ = runCatching { events.refresh(Priority.VISIBLE) } }
-    scope.launch { val _ = runCatching { kube().probe() } }
+  fun networkBack() = scope.networkBack(reach, active.value, { scope.coroutineContext[ResourceRegistry]?.retryFailed() }, { events.refresh(Priority.VISIBLE) }, ::askServer)
+
+  /**
+   * Asks the API server whether it answers, on a fresh connection with short waits
+   * ([KubeClient.probe]): a failure to connect is told by the client ([Reach.interceptor]), and
+   * no answer in time on that fresh connection is told here.
+   */
+  private suspend fun askServer() {
+    try {
+      kube().probe()
+    } catch (e: java.net.SocketTimeoutException) {
+      reach.failed(failure(e))
+    }
   }
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
@@ -1349,7 +1355,9 @@ class ClusterData(
   init {
     // While a started screen shows the cluster and its API server does not answer, it is asked again with short waits,
     // more seldom as it goes on; its return turns the actions on and reads again what failed, without waiting for a poll.
-    scope.probeWhileUnreachable(reach, active, PROBE_FIRST, PROBE_MOST) { kube().probe() }
+    scope.probeWhileUnreachable(reach, active, PROBE_FIRST, PROBE_MOST, ::askServer)
+    // A call that timed out on a connection already open: one fresh ask decides, for a cluster a started screen shows.
+    scope.launch { reach.suspects.collect { if (active.value) { val _ = runCatching { askServer() } } } }
     scope.launch {
       reach.state.map { it is ReachState.Unreachable }.distinctUntilChanged().drop(1).filter { cut -> !cut }.collect {
         scope.coroutineContext[ResourceRegistry]?.retryFailed()

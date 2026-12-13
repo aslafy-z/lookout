@@ -4,9 +4,11 @@ import casa.nerds.lookout.text.raw
 import java.net.ConnectException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -166,5 +168,47 @@ class ReachTest {
     val _ = runCatching { call.execute() }
     runCurrent()
     assertEquals(ReachState.Reachable, reach.state.value)
+  }
+
+  @Test
+  fun aTimeoutOnAnOpenConnectionAsksForAFreshLookButNotOnAProxiedService() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    var suspects = 0
+    backgroundScope.launch { reach.suspects.collect { suspects++ } }
+    runCurrent()
+    val timesOut = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.NO_ANSWER) }).addInterceptor { throw java.net.SocketTimeoutException("timeout") }.build()
+    val _ = runCatching { timesOut.newCall(Request.Builder().url("https://api.test/api/v1/pods").build()).execute() }
+    runCurrent()
+    assertEquals(1, suspects)
+    val _ = runCatching { timesOut.newCall(Request.Builder().url("https://api.test/api/v1/namespaces/m/services/vm:8429/proxy/api/v1/query").build()).execute() }
+    runCurrent()
+    assertEquals(1, suspects)
+    // Nothing decided yet: the fresh look does.
+    assertEquals(ReachState.Reachable, reach.state.value)
+  }
+
+  @Test
+  fun aNetworkFoundAgainAsksOnlyTheClusterAScreenShows() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    val done = mutableListOf<String>()
+    reach.failed(failure(FailureKind.REFUSED))
+    backgroundScope.networkBack(reach, active = false, { done += "retry" }, { done += "relist" }, { done += "probe" })
+    runCurrent()
+    assertEquals(listOf("retry"), done)
+    assertEquals(ReachState.Reachable, reach.state.value)
+    done.clear()
+    backgroundScope.networkBack(reach, active = true, { done += "retry" }, { done += "relist" }, { done += "probe" })
+    runCurrent()
+    assertEquals(listOf("retry", "relist", "probe"), done)
+  }
+
+  @Test
+  fun aSlowCallSaysSomethingOnlyOfTheApiServerItself() {
+    fun tells(url: String) = Reach.tells(url.toHttpUrl())
+    assertTrue(tells("https://api.test/api/v1/pods"))
+    assertTrue(tells("https://api.test/version"))
+    assertFalse(tells("https://api.test/api/v1/namespaces/m/services/vm:8429/proxy/api/v1/query"))
+    assertFalse(tells("https://api.test/api/v1/events?watch=true&resourceVersion=1"))
+    assertFalse(tells("https://api.test/api/v1/namespaces/m/pods/web/log?follow=true"))
   }
 }
