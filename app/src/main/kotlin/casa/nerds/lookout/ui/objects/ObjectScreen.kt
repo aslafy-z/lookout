@@ -141,13 +141,13 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
@@ -362,6 +362,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           { tab = it },
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
+          seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
           // A pull on a claim's page asks the kubelets again too, on a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
@@ -593,7 +594,7 @@ private fun LazyListScope.kindOverview(
     }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
-      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
     }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
@@ -609,14 +610,10 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
-      // What the list is read from could not be read: a failed read of the section, never an empty list. Credentials
-      // that may not read it are a gray fact with See access, as the pods of other pages tell it.
+      // What the list is read from could not be read: a failed read of the section, never an empty list.
       val failed = page.failed
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      item(key = "entries-failed") {
-        if (failed.kind == FailureKind.FORBIDDEN) NoticeView(failed.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null))
-        else ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry)
-      }
+      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = onRetry) }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
@@ -753,11 +750,11 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 }
 
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, onRetry: (() -> Unit)? = null) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
-      failure != null -> item { ReadFailed(failure, onRetry = onRetry) }
+      failure != null -> item { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) }
       // The tab is grayed then; a reader already on it when the last event goes reads this.
       events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
     }

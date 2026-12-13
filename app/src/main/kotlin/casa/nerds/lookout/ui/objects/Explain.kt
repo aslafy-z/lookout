@@ -62,6 +62,7 @@ import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.text
@@ -244,7 +245,7 @@ fun ExplainScreen(key: ExplainKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       when {
         data == null -> EmptyNote(stringResource(R.string.load_no_cluster), Modifier.padding(16.dp))
         f == null -> Reading(stringResource(R.string.explain_reading, key.kind), Modifier.padding(16.dp))
-        f.kind == null && f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp)) { asked++ }
+        f.kind == null && f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp), seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS]) { asked++ }
         f.kind == null -> EmptyNote(stringResource(R.string.instances_unknown_kind, key.kind), Modifier.padding(16.dp))
         else -> {
           val chips: @Composable () -> Unit = {
@@ -262,7 +263,7 @@ fun ExplainScreen(key: ExplainKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               Column(Modifier.fillMaxSize()) {
                 chips()
                 when {
-                  error != null -> ReadFailed(error, Modifier.padding(16.dp), onRetry = retry)
+                  error != null -> ReadFailed(error, Modifier.padding(16.dp), seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = retry)
                   loaded.fetchedAt > 0 -> EmptyNote(stringResource(R.string.explain_not_described, f.kind, version.orEmpty()), Modifier.padding(16.dp))
                   else -> Reading(stringResource(R.string.explain_reading, f.kind), Modifier.padding(16.dp))
                 }

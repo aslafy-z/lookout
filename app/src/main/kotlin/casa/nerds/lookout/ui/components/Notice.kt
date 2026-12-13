@@ -164,7 +164,7 @@ private fun Glyph.icon(): Int =
   }
 
 @Composable
-private fun NoticeIcon(glyph: Glyph, tone: Tone, size: Dp, modifier: Modifier = Modifier) {
+internal fun NoticeIcon(glyph: Glyph, tone: Tone, size: Dp, modifier: Modifier = Modifier) {
   Icon(painterResource(glyph.icon()), contentDescription = null, tint = noticeColors(tone).glyph, modifier = modifier.size(size))
 }
 

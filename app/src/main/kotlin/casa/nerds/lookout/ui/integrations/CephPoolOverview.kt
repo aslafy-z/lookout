@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,8 @@ internal fun cephPoolOverview(pool: DesignedObject.CephPool, navigate: (NavKey) 
   val clusters = app.clusters.selected.collectAsStateWithLifecycle().value?.let { loaded(app.data(it).cephClusters).value }
   val series = rememberCephSeries()
   val derived = rememberCephMetrics(series, pool.row.namespace, alone = clusters?.size == 1)
-  val classes = loaded(rememberRead("ceph-storage-classes") { CephReads.storageClasses(kube()) })
+  val classesRead = rememberRead("ceph-storage-classes") { CephReads.storageClasses(kube()) }
+  val classes = loaded(classesRead)
   val users by produceState<List<String>?>(null, classes.value, pool.obj) { value = classes.value?.let { withContext(Dispatchers.Default) { CephPools.storageClasses(kind, pool.obj, it) } } }
   return DesignedOverview(
     items = {
@@ -62,7 +65,7 @@ internal fun cephPoolOverview(pool: DesignedObject.CephPool, navigate: (NavKey) 
       val held = derived?.metrics?.pools?.filter { CephPools.holds(pool.row, it.name) }
       when {
         store == null -> item(key = "ceph-usage-none") { Note(stringResource(R.string.ceph_pool_no_store), Modifier.padding(horizontal = 4.dp)) }
-        series.state.value == null -> item(key = "ceph-usage-state") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(series.state, stringResource(R.string.ceph_metrics_reading, store.kind.title)) } }
+        series.state.value == null -> item(key = "ceph-usage-state") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(series.state, stringResource(R.string.ceph_metrics_reading, store.kind.title), fixes = clusterFixes(navigate, series.retry)) } }
         derived == null -> Unit
         held.isNullOrEmpty() -> item(key = "ceph-usage-empty") { Note(stringResource(R.string.ceph_pool_no_series, store.kind.title), Modifier.padding(horizontal = 4.dp)) }
         else -> rowList("ceph-usage", held) { u -> UsageRow(u, named = kind != CephPoolKind.BLOCK) }
@@ -71,7 +74,7 @@ internal fun cephPoolOverview(pool: DesignedObject.CephPool, navigate: (NavKey) 
       item(key = "ceph-classes-title") { CephSection(stringResource(R.string.ceph_pool_classes)) }
       val names = users
       when {
-        classes.value == null -> item(key = "ceph-classes-state") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(classes, stringResource(R.string.ceph_pool_classes_reading)) } }
+        classes.value == null -> item(key = "ceph-classes-state") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(classes, stringResource(R.string.ceph_pool_classes_reading), fixes = clusterFixes(navigate, rememberPull(classesRead))) } }
         names == null -> Unit
         names.isEmpty() -> item(key = "ceph-classes-none") { EmptyNote(stringResource(R.string.ceph_pool_classes_none)) }
         else -> rowList("ceph-class", names) { name -> CephRow(name = name, onClick = { navigate(ObjectKey("StorageClass", null, name, STORAGE_GROUP)) }) }

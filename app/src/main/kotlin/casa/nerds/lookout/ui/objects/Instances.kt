@@ -54,6 +54,7 @@ import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.text
@@ -123,7 +124,7 @@ internal fun Instances(kind: String, group: String, read: Resource<InstanceList>
           else
             Column {
               if (webhook != null && (error.kind == FailureKind.SERVER || error.kind == FailureKind.OTHER)) Note(stringResource(R.string.instances_webhook, kind, webhook), Modifier.padding(bottom = 8.dp))
-              ReadFailed(error, onRetry = retry)
+              ReadFailed(error, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = retry)
             }
         }
       else -> {
@@ -179,7 +180,7 @@ fun KindScreen(key: KindKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       when {
         data == null -> EmptyNote(stringResource(R.string.load_no_cluster), Modifier.padding(16.dp))
         f == null -> Reading(stringResource(R.string.instances_reading, key.kind), Modifier.padding(16.dp))
-        f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp)) { asked++ }
+        f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp), seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS]) { asked++ }
         kind != null && (kind.builtIn || kind.type.group.isEmpty()) -> EmptyNote(stringResource(R.string.instances_built_in, kind.kind), Modifier.padding(16.dp))
         else -> Instances(kind?.kind ?: key.kind, kind?.type?.group ?: key.group.orEmpty(), read, null, null, navigate)
       }
