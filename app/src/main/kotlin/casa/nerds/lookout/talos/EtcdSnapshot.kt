@@ -1,6 +1,7 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.txt
 import java.io.OutputStream
@@ -14,16 +15,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 /**
- * Where a snapshot goes: the document the person picked. [open] is called once; [discard]
- * removes the document when the save does not finish, so no partial snapshot stays behind.
+ * Where a snapshot goes: the document the person picked, called [name]. [open] is called once;
+ * [complete] gives the document its final name once the snapshot is whole and checked, and
+ * returns it; [discard] removes the document when the save does not finish, and says whether it
+ * is gone.
  */
 interface SnapshotSink {
+  val name: String
+
   fun open(): OutputStream
 
-  fun discard()
+  fun complete(): String
+
+  fun discard(): Boolean
 }
 
-/** A snapshot saved whole and checked: its [bytes], the [machine] whose etcd member made it, when it was [taken], and the [name] it was offered under. */
+/** A snapshot saved whole and checked: its [bytes], the [machine] whose etcd member made it, when it was [taken], and the [name] of the file it is in. */
 data class EtcdSnapshotSaved(val bytes: Long, val machine: String, val taken: Instant, val name: String)
 
 /**
@@ -39,6 +46,9 @@ object EtcdSnapshots {
   private const val ALIGN = 512
 
   private const val BUFFER = 64 * 1024
+
+  /** What to tell when the partial file called [name] stays where it was picked. */
+  fun leftBehind(name: String): Txt = txt(R.string.etcd_snapshot_left_behind, name)
 
   /** The recovery guide of the Talos release whose API the app speaks (`app/src/main/proto`). */
   const val RECOVERY_DOCS = "https://docs.siderolabs.com/talos/v1.14/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery"
@@ -93,8 +103,8 @@ object EtcdSnapshots {
    * Takes a snapshot of the etcd member of [machine], in this order: the device [unlock] (it
    * throws when not confirmed), the place picked by [pick] (null when none was: nothing is asked
    * of the machine), the [call], then [write] into that place. Once the place exists, a failure
-   * or a cancellation removes it before this returns, a partial or unchecked snapshot included.
-   * Returns null when no place was picked.
+   * or a cancellation removes it before this returns, a partial or unchecked snapshot included;
+   * when it cannot be removed, [left] is told its name. Returns null when no place was picked.
    */
   suspend fun save(
     machine: String,
@@ -102,6 +112,7 @@ object EtcdSnapshots {
     pick: suspend (String) -> SnapshotSink?,
     call: () -> Flow<ByteArray>,
     progress: (Long) -> Unit = {},
+    left: (String) -> Unit = {},
     clock: () -> Instant = Instant::now,
   ): EtcdSnapshotSaved? {
     unlock()
@@ -111,10 +122,14 @@ object EtcdSnapshots {
     try {
       val taken = clock()
       val bytes = withContext(Dispatchers.IO) { sink.open().buffered(BUFFER).use { write(call(), it, progress) } }
+      val saved = withContext(Dispatchers.IO) { sink.complete() }
       done = true
-      return EtcdSnapshotSaved(bytes, machine, taken, name)
+      return EtcdSnapshotSaved(bytes, machine, taken, saved)
     } finally {
-      if (!done) withContext(NonCancellable + Dispatchers.IO) { val _ = runCatching { sink.discard() } }
+      if (!done) {
+        val gone = withContext(NonCancellable + Dispatchers.IO) { runCatching { sink.discard() }.getOrDefault(false) }
+        if (!gone) left(sink.name)
+      }
     }
   }
 }

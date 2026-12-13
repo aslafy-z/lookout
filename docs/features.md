@@ -1430,7 +1430,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   does not close with a swipe meanwhile. The SHA-256 etcd appends is
   checked on the way, as a restore checks it: a snapshot without it or
   that does not match fails. A save that fails, is cancelled or is left
-  (the page closed) deletes the document. Once saved, the sheet tells its
+  (the page closed) deletes the document; one the provider will not delete
+  is named in red for the person to delete. Where the provider can rename,
+  the document is called `<name>.partial` until the snapshot is whole and
+  checked. If the app is stopped mid-save (swiped from Recents, killed in
+  the background), the document's URI, recorded in the app's no-backup
+  storage while the save runs (`SnapshotLeftovers`, `SnapshotDocument`,
+  with its grant kept across a restart), is deleted at the next start, and
+  a dialog says so once, or names the file to delete when it could not be
+  removed. The sheet says this under its first line. Once saved, the sheet tells its
   size, the machine and the time it was taken, and the file's name. The
   read-only switch does not turn it off: it changes nothing on the cluster,
   as a file's download does not, and what it carries waits for the unlock

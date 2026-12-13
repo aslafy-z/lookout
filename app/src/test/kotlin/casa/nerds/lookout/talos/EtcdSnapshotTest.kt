@@ -32,8 +32,8 @@ class EtcdSnapshotTest {
 
   private fun chunked(bytes: ByteArray, size: Int): Flow<ByteArray> = flowOf(*(bytes.indices step size).map { bytes.copyOfRange(it, minOf(it + size, bytes.size)) }.toTypedArray())
 
-  /** A picked document held in memory: what was written, whether it was opened, closed, removed. */
-  private class Doc : SnapshotSink {
+  /** A picked document held in memory: what was written, whether it was opened, closed, completed, removed. */
+  private class Doc(private val removable: Boolean = true) : SnapshotSink {
     val out = object : ByteArrayOutputStream() {
       override fun close() {
         closed = true
@@ -41,15 +41,24 @@ class EtcdSnapshotTest {
     }
     var opened = false
     var closed = false
+    var completed = false
     var discarded = false
+
+    override val name = "picked.db"
 
     override fun open(): OutputStream {
       opened = true
       return out
     }
 
-    override fun discard() {
+    override fun complete(): String {
+      completed = true
+      return name
+    }
+
+    override fun discard(): Boolean {
       discarded = true
+      return removable
     }
   }
 
@@ -112,9 +121,10 @@ class EtcdSnapshotTest {
         clock = { at },
       )!!
     assertEquals(listOf("unlock", "pick etcd-cp-1-20261213T095802Z.db", "call"), steps)
-    assertEquals(EtcdSnapshotSaved(whole.size.toLong(), "cp-1", at, "etcd-cp-1-20261213T095802Z.db"), saved)
+    assertEquals(EtcdSnapshotSaved(whole.size.toLong(), "cp-1", at, "picked.db"), saved)
     assertArrayEquals(whole, doc.out.toByteArray())
     assertTrue(doc.closed)
+    assertTrue(doc.completed)
     assertFalse(doc.discarded)
   }
 
@@ -170,14 +180,18 @@ class EtcdSnapshotTest {
     val doc =
       object : SnapshotSink {
         var discarded = false
+        override val name = "picked.db"
 
         override fun open(): OutputStream =
           object : OutputStream() {
             override fun write(b: Int) = throw IOException("no space left")
           }
 
-        override fun discard() {
+        override fun complete() = name
+
+        override fun discard(): Boolean {
           discarded = true
+          return true
         }
       }
     assertTrue(runCatching { EtcdSnapshots.save("cp-1", unlock = {}, pick = { doc }, call = { flowOf(ByteArray(100_000)) }) }.isFailure)
@@ -208,15 +222,40 @@ class EtcdSnapshotTest {
   fun aDiscardThatFailsDoesNotHideWhyTheSaveFailed() = runBlocking {
     val doc =
       object : SnapshotSink {
+        override val name = "picked.db"
+
         override fun open(): OutputStream = ByteArrayOutputStream()
 
-        override fun discard() = throw IllegalStateException("already gone")
+        override fun complete() = name
+
+        override fun discard(): Boolean = throw IllegalStateException("already gone")
       }
+    val left = mutableListOf<String>()
     try {
-      EtcdSnapshots.save("cp-1", unlock = {}, pick = { doc }, call = { flow { throw IOException("stream reset") } })
+      EtcdSnapshots.save("cp-1", unlock = {}, pick = { doc }, call = { flow { throw IOException("stream reset") } }, left = { left += it })
       fail("saved")
     } catch (e: IOException) {
       assertEquals("stream reset", e.message)
     }
+    // A delete that throws left the file where it was: the person is told which one.
+    assertEquals(listOf("picked.db"), left)
+  }
+
+  @Test
+  fun aPartialFileThatStaysIsNamedForThePersonToDelete() = runBlocking {
+    val doc = Doc(removable = false)
+    val left = mutableListOf<String>()
+    assertTrue(runCatching { EtcdSnapshots.save("cp-1", unlock = {}, pick = { doc }, call = { flow { throw IOException("stream reset") } }, left = { left += it }) }.isFailure)
+    assertTrue(doc.discarded)
+    assertFalse(doc.completed)
+    assertEquals(listOf("picked.db"), left)
+    assertEquals("The partial file could not be removed: delete picked.db yourself.", EtcdSnapshots.leftBehind("picked.db").en())
+  }
+
+  @Test
+  fun aRemovedPartialFileIsNotReported() = runBlocking {
+    val left = mutableListOf<String>()
+    assertTrue(runCatching { EtcdSnapshots.save("cp-1", unlock = {}, pick = { Doc() }, call = { flow { throw IOException("stream reset") } }, left = { left += it }) }.isFailure)
+    assertTrue(left.isEmpty())
   }
 }

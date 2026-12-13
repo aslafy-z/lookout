@@ -2901,6 +2901,14 @@
     <string name="etcd_snapshot_cancelled">Cancelled: the partial file was deleted.</string>
     <string name="etcd_snapshot_no_hash">The machine sent %1$d bytes without the checksum etcd ends a snapshot with: it is not complete.</string>
     <string name="etcd_snapshot_bad_hash">The snapshot does not match the checksum etcd sent with it: it was damaged on its way.</string>
+    <string name="etcd_snapshot_left_behind">The partial file could not be removed: delete %1$s yourself.</string>
+    <string name="etcd_snapshot_cannot_write">the place you picked cannot be written to</string>
+    <string name="etcd_snapshot_stopped_note">If Lookout is stopped while it saves, it removes the partial file the next time it starts.</string>
+    <string name="etcd_snapshot_leftover_title">etcd snapshot cut short</string>
+    <string name="etcd_snapshot_leftover_removed">Lookout stopped while it saved an etcd snapshot. The partial file, %1$s, was removed.</string>
+    <string name="etcd_snapshot_leftover_removed_unnamed">Lookout stopped while it saved an etcd snapshot. The partial file was removed.</string>
+    <string name="etcd_snapshot_leftover_stays">Lookout stopped while it saved an etcd snapshot, and the partial file could not be removed: delete %1$s yourself, in the place you picked for it. It holds every Secret of the cluster.</string>
+    <string name="etcd_snapshot_leftover_lost">Lookout stopped while it saved an etcd snapshot, and the partial file could not be found or removed: look in the place you picked for a file named etcd-, then the machine and the time, ending in .db or .db.partial, and delete it. It holds every Secret of the cluster.</string>
     <string name="etcd_snapshot_restore_intro">A snapshot is restored from a computer with talosctl, not from Lookout:</string>
     <string name="etcd_snapshot_restore_quorum">1. If etcd can still reach quorum, bring its members back instead: a restore replaces the state of the whole cluster.</string>
     <string name="etcd_snapshot_restore_wipe">2. On each control plane still running, wipe the EPHEMERAL partition that holds etcd\'s data: talosctl -n &lt;IP&gt; reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL</string>

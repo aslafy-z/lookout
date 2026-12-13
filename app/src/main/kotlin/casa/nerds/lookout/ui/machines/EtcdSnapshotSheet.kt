@@ -45,9 +45,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.SnapshotDocument
 import casa.nerds.lookout.talos.EtcdSnapshotSaved
 import casa.nerds.lookout.talos.EtcdSnapshots
-import casa.nerds.lookout.talos.SnapshotSink
 import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
@@ -63,13 +63,12 @@ import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
 import casa.nerds.lookout.ui.components.clusterName
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberSheetState
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import java.io.IOException
-import java.io.OutputStream
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -77,6 +76,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 /** A control plane whose etcd member can take the snapshot: its [name], the [node] its calls go through, and its database's size when known. */
 data class SnapshotSource(val name: String, val node: String?, val dbSize: Long? = null)
@@ -113,6 +114,8 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
   var saved by remember { mutableStateOf<EtcdSnapshotSaved?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   var cancelled by remember { mutableStateOf(false) }
+  // The partial file a failed or cancelled save could not remove, by name, for the person to delete.
+  var leftBehind by remember { mutableStateOf<String?>(null) }
 
   val picked = remember { mutableStateOf<CompletableDeferred<Uri?>?>(null) }
   val picker =
@@ -129,10 +132,13 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
       scope.launch {
         error = null
         cancelled = false
+        leftBehind = null
         saved = null
         written = null
         var shown = 0L
         try {
+          // A partial file the last process left is removed before another save is recorded.
+          app.snapshotSweep.join()
           saved =
             EtcdSnapshots.save(
               source.name,
@@ -143,7 +149,7 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
                 // The picker is a screen of the app's own: coming back must not lock it.
                 app.lock.ownTrip()
                 picker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(TalosFiles.BYTES).putExtra(Intent.EXTRA_TITLE, name))
-                answer.await()?.let { DocumentSink(context, it) }
+                answer.await()?.let { withContext(Dispatchers.IO) { SnapshotDocument(context, it) } }
               },
               call = { data.etcdSnapshot(source.node) },
               progress = { bytes ->
@@ -152,13 +158,15 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
                   written = bytes
                 }
               },
+              left = { leftBehind = it },
             )
         } catch (e: CancellationException) {
           throw e
         } catch (e: UnlockException) {
           error = txt(R.string.etcd_snapshot_not_started, e.txt).resolve(context.resources)
         } catch (e: Exception) {
-          error = txt(R.string.etcd_snapshot_not_saved, data.failure(e).onTalos().told()).resolve(context.resources)
+          val why = data.failure(e).onTalos().told()
+          error = txt(if (leftBehind == null) R.string.etcd_snapshot_not_saved else R.string.etcd_snapshot_not_started, why).resolve(context.resources)
         } finally {
           written = null
           job = null
@@ -197,6 +205,7 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
             }
           }
           Text(stringResource(R.string.etcd_snapshot_effect), style = MaterialTheme.typography.bodyMedium)
+          Text(stringResource(R.string.etcd_snapshot_stopped_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Details {
             val small = MaterialTheme.typography.bodySmall
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -224,7 +233,8 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
         ProgressBar(null)
       }
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
-      if (cancelled) Text(stringResource(R.string.etcd_snapshot_cancelled), style = MaterialTheme.typography.bodyMedium)
+      if (cancelled && leftBehind == null) Text(stringResource(R.string.etcd_snapshot_cancelled), style = MaterialTheme.typography.bodyMedium)
+      leftBehind?.let { name -> Selectable { Text(EtcdSnapshots.leftBehind(name).text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       saved?.let { s ->
         Text(stringResource(R.string.etcd_snapshot_saved, fileSize(s.bytes), s.machine, TAKEN.format(s.taken.atZone(ZoneId.systemDefault()))), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk)
         Selectable { Text(s.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
@@ -284,14 +294,7 @@ private suspend fun unlockSnapshot(context: Context, cluster: String, machine: S
   if (!confirmed) throw UnlockException(txt(R.string.files_unlock_not_confirmed))
 }
 
-/** The document the person picked, written through the system's provider and removed when the save does not finish. */
-private class DocumentSink(private val context: Context, private val uri: Uri) : SnapshotSink {
-  override fun open(): OutputStream = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream for $uri")
-
-  override fun discard() = discard(context, uri)
-}
-
-/** Removes the document the picker made at [uri]. */
+/** Removes the document the picker made at [uri] for a save that is gone, empty since nothing was written to it. */
 private fun discard(context: Context, uri: Uri) {
   val _ = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
 }
