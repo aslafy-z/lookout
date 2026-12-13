@@ -66,6 +66,15 @@ earlier runs of one that restarted are made (`history`): a stand-in writes
 the same lines at every run, and each earlier run is the run before the
 current one, written when the kubelet's restart delays (none, 10 s, 20 s,
 up to 5 min) say it started, never before its pod did.
+The metrics store is not captured either (its answers too are bound to the
+time asked): `DemoMetrics` adds a Service `monitoring/vmsingle-homelab` and
+answers the range queries Lookout asks of it with made-up series. Each
+starts from what metrics-server said of the machine or the pods at the
+capture, so a chart meets "Right now" at its end, and moves with the time
+of day: a daily wave, some noise, a burst from 14:05 to 14:20 UTC that is
+loud on `worker-1` and the `media` pods, and a backup bump at 02:14. The
+same instant always gives the same value, so a zoom finds what the wide
+view showed.
 The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
 made from the pods held as their controllers make it: an autoscaler reads
 the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;
