@@ -39,7 +39,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Where the browser lands after an OpenID Connect sign-in: it brings the app back over the browser. -->
+        <!-- Where the browser lands after an OpenID Connect sign-in: it brings the app back over the browser. The scheme is
+             the application id, so the dev app and the regular one each get their own sign-ins back. -->
         <activity
             android:name=".OidcReturnActivity"
             android:exported="true"
@@ -48,7 +49,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="casa.nerds.lookout" />
+                <data android:scheme="${applicationId}" />
             </intent-filter>
         </activity>
         <!-- Links to a page of the app (lookout://alert/…), from a notification or another app. They only navigate.

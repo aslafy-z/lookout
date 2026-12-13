@@ -82,6 +82,15 @@ class ReleaseTest {
   }
 
   @Test
+  fun offersOnlyAnApkOfTheRunningApp() {
+    val edgeApp = manifest().replace("}", ""","id":"casa.nerds.lookout.edge"}""")
+    assertEquals("casa.nerds.lookout.edge", ReleaseManifest.parse(edgeApp, Channel.EDGE, "casa.nerds.lookout.edge").id)
+    for (other in listOf("casa.nerds.lookout", "casa.nerds.lookout.dev")) assertThrows(other, UpdateException::class.java) { ReleaseManifest.parse(edgeApp, Channel.EDGE, other) }
+    // A release made before the ids split names none: it is the regular app's.
+    assertNull(ReleaseManifest.parse(manifest(name = "1.2.3", channel = "stable"), Channel.STABLE, "casa.nerds.lookout").id)
+  }
+
+  @Test
   fun picksTheHighestPublishedTagAcrossMajors() {
     val releases =
       """[{"tag_name":"edge","prerelease":false,"draft":false},

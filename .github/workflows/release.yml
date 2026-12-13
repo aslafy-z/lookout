@@ -3,17 +3,22 @@
 #
 # - edge: each push to main, or a manual run on main, replaces the "edge"
 #   release, dated by that build. A manual run on another branch builds and
-#   publishes nothing.
-# - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z.
+#   publishes nothing. The APK is Lookout Edge (casa.nerds.lookout.edge), an
+#   app of its own next to Lookout; lookout-edge.json describes it. The release
+#   also carries the same build as the regular app (-moved.apk, described by
+#   version.json): the edge builds made before edge got its own id follow
+#   version.json, and that build tells them to install Lookout Edge.
+# - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z,
+#   as Lookout (casa.nerds.lookout).
 #
 # Both channels are built here so they share one counter: the versionCode is
 # 100 + this workflow's run number (the 100 keeps it above the codes 1 to 37
-# of the former edge.yml). A build made later therefore installs over any
-# earlier one, edge or stable, and the updater offers a release only when its
-# code is higher than the installed one.
+# of the former edge.yml). The updater offers a release only when its code is
+# higher than the installed one.
 #
-# Each release carries version.json (versionCode, versionName, channel, apk,
-# sha256, size, signer), and SHA256SUMS. The updater reads all but signer.
+# Each manifest (versionCode, versionName, channel, apk, sha256, size, signer,
+# id: the application id) sits next to its APK, with SHA256SUMS. The updater
+# reads all but signer.
 #
 # Gradle signs with dev/debug.keystore, whose password is public. When the
 # repository has the LOOKOUT_KEYSTORE_BASE64, LOOKOUT_KEYSTORE_PASSWORD and
@@ -86,34 +91,53 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.LOOKOUT_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.LOOKOUT_KEY_ALIAS }}
         run: |
-          ./gradlew assembleRelease
-          built=app/build/outputs/apk/release/app-release.apk
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          if [ -n "${RELEASE_KEY:-}" ]; then
-            "$apksigner" sign \
-              --ks dev/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
-              --next-signer --ks "$RELEASE_KEY" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-              --lineage dev/signing-lineage.bin --rotation-min-sdk-version 28 \
-              "$built"
-            rm -f "$RELEASE_KEY"
-          fi
-          apk="lookout-$LOOKOUT_VERSION_NAME.apk"
           mkdir -p dist
-          cp "$built" "dist/$apk"
-          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
-          test -n "$signer"
-          echo "SIGNER=$signer" >> "$GITHUB_ENV"
-          jq -n \
-            --argjson versionCode "$LOOKOUT_VERSION_CODE" \
-            --arg versionName "$LOOKOUT_VERSION_NAME" \
-            --arg channel "$CHANNEL" \
-            --arg apk "$apk" \
-            --arg sha256 "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
-            --argjson size "$(stat -c %s "dist/$apk")" \
-            --arg signer "$signer" \
-            '$ARGS.named' > dist/version.json
-          # A stable name for links to the newest edge build.
-          if [ "$CHANNEL" = edge ]; then cp "dist/$apk" dist/lookout-edge.apk; fi
+          # build <app> <apk>: builds the app (lookout.channel in app/build.gradle.kts), signs it
+          # again with the release key when there is one, and writes it to dist/<apk>.
+          build() {
+            ./gradlew assembleRelease "-Plookout.channel=$1"
+            built=app/build/outputs/apk/release/app-release.apk
+            if [ -n "${RELEASE_KEY:-}" ]; then
+              "$apksigner" sign \
+                --ks dev/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
+                --next-signer --ks "$RELEASE_KEY" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+                --lineage dev/signing-lineage.bin --rotation-min-sdk-version 28 \
+                "$built"
+            fi
+            cp "$built" "dist/$2"
+          }
+          # manifest <apk> <application id> <file>: the manifest of dist/<apk> that the updater reads.
+          manifest() {
+            signer=$("$apksigner" verify --print-certs "dist/$1" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
+            test -n "$signer"
+            echo "SIGNER=$signer" >> "$GITHUB_ENV"
+            jq -n \
+              --argjson versionCode "$LOOKOUT_VERSION_CODE" \
+              --arg versionName "$LOOKOUT_VERSION_NAME" \
+              --arg channel "$CHANNEL" \
+              --arg apk "$1" \
+              --arg sha256 "$(sha256sum "dist/$1" | cut -d' ' -f1)" \
+              --argjson size "$(stat -c %s "dist/$1")" \
+              --arg signer "$signer" \
+              --arg id "$2" \
+              '$ARGS.named' > "dist/$3"
+          }
+          if [ "$CHANNEL" = edge ]; then
+            # Lookout Edge, its own app. lookout-edge.apk is a stable name for links to the newest.
+            build edge "lookout-$LOOKOUT_VERSION_NAME.apk"
+            manifest "lookout-$LOOKOUT_VERSION_NAME.apk" casa.nerds.lookout.edge lookout-edge.json
+            cp "dist/lookout-$LOOKOUT_VERSION_NAME.apk" dist/lookout-edge.apk
+            # The same build as the regular app, which edge was until it became an app of its own:
+            # the builds made before follow version.json, update to this one, and it tells them to
+            # install Lookout Edge. Built last, so SIGNER is the one of both.
+            build release "lookout-$LOOKOUT_VERSION_NAME-moved.apk"
+            manifest "lookout-$LOOKOUT_VERSION_NAME-moved.apk" casa.nerds.lookout version.json
+          else
+            build release "lookout-$LOOKOUT_VERSION_NAME.apk"
+            manifest "lookout-$LOOKOUT_VERSION_NAME.apk" casa.nerds.lookout version.json
+          fi
+          rm -f "${RELEASE_KEY:-}"
           (cd dist && sha256sum -- *.apk > SHA256SUMS)
 
       - name: Publish the edge release
@@ -126,7 +150,7 @@ jobs:
           if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi
           title="Edge ($LOOKOUT_VERSION_NAME)"
           if [ -n "${RELEASE_KEY:-}" ]; then key="the release key"; else key="the repository's public debug key"; fi
-          notes="Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with $key, certificate SHA-256 \`$SIGNER\`: it installs over any earlier build signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
+          notes="Built from $GITHUB_SHA on main. Lookout Edge (casa.nerds.lookout.edge), a release build (R8, baseline profiles) signed with $key, certificate SHA-256 \`$SIGNER\`: it installs next to Lookout, and over any earlier Lookout Edge signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest. The \`-moved.apk\` is the same build as Lookout, for the edge installs made before edge became an app of its own: it asks them to install Lookout Edge."
           # The release is deleted and created again, so its date is this build's. gh publishes it
           # only once every asset is uploaded; until then the in-app updater finds no version.json
           # and checks again later.

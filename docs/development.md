@@ -1203,10 +1203,28 @@ index), drawing the lists.
 
 ## Releases
 
+Lookout is built as three apps, one per channel, which install next to each
+other. `-Plookout.channel=` picks the app of a release build
+(`app/build.gradle.kts`); a debug build is always Lookout Dev. Edge and dev
+take their name and launcher tile color from `app/src/edge/res` and
+`app/src/dev/res`; the icon drawing is the same.
+
+| App | Application id | Built by | Signed with | Updates from |
+| --- | --- | --- | --- | --- |
+| Lookout | `casa.nerds.lookout` | a tag `vX.Y.Z` (`lookout.channel` release, the default) | the release key | the stable releases (`version.json`) |
+| Lookout Edge | `casa.nerds.lookout.edge` | each push to `main` (`lookout.channel=edge`) | the release key | the `edge` release (`lookout-edge.json`) |
+| Lookout Dev | `casa.nerds.lookout.dev` | pull requests in CI (`lookout.channel=dev`), every debug build | `dev/debug.keystore` | never |
+
+Each manifest names the application id of its APK (`id`), and an app takes
+no APK of another. The OpenID Connect return (`<application id>:/oidc`), the
+FileProvider and the widget follow the application id, so two apps never
+take each other's sign-ins or files; `lookout://` links are shared, and
+Android asks which app opens one.
+
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
-the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
-like local builds. That APK takes the demo's intent extras and the test
+same way, unit tests then `assembleRelease -Plookout.channel=dev`, and keeps
+the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
+`dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an
 emulator"), so no check needs a debug build. To try a pull request on an
 emulator without building it:
@@ -1216,21 +1234,30 @@ gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xarg
 adb -s <serial> install -r /tmp/pr-apk/*.apk
 ```
 
-A pull request's APK cannot install over an edge build, which is signed with
-the release key (see "Signing"): uninstall edge first.
+A pull request's APK installs next to Lookout and Lookout Edge, as Lookout
+Dev (amber launcher tile), with data of its own: add a cluster or open the
+demo in it.
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels:
 
-- **edge**: each push to `main` replaces the `edge` release. versionName
-  `edge-<code>-<sha>`; `lookout-edge.apk` is always the newest build.
-- **stable**: a tag `vX.Y.Z` creates the release of that tag. versionName
-  `X.Y.Z`.
+- **edge**: each push to `main` replaces the `edge` release with a build of
+  Lookout Edge. versionName `edge-<code>-<sha>`; `lookout-edge.apk` is always
+  the newest build, `lookout-edge.json` its manifest.
+- **stable**: a tag `vX.Y.Z` creates the release of that tag, a build of
+  Lookout. versionName `X.Y.Z`, manifest `version.json`.
 
 The versionCode is 100 plus the workflow's run number, one counter for both
-channels: a build made later installs over any earlier one, edge or stable.
-Each release also carries `SHA256SUMS` and `version.json` (versionCode,
-versionName, channel, apk, sha256, size, signer).
+channels. Each release also carries `SHA256SUMS`; a manifest holds
+versionCode, versionName, channel, apk, sha256, size, signer and id.
+
+Edge ran under the id of Lookout until it became Lookout Edge. Those builds
+read the `edge` release's `version.json`, so the edge release also carries the
+same build as Lookout (`lookout-edge-<code>-<sha>-moved.apk`) under that
+name. They update to it, and it follows no channel any more: once, a toast
+says that edge now installs as Lookout Edge, with its download, and Settings,
+Updates keeps saying it. Clusters do not move from one app to another: their
+credentials are sealed by the Android Keystore of the app that stored them.
 
 ### Updates in the app
 
@@ -1361,17 +1388,18 @@ refusing an APK signed with another key (see below for what that key proves).
 A local or pull request build follows no channel, so it never shows the
 update toast by itself. To check the toast through the real check, download
 and install, serve an APK as a newer edge release from the PC, here the
-pull request's APK from CI (see above):
+pull request's APK from CI (see above), installed as Lookout Dev:
 
 ```bash
 ANDROID_SERIAL=emulator-5554 dev/update/serve.py /tmp/pr-apk/app-release.apk --rate 300   # until Ctrl-C
-adb -s emulator-5554 shell am force-stop casa.nerds.lookout   # in another terminal, then open Lookout
+adb -s emulator-5554 shell am force-stop casa.nerds.lookout.dev   # in another terminal, then open Lookout Dev
 ```
 
-`dev/update/serve.py` serves `edge/version.json` (versionCode 999999, the
-APK's size and SHA-256) and `edge/lookout-edge.apk` on port 8765, reaches
-it from the emulator with `adb reverse`, and writes `http://127.0.0.1:8765`
-to `/sdcard/Android/data/casa.nerds.lookout/files/update-source`. Lookout
+`dev/update/serve.py` serves `edge/lookout-edge.json` (versionCode 999999,
+the APK's size, SHA-256 and application id) and `edge/lookout-edge.apk` on
+port 8765, reaches it from the emulator with `adb reverse`, and writes
+`http://127.0.0.1:8765` to the test source of the app the APK is,
+`/sdcard/Android/data/<application id>/files/update-source`. Lookout
 reads that file when it starts (`UpdateTestSource`): a build without a
 channel then follows edge, and checks, downloads and installs from that URL
 in place of GitHub. Check for updates in Settings, Updates, or turn them on:

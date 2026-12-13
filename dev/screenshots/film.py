@@ -21,7 +21,8 @@ from PIL import Image, ImageDraw, ImageFont, features
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs/assets"
 INTER = ROOT / "app/src/main/res/font/inter.ttf"
-PACKAGE = "casa.nerds.lookout"
+# Lookout Dev: the debug build, and a pull request's APK from CI.
+PACKAGE = "casa.nerds.lookout.dev"
 CAPTURED = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())["capturedAt"]
 
 # The README shows a film 300 pixels wide: twice that, for the screens that draw two pixels for one.

@@ -64,6 +64,47 @@ class UpdateSettingsTest {
   }
 
   @Test
+  fun eachAppFollowsTheReleasesBuiltAsItself() {
+    assertEquals(Channel.STABLE, InstalledBuild.of("1.2.3", 200, "release", testing = false).channel)
+    assertEquals(Channel.EDGE, InstalledBuild.of("edge-138-e8a2932", 138, "edge", testing = false).channel)
+    assertNull(InstalledBuild.of("1.2.3", 200, "edge", testing = false).channel)
+    assertNull(InstalledBuild.of("dev", 1, "release", testing = false).channel)
+    assertNull(InstalledBuild.of("dev", 1, "edge", testing = false).channel)
+    for (name in listOf("dev", "1.2.3", "edge-138-e8a2932")) assertNull(InstalledBuild.of(name, 138, "dev", testing = false).channel)
+    assertFalse(settings(InstalledBuild.of("edge-138-e8a2932", 138, "dev", testing = false), installer = self).available)
+    assertTrue(settings(InstalledBuild.of("edge-138-e8a2932", 138, "edge", testing = false), installer = self).available)
+  }
+
+  @Test
+  fun aTestSourceMakesABuildWithoutAChannelFollowEdge() {
+    assertEquals(Channel.EDGE, InstalledBuild.of("dev", 1, "dev", testing = true).channel)
+    assertEquals(Channel.EDGE, InstalledBuild.of("dev", 1, "release", testing = true).channel)
+    assertEquals(Channel.STABLE, InstalledBuild.of("1.2.3", 200, "release", testing = true).channel)
+  }
+
+  @Test
+  fun anEdgeBuildOfTheRegularAppSaysWhereEdgeWentAndNeverUpdates() = runTest {
+    val moved = InstalledBuild.of("edge-150-abc1234", 150, "release", testing = false)
+    assertTrue(moved.moved)
+    assertNull(moved.channel)
+    // Not even a test source makes it install: what edge serves now is another app.
+    assertNull(InstalledBuild.of("edge-150-abc1234", 150, "release", testing = true).channel)
+    prefs.edit().putBoolean("enabled", true).apply()
+    val s = settings(moved, installer = self)
+    assertFalse(s.available)
+    assertFalse(s.enabled.value)
+    s.setEnabled(true)
+    assertFalse(s.enabled.value)
+    assertTrue(s.movedToast.value)
+    s.movedSaid()
+    assertFalse(s.movedToast.value)
+    assertFalse(settings(moved, installer = self).movedToast.value)
+    for (app in listOf("edge", "dev")) assertFalse(InstalledBuild.of("edge-150-abc1234", 150, app, testing = false).moved)
+    assertFalse(InstalledBuild.of("1.2.3", 200, "release", testing = false).moved)
+    assertFalse(settings().movedToast.value)
+  }
+
+  @Test
   fun aTestSourceIsAnHttpUrl() {
     assertEquals("http://127.0.0.1:8765", UpdateTestSource.parse("http://127.0.0.1:8765/\n"))
     assertEquals("https://example.org/releases", UpdateTestSource.parse("  https://example.org/releases/ "))

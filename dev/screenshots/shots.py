@@ -34,7 +34,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build/shots"
 README_SHOTS = ROOT / "docs/screenshots"
-PACKAGE = "casa.nerds.lookout"
+# Lookout Dev: the debug build, and a pull request's APK from CI.
+PACKAGE = "casa.nerds.lookout.dev"
 DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 CAPTURED = DATA["capturedAt"]
 LARGE = 194
