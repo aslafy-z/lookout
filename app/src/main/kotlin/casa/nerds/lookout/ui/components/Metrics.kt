@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.data.toNotice
@@ -362,6 +364,12 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
   }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     RangeBar(window, pick, back)
+    // A window that ended less than two minutes ago is polled until the store settles, then read once: the poll is in each read's key.
+    var poll by remember(window) { mutableLongStateOf(window.poll()) }
+    LaunchedEffect(window) {
+      window.untilSettled()?.let { delay(it.toMillis()) }
+      poll = window.poll()
+    }
     val retry = {
       circuit.retry()
       seriesMemory.forgetAbsent()
@@ -377,7 +385,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides window.poll(), LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides poll, LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -617,8 +625,9 @@ private fun <T : Any> rememberMetric(key: String, slow: Boolean = false, fetch: 
   val store = rememberMetricsStore()
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
+  val poll = LocalWindowPoll.current
   val read =
-    rememberRead("metrics|${seriesKey(store, key)}", if (slow) maxOf(LocalWindowPoll.current, ClusterData.SLOW_POLL) else LocalWindowPoll.current) {
+    rememberRead("metrics|${seriesKey(store, key)}|$poll", if (slow) maxOf(poll, ClusterData.SLOW_POLL) else poll) {
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
