@@ -176,8 +176,9 @@ object KindPages {
   /**
    * A Node as the page of its machine shows it: what it is and what it offers in the rows, its
    * taints as the list. The rest is told elsewhere on that page and left out here: whether it is
-   * ready is the headline, the name and the first internal address are the header, and a Talos
-   * image is the Talos version under the headline.
+   * ready is the headline, the name and the first internal address are the header, and the line
+   * under the headline tells how it was installed ([NodeOrigin]): its system, and the kubelet's
+   * version for a node not on Talos.
    */
   fun node(obj: JsonObject): KindPage {
     val capacity = obj.at("status", "capacity")
@@ -185,6 +186,9 @@ object KindPages {
     val info = obj.at("status", "nodeInfo")
     val name = obj.at("metadata", "name")?.text()
     val labels = (obj.at("metadata", "labels") as? JsonObject).orEmpty()
+    val annotations = (obj.at("metadata", "annotations") as? JsonObject).orEmpty()
+    fun texts(o: Map<String, JsonElement>) = o.mapValues { it.value.text().orEmpty() }
+    val origin = NodeOrigin.of(info?.at("kubeletVersion")?.text().orEmpty(), info?.at("osImage")?.text().orEmpty(), obj.at("spec", "providerID")?.text().orEmpty(), texts(labels), texts(annotations))
     val roles = labels.keys.filter { it.startsWith("node-role.kubernetes.io/") }.map { raw(it.substringAfter('/')) }.ifEmpty { listOf(txt(R.string.page_role_worker)) }
     val addresses = (obj.at("status", "addresses") as? JsonArray).orEmpty().mapNotNull { a -> a.at("type")?.text()?.let { it to a.at("address")?.text().orEmpty() } }
     val header = addresses.firstOrNull { it.first == "InternalIP" }
@@ -201,9 +205,8 @@ object KindPages {
         labels["topology.kubernetes.io/zone"]?.text()?.let { row(R.string.label_zone, it) },
       ) + addresses.filter { it !== header && it.second != name }.map { (type, address) -> raw(type) to raw(address) } +
         listOfNotNull(
-          info?.at("kubeletVersion")?.text()?.let { row(R.string.label_kubelet, it) },
+          info?.at("kubeletVersion")?.text()?.takeUnless { origin.tellsKubelet }?.let { row(R.string.label_kubelet, it) },
           info?.at("containerRuntimeVersion")?.text()?.let { row(R.string.label_runtime, it) },
-          info?.at("osImage")?.text()?.takeUnless { it.startsWith("Talos") }?.let { row(R.string.label_os, it) },
           info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
           info?.at("architecture")?.text()?.let { row(R.string.label_architecture, it) },
           offered("cpu", R.string.label_cpu, ::cores),

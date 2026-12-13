@@ -66,6 +66,7 @@ import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NodeMetricsList
+import casa.nerds.lookout.kube.kubeadmConfigured
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
@@ -1338,6 +1339,9 @@ class ClusterData(
    */
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
     reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
+
+  /** Whether the cluster holds kubeadm's ConfigMap, which names how its nodes were installed ([NodeOrigin]). */
+  fun kubeadm(): Resource<Boolean?> = read("kubeadm-config", SLOW_POLL) { kube().kubeadmConfigured() }
 
   /**
    * One read that nothing else shares, in its turn. Made under [Waiting] on a page ([PageReads]
