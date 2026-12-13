@@ -73,7 +73,7 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val cores = coresFormat()
   val resources = LocalContext.current.resources
   // A machine's cores are a whole number: "8 cores", not "8.00 cores".
-  val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getString(R.string.metrics_cores, v.toLong().toString()) else cores(v) }
+  val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getQuantityString(R.plurals.metrics_cores_whole, v.toInt(), v.toInt()) else cores(v) }
   val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, whole(it)), it, dashed = false, reference = true)) }.orEmpty()
   val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
   val pods = has("pods")?.toDoubleOrNull()?.let { listOf(ChartLevel(stringResource(R.string.metrics_max_pods, it.toLong()), it, dashed = false, reference = true)) }.orEmpty()
@@ -109,7 +109,7 @@ private fun NodeLines(key: String, title: String, lines: List<Pair<String, Strin
     title,
     fetch = { prom -> coroutineScope { queries.map { q -> async { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }.map { it.await() } } },
     value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
-    valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at)?.let { format(it.value) } },
+    valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
     empty = { all -> !always && all.all { it.isEmpty() } },
   ) { all ->
     LineChart(title, all.mapIndexed { i, points -> ChartLine(points, if (i == 0) LookoutTheme.colors.usage else LookoutTheme.colors.usageSoft, lines[i].second.takeIf { lines.size > 1 }) }, window, format, unit, levels)
@@ -129,11 +129,11 @@ private fun FilesystemCharts(node: String, window: MetricWindow) {
   val covered = toldByPanel(key, read.notice)
   val mounts = read.answer ?: return
   if (covered) return
-  val at = LocalChartCursor.current?.value
+  val at = panelCursor()
   mounts.forEach { (mount, points) ->
     val title = stringResource(R.string.metrics_filesystem, mount)
-    val now = (at?.let { points.nearest(it) } ?: points.last()).value
-    ChartCard(title, percent(now), warn = points.last().value >= USAGE_WARN * 100) {
+    val shown = if (at != null) points.nearest(at, window.reach())?.value?.let(::percent) ?: "–" else percent(points.last().value)
+    ChartCard(title, shown, warn = points.last().value >= USAGE_WARN * 100) {
       LineChart(title, listOf(ChartLine(points, if (points.last().value >= USAGE_WARN * 100) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
     }
   }
@@ -221,6 +221,16 @@ private val LocalStoreDown = compositionLocalOf { false }
 /** How often the reads of the window shown are asked again: a window with an end once ([MetricWindow.poll]). */
 private val LocalWindowPoll = compositionLocalOf { Resource.POLL }
 
+/** The window the panel shows, which the cursor ([LocalChartCursor]) must fall in to be read. */
+private val LocalChartWindow = compositionLocalOf<MetricWindow?> { null }
+
+/** The instant a finger stands on over a chart of the panel, when it falls in the window shown; else null. */
+@Composable
+private fun panelCursor(): Instant? {
+  val at = LocalChartCursor.current?.value ?: return null
+  return at.takeIf { LocalChartWindow.current?.holds(it) == true }
+}
+
 /** Whether a person picked the window shown: the reads of a window picked are waited for by the page. */
 private val LocalWindowPicked = compositionLocalOf { false }
 
@@ -249,6 +259,8 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     picked = picked || w != window
     if (window.last && !w.last) back = window
     window = w
+    // An instant of the window before is not one of this window's.
+    cursor.value = null
   }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     RangeBar(window, pick, back)
@@ -266,7 +278,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides window.poll, LocalChartCursor provides cursor) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides window.poll(), LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -283,7 +295,7 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     title,
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
-    valueAt = { points, at -> points.filter { !it.value.isNaN() }.nearest(at)?.let { format(it.value) } },
+    valueAt = { points, at -> points.filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
   ) { points ->
     LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window, format, unit, levels)
   }
@@ -380,11 +392,13 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
     if (!read.hidden && !covered) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
     return
   }
+  val cursor = panelCursor()
   fills.forEachIndexed { i, fill ->
     val title = stringResource(R.string.metrics_volume, fill.claim)
     val now = fill.now
-    val at = LocalChartCursor.current?.value?.let { fill.percent.filter { p -> !p.value.isNaN() }.nearest(it) }
-    ChartCard(title, (at?.value ?: now)?.let(::percent), warn = fill.warn) {
+    // At the cursor, the fill there, or "–" where the series has no point near it.
+    val shown = cursor?.let { fill.percent.filter { p -> !p.value.isNaN() }.nearest(it, window.reach())?.value?.let(::percent) ?: "–" } ?: now?.let(::percent)
+    ChartCard(title, shown, warn = fill.warn) {
       if (now == null) {
         MetricsStatus(stringResource(R.string.metrics_volume_none, windowPhrase(window)))
       } else {
@@ -535,9 +549,9 @@ private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Pro
   val covered = toldByPanel(key, read.notice)
   // Nothing to draw and the panel says why: the card leaves, as it does while the store is down, or when the store has no such series.
   if (read.hidden || (covered && read.answer == null) || read.answer?.let(empty) == true) return
-  // While a finger stands on a chart of the panel, the value is the one at that instant.
-  val at = LocalChartCursor.current?.value
-  ChartCard(title, read.answer?.let { answer -> at?.let { valueAt?.invoke(answer, it) } ?: value(answer) }) {
+  // While a finger stands on a chart of the panel, the value is the one at that instant: "–" where the chart has no point near it.
+  val at = panelCursor()
+  ChartCard(title, read.answer?.let { answer -> if (at != null && valueAt != null) valueAt(answer, at) ?: "–" else value(answer) }) {
     read.answer?.let { chart(it) }
     read.Status(covered)
   }

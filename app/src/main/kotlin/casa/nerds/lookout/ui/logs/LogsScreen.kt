@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import casa.nerds.lookout.ui.components.PickWindowDialog
 import casa.nerds.lookout.ui.components.RangeBar
-import casa.nerds.lookout.ui.components.windowName
 import casa.nerds.lookout.ui.components.windowPhrase
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -87,7 +86,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val what = key.kind.takeIf { tagged(key) }
   val run =
     when {
-      state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, windowName(state.window).lowercase()) }
+      state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, windowPhrase(state.window)) }
       state.previous -> stringResource(R.string.logs_about_previous)
       else -> null
     }

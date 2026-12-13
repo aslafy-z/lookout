@@ -47,17 +47,29 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
     get() = if (end == null) length(duration) else WindowLabel.between(end.minus(duration), end, ZoneId.systemDefault(), Instant.now())
 
   /**
-   * How often a read of the window is asked again while shown: a window up to now as any read
-   * ([Resource.POLL]); a window with an end holds what was stored then and never changes, so it
-   * is read once (a failed read is still tried again, as every read is).
+   * How often a read of the window is asked again while shown, as of [now]: a window up to now
+   * as any read ([Resource.POLL]), and so is one whose end is so recent that the store may not
+   * hold its last scrapes yet ([SETTLED]); one that ended before holds what was stored then and
+   * never changes, so it is read once (a failed read is still tried again, as every read is).
    */
-  val poll: Long
-    get() = if (end == null) Resource.POLL else ONCE
+  fun poll(now: Instant = Instant.now()): Long = if (end == null || end.isAfter(now.minus(SETTLED))) Resource.POLL else ONCE
 
   /** Where the window ends: [end], else [now]. */
   fun endAt(now: Instant = Instant.now()): Instant = end ?: now
 
   fun startAt(now: Instant = Instant.now()): Instant = endAt(now).minus(duration)
+
+  /**
+   * Whether [at] falls in the window as of [now]. A window up to now is drawn up to its newest
+   * point, a scrape or so before now, so its start is given one [step] more.
+   */
+  fun holds(at: Instant, now: Instant = Instant.now()): Boolean {
+    val start = if (end == null) startAt(now).minusSeconds(step()) else startAt(now)
+    return !at.isBefore(start) && !at.isAfter(endAt(now))
+  }
+
+  /** How far from an instant a point of a chart may stand and still be read as its value: one and a half [step]s. */
+  fun reach(): Duration = Duration.ofSeconds(step()).multipliedBy(3).dividedBy(2)
 
   /**
    * How many bars a chart of counts draws: each at least 5 minutes wide, so an increase over one
@@ -102,12 +114,18 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
     /** A poll long enough never to come while a page is open, short enough to add to a clock. */
     private const val ONCE = 365L * 24 * 60 * 60 * 1000
 
+    /** How long after an instant a store may still be taking in the scrapes up to it. */
+    private val SETTLED: Duration = Duration.ofMinutes(2)
+
     /** The shortest window: a zoom or a pick narrower than it widens to it, around its middle. */
     val SHORTEST: Duration = Duration.ofMinutes(5)
 
     private val SHORT = Duration.ofMinutes(30)
 
-    /** The window from [start] to [end], at least [SHORTEST] long, never past [now]. */
+    /**
+     * The window from [start] to [end], at least [SHORTEST] long, never past [now]: one that
+     * would pass it moves back to end there. A zoom asks for it, inside what a chart drew.
+     */
     fun between(start: Instant, end: Instant, now: Instant = Instant.now()): MetricWindow {
       var from = minOf(start, end)
       var to = maxOf(start, end)
@@ -125,13 +143,21 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
 
     /**
      * The window picked as a [day] and two clock times in [zone]: a [to] at or before [from] ends
-     * on the next day, so a night can be picked; then as [between].
+     * on the next day, so a night can be picked, and a night that would start after [now] is the
+     * one before. A window that runs past now keeps its start and ends now (at least [SHORTEST]
+     * long); one that starts after now has nothing to show yet: null. Else as [between].
      */
-    fun picked(day: LocalDate, from: LocalTime, to: LocalTime, zone: ZoneId, now: Instant = Instant.now()): MetricWindow {
-      val start = day.atTime(from).atZone(zone).toInstant()
-      var end = day.atTime(to).atZone(zone).toInstant()
-      if (!end.isAfter(start)) end = day.plusDays(1).atTime(to).atZone(zone).toInstant()
-      return between(start, end, now)
+    fun picked(day: LocalDate, from: LocalTime, to: LocalTime, zone: ZoneId, now: Instant = Instant.now()): MetricWindow? {
+      val overnight = !to.isAfter(from)
+      val first = if (overnight && day.atTime(from).atZone(zone).toInstant().isAfter(now)) day.minusDays(1) else day
+      val start = first.atTime(from).atZone(zone).toInstant()
+      val end = (if (overnight) first.plusDays(1) else first).atTime(to).atZone(zone).toInstant()
+      return when {
+        start.isAfter(now) -> null
+        !end.isAfter(now) -> between(start, end, now)
+        Duration.between(start, now) < SHORTEST -> MetricWindow(SHORTEST, now)
+        else -> MetricWindow(Duration.between(start, now), now)
+      }
     }
 
     /** A length in the largest unit it fills: "5 min", "1 h", "7 d". */

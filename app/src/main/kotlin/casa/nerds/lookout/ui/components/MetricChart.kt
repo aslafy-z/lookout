@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import casa.nerds.lookout.integrations.MetricWindow
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -89,12 +91,14 @@ data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean
  * Where a chart's axis ends and which of its levels it reaches: a level within [OFF_SCALE] times
  * the [peak] is drawn and the axis reaches it; one higher would press the line to the floor, so
  * the legend tells it as off scale and the axis keeps to the data. A [ceiling] (100 % of a
- * volume) is always reached, and so is a level under it.
+ * volume) is always reached, and so is a level under it. A peak of 0 (a series that idles at
+ * nothing) gives no room to scale by, so the lowest level stands in for it.
  */
 data class ChartScale(val top: Double, val drawn: List<ChartLevel>, val offScale: List<ChartLevel>)
 
 fun chartScale(peak: Double, levels: List<ChartLevel>, ceiling: Double? = null): ChartScale {
-  val (drawn, off) = levels.filter { it.value != null }.partition { level -> level.value!!.let { it <= peak * OFF_SCALE || (ceiling != null && it <= ceiling) } }
+  val base = if (peak > 0) peak else levels.mapNotNull { it.value }.filter { it > 0 }.minOrNull() ?: peak
+  val (drawn, off) = levels.filter { it.value != null }.partition { level -> level.value!!.let { it <= base * OFF_SCALE || (ceiling != null && it <= ceiling) } }
   val top = (drawn.mapNotNull { it.value } + listOfNotNull(peak, ceiling)).max()
   return ChartScale(top, drawn, off)
 }
@@ -117,8 +121,44 @@ val LocalChartZoom = compositionLocalOf<((Instant, Instant) -> Unit)?> { null }
  */
 val LocalChartCursor = compositionLocalOf<MutableState<Instant?>?> { null }
 
-/** The point nearest [at], within the points' own spacing. */
-fun List<Point>.nearest(at: Instant): Point? = minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }
+/** The point nearest [at], when one stands [within] that of it ([MetricWindow.reach]): in a gap of the series, none. */
+fun List<Point>.nearest(at: Instant, within: Duration): Point? =
+  minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }?.takeIf { abs(it.time.toEpochMilli() - at.toEpochMilli()) <= within.toMillis() }
+
+/**
+ * What one gesture on a chart has shown, so that it is taken back however the gesture ends: the
+ * cursor of a scrub, the band of a selection. A gesture that showed neither leaves both alone,
+ * as another chart may be showing them.
+ */
+internal class ChartTouch(private val onScrub: (Float?) -> Unit, private val onSelect: (Float?, Float?) -> Unit) {
+  private var scrubbed = false
+  private var selected = false
+
+  fun scrub(x: Float) {
+    scrubbed = true
+    onScrub(x)
+  }
+
+  fun select(from: Float, to: Float) {
+    selected = true
+    onSelect(from, to)
+  }
+
+  fun clear() {
+    if (scrubbed) onScrub(null)
+    if (selected) onSelect(null, null)
+    scrubbed = false
+    selected = false
+  }
+}
+
+/** Runs [block], then takes back what it showed, also when the gesture is cancelled (a recomposition, the chart leaving). */
+internal inline fun <T> ChartTouch.during(block: () -> T): T =
+  try {
+    block()
+  } finally {
+    clear()
+  }
 
 /** How a gesture on a chart started: sliding sideways from [scrubAt], or nothing of the chart's (a tap, a scroll). */
 private class GestureStart(val scrubAt: Float?)
@@ -142,34 +182,33 @@ private suspend fun AwaitPointerEventScope.awaitStart(down: PointerInputChange, 
  * follows the finger and gets null when it lifts. Holding still for a long press selects:
  * [select] follows the span from where it was pressed, and [zoom] gets it when the finger
  * lifts. A finger that moves up or down first is left to the page's scroll, and a tap does
- * nothing.
+ * nothing. A gesture cut short (the chart recomposed or left) takes back what it showed.
  */
 suspend fun PointerInputScope.chartGestures(scrub: (Float?) -> Unit, select: (Float?, Float?) -> Unit, zoom: (Float, Float) -> Unit) =
   awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    val slop = viewConfiguration.touchSlop
-    val hold = viewConfiguration.longPressTimeoutMillis
-    // Until the finger moves past the slop or holds for a long press, the gesture is nobody's.
-    val start = withTimeoutOrNull(hold) { awaitStart(down, slop) }
-    val held = start == null
-    when {
-      start == null -> select(down.position.x, down.position.x)
-      start.scrubAt == null -> return@awaitEachGesture
-      else -> scrub(start.scrubAt)
-    }
-    var last = down.position.x
-    while (true) {
-      val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-      if (!change.pressed) break
-      change.consume()
-      last = change.position.x
-      if (held) select(down.position.x, last) else scrub(last)
-    }
-    if (held) {
-      select(null, null)
-      zoom(down.position.x, last)
-    } else {
-      scrub(null)
+    val touch = ChartTouch(scrub, select)
+    touch.during {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      val slop = viewConfiguration.touchSlop
+      val hold = viewConfiguration.longPressTimeoutMillis
+      // Until the finger moves past the slop or holds for a long press, the gesture is nobody's.
+      val start = withTimeoutOrNull(hold) { awaitStart(down, slop) }
+      val held = start == null
+      when {
+        start == null -> touch.select(down.position.x, down.position.x)
+        start.scrubAt == null -> return@awaitEachGesture
+        else -> touch.scrub(start.scrubAt)
+      }
+      var last = down.position.x
+      while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) break
+        change.consume()
+        last = change.position.x
+        if (held) touch.select(down.position.x, last) else touch.scrub(last)
+      }
+      touch.clear()
+      if (held) zoom(down.position.x, last)
     }
   }
 
@@ -190,7 +229,13 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
   val phrase = windowPhrase(window)
   // The instant a finger stands on, shared by the charts of a panel so they all read it.
   val cursor = LocalChartCursor.current ?: remember { mutableStateOf<Instant?>(null) }
-  if (all.isEmpty()) {
+  // The time the plot spans: the window's end, or its newest point while it follows the clock.
+  val to = window.end ?: drawn.flatMap { it.second }.maxOfOrNull { it.time }
+  val from = to?.minus(window.duration)
+  // A cursor outside the span (left from another window, or from before a refresh moved it) reads nothing.
+  val at = cursor.value?.takeIf { from != null && to != null && !it.isBefore(from) && !it.isAfter(to) }
+  val reach = window.reach()
+  if (all.isEmpty() || from == null || to == null) {
     Text(stringResource(R.string.metrics_no_data, phrase), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   } else {
     val max = all.max()
@@ -209,16 +254,15 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
       summary
         ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(used), percent(used * 100 / it), reference.label, window.label) }
         ?: stringResource(R.string.metrics_max, format(max), window.label)
-    // The time the plot spans: the window's end, or its newest point while it follows the clock.
-    val to = window.end ?: drawn.flatMap { it.second }.maxOf { it.time }
-    val from = to.minus(window.duration)
     val span = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
     val zoom = LocalChartZoom.current
     var selected by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var plotWidth by remember { mutableStateOf(1f) }
     val minDrag = with(LocalDensity.current) { MIN_DRAG.toPx() }
     fun timeAt(x: Float): Instant = from.plusMillis(((x - axis.gutter) / (plotWidth - axis.gutter).coerceAtLeast(1f)).coerceIn(0f, 1f).times(span).toLong())
-    val at = cursor.value?.takeIf { !it.isBefore(from) && !it.isAfter(to) }
+    // The gesture outlives a refresh, which moves the span and the axis: it reads them as they are now.
+    val currentTimeAt by rememberUpdatedState<(Float) -> Instant>(::timeAt)
+    val currentZoom by rememberUpdatedState(zoom)
     val reading =
       selected?.let { (a, b) ->
         if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
@@ -231,11 +275,11 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         .fillMaxWidth()
         .height(LINE_HEIGHT)
         .semantics { contentDescription = described }
-        .pointerInput(zoom, from, to, axis) {
+        .pointerInput(cursor, minDrag) {
           chartGestures(
-            scrub = { x -> cursor.value = x?.let(::timeAt) },
+            scrub = { x -> cursor.value = x?.let(currentTimeAt) },
             select = { a, b -> selected = a?.let { it to (b ?: it) } },
-            zoom = { a, b -> if (zoom != null && abs(b - a) >= minDrag) zoom(timeAt(minOf(a, b)), timeAt(maxOf(a, b))) },
+            zoom = { a, b -> currentZoom?.let { if (abs(b - a) >= minDrag) it(currentTimeAt(minOf(a, b)), currentTimeAt(maxOf(a, b))) } },
           )
         }
     ) {
@@ -263,12 +307,13 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
   }
   // Without a line drawn there is nothing for a legend to name.
   // A line with nothing to draw (a series the store does not have) is not named either.
-  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
+  val named = if (all.isEmpty() || to == null) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, points) ->
-        val shownAt = cursor.value?.let { points.nearest(it) } ?: points.lastOrNull()
-        LegendEntry(listOfNotNull(line.label, shownAt?.value?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
+        // At the cursor, the value there, or "–" where the line has no point near it.
+        val shown = if (at != null) points.nearest(at, reach)?.value?.let(format) ?: "–" else points.lastOrNull()?.value?.let(format)
+        LegendEntry(listOfNotNull(line.label, shown).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
       // A level off the scale of the lines is named without a sample: no line on the chart stands for it.
       val off = if (all.isEmpty()) emptyList() else chartScale(all.max(), levels, ceiling).offScale

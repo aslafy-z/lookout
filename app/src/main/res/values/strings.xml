@@ -1021,6 +1021,10 @@
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
     <string name="metrics_cores">%1$s cores</string>
+    <plurals name="metrics_cores_whole">
+        <item quantity="one">%1$d core</item>
+        <item quantity="other">%1$d cores</item>
+    </plurals>
     <plurals name="metrics_axis_cores">
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>
@@ -2271,6 +2275,7 @@
     <string name="range_to">To</string>
     <string name="range_show">Show</string>
     <string name="range_cancel">Cancel</string>
+    <string name="range_starts_later">This window starts after now: pick an earlier start.</string>
     <string name="metrics_described">%1$s over %2$s, from %3$s to %4$s, peak %5$s</string>
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>

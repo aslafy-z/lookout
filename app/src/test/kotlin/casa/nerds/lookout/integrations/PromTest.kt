@@ -100,16 +100,42 @@ class PromTest {
     val zone = java.time.ZoneId.of("Europe/Paris")
     val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
     val day = java.time.LocalDate.of(2026, 12, 7)
-    val night = MetricWindow.picked(day, java.time.LocalTime.of(23, 0), java.time.LocalTime.of(1, 30), zone, now)
+    val night = MetricWindow.picked(day, java.time.LocalTime.of(23, 0), java.time.LocalTime.of(1, 30), zone, now)!!
     assertEquals(java.time.Instant.parse("2026-12-08T00:30:00Z"), night.end)
     assertEquals(java.time.Duration.ofMinutes(150), night.duration)
-    val afternoon = MetricWindow.picked(day, java.time.LocalTime.of(14, 0), java.time.LocalTime.of(14, 30), zone, now)
+    val afternoon = MetricWindow.picked(day, java.time.LocalTime.of(14, 0), java.time.LocalTime.of(14, 30), zone, now)!!
     assertEquals(java.time.Instant.parse("2026-12-07T13:30:00Z"), afternoon.end)
     // The same time twice is a whole day, ending at that time the next day.
-    assertEquals(java.time.Duration.ofDays(1), MetricWindow.picked(day, java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 0), zone, now).duration)
-    // Never past now: a window picked today that ends later is moved back to end now.
-    val today = MetricWindow.picked(java.time.LocalDate.of(2026, 12, 10), java.time.LocalTime.of(12, 0), java.time.LocalTime.of(14, 0), zone, now)
-    assertEquals(now, today.end)
+    assertEquals(java.time.Duration.ofDays(1), MetricWindow.picked(day, java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 0), zone, now)!!.duration)
+  }
+
+  @Test
+  fun aPickedWindowThatEndsLaterTodayKeepsItsStartAndEndsNow() {
+    val zone = java.time.ZoneId.of("Europe/Paris")
+    // 13:00 in Paris.
+    val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+    val today = java.time.LocalDate.of(2026, 12, 10)
+    val running = MetricWindow.picked(today, java.time.LocalTime.of(12, 0), java.time.LocalTime.of(14, 0), zone, now)!!
+    assertEquals(now, running.end)
+    assertEquals(java.time.Duration.ofHours(1), running.duration)
+    // Cut to less than the shortest window, it stretches back from now.
+    val late = MetricWindow.picked(today, java.time.LocalTime.of(12, 58), java.time.LocalTime.of(14, 0), zone, now)!!
+    assertEquals(now, late.end)
+    assertEquals(MetricWindow.SHORTEST, late.duration)
+    // A window that starts later has nothing to show yet.
+    assertEquals(null, MetricWindow.picked(today, java.time.LocalTime.of(18, 0), java.time.LocalTime.of(19, 0), zone, now))
+    // A night that starts later today is last night.
+    val lastNight = MetricWindow.picked(today, java.time.LocalTime.of(22, 0), java.time.LocalTime.of(6, 0), zone, now)!!
+    assertEquals(java.time.Instant.parse("2026-12-10T05:00:00Z"), lastNight.end)
+    assertEquals(java.time.Duration.ofHours(8), lastNight.duration)
+  }
+
+  @Test
+  fun aWindowWithAnEndIsReadAgainUntilItIsWellPast() {
+    val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+    assertEquals(casa.nerds.lookout.data.Resource.POLL, MetricWindow.HOUR.poll(now))
+    assertEquals(casa.nerds.lookout.data.Resource.POLL, MetricWindow(java.time.Duration.ofMinutes(30), now.minusSeconds(60)).poll(now))
+    assertEquals(true, MetricWindow(java.time.Duration.ofMinutes(30), now.minusSeconds(600)).poll(now) > casa.nerds.lookout.data.Resource.POLL * 1000)
   }
 
   @Test
