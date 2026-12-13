@@ -82,8 +82,8 @@ class AdmissionTest {
     val onPod = Admission.matching(kyverno, pod())
     assertEquals(listOf("mutate.kyverno.svc-fail", "validate.kyverno.svc-fail"), names(onPod))
     assertEquals(listOf("CREATE", "UPDATE"), ops(onPod[0]))
-    // The validating webhook names pods and their ephemeral containers: not exec, attach, a forward nor an eviction.
-    assertEquals(listOf("CREATE", "UPDATE", "DELETE", "CONNECT", "ephemeralcontainers:CREATE", "ephemeralcontainers:UPDATE", "ephemeralcontainers:DELETE", "ephemeralcontainers:CONNECT"), ops(onPod[1]))
+    // The validating webhook names pods and their ephemeral containers, which take UPDATE only: CONNECT on a pod itself does not exist.
+    assertEquals(listOf("CREATE", "UPDATE", "DELETE", "ephemeralcontainers:UPDATE"), ops(onPod[1]))
     val onDeployment = Admission.matching(kyverno, deployment()).single()
     assertEquals("validate.kyverno.svc-fail", onDeployment.check.name)
     assertTrue("scale:UPDATE" in ops(onDeployment))
@@ -109,11 +109,11 @@ class AdmissionTest {
     assertEquals(listOf("CREATE", "UPDATE"), ops(m))
     // A namespace labelled to be ignored, and Gatekeeper's own.
     assertEquals(emptyList<String>(), names(Admission.matching(gatekeeper, crd.copy(namespaceLabels = mapOf("admission.gatekeeper.sh/ignore" to "yes")))))
-    // On a pod: its writes and the subresources its rule names, exec, attach, forward and eviction among them.
+    // On a pod: its writes and the subresources its rule names, each with the operation it takes.
     val onPod = Admission.matching(gatekeeper, pod()).single()
-    assertTrue(listOf("exec:CREATE", "attach:UPDATE", "portforward:CREATE", "eviction:CREATE", "ephemeralcontainers:UPDATE").all { it in ops(onPod) })
-    // Not CONNECT: the rule names CREATE and UPDATE only, so a shell goes through without it.
-    assertTrue("exec:CONNECT" !in ops(onPod))
+    assertEquals(listOf("CREATE", "UPDATE", "ephemeralcontainers:UPDATE", "eviction:CREATE", "binding:CREATE"), ops(onPod))
+    // A shell, a forward and a proxy are CONNECT, which the rule does not name, and a log is never admitted: none is listed.
+    assertTrue(ops(onPod).none { it.startsWith("exec:") || it.startsWith("attach:") || it.startsWith("portforward:") || it.startsWith("proxy:") || it.startsWith("log:") })
   }
 
   @Test
@@ -183,10 +183,10 @@ class AdmissionTest {
     assertEquals("ConfigMap", m.check.params)
     assertEquals(listOf("Warn", "Audit"), m.check.actions)
     assertEquals(setOf(AdmissionDoubt.CONDITION), m.doubts)
-    assertEquals(listOf("CREATE", "UPDATE", "scale:CREATE", "scale:UPDATE"), ops(m))
+    assertEquals(listOf("CREATE", "UPDATE", "scale:UPDATE"), ops(m))
     // coredns is excluded by name, on the Deployment, not on its scale.
     val coredns = Admission.matching(policies, deployment(namespace = "kube-system", name = "coredns")).single { it.check.name == "replica-limit" }
-    assertEquals(listOf("scale:CREATE", "scale:UPDATE"), ops(coredns))
+    assertEquals(listOf("scale:UPDATE"), ops(coredns))
   }
 
   @Test
@@ -247,5 +247,20 @@ class AdmissionTest {
     assertEquals(emptyList<String>(), names(Admission.matching(hook, deployment())))
     assertEquals(emptyList<String>(), names(Admission.matching(hook, sts.copy(group = "example.com"))))
     assertEquals(emptyList<String>(), names(Admission.matching(hook, sts.copy(namespaced = false, namespace = null))))
+  }
+
+  @Test
+  fun aRuleThatOverlapsOnlyOnAWriteThatCannotHappenCatchesNothing() {
+    // CREATE on exec: a shell is CONNECT.
+    assertEquals(emptyList<String>(), names(Admission.matching(webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods/exec"]}"""), pod())))
+    // CONNECT on every resource: no object itself takes it.
+    val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings", emptyMap(), mapOf("kubernetes.io/metadata.name" to "shop"))
+    assertEquals(emptyList<String>(), names(Admission.matching(webhook("""{"apiGroups": ["*"], "apiVersions": ["*"], "operations": ["CONNECT"], "resources": ["*"]}"""), cm)))
+    // A log is never admitted, whatever the rule names.
+    assertEquals(emptyList<String>(), names(Admission.matching(webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["*"], "resources": ["pods/log"]}"""), pod())))
+    // CONNECT on exec is a shell.
+    assertEquals(listOf("exec:CONNECT"), ops(Admission.matching(webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CONNECT"], "resources": ["pods/exec"]}"""), pod()).single()))
+    // A subresource Lookout does not know may take any operation the rule names.
+    assertEquals(listOf("custom:CREATE"), ops(Admission.matching(webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods/custom"]}"""), pod()).single()))
   }
 }

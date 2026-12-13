@@ -152,10 +152,37 @@ object Admission {
    */
   private val SUBRESOURCES =
     mapOf(
-      "pods" to listOf(AdmissionOp("CONNECT", "exec"), AdmissionOp("CONNECT", "attach"), AdmissionOp("CONNECT", "portforward"), AdmissionOp("UPDATE", "ephemeralcontainers"), AdmissionOp("CREATE", "eviction")),
-      "deployments" to listOf(AdmissionOp("UPDATE", "scale")),
-      "statefulsets" to listOf(AdmissionOp("UPDATE", "scale")),
-      "replicasets" to listOf(AdmissionOp("UPDATE", "scale")),
+      "pods" to listOf("exec", "attach", "portforward", "ephemeralcontainers", "eviction"),
+      "deployments" to listOf("scale"),
+      "statefulsets" to listOf("scale"),
+      "replicasets" to listOf("scale"),
+    )
+
+  /** The operations on the object itself: CONNECT exists only on a subresource. */
+  private val OBJECT_OPERATIONS = listOf("CREATE", "UPDATE", "DELETE")
+
+  /**
+   * The operation each subresource of Kubernetes goes through admission as: a stream (exec,
+   * attach, a forward, a proxy) is CONNECT, a POST of a new object (eviction, binding, token)
+   * CREATE, a PUT or PATCH UPDATE. `log` is read only and never goes through admission. A
+   * subresource not listed may take any operation.
+   */
+  private val SUBRESOURCE_OPERATIONS =
+    mapOf(
+      "exec" to listOf("CONNECT"),
+      "attach" to listOf("CONNECT"),
+      "portforward" to listOf("CONNECT"),
+      "proxy" to listOf("CONNECT"),
+      "eviction" to listOf("CREATE"),
+      "binding" to listOf("CREATE"),
+      "token" to listOf("CREATE"),
+      "scale" to listOf("UPDATE"),
+      "status" to listOf("UPDATE"),
+      "ephemeralcontainers" to listOf("UPDATE"),
+      "resize" to listOf("UPDATE"),
+      "finalize" to listOf("UPDATE"),
+      "approval" to listOf("UPDATE"),
+      "log" to emptyList(),
     )
 
   /** The webhooks of a MutatingWebhookConfiguration or ValidatingWebhookConfiguration. */
@@ -290,7 +317,11 @@ object Admission {
     return if ("*" in named) OPERATIONS else OPERATIONS.filter { it in named }
   }
 
-  /** The writes a page asks [check] about: on the object, then on the subresources a person reaches or its rules name. */
+  /**
+   * The writes a page asks [check] about: on the object, then on the subresources a person
+   * reaches or its rules name, each with the operations it can take, so a rule that overlaps only
+   * on a write that cannot happen (CREATE on `pods/exec`) catches nothing.
+   */
   private fun opsOf(check: AdmissionCheck, target: AdmissionTarget): List<AdmissionOp> {
     val named =
       check.scopes.flatMap { s -> s.rules.flatMap { r -> r.resources } }.mapNotNull { e ->
@@ -298,8 +329,8 @@ object Admission {
         val sub = e.substringAfter('/', "")
         sub.takeIf { (res == target.resource || res == "*") && it.isNotEmpty() && it != "*" }
       }
-    val subs = (SUBRESOURCES[target.resource].orEmpty().map { it.subresource } + named).distinct()
-    return OPERATIONS.map { AdmissionOp(it) } + subs.flatMap { s -> OPERATIONS.map { AdmissionOp(it, s) } }
+    val subs = (SUBRESOURCES[target.resource].orEmpty() + named).distinct()
+    return OBJECT_OPERATIONS.map { AdmissionOp(it) } + subs.flatMap { s -> (SUBRESOURCE_OPERATIONS[s] ?: OPERATIONS).map { AdmissionOp(it, s) } }
   }
 
   /**

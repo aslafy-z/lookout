@@ -121,7 +121,7 @@ class AdmissionPagesTest {
     // What stops writes first.
     assertEquals(listOf("mutate.kyverno.svc-fail", "validate.kyverno.svc-fail"), rows.map { it.match.check.name })
     assertEquals(listOf(AdmissionState.BLOCKS, AdmissionState.BLOCKS), rows.map { it.state })
-    assertEquals("Validating webhook · CREATE, UPDATE, DELETE, CONNECT · ephemeralcontainers: CREATE, UPDATE, DELETE, CONNECT", AdmissionPages.what(rows[1].match).en())
+    assertEquals("Validating webhook · CREATE, UPDATE, DELETE · ephemeralcontainers: UPDATE", AdmissionPages.what(rows[1].match).en())
     assertEquals("No ready endpoint: the writes it catches fail", AdmissionPages.how(rows[1].match.check, rows[1].state)?.en())
     val cm = read.view(AdmissionTarget("", "v1", "configmaps", true, "shop", "settings")).rows.single()
     assertEquals(AdmissionState.SKIPPED, cm.state)
