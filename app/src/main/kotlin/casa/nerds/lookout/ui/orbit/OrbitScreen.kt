@@ -32,6 +32,8 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.kube.NodeUsage
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -241,6 +243,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       Counts(m)
       Usage(m)
       LoadLine(m)
+      ShortLines(m)
       // What the kubelet says it runs short of, in its words: it is why the machine needs a look.
       if (m.pressures.isNotEmpty()) Text(m.pressures.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
       Text(
@@ -321,6 +324,17 @@ private fun LoadLine(m: FleetMachine) {
     softWrap = false,
     overflow = TextOverflow.Ellipsis,
   )
+}
+
+/**
+ * What the metrics store says the machine runs short of, a line each: tasks waiting on memory
+ * from [NodeUsage.PRESSURE_WARN], a filesystem from [USAGE_WARN] full. Nothing while both are
+ * fine; the machine's Metrics tab holds them over time.
+ */
+@Composable
+private fun ShortLines(m: FleetMachine) {
+  m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+  m.usage?.fullest?.takeIf { it >= USAGE_WARN * 100 }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */

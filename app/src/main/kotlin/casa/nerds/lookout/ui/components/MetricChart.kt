@@ -260,7 +260,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     }
   }
   // Without a line drawn there is nothing for a legend to name.
-  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null }
+  // A line with nothing to draw (a series the store does not have) is not named either.
+  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, points) ->
@@ -408,6 +409,8 @@ fun coresFormat(): (Double) -> String {
 }
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
+
+fun celsius(v: Double): String = "${v.roundToInt()} °C"
 
 fun bytesPerSecond(v: Double): String =
   when {

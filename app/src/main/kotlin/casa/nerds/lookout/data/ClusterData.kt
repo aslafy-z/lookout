@@ -1051,7 +1051,10 @@ class ClusterData(
           coroutineScope {
             val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
             val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
-            StoredUsage(store.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await()))
+            // What the Machines row warns of; a store without node-exporter answers nothing, and that is no failure.
+            val pressure = async { runCatching { prom.range(Prom.NodeExporter.MEMORY_PRESSURE_BY_NODE, window, points = 5) }.getOrDefault(emptyList()) }
+            val fullest = async { runCatching { prom.range(Prom.NodeExporter.FULLEST_BY_NODE, window, points = 5) }.getOrDefault(emptyList()) }
+            StoredUsage(store.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await(), pressure.await(), fullest.await()))
           }
         }
       },

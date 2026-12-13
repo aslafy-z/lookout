@@ -272,6 +272,53 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
     /** [series] of every machine, labelled `node` like cAdvisor's. */
     fun byNode(series: String) = "sum by (node) (label_replace($series * $JOIN, \"node\", \"\$1\", \"nodename\", \"(.*)\"))"
+
+    /** [series] of the machine of [node] alone, summed over its devices or modes. */
+    private fun of(series: String, node: String) = "sum($series * ${on(node)})"
+
+    /** CPU time spent waiting on disks, in cores. */
+    fun iowait(node: String) = of("rate(node_cpu_seconds_total{mode=\"iowait\"}[5m])", node)
+
+    /** The 1 minute load average. */
+    fun load(node: String) = of("node_load1", node)
+
+    /** Memory the kernel holds as page cache and buffers: given back when asked for. */
+    fun cache(node: String) = of("(node_memory_Cached_bytes + node_memory_Buffers_bytes)", node)
+
+    /** Percent of the time some task waited on memory, or on IO (pressure stall information). */
+    fun memoryPressure(node: String) = "100 * " + of("rate($MEMORY_PRESSURE[5m])", node)
+
+    fun ioPressure(node: String) = "100 * " + of("rate(node_pressure_io_waiting_seconds_total[5m])", node)
+
+    /** Bytes per second read from and written to the machine's disks, all devices. */
+    fun diskRead(node: String) = of("rate(node_disk_read_bytes_total[5m])", node)
+
+    fun diskWritten(node: String) = of("rate(node_disk_written_bytes_total[5m])", node)
+
+    /** Bytes per second through the machine's own interfaces, leaving out loopback and the ones pods and overlays add. */
+    fun networkReceive(node: String) = of("rate(node_network_receive_bytes_total{$OWN_DEVICES}[5m])", node)
+
+    fun networkTransmit(node: String) = of("rate(node_network_transmit_bytes_total{$OWN_DEVICES}[5m])", node)
+
+    /** The percent used of each filesystem that holds data, one series per mount point. */
+    fun filesystems(node: String) = "max by (mountpoint) ($FILL * ${on(node)})"
+
+    /** The hottest sensor the machine reports, in °C. */
+    fun temperature(node: String) = "max(node_hwmon_temp_celsius * ${on(node)})"
+
+    /** Pods kube-state-metrics places on [node]. */
+    fun pods(node: String) = "count(kube_pod_info{node=\"$node\"})"
+
+    /** Each machine's memory pressure, labelled `node`: what the Machines row warns of. */
+    val MEMORY_PRESSURE_BY_NODE = "100 * " + byNode("rate($MEMORY_PRESSURE[5m])")
+
+    /** Each machine's fullest filesystem, labelled `node`. */
+    val FULLEST_BY_NODE = "max by (node) (label_replace($FILL * $JOIN, \"node\", \"\$1\", \"nodename\", \"(.*)\"))"
+
+    private const val MEMORY_PRESSURE = "node_pressure_memory_waiting_seconds_total"
+    private const val OWN_DEVICES = "device!~\"lo|veth.*|cali.*|flannel.*|cni.*|cilium.*|lxc.*|docker.*|kube-ipvs.*|tunl.*|vxlan.*\""
+    private const val DATA_FS = "fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs|devtmpfs\""
+    private const val FILL = "(100 * (1 - node_filesystem_avail_bytes{$DATA_FS} / node_filesystem_size_bytes{$DATA_FS}))"
   }
 }
 

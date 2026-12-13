@@ -76,11 +76,71 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getString(R.string.metrics_cores, v.toLong().toString()) else cores(v) }
   val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, whole(it)), it, dashed = false, reference = true)) }.orEmpty()
   val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
+  val pods = has("pods")?.toDoubleOrNull()?.let { listOf(ChartLevel(stringResource(R.string.metrics_max_pods, it.toLong()), it, dashed = false, reference = true)) }.orEmpty()
+  val count = has("cpu")?.let(NodeUsageParse::cores)
+  val loadLevels = count?.let { listOf(ChartLevel(stringResource(R.string.metrics_load_cpus, it.toLong()), it, dashed = true, reference = true)) }.orEmpty()
+  val ne = Prom.NodeExporter
+  val used = stringResource(R.string.metrics_used)
   MetricsPanel(navigate) { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, cores, ChartUnit.CORES, cpu)
-    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES, memory)
+    // CPU and memory always; the rest only where node-exporter (or kube-state-metrics) answers for the machine.
+    NodeLines("node-$node|cpu", stringResource(R.string.metrics_cpu), listOf(Prom.nodeCpu(node) to used, ne.iowait(node) to stringResource(R.string.metrics_iowait)), window, cores, ChartUnit.CORES, cpu, always = true)
+    NodeLines("node-$node|load", stringResource(R.string.metrics_load), listOf(ne.load(node) to null), window, { "%.2f".format(java.util.Locale.ROOT, it) }, ChartUnit.LOAD, loadLevels)
+    NodeLines("node-$node|memory", stringResource(R.string.metrics_memory), listOf(Prom.nodeMemory(node) to used, ne.cache(node) to stringResource(R.string.metrics_cache)), window, ::bytes, ChartUnit.BYTES, memory, always = true)
+    NodeLines("node-$node|pressure", stringResource(R.string.metrics_pressure), listOf(ne.memoryPressure(node) to stringResource(R.string.metrics_pressure_memory), ne.ioPressure(node) to stringResource(R.string.metrics_pressure_io)), window, ::percent, ChartUnit.PERCENT)
+    NodeLines("node-$node|disk", stringResource(R.string.metrics_disk_io), listOf(ne.diskRead(node) to stringResource(R.string.metrics_read), ne.diskWritten(node) to stringResource(R.string.metrics_written)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    FilesystemCharts(node, window)
+    NodeLines("node-$node|network", stringResource(R.string.metrics_network), listOf(ne.networkReceive(node) to stringResource(R.string.metrics_receive), ne.networkTransmit(node) to stringResource(R.string.metrics_transmit)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    NodeLines("node-$node|pods", stringResource(R.string.metrics_pods), listOf(ne.pods(node) to null), window, { "%.0f".format(java.util.Locale.ROOT, it) }, ChartUnit.COUNT, pods)
+    NodeLines("node-$node|temperature", stringResource(R.string.metrics_temperature), listOf(ne.temperature(node) to null), window, ::celsius, ChartUnit.CELSIUS)
   }
 }
+
+/**
+ * One or two lines of a machine over [window] in one chart, [lines] each a query and its name in
+ * the legend (the second in the softer gray). The card's value is the first line's. A chart
+ * whose queries answer no series leaves, so a store without node-exporter shows only what it
+ * has, unless it is [always] there (CPU and memory, which cAdvisor answers).
+ */
+@Composable
+private fun NodeLines(key: String, title: String, lines: List<Pair<String, String?>>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), always: Boolean = false) {
+  val queries = lines.map { window.stretch(it.first) }
+  MetricRead(
+    "$key|${window.key}|${queries.first()}",
+    title,
+    fetch = { prom -> coroutineScope { queries.map { q -> async { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }.map { it.await() } } },
+    value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+    valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at)?.let { format(it.value) } },
+    empty = { all -> !always && all.all { it.isEmpty() } },
+  ) { all ->
+    LineChart(title, all.mapIndexed { i, points -> ChartLine(points, if (i == 0) LookoutTheme.colors.usage else LookoutTheme.colors.usageSoft, lines[i].second.takeIf { lines.size > 1 }) }, window, format, unit, levels)
+  }
+}
+
+/**
+ * How full each filesystem of the machine that holds data is over [window], as a percent, a card
+ * per mount point, fullest first, flagged from [USAGE_WARN]. None where node-exporter does not
+ * answer: the System tab tells the mounts of a Talos machine now.
+ */
+@Composable
+private fun FilesystemCharts(node: String, window: MetricWindow) {
+  val query = Prom.NodeExporter.filesystems(node)
+  val key = "fs|$node|${window.key}"
+  val read = rememberMetric(key) { prom -> prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).map { it.labels["mountpoint"].orEmpty() to it.points.filter { p -> !p.value.isNaN() } }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.last().value }.take(MAX_FILESYSTEMS) }
+  val covered = toldByPanel(key, read.notice)
+  val mounts = read.answer ?: return
+  if (covered) return
+  val at = LocalChartCursor.current?.value
+  mounts.forEach { (mount, points) ->
+    val title = stringResource(R.string.metrics_filesystem, mount)
+    val now = (at?.let { points.nearest(it) } ?: points.last()).value
+    ChartCard(title, percent(now), warn = points.last().value >= USAGE_WARN * 100) {
+      LineChart(title, listOf(ChartLine(points, if (points.last().value >= USAGE_WARN * 100) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+    }
+  }
+}
+
+/** The filesystems a machine's Metrics tab draws at most: the fullest ones. */
+private const val MAX_FILESYSTEMS = 4
 
 /**
  * The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. CPU
@@ -470,11 +530,11 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
  * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
-private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, valueAt: ((T, Instant) -> String?)? = null, chart: @Composable ColumnScope.(T) -> Unit) {
+private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, valueAt: ((T, Instant) -> String?)? = null, empty: (T) -> Boolean = { false }, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
   val covered = toldByPanel(key, read.notice)
-  // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
-  if (read.hidden || (covered && read.answer == null)) return
+  // Nothing to draw and the panel says why: the card leaves, as it does while the store is down, or when the store has no such series.
+  if (read.hidden || (covered && read.answer == null) || read.answer?.let(empty) == true) return
   // While a finger stands on a chart of the panel, the value is the one at that instant.
   val at = LocalChartCursor.current?.value
   ChartCard(title, read.answer?.let { answer -> at?.let { valueAt?.invoke(answer, it) } ?: value(answer) }) {

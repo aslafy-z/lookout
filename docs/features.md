@@ -842,6 +842,16 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   limit) is drawn only within twice the peak; above, the axis keeps to the
   data so small values do not lie flat on the floor, and the legend says
   "off scale".
+  For machines, besides CPU (with the time waiting on disks as a softer
+  line) and memory (with the page cache): the 1 minute load against the
+  CPU count, pressure stall (percent of time tasks waited on memory and on
+  IO), disk throughput read and written, how full each filesystem that
+  holds data is (the 4 fullest, flagged from 85 %), network throughput of
+  the machine's own interfaces, pods placed on it against its max pods
+  (kube-state-metrics) and the hottest temperature sensor. All of them
+  come from node-exporter, joined to the Node by its host name; a chart
+  whose series the store does not have leaves, so a store with cAdvisor
+  alone shows CPU and memory as before.
   For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
@@ -1028,7 +1038,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
-  twice the count, each with its shape. A machine flagged for its load
+  twice the count, each with its shape. Where the store has node-exporter,
+  a line says when tasks wait on memory 10 % of the time or more, and when
+  a filesystem is 85 % full or more (two more queries in the usage read,
+  for every machine at once); the machine's Metrics tab has both over time.
+  A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
   version, every 5 minutes while the tab shows and on a pull. Fleet health,
   one line per finding. Under the summary, for the fleet: Talos versions
@@ -1063,8 +1077,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   thing to know of it when there is one, the worst first (NotReady and for
   how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
   services, a KubeSpan link down, a finding of the fleet's health, a load
-  above its CPUs, pods failing, degraded or pending, CPU or memory from
-  85 %); a machine as expected is its name alone, and its page has the
+  above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
+  pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
   rest. The rows are grouped, and the tab picks by what: by pool when a
   label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by

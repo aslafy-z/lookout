@@ -18,6 +18,15 @@ import org.junit.Test
 class NodeUsageTest {
 
   @Test
+  fun theStoreAddsPressureAndTheFullestFilesystemToTheMachinesItRead() {
+    fun series(node: String, v: Double) = casa.nerds.lookout.integrations.Series(mapOf("node" to node), listOf(casa.nerds.lookout.integrations.Point(java.time.Instant.EPOCH, v)))
+    val usage = NodeUsageParse.fromSeries(listOf(series("a", 1.0)), listOf(series("a", 2.0)), listOf(series("a", 12.0), series("b", 3.0)), listOf(series("a", 91.0)))
+    assertEquals(NodeUsage(1.0, 2.0, 12.0, 91.0), usage["a"])
+    // A machine the store has no CPU or memory of is not one of its machines.
+    assertEquals(setOf("a"), usage.keys)
+  }
+
+  @Test
   fun `cpu quantities in every suffix`() {
     assertEquals(2.0, NodeUsageParse.cores("2")!!, 1e-9)
     assertEquals(0.25, NodeUsageParse.cores("250m")!!, 1e-9)

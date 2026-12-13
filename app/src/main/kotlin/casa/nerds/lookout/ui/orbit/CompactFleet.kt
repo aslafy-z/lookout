@@ -60,6 +60,8 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.kube.NodeUsage
+import kotlin.math.roundToInt
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -301,6 +303,8 @@ private fun why(m: FleetMachine): Why? {
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
     finding != null -> Why(finding.line(Instant.now()).text())
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
+    (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
+    (m.usage?.fullest ?: 0.0) >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
     m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing))
     m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded))
     m.pending > 0 -> Why(stringResource(R.string.fleet_pending, m.pending), look = false)
