@@ -37,6 +37,14 @@ import casa.nerds.lookout.ui.theme.Mono
 object AlertDesign {
   @Volatile var option: String = "0"
 
+  /** The demo's alerts on an ordinary day: its warnings only (the `design_alerts_day` extra, "warnings"). */
+  @Volatile var warningsOnly: Boolean = false
+
+  fun demoAlerts(path: String, answer: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement {
+    if (!warningsOnly || path != "/api/v2/alerts" || answer !is kotlinx.serialization.json.JsonArray) return answer
+    return kotlinx.serialization.json.JsonArray(answer.filter { a -> (a as? kotlinx.serialization.json.JsonObject)?.get("labels")?.let { it as? kotlinx.serialization.json.JsonObject }?.get("severity")?.toString()?.trim('"') == "warning" })
+  }
+
   val main: Boolean
     get() = option == "0"
 
@@ -86,7 +94,10 @@ fun GlyphPill(text: String, health: Health?) {
 @Composable
 fun AlertsChip(alerts: List<AmAlert>, onClick: () -> Unit) {
   val counted = alerts.filter { it.counted }
-  val health = summaryHealth(counted)
+  val paging = counted.count { pages(it.severity) }
+  // Option 3: the strip above tells the paging alerts; the chip only leads to the list.
+  if (AlertDesign.onTheThing && paging > 0 && paging == counted.size) return
+  val health = summaryHealth(counted).takeUnless { AlertDesign.onTheThing && paging > 0 }
   Surface(onClick = onClick, shape = Corners.inset, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = MaterialTheme.colorScheme.surface, modifier = Modifier.heightIn(min = 40.dp)) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       if (health != null) HealthGlyph(health, size = 10.dp)

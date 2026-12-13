@@ -286,7 +286,7 @@ class DemoApi(
   /** What a service answered at the capture; anything else it was never asked for is not there. */
   private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
     val at = "/" + path.joinToString("/")
-    return data.service(service, at)?.let { ok(if (calm()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
+    return data.service(service, at)?.let { ok(if (calm()) DemoQuiet.service(at, it) else casa.nerds.lookout.ui.integrations.AlertDesign.demoAlerts(at, it), shift) } ?: notFound()
   }
 
   private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
