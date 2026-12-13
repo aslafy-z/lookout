@@ -127,7 +127,7 @@ The grammar, in the order a screen is checked against it:
    blocked, the warn container for a caution (calmer in dark, where the
    palette's reads as olive brown: 14 % of the warn glyph over the raised
    gray), the OK container for a result, the raised container gray for a
-   fact; its title, reason and icon take the container's own color. A
+   fact; its title, reason, parts and icon take the container's own color. A
    failure is the loudest thing on its page on purpose: the person has to
    read it before the content. A notice inside a part of a page (inline)
    takes no fill, so a failure never draws a box in a card. A condition of

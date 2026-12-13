@@ -95,11 +95,11 @@ class ContrastTest {
       check(theme, "usageSoft on $surface", c.usageSoft, bg, GLYPH)
     }
     check(theme, "the two lines of a chart apart", c.usage, c.usageSoft, APART)
-    // A notice: its title, reason and icon and the accent of its fixes on the container of each tone;
+    // A notice: its title, reason, parts and icon and the accent of its fixes on the container of each tone;
     // inline, its icon on the page and on a card; the technical details on their inset block.
     val notices = mapOf("neutral" to c.noticeNeutral, "positive" to c.noticePositive, "caution" to c.noticeCaution, "critical" to c.noticeCritical)
     for ((tone, n) in notices) {
-      for ((text, fg) in mapOf("its title" to n.content, "its reason" to n.secondary, "primary" to s.primary)) {
+      for ((text, fg) in mapOf("its title and a part's title" to n.content, "its reason and a part's words" to n.secondary, "primary" to s.primary)) {
         check(theme, "$text on the $tone notice", fg, n.container, TEXT)
       }
       check(theme, "$tone notice icon on its container", n.content, n.container, GLYPH)

@@ -252,7 +252,7 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
         Column(
           Modifier.heightIn(max = most).then(if (frame == Frame.STRIP) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = inset + WORDS, end = if (boxed) 4.dp else 0.dp, bottom = if (boxed) 4.dp else 0.dp),
         ) {
-          if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Parts(n, if (boxed) ink.icon else null) }
+          if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Parts(n, ink, boxed) }
           Footer(n, places, run, ink)
         }
       }
@@ -356,16 +356,16 @@ private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink:
   }
 }
 
-/** The parts of a partial result, each with its own icon and words: the icon in [tint] on a filled card, in the part's own tone elsewhere. */
+/** The parts of a partial result, each with its own icon and words in the notice's [ink]: on a filled card ([boxed]) the icon takes the container's color, elsewhere the part's own tone. */
 @Composable
-private fun Parts(n: Notice, tint: Color?) {
+private fun Parts(n: Notice, ink: Ink, boxed: Boolean) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     n.parts.forEach { p ->
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(p.glyph.icon()), contentDescription = null, tint = tint ?: noticeColors(p.tone).glyph, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+        Icon(painterResource(p.glyph.icon()), contentDescription = null, tint = if (boxed) ink.icon else noticeColors(p.tone).glyph, modifier = Modifier.padding(top = 2.dp).size(16.dp))
         Column {
-          Text(p.title.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-          p.body?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          Text(p.title.text(), style = MaterialTheme.typography.bodyMedium, color = ink.title)
+          p.body?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = ink.body) }
         }
       }
     }
