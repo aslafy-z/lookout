@@ -37,6 +37,12 @@ import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.kube.view
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.Budgets
@@ -251,6 +257,8 @@ data class ObjectDetail(
   val policies: PodPolicies? = null,
   /** Why a Service cannot be forwarded whatever its pods do (no selector, no TCP port); null when it can or for any other kind. */
   val forwardBlock: Txt? = null,
+  /** The admission webhooks and policies the object's writes go through; null when none applies or they could not be read. */
+  val admission: AdmissionView? = null,
   /** The kind a CustomResourceDefinition defines, whose objects its Instances tab lists; null on any other page. */
   val customKind: CustomKind? = null,
   /** The versions of a CustomResourceDefinition with their schemas, for its Schema tab; null on any other page. */
@@ -424,7 +432,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
 
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
-  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int)
+  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null)
 
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
@@ -541,6 +549,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
+          // So do the admission checks of the cluster, shared by every object's page.
+          val admission = async { runCatching { data.admission.current(priority) }.getOrNull() }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
           val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } } }
@@ -548,7 +558,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission.await(), at.type, data.catalog.last.value.value)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -582,6 +592,28 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       readWrites = maxOf(readWrites, seen)
     }
+
+  /**
+   * [detail] with what admission says of it: the checks its writes go through, from [read]; or,
+   * for an admission object ([obj]), its own page, with how the Services of its webhooks answer
+   * and the kinds of [catalog] it catches.
+   */
+  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?): ObjectDetail {
+    if (obj != null) {
+      val own = AdmissionPages.of(key.kind, obj, read, catalog?.kinds) ?: return detail
+      return detail.copy(
+        page = own.copy(entries = ObjectLists.entries(own.entries), lists = own.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }),
+        headline = own.headline ?: detail.headline,
+        problem = own.problem,
+        health = PageHealth.of(own.health, own.problem, false),
+        links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
+      )
+    }
+    read ?: return detail
+    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, detail.labels)
+    val view = read.view(target)
+    return if (view.rows.isEmpty()) detail else detail.copy(admission = view)
+  }
 
   /**
    * A page opened again opens on what [data] held of it ([ClusterData.pages]), dated by the read
@@ -1074,7 +1106,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
     )
-    Read(detail, podLabels, servicesAt)
+    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) })
   }
 
   /**

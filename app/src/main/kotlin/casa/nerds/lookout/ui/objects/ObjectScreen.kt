@@ -370,6 +370,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             instances?.refresh?.invoke()
           },
           overview = list,
+          admission = admissionTab(d.admission, navigate),
           banners = {
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->

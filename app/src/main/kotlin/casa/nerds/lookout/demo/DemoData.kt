@@ -45,7 +45,7 @@ class DemoData(private val root: JsonObject) {
   private val kubelets: JsonObject = root.obj("kubelets")
 
   /** The objects of `group/version/plural`, or null when the cluster did not serve that list. */
-  fun list(key: String): List<JsonObject>? = (lists[key] as? JsonArray)?.mapNotNull { it as? JsonObject }
+  fun list(key: String): List<JsonObject>? = DemoAdmission.list(key, (lists[key] as? JsonArray)?.mapNotNull { it as? JsonObject })
 
   /** The keys of every list held, `v1/pods` and `apps/v1/deployments` alike. */
   val listKeys: Set<String>

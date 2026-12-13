@@ -36,15 +36,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** One tab of a page: its words, and whether it takes a tap (an empty count does not). */
-data class PageTabItem(val label: String, val enabled: Boolean = true)
+/**
+ * One tab of a page: its words, and whether it takes a tap (an empty count does not). [alert]
+ * follows the words in the failing color ("Admission 3 · 1 down"), selected or not.
+ */
+data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: String? = null) {
+  val text: String
+    get() = label + alert.orEmpty()
+}
 
 /**
  * The row of tabs of a page (docs/ui.md "Tabs"): the tabs fit it when they can ([TabFit.fit]),
@@ -62,11 +71,11 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
   val labels =
     remember(tabs, style, density, rtl) {
       tabs.map { tab ->
-        val layout = measurer.measure(tab.label, style, maxLines = 1, softWrap = false)
+        val layout = measurer.measure(tab.text, style, maxLines = 1, softWrap = false)
         val width = layout.size.width / density.density
         // Each word's extent from the label's start, the side the row starts from.
         val words =
-          WORD.findAll(tab.label).map { m ->
+          WORD.findAll(tab.text).map { m ->
             val a = layout.getHorizontalPosition(m.range.first, true) / density.density
             val b = layout.getHorizontalPosition(m.range.last + 1, true) / density.density
             if (rtl) (width - maxOf(a, b))..(width - minOf(a, b)) else minOf(a, b)..maxOf(a, b)
@@ -103,7 +112,9 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
               selectedContentColor = MaterialTheme.colorScheme.primary,
               unselectedContentColor = if (tab.enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textDisabled,
             ) {
-              Text(tab.label, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
+              val error = MaterialTheme.colorScheme.error
+              val text = remember(tab, error) { buildAnnotatedString { append(tab.label); tab.alert?.let { withStyle(SpanStyle(color = error)) { append(it) } } } }
+              Text(text, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
             }
           }
         }
