@@ -435,6 +435,12 @@ package `casa.nerds.lookout`).
   Now's own functions, `WidgetPlan.kt` the schedule and its back-off. A
   process started for a widget or its job runs no discovery: that waits
   for a screen of the app (`LookoutApplication.screenShown`).
+- `kube/CustomKinds.kt`: the kind a CustomResourceDefinition defines (the
+  version listed, why it is not served, its conversion webhook), the health
+  of one object from its status, and the paged read of a kind's objects,
+  kept as rows only. `ClusterData.instances` and `instanceCount` read them
+  as keyed reads, polled only while the Instances tab of the definition or
+  the page of the kind (`KindKey`, `ui/objects/Instances.kt`) shows them.
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `page/`: `PageModel`, what the page of one object shows, whatever it was

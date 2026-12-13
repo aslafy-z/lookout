@@ -720,6 +720,37 @@
     <string name="object_events">Events %1$d</string>
     <string name="object_yaml">YAML</string>
     <string name="object_metrics">Metrics</string>
+    <!-- The tab of a CustomResourceDefinition's page that lists the objects of its kind: "Instances 12". -->
+    <string name="object_instances">Instances %1$d</string>
+    <string name="object_instances_unknown">Instances</string>
+    <string name="instances_no_version">The cluster serves %1$s at no version: no object of it can be listed.</string>
+    <!-- The kind, then the cluster's words for why its definition is not served: "Widget is not served yet: the initial names have not been accepted". -->
+    <string name="instances_not_established">%1$s is not served yet: %2$s</string>
+    <string name="instances_deleting">Being deleted</string>
+    <string name="instances_not_ready">Not ready</string>
+    <string name="instances_ready_unknown">Readiness not known yet</string>
+    <!-- Over the list of a kind's objects, when they are all in one namespace: "All in shop". -->
+    <string name="instances_all_in">All in %1$s</string>
+    <plurals name="instances_namespaces">
+        <item quantity="one">In %1$d namespace</item>
+        <item quantity="other">In %1$d namespaces</item>
+    </plurals>
+    <plurals name="instances_failing">
+        <item quantity="one">%1$d failing</item>
+        <item quantity="other">%1$d failing</item>
+    </plurals>
+    <plurals name="instances_pending">
+        <item quantity="one">%1$d under way</item>
+        <item quantity="other">%1$d under way</item>
+    </plurals>
+    <string name="instances_capped">The first %1$d of %2$d are listed.</string>
+    <string name="instances_none">No %1$s exists.</string>
+    <string name="instances_reading">Reading the objects of %1$s from the cluster…</string>
+    <!-- The kind, then the webhook's Service or URL: said over a list that failed. -->
+    <string name="instances_webhook">Every list of %1$s goes through its conversion webhook, %2$s.</string>
+    <string name="instances_unknown_kind">The cluster serves no kind %1$s.</string>
+    <!-- Under the kind on the page of all its objects: its API group and how many there are, "cert-manager.io · 12". -->
+    <string name="instances_subtitle">%1$s · %2$d</string>
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>

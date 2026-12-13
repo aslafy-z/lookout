@@ -101,8 +101,8 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
 
 /**
  * The page of one object under its header, from its [model]: the banners, the headline and the
- * problem under it, the [links] row, then the tabs, Overview, Metrics when [metrics] is given,
- * Events when the model has them, and YAML. The Overview holds [top], what only one kind has (a
+ * problem under it, the [links] row, then the tabs, Overview, the objects of [objects] when
+ * given, Metrics when [metrics] is given, Events when the model has them, and YAML. The Overview holds [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
@@ -122,6 +122,7 @@ fun PageBody(
   links: @Composable () -> Unit = {},
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
+  objects: ObjectsTab? = null,
   browse: (String) -> Unit = {},
   bottom: @Composable () -> Unit = {},
 ) {
@@ -147,7 +148,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, browse, onPull)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, browse, onPull)
         }
         bottom()
       }
@@ -174,9 +175,19 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
+private fun ColumnScope.PageTabs(
+  model: PageModel,
+  tab: String,
+  onTab: (String) -> Unit,
+  overview: LazyListState,
+  top: LazyListScope.() -> Unit,
+  metrics: (@Composable () -> Unit)?,
+  objects: ObjectsTab?,
+  browse: (String) -> Unit,
+  onPull: (() -> Unit)?,
+) {
   val events = model.events
-  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
+  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.INSTANCES.takeIf { objects != null }, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val items =
@@ -184,6 +195,7 @@ private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) 
       when (k) {
         PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
         PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+        PageTab.INSTANCES -> PageTabItem(objects?.label.orEmpty(), objects?.enabled ?: true)
         PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
         else -> PageTabItem(stringResource(R.string.object_yaml))
       }
@@ -191,8 +203,12 @@ private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) 
   // Metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
   LaunchedEffect(tab) { if (tab == PageTab.METRICS) metricsSeen = true }
+  // The objects are listed once their tab is shown: the pager draws the tab next to the one shown too.
+  var objectsSeen by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(tab) { if (tab == PageTab.INSTANCES) objectsSeen = true }
   TabPager(keys, items, tab, onTab) { key ->
     when (key) {
+      PageTab.INSTANCES -> if (objectsSeen) objects?.content?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
@@ -365,11 +381,19 @@ private fun Clipped(v: KeyValue) {
 }
 
 /** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */
+/**
+ * A tab after the Overview that lists objects of the page's own (the objects of the kind a
+ * CustomResourceDefinition defines): its [label] with its count, whether it takes a tap, what a
+ * pull on the page reads again ([refresh]), and its [content], drawn once the tab was shown.
+ */
+class ObjectsTab(val label: String, val enabled: Boolean, val refresh: () -> Unit, val content: @Composable () -> Unit)
+
 object PageTab {
   const val OVERVIEW = "overview"
   const val METRICS = "metrics"
   const val EVENTS = "events"
   const val YAML = "yaml"
+  const val INSTANCES = "instances"
 
   /**
    * Whether a tab that counts its rows ("Events 0") takes a tap: not once they are read and

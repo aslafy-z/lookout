@@ -32,6 +32,7 @@ fun paneOf(key: NavKey): Pane =
     is TalosResourcesKey,
     TalosFleetTypesKey,
     is TalosFleetKey,
+    is KindKey,
     is TalosFilesKey -> Pane.LIST
     is LogsKey,
     is ShellKey,

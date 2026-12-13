@@ -1,0 +1,225 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.en
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CustomKindsTest {
+
+  private fun json(text: String) = KubeClient.json.decodeFromString(JsonObject.serializer(), text)
+
+  private fun crd(versions: String, scope: String = "Namespaced", status: String = "", conversion: String = "") =
+    json(
+      """{"kind":"CustomResourceDefinition","metadata":{"name":"widgets.example.com"},
+      "spec":{"group":"example.com","scope":"$scope","names":{"kind":"Widget","plural":"widgets"},"versions":[$versions]$conversion}$status}"""
+    )
+
+  @Test
+  fun theStoredVersionIsListedWhenItIsServed() {
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":true,"storage":false},{"name":"v2","served":true,"storage":true}"""))!!
+    assertEquals(ResourceType("Widget", "example.com", "v2", "widgets", true), kind.type)
+    assertNull(kind.unserved)
+  }
+
+  @Test
+  fun aStoredVersionNoLongerServedLeavesTheFirstServedOne() {
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":false,"storage":true},{"name":"v2","served":true,"storage":false}"""))!!
+    assertEquals("v2", kind.type?.version)
+  }
+
+  @Test
+  fun aKindServedAtNoVersionSaysSo() {
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":false,"storage":true}"""))!!
+    assertNull(kind.type)
+    assertEquals("The cluster serves Widget at no version: no object of it can be listed.", kind.unserved?.en())
+  }
+
+  @Test
+  fun aKindNotEstablishedSaysWhyInTheClustersWords() {
+    val status = ""","status":{"conditions":[{"type":"NamesAccepted","status":"True"},{"type":"Established","status":"False","reason":"Installing","message":"the initial names have not been accepted"}]}"""
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", status = status))!!
+    assertEquals("Widget is not served yet: the initial names have not been accepted", kind.unserved?.en())
+  }
+
+  @Test
+  fun namesRefusedMakeTheKindUnserved() {
+    val status = ""","status":{"conditions":[{"type":"NamesAccepted","status":"False","reason":"ShortNamesConflict","message":"\"wd\" is already in use"},{"type":"Established","status":"True"}]}"""
+    assertEquals("Widget is not served yet: \"wd\" is already in use", CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", status = status))!!.unserved?.en())
+  }
+
+  @Test
+  fun aConversionWebhookIsNamedByItsService() {
+    val conversion = ""","conversion":{"strategy":"Webhook","webhook":{"clientConfig":{"service":{"namespace":"widgets","name":"webhook"}}}}"""
+    assertEquals("widgets/webhook", CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", conversion = conversion))!!.webhook)
+    val url = ""","conversion":{"strategy":"Webhook","webhook":{"clientConfig":{"url":"https://hooks.example.com/convert"}}}"""
+    assertEquals("https://hooks.example.com/convert", CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", conversion = url))!!.webhook)
+    assertNull(CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", conversion = ""","conversion":{"strategy":"None"}"""))!!.webhook)
+  }
+
+  @Test
+  fun aClusterScopedKindIsListedWithoutNamespaces() {
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true}""", scope = "Cluster"))!!
+    assertFalse(kind.namespaced)
+    assertFalse(kind.type!!.namespaced)
+  }
+
+  @Test
+  fun notACrdIsNoKind() {
+    assertNull(CustomKinds.of(json("""{"kind":"ConfigMap","metadata":{"name":"x"}}""")))
+  }
+
+  @Test
+  fun theCatalogsPreferredVersionWinsOverTheStoredOne() {
+    val kind = CustomKinds.of(crd("""{"name":"v1","served":true,"storage":true},{"name":"v2","served":true,"storage":false}"""))!!
+    val catalog = ApiCatalog(listOf(ApiKind(ResourceType("Widget", "example.com", "v2", "widgets", true), "widget", emptyList(), listOf("v2", "v1"))))
+    assertEquals("v2", kind.listed(catalog)?.version)
+    assertEquals("v1", kind.listed(null)?.version)
+    assertEquals("v1", kind.listed(ApiCatalog(emptyList()))?.version)
+  }
+
+  private fun item(name: String, namespace: String? = "shop", status: String = "", deleting: Boolean = false) =
+    json(
+      """{"metadata":{"name":"$name"${namespace?.let { ""","namespace":"$it"""" } ?: ""}${if (deleting) ""","deletionTimestamp":"2026-12-13T10:00:00Z"""" else ""}}${if (status.isEmpty()) "" else ""","status":$status"""}}"""
+    )
+
+  @Test
+  fun readyTrueIsHealthyAndSaysNothing() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"True","reason":"Ready"}]}"""))
+    assertEquals(InstanceHealth.OK, i.health)
+    assertNull(i.state)
+  }
+
+  @Test
+  fun readyFalseFailsWithTheClustersMessage() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"False","reason":"DoesNotExist","message":"Issuer letsencrypt not found"}]}"""))
+    assertEquals(InstanceHealth.FAIL, i.health)
+    assertEquals("Issuer letsencrypt not found", i.state?.en())
+    assertEquals("Not ready", CustomKinds.instance(item("b", status = """{"conditions":[{"type":"Ready","status":"False"}]}""")).state?.en())
+    assertEquals("Pending", CustomKinds.instance(item("c", status = """{"conditions":[{"type":"Ready","status":"False","reason":"Pending"}]}""")).state?.en())
+  }
+
+  @Test
+  fun readyUnknownIsUnderWay() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"Unknown","reason":"Progressing","message":"Reconciliation in progress"}]}"""))
+    assertEquals(InstanceHealth.PENDING, i.health)
+    assertEquals("Reconciliation in progress", i.state?.en())
+  }
+
+  @Test
+  fun aTroubleConditionFailsAnObjectWithoutReady() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Available","status":"True"},{"type":"Degraded","status":"True","message":"2 replicas down"}]}"""))
+    assertEquals(InstanceHealth.FAIL, i.health)
+    assertEquals("2 replicas down", i.state?.en())
+    // Conditions that tell nothing of health leave it unknown.
+    assertNull(CustomKinds.instance(item("b", status = """{"conditions":[{"type":"Synced","status":"True"}]}""")).health)
+  }
+
+  @Test
+  fun aPhaseTellsHealthWhenNoConditionDoes() {
+    assertEquals(InstanceHealth.OK, CustomKinds.instance(item("a", status = """{"phase":"Completed"}""")).health)
+    assertNull(CustomKinds.instance(item("a", status = """{"phase":"Completed"}""")).state)
+    CustomKinds.instance(item("b", status = """{"phase":"Failed"}""")).let {
+      assertEquals(InstanceHealth.FAIL, it.health)
+      assertEquals("Failed", it.state?.en())
+    }
+    assertEquals(InstanceHealth.PENDING, CustomKinds.instance(item("c", status = """{"phase":"InProgress"}""")).health)
+    // A phase Lookout cannot read is shown as written, with no health.
+    CustomKinds.instance(item("d", status = """{"phase":"Sleeping"}""")).let {
+      assertNull(it.health)
+      assertEquals("Sleeping", it.state?.en())
+    }
+  }
+
+  @Test
+  fun anObjectBeingDeletedIsUnderWay() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"True"}]}""", deleting = true))
+    assertEquals(InstanceHealth.PENDING, i.health)
+    assertEquals("Being deleted", i.state?.en())
+  }
+
+  @Test
+  fun theWorstComeFirstThenByNamespaceAndName() {
+    val ok = Instance("b", "z", InstanceHealth.OK, null)
+    val unknown = Instance("a", "y", null, null)
+    val failing = Instance("c", "x", InstanceHealth.FAIL, null)
+    val pending = Instance("a", "w", InstanceHealth.PENDING, null)
+    val ok2 = Instance("a", "v", InstanceHealth.OK, null)
+    assertEquals(listOf(failing, pending, ok2, unknown, ok), CustomKinds.sorted(listOf(ok, unknown, failing, pending, ok2)))
+  }
+
+  @Test
+  fun theNamespaceIsSaidOnceWhenAllShareIt() {
+    val one = InstanceList(listOf(Instance("shop", "a", InstanceHealth.OK, null), Instance("shop", "b", InstanceHealth.FAIL, null)), total = 2)
+    assertEquals("shop", one.sharedNamespace)
+    assertEquals("All in shop · 1 failing", CustomKinds.summary(one)?.en())
+    val many = InstanceList(listOf(Instance("shop", "a", InstanceHealth.PENDING, null), Instance("media", "b", null, null)), total = 2)
+    assertNull(many.sharedNamespace)
+    assertEquals("In 2 namespaces · 1 under way", CustomKinds.summary(many)?.en())
+    val cluster = InstanceList(listOf(Instance(null, "a", InstanceHealth.OK, null)), total = 1)
+    assertNull(cluster.sharedNamespace)
+    assertNull(CustomKinds.summary(cluster))
+    assertNull(CustomKinds.summary(InstanceList(emptyList(), total = 0)))
+  }
+
+  @Test
+  fun aListPastItsCapSaysHowManyItLeftOut() {
+    val capped = InstanceList(listOf(Instance(null, "a", null, null)), total = 3000, more = true)
+    assertEquals("The first 1 of 3000 are listed.", CustomKinds.capped(capped)?.en())
+    assertNull(CustomKinds.capped(InstanceList(listOf(Instance(null, "a", null, null)), total = 1)))
+  }
+
+  private fun page(names: List<String>, next: String? = null, remaining: Int? = null) =
+    json(
+      """{"metadata":{${listOfNotNull(next?.let { """"continue":"$it"""" }, remaining?.let { """"remainingItemCount":$it""" }).joinToString(",")}},
+      "items":[${names.joinToString(",") { """{"metadata":{"name":"$it","namespace":"shop"}}""" }}]}"""
+    )
+
+  @Test
+  fun pagesAreReadUntilTheListEnds() = runTest {
+    val asked = mutableListOf<String>()
+    val list =
+      CustomKinds.readPages("/apis/example.com/v1/widgets", pageSize = 2, cap = 10) { path ->
+        asked += path
+        if ("continue" in path) page(listOf("c")) else page(listOf("a", "b"), next = "t 1", remaining = 1)
+      }
+    assertEquals(listOf("/apis/example.com/v1/widgets?limit=2", "/apis/example.com/v1/widgets?limit=2&continue=t+1"), asked)
+    assertEquals(listOf("a", "b", "c"), list.rows.map { it.name })
+    assertEquals(3, list.total)
+    assertFalse(list.more)
+  }
+
+  @Test
+  fun readingStopsAtTheCapAndCountsTheRest() = runTest {
+    var calls = 0
+    val list =
+      CustomKinds.readPages("/apis/example.com/v1/widgets", pageSize = 2, cap = 2) {
+        calls++
+        page(listOf("a", "b"), next = "t", remaining = 98)
+      }
+    assertEquals(1, calls)
+    assertEquals(2, list.rows.size)
+    assertEquals(100, list.total)
+    assertTrue(list.more)
+  }
+
+  @Test
+  fun aCountReadTakesTheRemainingItems() {
+    assertEquals(41, CustomKinds.count(page(listOf("a"), next = "t", remaining = 40)))
+    assertEquals(2, CustomKinds.count(page(listOf("a", "b"))))
+    // A list cut short that does not say how much is left counts nothing.
+    assertNull(CustomKinds.count(page(listOf("a"), next = "t")))
+  }
+
+  @Test
+  fun listsOfSeveralNamespacesAreJoined() {
+    val joined = InstanceList.join(listOf(InstanceList(listOf(Instance("a", "x", null, null)), 1), InstanceList(listOf(Instance("b", "y", null, null)), 5, more = true)))
+    assertEquals(2, joined.rows.size)
+    assertEquals(6, joined.total)
+    assertTrue(joined.more)
+  }
+}

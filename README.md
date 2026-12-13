@@ -362,6 +362,8 @@ Each line opens on its detail. The full description of every screen is in
 - An empty search browses every indexed kind and the busiest namespaces,
   with counts.
 - Every kind the cluster serves can be opened, CRDs included.
+- A CRD's page lists its objects (Instances tab), with their health,
+  failing ones first.
 - Recent and pinned objects per cluster.
 
 </details>
