@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.Flow
 import android.net.Network
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -281,6 +282,26 @@ class LookoutApplication : Application() {
         val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
       }
     }
+  }
+
+  /**
+   * The system is short of memory: what is held for pages opened again goes, the held logs and
+   * keyed reads first. Not on a process merely gone to the background (`TRIM_MEMORY_BACKGROUND`,
+   * sent soon after the app is left): a warm return offline needs exactly that. Android 14 and
+   * later send neither level here; [onLowMemory] stands for them.
+   */
+  @Suppress("DEPRECATION")
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    when {
+      level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> clusterData.values.forEach { it.forgetHeld() }
+      level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> clusterData.values.forEach { it.forgetHeld(all = false) }
+    }
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    clusterData.values.forEach { it.forgetHeld() }
   }
 
   override fun onCreate() {

@@ -39,6 +39,7 @@ import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
+import casa.nerds.lookout.data.Held
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -314,6 +315,8 @@ data class LogsUiState(
   val started: Set<String> = emptySet(),
   /** Lines that waited and were dropped past [held]'s cap: a read back asks for them too, to find the lines shown. */
   val dropped: Int = 0,
+  /** The lines are those this log showed when it was last left, at that time: it could not be opened again ([error] says why). */
+  val heldSince: Instant? = null,
 ) {
   /** The containers read. */
   val read: List<String>
@@ -476,6 +479,26 @@ private const val NO_RUN_LOG = "unable to retrieve container logs"
  * log store in the cluster, it also shows what the store kept, a page at a time from the newest
  * line back, which is all there is of a pod that is gone.
  */
+/** How many of its newest lines a live log keeps when it is held ([ClusterData.logs]). */
+const val HELD_LOG_LINES = 500
+
+/**
+ * What a live log left now is held as: its newest [HELD_LOG_LINES] lines, not followed; null for
+ * one with nothing to show again (no line, a history, a previous run, lines held already).
+ */
+internal fun LogsUiState.toHold(): LogsUiState? =
+  if (lines.isEmpty() || history || previous || heldSince != null) null
+  else copy(lines = lines.takeLast(HELD_LOG_LINES), older = if (lines.size > HELD_LOG_LINES) Older.MORE else older, follow = false, held = emptyList(), loading = false, error = null)
+
+/**
+ * This log, which could not be opened ([failure]): with no line of its own, on the lines its
+ * cluster [held] of it, dated by when they were left; else as it is, with the failure.
+ */
+internal fun LogsUiState.failedOpening(failure: ReadFailure, held: Held.Value<Any>?): LogsUiState {
+  val shown = held?.takeIf { lines.isEmpty() }?.let { h -> (h.value as? LogsUiState)?.copy(heldSince = Instant.ofEpochMilli(h.readAt)) } ?: this
+  return shown.copy(loading = false, error = failure)
+}
+
 class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey, page: PageReads? = null) : ViewModel(pageScope(page)) {
 
   // The current run follows from the start; a previous run has nothing more to come.
@@ -569,12 +592,27 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** How many lines the last read back asked for: a retry asks for them again. */
   private var olderWant = ReadBack.PAGE
 
+  /** The log's key among the logs its cluster holds ([ClusterData.logs]); before [open], which may need it at once. */
+  private val heldKey = "logs|$key"
+
+  /** The opening on its way, which a second ask joins. */
+  private var opening: Job? = null
+
   init {
     // Another network (or none, or one again): the streams open again on it; one left on the old network may hang without failing.
     viewModelScope.launch { app.defaultNetwork.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) } }
-    viewModelScope.launch {
+    open()
+  }
+
+  /**
+   * Finds the pods and opens their log. When that fails, a log this cluster held from an earlier
+   * visit shows its lines, dated by when it was left ([LogsUiState.heldSince]), with the failure.
+   */
+  private fun open(): Job =
+    opening?.takeIf { it.isActive } ?: viewModelScope.launch {
+      var d: ClusterData? = null
       try {
-        val d = app.currentData() ?: refuse(txt(R.string.error_no_cluster))
+        d = app.currentData() ?: refuse(txt(R.string.error_no_cluster))
         data = d
         // Without a log store the screen is the live log alone, whatever kept discovery from answering.
         val store = runCatching { d.logStore() }.getOrNull()?.kind?.title
@@ -595,19 +633,30 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         }
         pods.forEach { lastRead[it.metadata.name] = it }
         val containers = PodLogs.containers(pods)
-        val opening = PodLogs.opening(pods, key.container)
+        val first = PodLogs.opening(pods, key.container)
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
         // A run before the current one is read only where there was one.
         _state.update {
+          // Opened over held lines, the container picked on them stays when the pods still have it.
+          val keepPick = it.heldSince != null && (it.all || containers.any { c -> c.name == it.container })
           it
-            .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = opening.all, container = opening.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous)
+            .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = if (keepPick) it.all else first.all, container = if (keepPick) it.container else first.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous, lines = if (it.heldSince != null) emptyList() else it.lines, heldSince = null)
             .runChecked()
         }
         if (key.history && store != null) setHistory(true, asked = false) else reload()
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
       } catch (e: Exception) {
-        _state.update { it.copy(loading = false, error = app.failure(e)) }
+        val failure = app.failure(e)
+        val held = d?.logs?.get(heldKey)
+        _state.update { it.failedOpening(failure, held) }
       }
-    }
+    }.also { opening = it }
+
+  /** A live log left with lines is held by its cluster, to show them if it cannot be opened again (offline, say). */
+  override fun onCleared() {
+    _state.value.toHold()?.let { data?.logs?.keep(heldKey, it, System.currentTimeMillis()) }
+    super.onCleared()
   }
 
   /**
@@ -661,7 +710,14 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   }
 
   /** Reads what is shown again after a failure: the history, or the live log and its stream. */
-  fun retry() = if (_state.value.history) loadHistory(asked = true) else reload(asked = true)
+  fun retry() {
+    when {
+      _state.value.history -> loadHistory(asked = true)
+      // The log was never opened (its pods could not be read): it is opened now.
+      order.isEmpty() -> open()
+      else -> reload(asked = true)
+    }
+  }
 
   fun setWindow(window: MetricWindow) {
     _state.update { it.copy(window = window) }
@@ -700,7 +756,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     stored = emptyList()
     before = now
     windowStart = now.minus(_state.value.window.duration)
-    _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet()) }
+    _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet(), heldSince = null) }
     loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }
 
@@ -1026,6 +1082,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     // A load still on its way reads another container or run: its lines must not land after this one's.
     loadJob?.cancel()
     val d = data ?: return
+    // Held lines shown while the pods were never read: a pick opens the log, there is nothing to read again yet.
+    if (lastRead.isEmpty()) {
+      open()
+      return
+    }
     // A pod deleted while followed keeps its chip and color until the log is read again; the pods read stay, as many as the cap holds.
     val candidates = LogStreams.readOrder(_state.value.pods, deleted, order).mapNotNull { lastRead[it] }
     val s0 = _state.value
@@ -1075,7 +1136,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val read = streams.zip(results).filter { it.second.isSuccess }
         val started = read.filter { (_, r) -> r.getOrThrow().size < tailLines }.mapTo(HashSet()) { it.first.key }
         readStreams = read.map { it.first }
-        _state.update { it.copy(lines = merged, held = emptyList(), dropped = 0, loading = false, started = started, older = if (readStreams.all { s -> s.key in started }) Older.START else Older.MORE) }
+        _state.update { it.copy(lines = merged, held = emptyList(), dropped = 0, heldSince = null, loading = false, started = started, older = if (readStreams.all { s -> s.key in started }) Older.START else Older.MORE) }
         // A previous run has nothing more to come; the current one streams, paused or not.
         if (!s.previous) {
           tail.start(plan.followed.map { it.key })

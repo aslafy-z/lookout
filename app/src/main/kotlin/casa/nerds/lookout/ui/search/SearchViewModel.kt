@@ -15,6 +15,13 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.data.refused
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.toNotice
+import java.time.Instant
+import kotlinx.coroutines.launch
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.NodePools
 import casa.nerds.lookout.kube.PoolSubject
@@ -94,7 +101,28 @@ data class SearchUiState(
   val kindNotSearched: Boolean = false,
   /** Why a read the results need failed, in one plain sentence. */
   val problem: Txt? = null,
+  /** Why the index was not read again while it holds what an earlier read gave: it stays searchable, dated by that read. */
+  val stale: Notice? = null,
 )
+
+/**
+ * Why a list of the index failed ([failure]), and since when what it holds is old: [since] is
+ * the time of the older of the failed lists, null when one of them holds nothing.
+ */
+internal data class IndexProblem(val failure: ReadFailure, val since: Long?) {
+  /** The stale line over what the index holds, or null when it holds nothing to keep. */
+  val stale: Notice?
+    get() = since?.let { failure.toNotice().stale(Instant.ofEpochMilli(it)) }
+
+  companion object {
+    /** The problem of the index read from [pods] and [metadata]; a list the credentials may not read is none. */
+    fun of(pods: Loaded<*>, metadata: Loaded<*>): IndexProblem? {
+      val failed = listOfNotNull(metadata.takeIf { it.error != null }, pods.takeIf { it.error != null && !it.refused })
+      val failure = failed.firstOrNull()?.error ?: return null
+      return IndexProblem(failure, failed.takeIf { lists -> lists.all { it.value != null } }?.minOf { it.fetchedAt })
+    }
+  }
+}
 
 /** A kind to pick while typing `kind:`, and the token that selects it. */
 data class KindChoice(val token: String, val kind: String, val group: String, val namespaced: Boolean)
@@ -141,7 +169,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         // A kind the credentials may not list is told as not searched, not as a failure of the search.
-        val problem = combine(data.pods.state, data.metadata.state) { p, m -> (m.error ?: p.error?.takeUnless { p.refused })?.sentence }.distinctUntilChanged()
+        val problem = combine(data.pods.state, data.metadata.state) { p, m -> IndexProblem.of(p, m) }.distinctUntilChanged()
         val refused = combine(data.pods.state, data.metadata.state) { p, m -> (m.value?.refused.orEmpty() + listOfNotNull("Pod".takeIf { p.refused })).distinct() }.distinctUntilChanged()
         val unread = data.metadata.state.map { it.value?.unread.orEmpty() }.distinctUntilChanged()
         // Node addresses come with the shared node list, so an IP finds its machine.
@@ -170,7 +198,8 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
           combine(pods, others, combine(nodeAddresses, nodePools) { a, p -> a to p }, releases, short) { p, o, (addr, pools), helm, s ->
             if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools)
           }
-        combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e, r, u) }
+        // What the index holds stays searchable when its read fails: dated by the stale line, not replaced by the failure.
+        combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e?.takeIf { it.since == null }?.failure?.sentence, r, u, e?.stale) }
       }
       .flowOn(Dispatchers.Default)
 
@@ -247,15 +276,20 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, shown, extras, app.clusters.names) { (key, idx, p, refused, unread), q, (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread).copy(key = key)
+    combine(index, query, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), q, (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
   /** The index of the cluster of [key], and the kinds it lacks: those the credentials may not list, and those whose read failed. */
-  private data class Indexed(val key: String?, val objects: List<IndexedObject>?, val problem: Txt?, val refused: List<String>, val unread: List<String>)
+  private data class Indexed(val key: String?, val objects: List<IndexedObject>?, val problem: Txt?, val refused: List<String>, val unread: List<String>, val stale: Notice? = null)
+
+  /** Reads the index again ahead of background reads: the Retry of its stale line. */
+  fun retry() {
+    viewModelScope.launch { app.currentData()?.let { data -> data.refresh(data.pods, data.metadata) } }
+  }
 
   private companion object {
     const val PAGE = 50
@@ -313,6 +347,7 @@ internal fun searchUiState(
   uses: UsesRead? = null,
   refused: List<String> = emptyList(),
   unread: List<String> = emptyList(),
+  stale: Notice? = null,
 ): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
@@ -422,5 +457,6 @@ internal fun searchUiState(
     notRead = notRead,
     kindNotSearched = (asked.kind != null || refersUnlisted.isNotEmpty()) && (notSearched + notRead).isNotEmpty(),
     problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: p,
+    stale = stale.takeIf { !talosScope },
   )
 }

@@ -43,6 +43,8 @@ import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.data.toNotice
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -152,6 +154,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     val byPod = shownPods.size > 1 && state.onlyPod == null
     val byContainer = state.byContainer && state.onlyContainer == null
     val tailFixes = clusterFixes(navigate, viewModel::reconnect)
+    // Lines held from an earlier visit, when the log could not be opened again: dated, with why, over them.
+    StaleStrip(state.heldSince?.let { since -> state.error?.toNotice()?.stale(since) }, clusterFixes(navigate, viewModel::retry))
     LogPane(
       lines = state.fromPod,
       filter = state.filter,

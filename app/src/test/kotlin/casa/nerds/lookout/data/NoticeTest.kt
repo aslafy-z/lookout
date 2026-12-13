@@ -79,6 +79,8 @@ class NoticeTest {
       assertTrue(kind.name, n.fixes.isNotEmpty())
       // Retry is offered exactly when asking again may pass.
       assertEquals(kind.name, Fix.RETRY in n.fixes, n.recovery == Recovery.AUTOMATIC)
+      // What a shared read tries again soon (Resource) passes by itself; a failure of no known kind waits for its own poll.
+      assertEquals(kind.name, kind.passes, n.recovery == Recovery.AUTOMATIC && kind != FailureKind.OTHER)
     }
   }
 
