@@ -155,6 +155,9 @@ class WizardState {
   }
 }
 
+/** True inside a sheet, whose surface is a container already: tiles and cards take a step higher to show. */
+val LocalOnSheet = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Marks the app as covered while this is shown: the status bar then takes the page's color, not a cluster's. */
 @Composable
 fun CoversApp() {
@@ -167,7 +170,8 @@ fun CoversApp() {
 /** A way in of the source step: an icon on a tonal disc, what it is and where it comes from, on a large tile. */
 @Composable
 fun SourceTile(icon: Int, title: String, text: String, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = FirstRun.tile, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  val color = if (LocalOnSheet.current) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer
+  Surface(onClick = onClick, shape = FirstRun.tile, color = color, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 72.dp).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, Corners.pill), contentAlignment = Alignment.Center) {
         Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
@@ -297,7 +301,8 @@ fun DraftProblem(d: Draft) {
  */
 @Composable
 fun SetupCard(d: Draft, foldable: Boolean) {
-  Surface(shape = FirstRun.tile, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+  val color = if (LocalOnSheet.current) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow
+  Surface(shape = FirstRun.tile, color = color, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       val head = if (foldable) Modifier.clip(Corners.inset).clickable { d.open = !d.open } else Modifier
       Row(head.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -310,6 +310,7 @@ fun SheetWizard(onClose: () -> Unit) {
   TakeConfig(state, Step.SETUP)
   if (scanning) return
   Sheet(onDismissRequest = onClose, sheetState = rememberSheetState()) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOnSheet provides true) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.step == Step.SOURCE) SourceStep(state, null) else SetupStep(state)
@@ -328,6 +329,7 @@ fun SheetWizard(onClose: () -> Unit) {
         ) { Text(pluralStringResource(R.plurals.aw_add, count, count)) }
         TextButton(onClick = { state.reset() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.back)) }
       }
+    }
     }
   }
 }
