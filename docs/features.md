@@ -825,11 +825,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   own wait for 20 s, the charts with nothing to draw leave, and the ones
   already drawn stay as they were last read. The charts ask again at their
   next read, every 30 s while shown, and come back with the first answer.
+  A machine's CPU and memory are drawn against its capacity (the Node's,
+  else what it offers pods), and the line over each chart gives the peak
+  of the window as a share of it. A ceiling (a capacity, a request, a
+  limit) is drawn only within twice the peak; above, the axis keeps to the
+  data so small values do not lie flat on the floor, and the legend says
+  "off scale".
   For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
     their specs, with the amounts under the chart. "no limit" when a
-    container has none, since the others' sum is then no ceiling.
+    container has none, since the others' sum is then no ceiling. The peak
+    is told as a share of the limit, else of the request.
   - **Restarts**: container restarts as bars over the window, with their
     total, from kube-state-metrics. Without it, one line says so and gives
     the count the pods carry since they started.
