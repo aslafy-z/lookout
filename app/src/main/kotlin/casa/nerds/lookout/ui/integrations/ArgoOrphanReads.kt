@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoManaged
@@ -28,7 +29,7 @@ import kotlinx.serialization.json.JsonObject
  * The orphans of [app] as Lookout finds them, only while Argo CD warns of some: the names and
  * owners of every kind an orphan may be in the app's namespace ([ArgoManaged.orphanKinds]),
  * every app and the app's AppProject (its ignore list) are read for them then, and not on the
- * page of an app without the warning. Null while they are read, or without the warning. Worked
+ * page of an app without the warning. Null while any of them is read, or without the warning. Worked
  * out again when what they depend on changes, not at each change of the app's status.
  */
 @Composable
@@ -42,17 +43,19 @@ fun rememberArgoOrphans(app: ArgoApp?): ArgoOrphans? {
   val apps = data.argoApps.collectOnPage().value.value
   // The same read as the Overview's project row: one request for both.
   val projectName = app.spec.project
-  val projects: JsonObject? =
+  val project: Loaded<JsonObject?> =
     rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
-      ?.let { it.collectOnPage().value.value }
-  val ignores = projects?.let { ArgoProjects.pick(it, projectName, app.metadata.namespace) }?.let(ArgoProjects::orphanIgnores)
+      ?.collectOnPage()
+      ?.value ?: Loaded()
+  // Null until the project read answers: ignored objects are not orphans meanwhile.
+  val ignores = ArgoProjects.orphanIgnores(project, projectName, app.metadata.namespace)
   // What the orphans depend on in the app: what it manages, not how its sync goes.
   val owned = app.status.resources.map { listOf(it.group, it.kind, it.namespace.orEmpty(), it.name) }
   val orphans by
     produceState<ArgoOrphans?>(null, namespace, owned, index, apps, ignores) {
       value =
-        if (index == null || apps == null) null
-        else withContext(Dispatchers.Default) { ArgoOrphans(ArgoManaged.orphans(app, apps, index, ignores.orEmpty()), ignoresRead = ignores != null) }
+        if (index == null || apps == null || ignores == null) null
+        else withContext(Dispatchers.Default) { ArgoOrphans(ArgoManaged.orphans(app, apps, index, ignores.entries), ignoresRead = ignores.read) }
     }
   return orphans
 }

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
@@ -25,6 +26,9 @@ data class ArgoProjectScope(val name: String, val namespace: String, val sourceN
 
 /** What the page of an AppProject draws below its rows: its roles, and the apps in it when the Argo CD integration is on. */
 data class ArgoProjectView(val roles: List<Entry>, val scope: ArgoProjectScope?)
+
+/** The orphan ignore list of an app's project, and whether the project was [read]: when not, the list is empty. */
+data class ArgoOrphanIgnores(val entries: List<OrphanIgnore>, val read: Boolean)
 
 /** The project an app names, as its page shows it: where it is, and whether its sync windows keep the app from syncing now. */
 data class ArgoAppProject(val name: String, val namespace: String, val block: SyncBlock?)
@@ -69,6 +73,20 @@ object ArgoProjects {
     val known = project?.takeIf { knows(it) }
     val namespace = known?.at("metadata", "namespace")?.text() ?: app.metadata.namespace
     return ArgoAppProject(name, namespace, known?.let { SyncWindows.block(SyncWindow.of(it), app, now) })
+  }
+
+  /**
+   * The orphan ignore list of project [name] for an app in [appNamespace], from the read of
+   * [namedPath]: null until the read answers; empty and not [ArgoOrphanIgnores.read] when it failed
+   * or found no such project.
+   */
+  fun orphanIgnores(read: Loaded<JsonObject?>, name: String, appNamespace: String): ArgoOrphanIgnores? {
+    val project = read.value?.let { pick(it, name, appNamespace) }
+    return when {
+      project != null -> ArgoOrphanIgnores(orphanIgnores(project), read = true)
+      read.value != null || read.fetchedAt > 0 || read.error != null -> ArgoOrphanIgnores(emptyList(), read = false)
+      else -> null
+    }
   }
 
   /** What [project] tells Argo CD not to count as an orphan; none when it was not read. */

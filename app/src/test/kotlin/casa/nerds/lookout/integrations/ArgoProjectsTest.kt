@@ -1,9 +1,13 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -250,6 +254,18 @@ class ArgoProjectsTest {
     assertFalse(globMatches("[!]", "[!]"))
     assertFalse(globMatches("[z-a]", "m"))
     assertFalse(globMatches("[z-a]", "[z-a]"))
+  }
+
+  @Test
+  fun theIgnoreListWaitsForTheProjectReadAndIsUnreadOnlyWhenItFailsOrFindsNoProject() {
+    assertNull(ArgoProjects.orphanIgnores(Loaded(), "tenants", "lk-appproj"))
+    val read = ArgoProjects.orphanIgnores(Loaded(list, fetchedAt = 1), "tenants", "lk-appproj")!!
+    assertTrue(read.read)
+    assertEquals(listOf(OrphanIgnore("", "ConfigMap", "kube-root-ca.crt")), read.entries)
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(Loaded(list, fetchedAt = 1), "absent", "lk-appproj"))
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(Loaded(null, fetchedAt = 1), "tenants", "lk-appproj"))
+    val failed = Loaded<JsonObject?>(error = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline")))
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(failed, "tenants", "lk-appproj"))
   }
 
   @Test
