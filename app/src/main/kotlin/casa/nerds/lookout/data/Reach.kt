@@ -185,17 +185,25 @@ enum class ActionsOff {
 
 /**
  * The one rule that turns the actions of a page off, before a tap could start one that fails:
- * a cluster set read-only, a phone offline, or an API server that does not answer. A [talos]
- * action goes through the Talos API, which may answer while the API server does not: only the
- * first two turn it off.
+ * a phone offline, an API server that does not answer, or a cluster set read-only, told in that
+ * order: what turning read-only off cannot fix comes first, so a read-only cluster offline says
+ * it is offline. A [talos] action goes through the Talos API, which may answer while the API
+ * server does not: only offline and read-only turn it off.
  */
 fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false): ActionsOff? =
   when {
-    readOnly -> ActionsOff.READ_ONLY
     reach is ReachState.DeviceOffline -> ActionsOff.OFFLINE
     reach is ReachState.Unreachable && !talos -> ActionsOff.UNREACHABLE
+    readOnly -> ActionsOff.READ_ONLY
     else -> null
   }
+
+/**
+ * Why Logs is off now, from the [reach] alone: the read-only switch keeps no read from a cluster.
+ * Offline, or while its API server does not answer, only a log whose lines the app holds ([held],
+ * asked only then) opens. Null while it opens.
+ */
+fun logsOff(reach: ReachState, held: () -> Boolean): ActionsOff? = actionsOff(readOnly = false, reach)?.takeUnless { held() }
 
 /**
  * What turns off a read through the Talos API that changes nothing on the cluster (a machine's

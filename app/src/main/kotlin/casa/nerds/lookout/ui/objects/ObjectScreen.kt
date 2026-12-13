@@ -61,11 +61,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
-import casa.nerds.lookout.ui.logs.holdsLog
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Deletes
@@ -224,7 +223,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        ActionBar(listOfNotNull(s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) } }, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)))
+        // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
+        val logsOffOf = rememberLogsOff()
+        val logsOff = s.logs?.let(logsOffOf)
+        val logsAction = s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOff == null) { navigate(logs) } }
+        ActionBar(listOfNotNull(logsAction, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)), reason = logsOff?.reason())
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
@@ -232,7 +235,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val off = rememberActionsOff()
         val readOnly = off != null
         // A log held from an earlier visit opens offline too; another needs the cluster.
-        val logsOn = { logs: NavKey -> off == null || off == ActionsOff.READ_ONLY || ((logs as? OwnedLog)?.log ?: logs).let { it is LogsKey && app.holdsLog(it) } }
+        val logsOff = rememberLogsOff()
+        val logsOn = { logs: NavKey -> logsOff(logs) == null }
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
@@ -395,6 +399,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               rollout,
               navigate,
               readOnly,
+              logsOn,
               browse,
               unfolded = unfolded,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
@@ -546,6 +551,7 @@ private fun LazyListScope.kindOverview(
   rollout: Rollout?,
   navigate: (NavKey) -> Unit,
   readOnly: Boolean,
+  logsOn: (NavKey) -> Boolean,
   browse: (String) -> Unit,
   unfolded: List<String>,
   onUnfold: (String) -> Unit,
@@ -629,7 +635,8 @@ private fun LazyListScope.kindOverview(
     // A container's log, init ones included, opens on that container; on the run that ended when it waits to start again.
     val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
     rowList("container-rows", d.containers) { c ->
-      ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
+      val logsEnabled = d.pod?.let { logsOn(podLogs(it, c.spec.title)) } ?: true
+      ContainerRow(c, d.problem, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !readOnly)
     }
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->

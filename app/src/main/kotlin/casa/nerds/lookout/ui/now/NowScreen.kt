@@ -54,6 +54,9 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.components.rememberLogsOff
+import casa.nerds.lookout.data.ActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.data.Fix
@@ -378,6 +381,8 @@ private fun NowContent(
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
+  // Whether the Logs of a failing workload opens now, decided once for the whole list.
+  val logsOff = rememberLogsOff()
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(listGap(pane.compact))) {
     // With a rail the cluster and Settings are there, on every page.
     if (!pane.clusterInRail && pane.compact) {
@@ -533,7 +538,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, logsOff, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -547,7 +552,7 @@ private fun NowContent(
           if (open) {
             itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, logsOff, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
@@ -574,11 +579,11 @@ private fun NowContent(
     underWay.forEachIndexed { at, entry ->
       val below = if (at == 0) entries.lastOrNull()?.let { it.flat || (it is AttentionEntry.Group && it.key in expanded) } == true || snoozed > 0 else true
       when (entry) {
-        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, navigate) {} }
+        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, logsOff, navigate) {} }
         is AttentionEntry.Group -> {
           val open = entry.key in expanded
           item(key = "group|${entry.key}") { GroupRow(entry, groupTitle(entry), open, divider = below, onSnooze = null) { expanded = if (open) expanded - entry.key else expanded + entry.key } }
-          if (open) itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = i > 0 || entry.flat, navigate) {} }
+          if (open) itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = i > 0 || entry.flat, logsOff, navigate) {} }
         }
       }
     }
@@ -735,7 +740,7 @@ private fun Modifier.joinAbove(join: Boolean, gap: Dp = ITEM_GAP): Modifier =
  * one; every other item is a flat row, under a hairline when [divider].
  */
 @Composable
-private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val health = healthOf(item.severity)
   val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
@@ -747,13 +752,13 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else if (item is AttentionItem.FailingWorkload && !nested) {
-      Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, navigate, onSnooze) }
+      Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, logsOff, navigate, onSnooze) }
     } else {
       // A marked row's text takes the mark's own content color, as a pressed row's keeps its own.
       val text = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current
       Column(Modifier.joinAbove(divider && !compact, listGap(compact))) {
         if (divider && !compact) RowHairline(nested)
-        CompositionLocalProvider(LocalContentColor provides text) { ItemContent(item, health, log, note, owner, now, nested, navigate, onSnooze) }
+        CompositionLocalProvider(LocalContentColor provides text) { ItemContent(item, health, log, note, owner, now, nested, logsOff, navigate, onSnooze) }
       }
     }
   }
@@ -796,12 +801,12 @@ private fun CompactRow(health: Health, nested: Boolean, title: String, line: Str
 }
 
 @Composable
-private fun ItemContent(item: AttentionItem, health: Health, log: String?, note: String?, owner: Owner?, now: Instant, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemContent(item: AttentionItem, health: Health, log: String?, note: String?, owner: Owner?, now: Instant, nested: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   // One answer to "what does this item open", for its row, for the row marked beside its page and for the page shown at rest.
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
   val open: () -> Unit = { item.target(cluster)?.let(navigate) }
   when (item) {
-    is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, navigate, onSnooze)
+    is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
     is AttentionItem.NodePool -> {
       val detail =
         if (item.blocked != null) pluralStringResource(R.plurals.now_node_pool_blocked, item.pending, item.pending, item.blocked.text())
@@ -1281,8 +1286,9 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 }
 
 @Composable
-private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
-  val pod = item.pods.first()
+private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+  val logs = podLogs(item.pods.first(), preferPrevious = true)
+  val off = logsOff(logs)
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, border = if (LocalRowSelected.current) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }, color = MaterialTheme.colorScheme.errorContainer) {
@@ -1306,9 +1312,12 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
           Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(12.dp))
         }
       }
+      // As over an action bar, one line says why Logs is dimmed.
+      off?.let { Text(it.reason(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
-          onClick = { navigate(podLogs(pod, preferPrevious = true)) },
+          onClick = { navigate(logs) },
+          enabled = off == null,
           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         ) {
           Text(stringResource(R.string.now_logs))
@@ -1325,8 +1334,11 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
 
 /** A failing workload of an open group: what fails and why, its last log line, and Logs within reach. A tap opens the workload. */
 @Composable
-private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
-  val pod = item.pods.first()
+private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+  val logs = podLogs(item.pods.first(), preferPrevious = true)
+  val off = logsOff(logs)
+  // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
+  val why = off?.reason()
   Row(
     Modifier.flatRow(nested, end = 0.dp) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) },
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1343,7 +1355,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
-    TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
+    TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }
