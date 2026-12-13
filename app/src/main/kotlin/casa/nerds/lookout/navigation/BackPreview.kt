@@ -280,6 +280,9 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
   /** The screen Back leaves while the panes settle: it is taken off the back stack only if it is still on top then. */
   internal var leaving: NavKey? = null
 
+  /** The top of the back stack when the finger went down: what the gesture shows leaving. */
+  internal var gestureTop: NavKey? = null
+
   /** Back was asked again while the panes settled: it runs once they did. */
   internal var again = false
   internal var job: Job? = null
@@ -323,6 +326,8 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
   val topNow by rememberUpdatedState(top)
   val popNow by rememberUpdatedState(pop)
   val backNow by rememberUpdatedState(back)
+  // What the gesture leaves is decided when the finger goes down: a row tapped before the release reaches the app is not it.
+  LaunchedEffect(pane) { snapshotFlow { gesture.event != null }.collect { down -> if (down && !pane.settling) pane.gestureTop = topNow } }
   // Another screen on top while the panes settle: Back no longer leaves the one it was let go on.
   LaunchedEffect(top) {
     if (pane.settling && top != pane.leaving) {
@@ -347,6 +352,11 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
           pane.job?.cancel()
         }
         !gesture.moved || gesture.startY == null -> backNow()
+        // Another screen came on top under the finger: the gesture showed a page that is gone; nothing pops.
+        pane.gestureTop != topNow -> {
+          gesture.cancelled()
+          scope.end(pane, BackMotion.CANCEL_MS)
+        }
         else -> {
           gesture.completed()
           pane.settling = true
