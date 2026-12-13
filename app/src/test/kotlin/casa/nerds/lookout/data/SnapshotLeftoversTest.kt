@@ -28,14 +28,14 @@ class SnapshotLeftoversTest {
   }
 
   @Test
-  fun aRenamedDocumentReplacesTheRecordedOne() {
+  fun aNewDocumentReplacesTheRecordedOne() {
     val l = leftovers()
     l.record(uri)
-    l.record("$uri.partial")
-    assertEquals("$uri.partial", l.recorded())
+    l.record("$uri-2")
+    assertEquals("$uri-2", l.recorded())
     // Clearing a document that is no longer the recorded one leaves the record alone.
     l.clear(uri)
-    assertEquals("$uri.partial", l.recorded())
+    assertEquals("$uri-2", l.recorded())
   }
 
   @Test
@@ -49,9 +49,9 @@ class SnapshotLeftoversTest {
   fun aLeftoverIsRemovedOnceAndToldWithItsName() {
     leftovers().record(uri)
     val deleted = mutableListOf<String>()
-    val told = leftovers().sweep(delete = { deleted += it; true }, nameOf = { "etcd-cp-1-20261213T095802Z.db.partial" })
+    val told = leftovers().sweep(delete = { deleted += it; true }, nameOf = { "etcd-cp-1-20261213T095802Z.db" })
     assertEquals(listOf(uri), deleted)
-    assertEquals("Lookout stopped while it saved an etcd snapshot. The partial file, etcd-cp-1-20261213T095802Z.db.partial, was removed.", told?.en())
+    assertEquals("Lookout stopped while it saved an etcd snapshot. The partial file, etcd-cp-1-20261213T095802Z.db, was removed.", told?.en())
     // Told once: the next start finds nothing.
     assertNull(leftovers().recorded())
     assertNull(leftovers().sweep(delete = { fail() }, nameOf = { null }))
@@ -60,9 +60,9 @@ class SnapshotLeftoversTest {
   @Test
   fun aLeftoverThatCannotBeRemovedSaysWhereItIs() {
     leftovers().record(uri)
-    val told = leftovers().sweep(delete = { false }, nameOf = { "etcd-cp-1-20261213T095802Z.db.partial" })
+    val told = leftovers().sweep(delete = { false }, nameOf = { "etcd-cp-1-20261213T095802Z.db" })
     assertEquals(
-      "Lookout stopped while it saved an etcd snapshot, and the partial file could not be removed: delete etcd-cp-1-20261213T095802Z.db.partial yourself, in the place you picked for it. It holds every Secret of the cluster.",
+      "Lookout stopped while it saved an etcd snapshot, and the partial file could not be removed: delete etcd-cp-1-20261213T095802Z.db yourself, in the place you picked for it. It holds every Secret of the cluster.",
       told?.en(),
     )
     assertNull(leftovers().recorded())

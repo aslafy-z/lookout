@@ -16,9 +16,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Where a snapshot goes: the document the person picked, called [name]. [open] is called once;
- * [complete] gives the document its final name once the snapshot is whole and checked, and
- * returns it; [discard] removes the document when the save does not finish, and says whether it
- * is gone.
+ * [complete] is called once the snapshot is whole and checked, and returns the name it is kept
+ * under; [discard] removes the document when the save does not finish, and says whether it is
+ * gone.
  */
 interface SnapshotSink {
   val name: String

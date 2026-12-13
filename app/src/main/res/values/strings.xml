@@ -2908,7 +2908,7 @@
     <string name="etcd_snapshot_leftover_removed">Lookout stopped while it saved an etcd snapshot. The partial file, %1$s, was removed.</string>
     <string name="etcd_snapshot_leftover_removed_unnamed">Lookout stopped while it saved an etcd snapshot. The partial file was removed.</string>
     <string name="etcd_snapshot_leftover_stays">Lookout stopped while it saved an etcd snapshot, and the partial file could not be removed: delete %1$s yourself, in the place you picked for it. It holds every Secret of the cluster.</string>
-    <string name="etcd_snapshot_leftover_lost">Lookout stopped while it saved an etcd snapshot, and the partial file could not be found or removed: look in the place you picked for a file named etcd-, then the machine and the time, ending in .db or .db.partial, and delete it. It holds every Secret of the cluster.</string>
+    <string name="etcd_snapshot_leftover_lost">Lookout stopped while it saved an etcd snapshot, and the partial file could not be found or removed: look in the place you picked for a file named etcd-, then the machine and the time, ending in .db, and delete it. It holds every Secret of the cluster.</string>
     <string name="etcd_snapshot_restore_intro">A snapshot is restored from a computer with talosctl, not from Lookout:</string>
     <string name="etcd_snapshot_restore_quorum">1. If etcd can still reach quorum, bring its members back instead: a restore replaces the state of the whole cluster.</string>
     <string name="etcd_snapshot_restore_wipe">2. On each control plane still running, wipe the EPHEMERAL partition that holds etcd\'s data: talosctl -n &lt;IP&gt; reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL</string>

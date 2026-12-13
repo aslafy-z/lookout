@@ -1431,9 +1431,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   checked on the way, as a restore checks it: a snapshot without it or
   that does not match fails. A save that fails, is cancelled or is left
   (the page closed) deletes the document; one the provider will not delete
-  is named in red for the person to delete. Where the provider can rename,
-  the document is called `<name>.partial` until the snapshot is whole and
-  checked. If the app is stopped mid-save (swiped from Recents, killed in
+  is named in red for the person to delete. If the app is stopped mid-save (swiped from Recents, killed in
   the background), the document's URI, recorded in the app's no-backup
   storage while the save runs (`SnapshotLeftovers`, `SnapshotDocument`,
   with its grant kept across a restart), is deleted at the next start, and

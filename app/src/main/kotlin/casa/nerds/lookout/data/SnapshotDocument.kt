@@ -17,41 +17,23 @@ import java.io.OutputStream
  * The document the person picked for an etcd snapshot, written through the system's provider.
  * While it is written its URI is recorded ([SnapshotLeftovers]) and the app keeps its grant
  * across a restart, so a save the process did not see the end of is removed at the next start
- * ([sweep]). Where the provider can rename, the document is called `<name>.partial` until the
- * snapshot is whole and checked.
+ * ([sweep]). It keeps the name it was picked under: a document renamed by its provider comes
+ * back under another URI whose grant does not outlive the process, and the next start could
+ * then not remove it.
  */
-class SnapshotDocument(private val context: Context, private var uri: Uri, private val leftovers: SnapshotLeftovers = leftovers(context)) : SnapshotSink {
+class SnapshotDocument(private val context: Context, private val uri: Uri, private val leftovers: SnapshotLeftovers = leftovers(context)) : SnapshotSink {
   private val resolver = context.contentResolver
-  private val base: String = displayName(context, uri) ?: context.getString(R.string.etcd_snapshot_title)
-  private var partial = false
 
-  override val name: String
-    get() = if (partial) base + PARTIAL else base
+  override val name: String = displayName(context, uri) ?: context.getString(R.string.etcd_snapshot_title)
 
   override fun open(): OutputStream {
     keep(uri)
     leftovers.record(uri.toString())
-    val renamed = runCatching { DocumentsContract.renameDocument(resolver, uri, base + PARTIAL) }.getOrNull()
-    if (renamed != null) {
-      keep(renamed)
-      leftovers.record(renamed.toString())
-      release(uri)
-      uri = renamed
-      partial = true
-    }
     return runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull() ?: throw TxtException(txt(R.string.etcd_snapshot_cannot_write))
   }
 
   override fun complete(): String {
-    // Forgotten first: a death before the rename leaves a whole snapshot under its .partial name, never one removed at the next start.
     leftovers.clear(uri.toString())
-    if (partial) {
-      runCatching { DocumentsContract.renameDocument(resolver, uri, base) }.getOrNull()?.let { renamed ->
-        release(uri)
-        uri = renamed
-        partial = false
-      }
-    }
     release(uri)
     return name
   }
@@ -73,7 +55,6 @@ class SnapshotDocument(private val context: Context, private var uri: Uri, priva
   }
 
   companion object {
-    private const val PARTIAL = ".partial"
     private const val GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     private const val RECORD = "etcd-snapshot-in-flight"
 
