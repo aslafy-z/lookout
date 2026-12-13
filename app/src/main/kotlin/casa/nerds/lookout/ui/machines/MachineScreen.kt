@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.tone
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageProblem
@@ -464,16 +466,16 @@ fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.collectOnPage()?.v
 
 /**
  * The state of one read: why it failed, or [reading] with a spinner while it has not answered. On the page of
- * the machine, the failure's own words unfold under it ([detail]); a row of a list says only
- * its sentence.
+ * the machine, the failure's own words unfold under it ([detail]) with the fix of its tone from [fixes]
+ * (Retry, See access); a row of a list says only its sentence, red only when a person must act.
  */
 @Composable
-fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
+fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true, fixes: Map<Fix, () -> Unit> = emptyMap()) {
   val error = state.error
   when {
     error == null -> Reading(reading)
-    detail -> ReadFailed(error)
-    else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    detail -> ReadFailed(error, seeAccess = fixes[Fix.SEE_ACCESS], onRetry = fixes[Fix.RETRY])
+    else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = if (error.kind.tone() == Tone.CRITICAL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
   }
 }
 
