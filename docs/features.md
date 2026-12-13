@@ -979,7 +979,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   DiskPressure, PIDPressure) needs a look and says which.
 - **Machines, large clusters**: up to 12 machines the tab is as above, a
   card per machine under its site, or under its value of the label chosen
-  for the cluster once a node carries it (machines without it share a "no
+  for the cluster once a worker carries it (machines without it share a "no
   pool" group, and the summary line counts the label values in place of
   the sites). Beyond 12 (`FleetLayout`,
   `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
@@ -1065,8 +1065,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   its Machine objects, not on the Node: its nodes are grouped by name. A cluster's page has **Group nodes by label** under
   **Machines**: a label key typed there, or picked among the keys its nodes
   carry that could group them, names the pools of this cluster alone once
-  a node carries it (a node without it, or with an empty value, is of no
-  pool); carried by none, the table decides.
+  a worker carries it, or any node of a cluster without workers (a node
+  without it, or with an empty value, is of no pool); a label only the
+  control planes carry leaves the pools to the table.
   Search has the same pools: `pool:<name>` lists the nodes of one.
 - **Machine page**: one page per machine, whether it was opened as a
   machine or as a Node: from a card of Machines, the "on" chip of a pod,

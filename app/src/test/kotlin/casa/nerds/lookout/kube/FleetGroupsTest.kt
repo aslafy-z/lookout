@@ -180,6 +180,33 @@ class FleetGroupsTest {
   }
 
   @Test
+  fun aLabelOnlyTheControlPlanesCarryLeavesThePoolsToLookout() {
+    val rke = "node-role.kubernetes.io/controlplane"
+    val nodes =
+      listOf(
+        node("cp-1", mapOf(rke to "true", Fleet.ZONE to "z1")),
+        node("cp-2", mapOf(Fleet.ZONE to "z2"), taints = listOf("node-role.kubernetes.io/control-plane")),
+        node("w-1", pool("a") + (Fleet.ZONE to "z1")),
+        node("w-2", pool("b") + (Fleet.ZONE to "z2")),
+      )
+    val machines = Fleet.machines(nodes, now, rke)
+    // The workers keep their pools, and the tab groups by them as without the label.
+    assertEquals(mapOf("w-1" to "a", "w-2" to "b"), machines.filter { !it.controlPlane }.associate { it.name to it.pool?.name })
+    assertTrue(machines.none { it.pool?.source == PoolSource.CHOSEN })
+    assertEquals(FleetGrouping.POOL, Fleet.grouping(machines))
+    assertEquals(listOf("z1", "z2"), Fleet.sites(machines).map { it.name })
+    assertTrue(Fleet.sites(machines).none { it.pool })
+    assertEquals(null, Fleet.summary(machines).label)
+    // Search: the same pools, the label taken into account only when a worker carries it.
+    val subjects = nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }
+    assertEquals("a", NodePools.of(subjects, rke)["w-1"]?.name)
+    assertEquals(PoolSource.LABEL, NodePools.of(subjects, rke)["w-2"]?.source)
+    // A cluster of control planes alone (kind, a single Talos node) still groups by the label.
+    val alone = Fleet.machines(nodes.take(1), now, rke)
+    assertEquals(listOf("true"), Fleet.sites(alone).map { it.name })
+  }
+
+  @Test
   fun aLabelOnlyTheControlPlanesCarryLeavesTheGroupingToTheWorkers() {
     val nodes =
       listOf(

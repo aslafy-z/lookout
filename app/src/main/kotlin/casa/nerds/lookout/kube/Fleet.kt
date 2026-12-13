@@ -242,7 +242,7 @@ object Fleet {
 
   /** Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person chose for the cluster. */
   fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null): List<FleetMachine> {
-    val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations) }, poolLabel)
+    val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }, poolLabel)
     return nodes.map { n -> machine(n, now).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
   }
 
@@ -284,14 +284,18 @@ object Fleet {
   /** Each of [machines] with the counts of its pods in [byMachine], as [podsByMachine] sorts them. */
   fun withPods(machines: List<FleetMachine>, byMachine: Map<String, List<PodSummary>>): List<FleetMachine> = machines.map { withPods(it, byMachine[it.name].orEmpty()) }
 
-  /** Whether a machine of [machines] carries the label chosen for the cluster: its values then make the groups. */
+  /**
+   * Whether the label chosen for the cluster names the pools of [machines] ([NodePools.carried]):
+   * its values then make the groups.
+   */
   fun byChosenLabel(machines: List<FleetMachine>): Boolean = machines.any { it.pool?.source == PoolSource.CHOSEN }
 
   /**
-   * Machines grouped by zone, or by the value of the label chosen for the cluster when a machine
-   * carries it ([byChosenLabel]; the machines without it share the group of no pool): in a site the machines that do not answer first, then by what is said of
-   * the machine, then pods in trouble, then by name. Sites follow the same order by their worst
-   * machine; the ungrouped last.
+   * Machines grouped by zone, or by the value of the label chosen for the cluster
+   * ([byChosenLabel]; the machines without it share the group of no pool): in a site the
+   * machines that do not answer first, then by what is said of the machine, then pods in
+   * trouble, then by name. Sites follow the same order by their worst machine; the ungrouped
+   * last.
    */
   fun sites(machines: List<FleetMachine>): List<FleetSite> {
     val pool = byChosenLabel(machines)
@@ -339,14 +343,14 @@ object Fleet {
 
   /**
    * How [machines] are grouped until the person chooses: by pool when a label is chosen for the
-   * cluster and a worker carries it, or when the pools tell them apart, else by zone when the
+   * cluster and it names the pools ([byChosenLabel]), or when the pools tell them apart, else by zone when the
    * zones do, else by pool when there is one, else by role, which at least sets the control
    * planes apart.
    */
   fun grouping(machines: List<FleetMachine>): FleetGrouping {
     val workers = machines.filter { !it.controlPlane }
     return when {
-      byChosenLabel(workers) -> FleetGrouping.POOL
+      byChosenLabel(machines) -> FleetGrouping.POOL
       workers.mapNotNull { it.pool?.name }.distinct().size >= 2 -> FleetGrouping.POOL
       workers.mapNotNull { it.zone }.distinct().size >= 2 -> FleetGrouping.ZONE
       workers.any { it.pool != null } -> FleetGrouping.POOL

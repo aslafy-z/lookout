@@ -77,8 +77,8 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.StaleStrip
 
 /**
- * The machines of the cluster, grouped by site (their topology zone), or by pool when a node
- * carries the label chosen for the cluster: what runs where, what is
+ * The machines of the cluster, grouped by site (their topology zone), or by pool when the label
+ * chosen for the cluster names the pools: what runs where, what is
  * down, and with Talos each machine's version, unhealthy services and KubeSpan link. Trouble
  * sorts first, at both levels.
  */

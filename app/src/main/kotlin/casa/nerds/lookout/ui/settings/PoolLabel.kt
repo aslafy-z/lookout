@@ -48,7 +48,7 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /**
  * The node label that names the pools of [cluster], which the Machines tab groups by, and the
- * way to name another: once a node carries the label chosen here, it alone names the pools.
+ * way to name another: once a worker carries the label chosen here, it alone names the pools.
  * Saving another label hands the grouping back to the tab ([MachinesView.withPoolLabel]).
  */
 @Composable

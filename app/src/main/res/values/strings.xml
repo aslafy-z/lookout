@@ -453,7 +453,7 @@
     <string name="cluster_pool_label">Group nodes by label</string>
     <string name="cluster_pool_label_auto">found by itself</string>
     <string name="cluster_pool_label_change">Change</string>
-    <string name="cluster_pool_label_hint">The Machines tab groups the nodes by pool. It knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a node carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
+    <string name="cluster_pool_label_hint">The Machines tab finds the pool of each node: it knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a worker carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
     <string name="cluster_pool_label_carried">Labels the nodes carry</string>
     <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
     <string name="cluster_pool_label_save">Group by %1$s</string>
