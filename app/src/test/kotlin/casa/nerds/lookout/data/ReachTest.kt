@@ -81,7 +81,7 @@ class ReachTest {
     }
     val client = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.REFUSED) }).addInterceptor(server).build()
     val request = Request.Builder().url("https://api.test/version").build()
-    runCatching { client.newCall(request).execute() }
+    val _ = runCatching { client.newCall(request).execute() }
     runCurrent()
     assertEquals(ReachState.Unreachable(failure(FailureKind.REFUSED)), reach.state.value)
     down = false
@@ -159,11 +159,11 @@ class ReachTest {
     val reach = Reach(MutableStateFlow(true), backgroundScope)
     val hung = Interceptor { throw java.net.SocketTimeoutException("timeout") }
     val client = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.NO_ANSWER) }).addInterceptor(hung).build()
-    runCatching { client.newCall(Request.Builder().url("https://api.test/api/v1/namespaces/x/services/y/proxy/").build()).execute() }
+    val _ = runCatching { client.newCall(Request.Builder().url("https://api.test/api/v1/namespaces/x/services/y/proxy/").build()).execute() }
     val refusing = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.REFUSED) }).addInterceptor { throw ConnectException("Connection refused") }.build()
     val call = refusing.newCall(Request.Builder().url("https://api.test/version").build())
     call.cancel()
-    runCatching { call.execute() }
+    val _ = runCatching { call.execute() }
     runCurrent()
     assertEquals(ReachState.Reachable, reach.state.value)
   }
