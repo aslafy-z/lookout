@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.navigation.LocalPane
@@ -176,11 +177,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val info = loaded(infoRead)
   val stats = loaded(statsRead)
   val cpu = cpuUsage(stats)
+  val retryInfo = rememberPull(infoRead)
+  val retryStats = rememberPull(statsRead)
   // The reads of the System tab, for a pull: they exist only while that tab is composed.
   val systemReads = remember { mutableSetOf<Resource<*>>() }
 
   // The pods on it come from the list Now and Machines share: nothing more is asked of the cluster.
   val allPods = loaded(data?.pods.takeIf { detail != null })
+  val retryPods = rememberPull(data?.pods)
   val pods by produceState<List<PodSummary>?>(null, allPods.value, key.name) { value = allPods.value?.let { all -> withContext(Dispatchers.Default) { Fleet.podsOn(key.name, all) } } }
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
@@ -332,9 +336,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
-              MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
-              MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
-              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate) { talosOp = it }
+              MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem, retryStats)
+              MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
+              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }

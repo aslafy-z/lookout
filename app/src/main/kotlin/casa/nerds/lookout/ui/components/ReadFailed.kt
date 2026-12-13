@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Glyph
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Tone
@@ -53,12 +54,30 @@ fun ReadFailed(message: String, modifier: Modifier = Modifier, tone: Tone = Tone
         // Only the words take a long press, not the room after them.
         Box(Modifier.weight(1f)) { Selectable { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == Tone.CRITICAL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) } }
       }
-      val fix = if (tone == Tone.CAUTION) onRetry?.let { R.string.read_retry to it } else if (tone == Tone.NEUTRAL) seeAccess?.let { R.string.notice_fix_access to it } else null
+      val fix = when (readFailedFix(tone, onRetry != null, seeAccess != null)) {
+        Fix.RETRY -> onRetry?.let { R.string.read_retry to it }
+        Fix.SEE_ACCESS -> seeAccess?.let { R.string.notice_fix_access to it }
+        else -> null
+      }
       fix?.let { (label, onClick) -> TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp)) { Text(stringResource(label)) } }
     }
     if (cause != null) Details(Modifier.padding(start = (if (tone <= Tone.POSITIVE) ICON else GLYPH) + GAP)) { Selectable { Text(cause, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
   }
 }
+
+/** The one fix [ReadFailed] shows for a failure of [tone]: Retry on a caution, See access on a gray refusal, none on a critical one. */
+fun readFailedFix(tone: Tone, retry: Boolean, seeAccess: Boolean): Fix? =
+  when {
+    tone == Tone.CAUTION && retry -> Fix.RETRY
+    tone == Tone.NEUTRAL && seeAccess -> Fix.SEE_ACCESS
+    else -> null
+  }
+
+/**
+ * The fixes of a read of the Talos API: [retry] only. Its credentials are mended on the Talos
+ * page and the cluster's access says nothing of a Talos role ([casa.nerds.lookout.data.onTalos]).
+ */
+fun talosFixes(retry: (() -> Unit)?): Map<Fix, () -> Unit> = retry?.let { mapOf(Fix.RETRY to it) }.orEmpty()
 
 private val GLYPH = 12.dp
 private val ICON = 16.dp
