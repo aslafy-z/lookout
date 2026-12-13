@@ -87,11 +87,12 @@ class Draft(val line: ConfigPreview.Line, val auth: Auth?) {
     get() = auth is Auth.Oidc || auth is Auth.Cloud
 }
 
-/** A name to start from: an EKS ARN or a GKE context goes by its cluster's own name, any other context by itself. */
+/** A name to start from: an EKS ARN, a GKE context and a `user@cluster` context go by the cluster's own name, any other context by itself. */
 fun proposedName(context: String): String =
   when {
     context.startsWith("arn:aws:eks:") && "cluster/" in context -> context.substringAfterLast("cluster/")
     context.startsWith("gke_") && context.count { it == '_' } >= 3 -> context.substringAfterLast('_')
+    context.count { it == '@' } == 1 && !context.endsWith('@') -> context.substringAfter('@')
     else -> context
   }
 

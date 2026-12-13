@@ -132,7 +132,8 @@ fun FullScreenWizard(mode: WizardMode, flow: String, onDemo: (() -> Unit)?, onCl
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           if (state.step != Step.SIGN_IN && state.step != Step.READY) {
             IconButton(onClick = back) {
-              Icon(painterResource(if (state.step == Step.SOURCE && mode == WizardMode.SWITCHER) R.drawable.ic_close else R.drawable.ic_back), contentDescription = stringResource(R.string.back))
+              val closes = state.step == Step.SOURCE && mode == WizardMode.SWITCHER
+              Icon(painterResource(if (closes) R.drawable.ic_close else R.drawable.ic_back), contentDescription = stringResource(if (closes) R.string.drain_close else R.string.back))
             }
           } else Spacer(Modifier.size(48.dp))
           Progress(steps.indexOf(if (state.step == Step.SIGN_IN) Step.READY else state.step), steps.size, Modifier.weight(1f).padding(horizontal = 12.dp))
