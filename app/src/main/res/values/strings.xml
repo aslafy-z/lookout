@@ -3843,7 +3843,6 @@
     <string name="kp_budget_active">active now</string>
     <string name="kp_budget_inactive">not active now</string>
     <string name="kp_state_at_limit">At its limits</string>
-    <string name="kp_at_limit">At its limits, it launches no node: %1$s</string>
     <string name="kp_limit_full">At its limit: no node launches past it</string>
     <string name="kp_pool_invalid">Its spec is not valid: %1$s</string>
     <string name="kp_pool_class_not_ready">Its NodeClass is not ready: %1$s</string>
