@@ -94,7 +94,7 @@ private fun RowHealth.glyph(): Health =
   }
 
 /**
- * The Resources tab of a page: a chip per filter that keeps a row, each with its count, and the
+ * The Resources tab of a page: a chip per filter that keeps a row of the kind picked, each with its count, and the
  * Kind chip, the counts within the kind it picks; a line that says how many are shown and where
  * their states come from, with Copy;
  * then the rows, worst first, each starting with its kind. [owner] is the namespace of the page's
@@ -110,7 +110,7 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
   LazyColumn(Modifier.readableWidth().fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
     item(key = "filters") {
       LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(managed.filters, key = { it.name }) { f -> FilterChip(selected = filter == f, onClick = { state.filter = f }, label = { Text(f.label(managed.count(f, kind))) }) }
+        items(managed.chips(kind, filter), key = { it.name }) { f -> FilterChip(selected = filter == f, onClick = { state.filter = f }, label = { Text(f.label(managed.count(f, kind))) }) }
         item(key = "kind") { KindChip(managed.kinds(filter), kind) { state.kind = it } }
       }
     }

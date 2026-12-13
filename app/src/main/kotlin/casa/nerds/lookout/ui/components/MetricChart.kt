@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +38,23 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import casa.nerds.lookout.integrations.MetricWindow
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
@@ -94,61 +112,208 @@ const val OFF_SCALE = 2.0
  */
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
 
+/** Draws a selection across a chart, in time: the panel shows every chart over the window it spans. */
+val LocalChartZoom = compositionLocalOf<((Instant, Instant) -> Unit)?> { null }
+
 /**
- * Metrics over time inside a [ChartCard]: the peak of the window against the reference level
- * (or [summary] in its place), a line each, and [levels] they are read against, over a value
- * axis in [unit]. A level far above the data is told in the legend instead of drawn
- * ([chartScale]). The axis reaches [ceiling] when the values have a known end.
+ * The instant a finger stands on over a chart of the panel, null when none does: every chart
+ * of the panel draws it and its card shows its value there in place of the latest one.
+ */
+val LocalChartCursor = compositionLocalOf<MutableState<Instant?>?> { null }
+
+/** The point nearest [at], when one stands [within] that of it ([MetricWindow.reach]): in a gap of the series, none. */
+fun List<Point>.nearest(at: Instant, within: Duration): Point? =
+  minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }?.takeIf { abs(it.time.toEpochMilli() - at.toEpochMilli()) <= within.toMillis() }
+
+/**
+ * What one gesture on a chart has shown, so that it is taken back however the gesture ends: the
+ * cursor of a scrub, the band of a selection. A gesture that showed neither leaves both alone,
+ * as another chart may be showing them.
+ */
+internal class ChartTouch(private val onScrub: (Float?) -> Unit, private val onSelect: (Float?, Float?) -> Unit) {
+  private var scrubbed = false
+  private var selected = false
+
+  fun scrub(x: Float) {
+    scrubbed = true
+    onScrub(x)
+  }
+
+  fun select(from: Float, to: Float) {
+    selected = true
+    onSelect(from, to)
+  }
+
+  fun clear() {
+    if (scrubbed) onScrub(null)
+    if (selected) onSelect(null, null)
+    scrubbed = false
+    selected = false
+  }
+}
+
+/** Runs [block], then takes back what it showed, also when the gesture is cancelled (a recomposition, the chart leaving). */
+internal inline fun <T> ChartTouch.during(block: () -> T): T =
+  try {
+    block()
+  } finally {
+    clear()
+  }
+
+/** How a gesture on a chart started: sliding sideways from [scrubAt], or nothing of the chart's (a tap, a scroll). */
+private class GestureStart(val scrubAt: Float?)
+
+/** Waits for the finger of [down] to slide past [slop]: sideways it is the chart's, up or down the page's. */
+private suspend fun AwaitPointerEventScope.awaitStart(down: PointerInputChange, slop: Float): GestureStart {
+  while (true) {
+    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return GestureStart(null)
+    if (!change.pressed) return GestureStart(null)
+    val moved = change.position - down.position
+    if (abs(moved.y) > slop && abs(moved.y) >= abs(moved.x)) return GestureStart(null)
+    if (abs(moved.x) > slop) {
+      change.consume()
+      return GestureStart(change.position.x)
+    }
+  }
+}
+
+/**
+ * What a finger does on a chart, told apart by how it starts. Sliding sideways scrubs: [scrub]
+ * follows the finger and gets null when it lifts. Holding still for a long press selects:
+ * [select] follows the span from where it was pressed, and [zoom] gets it when the finger
+ * lifts. A finger that moves up or down first is left to the page's scroll, and a tap does
+ * nothing. A gesture cut short (the chart recomposed or left) takes back what it showed.
+ */
+suspend fun PointerInputScope.chartGestures(scrub: (Float?) -> Unit, select: (Float?, Float?) -> Unit, zoom: (Float, Float) -> Unit) =
+  awaitEachGesture {
+    val touch = ChartTouch(scrub, select)
+    touch.during {
+      val down = awaitFirstDown(requireUnconsumed = false)
+      val slop = viewConfiguration.touchSlop
+      val hold = viewConfiguration.longPressTimeoutMillis
+      // Until the finger moves past the slop or holds for a long press, the gesture is nobody's.
+      val start = withTimeoutOrNull(hold) { awaitStart(down, slop) }
+      val held = start == null
+      when {
+        start == null -> touch.select(down.position.x, down.position.x)
+        start.scrubAt == null -> return@awaitEachGesture
+        else -> touch.scrub(start.scrubAt)
+      }
+      var last = down.position.x
+      while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) break
+        change.consume()
+        last = change.position.x
+        if (held) touch.select(down.position.x, last) else touch.scrub(last)
+      }
+      touch.clear()
+      if (held) zoom(down.position.x, last)
+    }
+  }
+
+/**
+ * Metrics over time inside a [ChartCard]: the peak of [window] against the reference level (or
+ * [summary] in its place), a line each placed by its time in the window, and [levels] they are
+ * read against, over a value axis in [unit]. A level far above the data is told in the legend
+ * instead of drawn ([chartScale]). The axis reaches [ceiling] when the values have a known end.
+ * A long press reads the first line at that time; a drag from it across the chart selects a
+ * span, which [LocalChartZoom] shows.
  */
 @Composable
-fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
-  val drawn = lines.map { line -> line to line.points.map { it.value }.filter { !it.isNaN() } }
-  val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second }
+fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
+  val drawn = lines.map { line -> line to line.points.filter { !it.value.isNaN() } }
+  val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second.map { p -> p.value } }
   val grid = MaterialTheme.colorScheme.outlineVariant
   val levelColor = MaterialTheme.colorScheme.onSurfaceVariant
-  if (all.isEmpty()) {
-    Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+  val phrase = windowPhrase(window)
+  // The instant a finger stands on, shared by the charts of a panel so they all read it.
+  val cursor = LocalChartCursor.current ?: remember { mutableStateOf<Instant?>(null) }
+  // The time the plot spans: the window's end, or its newest point while it follows the clock.
+  val to = window.end ?: drawn.flatMap { it.second }.maxOfOrNull { it.time }
+  val from = to?.minus(window.duration)
+  // A cursor outside the span (left from another window, or from before a refresh moved it) reads nothing.
+  val at = cursor.value?.takeIf { from != null && to != null && !it.isBefore(from) && !it.isAfter(to) }
+  val reach = window.reach()
+  if (all.isEmpty() || from == null || to == null) {
+    Text(stringResource(R.string.metrics_no_data, phrase), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   } else {
     val max = all.max()
     val described =
-      (drawn.filter { it.second.size >= 2 }.map { (line, values) ->
-        stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), window, format(values.first()), format(values.last()), format(values.max()))
+      (drawn.filter { it.second.size >= 2 }.map { (line, points) ->
+        stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), phrase, format(points.first().value), format(points.last().value), format(points.maxOf { it.value }))
       } + levels.map { it.label })
         .joinToString(", ")
     val min = all.min().coerceAtMost(0.0)
     val scale = chartScale(max, levels, ceiling)
     val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
     val reference = levels.firstOrNull { it.reference && (it.value ?: 0.0) > 0 }
+    // A share of the reference is the first line's (what is used, not a cache beside it); none when it has no points.
+    val used = drawn.first().second.maxOfOrNull { it.value }
     val peak =
       summary
-        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(max), percent(max * 100 / it), reference.label, window) }
-        ?: stringResource(R.string.metrics_max, format(max), window)
-    Text(peak, style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+        ?: reference?.value?.takeIf { used != null }?.let { stringResource(R.string.metrics_peak_of, format(used!!), percent(used * 100 / it), reference.label, window.label) }
+        ?: stringResource(R.string.metrics_max, format(max), window.label)
+    val span = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
+    val zoom = LocalChartZoom.current
+    var selected by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var plotWidth by remember { mutableStateOf(1f) }
+    val minDrag = with(LocalDensity.current) { MIN_DRAG.toPx() }
+    fun timeAt(x: Float): Instant = from.plusMillis(((x - axis.gutter) / (plotWidth - axis.gutter).coerceAtLeast(1f)).coerceIn(0f, 1f).times(span).toLong())
+    // The gesture outlives a refresh, which moves the span and the axis: it reads them as they are now.
+    val currentTimeAt by rememberUpdatedState<(Float) -> Instant>(::timeAt)
+    val currentZoom by rememberUpdatedState(zoom)
+    val reading =
+      selected?.let { (a, b) ->
+        if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
+      } ?: at?.let { stringResource(R.string.metrics_at_time, TIME.format(it.atZone(ZoneId.systemDefault()))) }
+    // While a finger is on the chart, the line says the instant read or what letting go will show, in the first text color.
+    Text(reading ?: peak, style = MaterialTheme.typography.labelSmall, color = if (reading != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
+    val band = LookoutTheme.colors.usage
     Canvas(
-      Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT).semantics {
-        contentDescription = described
-      }
+      Modifier.padding(top = 8.dp)
+        .fillMaxWidth()
+        .height(LINE_HEIGHT)
+        .semantics { contentDescription = described }
+        .pointerInput(cursor, minDrag) {
+          chartGestures(
+            scrub = { x -> cursor.value = x?.let(currentTimeAt) },
+            select = { a, b -> selected = a?.let { it to (b ?: it) } },
+            zoom = { a, b -> currentZoom?.let { if (abs(b - a) >= minDrag) it(currentTimeAt(minOf(a, b)), currentTimeAt(maxOf(a, b))) } },
+          )
+        }
     ) {
+      plotWidth = size.width
       val y = axis.draw(this, grid, min)
       scale.drawn.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
       val width = size.width - axis.gutter
-      drawn.forEach { (line, values) ->
-        if (values.size < 2) return@forEach
+      fun x(t: Instant) = axis.gutter + (width * ((t.toEpochMilli() - from.toEpochMilli()) / span)).toFloat()
+      drawn.forEach { (line, points) ->
+        if (points.size < 2) return@forEach
         val path = Path()
-        values.forEachIndexed { i, v ->
-          val x = axis.gutter + width * i / (values.size - 1)
-          if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
-        }
+        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.time), y(p.value)) else path.lineTo(x(p.time), y(p.value)) }
         drawPath(path, line.color, style = Stroke(width = 2.dp.toPx()))
+      }
+      at?.let { t -> x(t).let { cx -> drawLine(band, Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 1.dp.toPx()) } }
+      selected?.let { (a, b) ->
+        val left = minOf(a, b).coerceAtLeast(axis.gutter)
+        val right = maxOf(a, b).coerceAtMost(size.width)
+        val selecting = right - left >= minDrag
+        if (selecting) drawRect(band.copy(alpha = BAND_ALPHA), topLeft = Offset(left, 0f), size = Size(right - left, size.height))
+        drawLine(band, Offset(left, 0f), Offset(left, size.height), strokeWidth = 1.dp.toPx())
+        if (selecting) drawLine(band, Offset(right, 0f), Offset(right, size.height), strokeWidth = 1.dp.toPx())
       }
     }
   }
   // Without a line drawn there is nothing for a legend to name.
-  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null }
+  // A line with nothing to draw (a series the store does not have) is not named either.
+  val named = if (all.isEmpty() || to == null) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-      named.forEach { (line, values) ->
-        LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
+      named.forEach { (line, points) ->
+        // At the cursor, the value there, or "–" where the line has no point near it.
+        val shown = if (at != null) points.nearest(at, reach)?.value?.let(format) ?: "–" else points.lastOrNull()?.value?.let(format)
+        LegendEntry(listOfNotNull(line.label, shown).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
       // A level off the scale of the lines is named without a sample: no line on the chart stands for it.
       val off = if (all.isEmpty()) emptyList() else chartScale(all.max(), levels, ceiling).offScale
@@ -248,6 +413,14 @@ private fun rememberAxis(top: Double, unit: ChartUnit, height: Dp): MeasuredAxis
 }
 
 private val LINE_HEIGHT = 80.dp
+
+/** How far a press moves across a chart before it selects a span rather than reads one time. */
+private val MIN_DRAG = 12.dp
+
+/** The wash of a span selected on a chart, over its gray lines. */
+private const val BAND_ALPHA = 0.16f
+
+private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val BAR_HEIGHT = 56.dp
 
 /** What a drawn chart takes besides its plot: the line over it, and its value beside the title. */
@@ -283,6 +456,8 @@ fun coresFormat(): (Double) -> String {
 }
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
+
+fun celsius(v: Double): String = "${v.roundToInt()} °C"
 
 fun bytesPerSecond(v: Double): String =
   when {
