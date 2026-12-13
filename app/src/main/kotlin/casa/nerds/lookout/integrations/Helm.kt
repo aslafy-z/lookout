@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
@@ -441,6 +442,38 @@ object Helm {
    * stores no release.
    */
   fun stores(list: HelmList?, namespace: String, name: String): Boolean = list?.releases.orEmpty().any { it.namespace == namespace && it.name == name }
+
+  /** The name of an object that stores a revision: the release name, which may hold dots, then the revision. */
+  private val STORED_NAME = Regex("""^sh\.helm\.release\.v1\.(.+)\.v(\d+)$""")
+
+  /**
+   * The revision the object [obj] of [kind] and [group] stores when Helm wrote it: a Secret of
+   * Helm's type or a ConfigMap Helm labelled, under the name of a revision. The `name` and
+   * `version` labels have to be there and agree with that name, as the release list requires
+   * ([revisions]): an object without them is in no list the chip could open. The status is the
+   * label's, empty without one. Null for any other object.
+   */
+  fun storedRevision(obj: JsonObject, kind: String, group: String): HelmRevision? {
+    if (group.isNotEmpty()) return null
+    val meta = obj["metadata"] as? JsonObject
+    val labels = meta?.get("labels") as? JsonObject
+    val storage =
+      when {
+        // The release list reads both drivers by the `owner=helm` label ([SELECTOR]): an object without it is in none.
+        labels.text("owner") != "helm" -> return null
+        kind == HelmStorage.SECRET.kind && obj.text("type") == SECRET_TYPE -> HelmStorage.SECRET
+        kind == HelmStorage.CONFIG_MAP.kind -> HelmStorage.CONFIG_MAP
+        else -> return null
+      }
+    val match = STORED_NAME.matchEntire(meta.text("name").orEmpty()) ?: return null
+    val name = match.groupValues[1]
+    val revision = match.groupValues[2].toIntOrNull() ?: return null
+    if (labels.text("name") != name || labels.text("version")?.toIntOrNull() != revision) return null
+    return HelmRevision(meta.text("namespace").orEmpty(), name, revision, labels.text("status").orEmpty(), null, storage)
+  }
+
+  /** The release a stored revision belongs to and its number, short, as its link names it: `homepage v3`. */
+  fun storedName(revision: HelmRevision): String = "${revision.name} v${revision.revision}"
 
   /** The namespace and name of the release that manages an object, from the annotations Helm puts on what it installs. */
   fun managing(annotations: Map<String, String>): Pair<String, String>? {
