@@ -1,0 +1,38 @@
+package casa.nerds.lookout.ui.search
+
+internal const val TALOS_TOKEN = "talos:"
+internal const val POOL_TOKEN = "pool:"
+
+/** Filters a query can start with, in the order the suggestion bar offers them. */
+internal val FILTERS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
+
+/** The word of [query] being typed: its last, empty after a space. */
+private fun typedWord(query: String): String = if (query.isEmpty() || query.last().isWhitespace()) "" else query.substringAfterLast(' ')
+
+/**
+ * What the bar above the keyboard offers for [query]: the [completions] of the word being typed,
+ * else the filters the query does not hold yet, the ones that word starts first (`n` puts `ns:`
+ * first). Keyboards may capitalize the first letter.
+ */
+internal fun suggestions(query: String, completions: List<String>, talos: Boolean, pools: Boolean): List<String> {
+  if (completions.isNotEmpty()) return completions
+  val offered = FILTERS.filter { it !in query && (it != TALOS_TOKEN || talos) && (it != POOL_TOKEN || pools) }
+  val word = typedWord(query)
+  if (word.isEmpty()) return offered
+  val (started, others) = offered.partition { it.startsWith(word, ignoreCase = true) }
+  return started + others
+}
+
+/**
+ * [query] once [token] is picked from the bar. A completion takes the place of the word being
+ * typed (`ns:mon` for `ns:monitoring`), and so does a filter that word starts (`kin` for `kind:`);
+ * any other filter goes after it. A finished `key:value` is followed by a space for the next
+ * word; a bare `key:` or `key=` is not, its value comes next.
+ */
+internal fun pick(query: String, token: String): String {
+  val word = typedWord(query)
+  val replaces = word.isNotEmpty() && (token !in FILTERS || token.startsWith(word, ignoreCase = true))
+  val before = if (replaces) query.dropLast(word.length) else if (query.isEmpty() || query.last().isWhitespace()) query else "$query "
+  val gap = if (token.endsWith(':') || token.endsWith('=')) "" else " "
+  return before + token + gap
+}

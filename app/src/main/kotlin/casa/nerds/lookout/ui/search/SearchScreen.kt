@@ -339,10 +339,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
-    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query && (it != TALOS_TOKEN || state.talos) && (it != POOL_TOKEN || state.pools) } }) { token ->
-      viewModel.query.value =
-        if (token in TOKENS) state.query.let { q -> if (q.isEmpty() || q.endsWith(" ")) q + token else "$q $token" }
-        else Search.complete(state.query, token)
+    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools)) { token ->
+      viewModel.query.value = pick(state.query, token)
     }
   }
 }
@@ -412,12 +410,6 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
     }
   }
 }
-
-private const val TALOS_TOKEN = "talos:"
-private const val POOL_TOKEN = "pool:"
-
-/** Filters a query can start with. */
-private val TOKENS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
 
 @Composable
 private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
