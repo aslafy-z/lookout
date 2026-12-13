@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.Flow
 import android.net.Network
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -285,6 +286,21 @@ class LookoutApplication : Application() {
         val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
       }
     }
+  }
+
+  /**
+   * The system asks for memory back: a process gone to the background drops the held logs and
+   * keyed reads, the heaviest of what is held for pages opened again; low on memory, it drops
+   * the held pages too.
+   */
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) clusterData.values.forEach { it.forgetHeld(all = false) }
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    clusterData.values.forEach { it.forgetHeld() }
   }
 
   override fun onCreate() {

@@ -543,8 +543,7 @@ class ClusterData(
     helmHistory.clear()
     schemas.clear()
     skeletons.clear()
-    pages.clear()
-    reads.forgetHeld()
+    forgetHeld()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -1275,13 +1274,24 @@ class ClusterData(
    */
   suspend fun talosReveal(node: String?, path: String): TalosPath = talosCall { talos().open(node, path, unlocked = true) }
 
-  private val reads = KeyedReads()
+  /** A Helm release's payload holds its values, secrets often: it is not kept once dropped. */
+  private val reads = KeyedReads(holds = { !it.startsWith("helm|") })
 
   /**
    * The last read of each page that reads outside a [Resource] (an object's, by its key), for
    * that page opened again: it shows it at once, dated, and keeps it when its read fails.
    */
   val pages = Held<String, Any>(PAGES)
+
+  /** The lines of the last live logs left, at most [HELD_LOGS] of them, each cut to its newest lines by its page. */
+  val logs = Held<String, Any>(HELD_LOGS)
+
+  /** Forgets what is held for pages opened again ([pages], [logs], the dropped keyed reads); [all] false keeps the pages, the lightest. */
+  fun forgetHeld(all: Boolean = true) {
+    if (all) pages.clear()
+    logs.clear()
+    reads.forgetHeld()
+  }
 
   /**
    * The read kept under [key], for every screen that asks for it: a screen opened again shows
@@ -1327,6 +1337,9 @@ class ClusterData(
 
     /** How many pages keep their last read ([pages]). */
     const val PAGES = 32
+
+    /** How many live logs keep their lines ([logs]). */
+    const val HELD_LOGS = 6
 
     /** How long etcd's member list is waited for by [talosRoster]: without a leader it answers only with a failure, late. */
     private const val ROSTER_ETCD_DEADLINE = 4_000L

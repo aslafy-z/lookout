@@ -73,9 +73,13 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   val connection: Boolean
     get() = this != OTHER && this != FORBIDDEN
 
-  /** Whether the failure passes by itself: the way or the server failing, which a later read may get past. */
+  /**
+   * Whether the failure passes by itself: the way or the server failing, which a later read may
+   * get past. A failure of no known kind (a 404, a body that does not decode) is not counted: it
+   * is read again at its own poll.
+   */
   val passes: Boolean
-    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER || this == OTHER
+    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER
 }
 
 /**
