@@ -58,6 +58,9 @@ object KnownVersions {
       Known(IntegrationPages.GATEWAY, "UDPRoute", listOf("v1", "v1alpha2")),
       Known(IntegrationPages.GATEWAY, "ReferenceGrant", listOf("v1", "v1beta1")),
       Known(EndpointSlices.GROUP, "EndpointSlice", listOf("v1")),
+      // v1beta1 nests a device's fields under `basic`; v1beta2 has the shape of v1 where Dra reads it.
+      Known(Dra.GROUP, Dra.CLAIM, listOf("v1", "v1beta2")),
+      Known(Dra.GROUP, Dra.SLICE, listOf("v1", "v1beta2")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMSingle", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMCluster", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMAgent", listOf("v1beta1")),

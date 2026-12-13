@@ -2561,6 +2561,31 @@
         <item quantity="other">Resources for %d pods at once</item>
     </plurals>
     <string name="label_res_init">Init containers</string>
+    <string name="res_claims">%1$s · devices %2$s</string>
+    <string name="list_dra_devices">Devices</string>
+    <string name="dra_claim_not_made">Claim not made yet</string>
+    <string name="dra_claim_not_read">Allocation not read</string>
+    <string name="dra_claim_missing">Claim %1$s not found</string>
+    <string name="dra_claim_pending">Waiting for a device</string>
+    <string name="dra_claim_no_device">Allocated, no device</string>
+    <string name="dra_device_held">held by %1$s</string>
+    <string name="dra_device_free">free</string>
+    <string name="label_dra_pool">Pool</string>
+    <string name="label_dra_node">Node</string>
+    <string name="label_dra_class">Class</string>
+    <string name="label_dra_used_by">Used by</string>
+    <string name="label_dra_shared">Shared</string>
+    <string name="label_dra_template">Template</string>
+    <string name="label_dra_pods">Pods</string>
+    <string name="label_dra_driver">Driver</string>
+    <plurals name="dra_shared_pods">
+        <item quantity="one">with %1$d pod: %2$s</item>
+        <item quantity="other">with %1$d pods: %2$s</item>
+    </plurals>
+    <plurals name="dra_devices_title">
+        <item quantity="one">%1$s · %2$d of %3$d device in use</item>
+        <item quantity="other">%1$s · %2$d of %3$d devices in use</item>
+    </plurals>
     <string name="res_init_counted">Counted by the largest, not added, as Kubernetes does</string>
     <plurals name="page_cores">
         <item quantity="one">%1$s core</item>

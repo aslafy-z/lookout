@@ -76,6 +76,8 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Dra
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
@@ -693,6 +695,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val version = if (key.kind == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
         if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
       }
+    // The devices a pod claims (Dynamic Resource Allocation), read only for a pod that names a claim.
+    val podClaimList =
+      async {
+        if (key.kind != "Pod" || type.group.isNotEmpty() || ns == null || !Dra.claimsAny(objectRead.await())) return@async null
+        val version = versionOf(Dra.GROUP, Dra.CLAIM) ?: return@async null
+        runCatching { items(client.raw(Dra.claimsPath(version, ns))) }.getOrNull()
+      }
+    // The devices a node offers, and the claims of the cluster that hold them, asked for only when it offers some.
+    val nodeDevices =
+      async {
+        if (key.kind != "Node" || type.group.isNotEmpty()) return@async emptyList()
+        val version = versionOf(Dra.GROUP, Dra.SLICE) ?: return@async emptyList()
+        val slices = items(runCatching { client.raw(Dra.slicesPath(version, key.name)) }.getOrNull())
+        if (slices.isEmpty()) return@async emptyList()
+        val claims = versionOf(Dra.GROUP, Dra.CLAIM)?.let { v -> runCatching { items(client.raw(Dra.claimsPath(v, null))) }.getOrNull() }
+        Dra.nodeDevices(slices, claims)
+      }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -744,6 +763,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
         containers = KindPages.podContainers(raw, p)
+        if (Dra.claimsAny(raw)) page = KindPage(lists = listOf(EntryList("dra", txt(R.string.list_dra_devices), Dra.podEntries(raw, podClaimList.await()))))
         val about = EventFold.about(eventRead.await().getOrDefault(emptyList()), uid)
         problem = PodTrouble.of(p, about)
         // A pod that waits for a node says what a node autoscaler did about it: room coming under the
@@ -828,7 +848,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       "Node" -> {
         // The page of a machine shows it: as kubectl words its state, with what the kubelet last said when it is not ready.
-        page = KindPages.node(raw)
+        page = KindPages.node(raw).copy(lists = nodeDevices.await())
         val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
         val isReady = ready?.path("status")?.str() == "True"
         val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
