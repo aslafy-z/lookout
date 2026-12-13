@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,51 @@ import kotlinx.coroutines.launch
 private const val STEPS = 2
 
 /**
+ * The first run of the flow picked for design study AW1 ([OnboardingDesign]): "A" and "B" a
+ * welcome, then the add-cluster wizard on its own screen; "C" the demo opened at once, with a
+ * welcome sheet over it; "0" the introduction of main.
+ */
+@Composable
+fun OnboardingScreen(onDone: () -> Unit) {
+  val option by OnboardingDesign.option.collectAsStateWithLifecycle()
+  when (option) {
+    "A", "B" -> WelcomeThenWizard(option, onDone)
+    "C" -> DemoFirst(onDone)
+    else -> MainOnboarding(onDone)
+  }
+}
+
+@Composable
+private fun WelcomeThenWizard(flow: String, onDone: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val scope = rememberCoroutineScope()
+  var welcome by rememberSaveable { mutableStateOf(true) }
+  val demo: () -> Unit = {
+    scope.launch {
+      app.clusters.addDemo()
+      onDone()
+    }
+  }
+  if (welcome) {
+    if (flow == "B") WelcomeB(onAdd = { welcome = false }, onDemo = demo) else WelcomeA(onAdd = { welcome = false }, onDemo = demo)
+  } else FullScreenWizard(WizardMode.FIRST_RUN, flow, onDemo = demo, onClose = { welcome = true }, onDone = onDone)
+}
+
+/** Flow C: the demo opens behind the welcome; adding a cluster opens the wizard's sheets over it. */
+@Composable
+private fun DemoFirst(onDone: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  LaunchedEffect(Unit) { app.clusters.addDemo() }
+  WelcomeSheetC(
+    onAdd = {
+      onDone()
+      OnboardingDesign.wizard.value = true
+    },
+    onLook = onDone,
+  )
+}
+
+/**
  * The introduction: what stands between an install and a cluster, in two steps. The first adds
  * a kubeconfig and, for a Talos cluster, its talosconfig; the second holds the two choices that
  * are a person's to make before the first use, the app lock and automatic updates. Both can be
@@ -71,7 +117,7 @@ private const val STEPS = 2
  * second step.
  */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit) {
+private fun MainOnboarding(onDone: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   var step by rememberSaveable { mutableIntStateOf(0) }
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()

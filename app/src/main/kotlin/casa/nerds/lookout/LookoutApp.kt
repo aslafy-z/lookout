@@ -346,6 +346,12 @@ fun LookoutApp() {
           backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
         }
       },
+      onCluster = { key ->
+        askingShell({ underDock(docked) { openFrom(Tabs, ClusterKey(key)) } }) {
+          panes.dockExpanded = false
+          backStack.underDock(docked) { openFrom(Tabs, ClusterKey(key)) }
+        }
+      },
       label = { TabLabel(it) },
     ) {
       // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
@@ -508,6 +514,14 @@ fun LookoutApp() {
           },
         )
       false -> Unit
+    }
+    // Design study AW1: the switcher's "Add a cluster", over the app; a scan opens over it.
+    val wizard by casa.nerds.lookout.ui.onboarding.OnboardingDesign.wizard.collectAsStateWithLifecycle()
+    val flow by casa.nerds.lookout.ui.onboarding.OnboardingDesign.option.collectAsStateWithLifecycle()
+    if (wizard && !locked) {
+      val close = { casa.nerds.lookout.ui.onboarding.OnboardingDesign.wizard.value = false }
+      if (flow == "C") casa.nerds.lookout.ui.onboarding.SheetWizard(onClose = close)
+      else casa.nerds.lookout.ui.onboarding.FullScreenWizard(casa.nerds.lookout.ui.onboarding.WizardMode.SWITCHER, flow, onDemo = null, onClose = close, onDone = close)
     }
     // Over the first-run steps too, which offer it; under the lock, which also stops the camera.
     val scan by app.intake.scan.collectAsStateWithLifecycle()

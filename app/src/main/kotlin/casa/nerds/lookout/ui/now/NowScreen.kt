@@ -317,8 +317,8 @@ private fun clockTime(epochMillis: Long): String {
 }
 
 /**
- * Switches cluster without leaving Now: a tap on a cluster puts it in use and closes the sheet.
- * Adding one, and the page of each, are in Settings, which the last row opens.
+ * Switches cluster without leaving Now: a tap on a cluster puts it in use and closes the sheet,
+ * its pencil opens its page, and "Add a cluster" at the foot opens the wizard.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -329,22 +329,7 @@ private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-      clusters.forEach { c ->
-        val switch = LocalClusterSwitch.current
-        ClusterPickRow(c, c == selected) {
-          switch(c)
-          onDismiss()
-        }
-      }
-      TextButton(
-        onClick = {
-          onDismiss()
-          navigate(SettingsKey)
-        },
-        modifier = Modifier.heightIn(min = 48.dp),
-      ) {
-        Text(stringResource(R.string.now_manage_clusters))
-      }
+      casa.nerds.lookout.ui.onboarding.SwitcherList(onLeave = onDismiss, onEdit = { navigate(ClusterKey(it.key)) }, onSettings = { navigate(SettingsKey) })
     }
   }
 }
@@ -383,7 +368,7 @@ private fun NowContent(
       item {
         Box {
           Text(clusterName(s.key, s.cluster), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp))
-          if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+          if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) }, onEdit = { navigate(ClusterKey(it)) })
         }
       }
     } else if (!pane.clusterInRail) {
@@ -391,7 +376,7 @@ private fun NowContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) {
             ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch)
-            if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+            if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) }, onEdit = { navigate(ClusterKey(it)) })
           }
           SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
         }

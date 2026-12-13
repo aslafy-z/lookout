@@ -147,7 +147,7 @@ private const val LAYOUT_WAIT_MS = 2000L
  * a menu beside the one in use.
  */
 @Composable
-fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, content: @Composable () -> Unit) {
+fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, onCluster: (String) -> Unit, label: @Composable (String) -> Unit, content: @Composable () -> Unit) {
   val type =
     when (screen.nav) {
       NavPlace.PHONE -> NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
@@ -161,7 +161,7 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
     NavigationSuiteScaffoldLayout(
       navigationSuite = {
         if (screen.nav == NavPlace.RAIL) {
-          Rail(current, onTab, switching, onSwitching, onSettings, label, fill)
+          Rail(current, onTab, switching, onSwitching, onSettings, onCluster, label, fill)
         } else {
           NavigationSuite(layoutType = type, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.TOP)) {
             TopLevel.entries.forEach { tab ->
@@ -187,8 +187,8 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
 
 /** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
 @Composable
-private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, fill: Color?) {
-  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
+private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, onCluster: (String) -> Unit, label: @Composable (String) -> Unit, fill: Color?) {
+  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings, onCluster) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
     Spacer(Modifier.weight(1f))
     TopLevel.entries.forEach { tab ->
       NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
@@ -208,7 +208,7 @@ private val RAIL_NAME_LEAST = 11.sp
  * with the way to Settings ([onManage]) at its foot.
  */
 @Composable
-private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onManage: () -> Unit) {
+private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onManage: () -> Unit, onCluster: (String) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val onClick = { onSwitching(true) }
@@ -244,7 +244,7 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         DemoTag()
       }
     }
-    ClusterMenu(switching, { onSwitching(false) }, onManage, DpOffset(LargeScreen.RAIL_WIDTH, -SWITCHER_RISE))
+    ClusterMenu(switching, { onSwitching(false) }, onManage, onCluster, DpOffset(LargeScreen.RAIL_WIDTH, -SWITCHER_RISE))
   }
 }
 
@@ -254,7 +254,7 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
  * a page, where a sheet across the window would cross a fold.
  */
 @Composable
-fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, offset: DpOffset = DpOffset.Zero) {
+fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, onEdit: (String) -> Unit, offset: DpOffset = DpOffset.Zero) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
@@ -262,21 +262,8 @@ fun ClusterMenu(expanded: Boolean, onDismiss: () -> Unit, onManage: () -> Unit, 
   DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset, shape = Corners.card) {
     Column(Modifier.width(SWITCHER_WIDTH).padding(horizontal = 8.dp)) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
-      clusters.forEach { c ->
-        ClusterPickRow(c, c == cluster) {
-          switch(c)
-          onDismiss()
-        }
-      }
-      TextButton(
-        onClick = {
-          onDismiss()
-          onManage()
-        },
-        modifier = Modifier.heightIn(min = 48.dp),
-      ) {
-        Text(stringResource(R.string.now_manage_clusters))
-      }
+      casa.nerds.lookout.ui.onboarding.SwitcherList(onLeave = onDismiss, onEdit = { onEdit(it.key) }, onSettings = onManage)
+      Spacer(Modifier.height(8.dp))
     }
   }
 }

@@ -110,6 +110,10 @@ class MainActivity : FragmentActivity() {
     // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
     // may send these extras: they change what the read-only demo cluster answers, which a real
     // cluster never reads.
+    // Design study AW1: the flow to show, the first run again, the switcher's wizard.
+    intent.getStringExtra("design_onboarding")?.let { casa.nerds.lookout.ui.onboarding.OnboardingDesign.option.value = it }
+    if (intent.getBooleanExtra("design_first_run", false)) app.onboarding.show()
+    if (intent.getBooleanExtra("design_wizard", false)) casa.nerds.lookout.ui.onboarding.OnboardingDesign.wizard.value = true
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
     // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.
