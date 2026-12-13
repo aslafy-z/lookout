@@ -111,6 +111,15 @@ enum class Fix {
 
   /** Opens what the notice names ([Notice.source]). */
   OPEN,
+
+  /** Android's "Install unknown apps" page for Lookout. */
+  ALLOW_INSTALLS,
+
+  /** Android's security settings, where a Samsung phone keeps Auto Blocker. */
+  SECURITY_SETTINGS,
+
+  /** The GitHub page of the release, with its APK. */
+  RELEASE_PAGE,
 }
 
 /** Where a cause comes from, for [place]: two notices with one source and one cause are one problem told twice. [name] is how a fix names it. */

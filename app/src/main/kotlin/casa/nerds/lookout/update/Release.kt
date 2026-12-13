@@ -99,8 +99,8 @@ data class ReleaseManifest(
 /** A failed check, download or install, with a sentence fit to show. */
 open class UpdateException(txt: Txt) : TxtException(txt)
 
-/** What failed in the last [step] of the updater, in [words] fit to show. */
-data class UpdateError(val step: Step, val words: String) {
+/** What failed in the last [step] of the updater, in [words] fit to show; [blocked] when the phone refused the install. */
+data class UpdateError(val step: Step, val words: String, val blocked: BlockedInstall? = null) {
   enum class Step {
     CHECK,
     DOWNLOAD,
