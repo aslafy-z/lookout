@@ -784,7 +784,7 @@ counted: a result the last sync pruned is gone, and the hooks its syncs run
 (one row per hook, its phases joined: "PreSync, PostSync hook") are under
 Hooks alone, as Argo CD keeps them out of its count; a failed hook is under
 Failed last sync too. Above the rows, chips filter them (All, Need a look,
-Out of sync, Failed last sync, Hooks), each with the count it keeps within
+Out of sync, Failed last sync, Hooks, Orphaned), each with the count it keeps within
 the kind picked and shown only when it keeps a row of that kind (of any
 kind when none is picked; All and the selected chip always show), then a Kind
 chip whose menu narrows to one kind (by group too: a kind two groups name
@@ -792,7 +792,13 @@ says its group); a line says how many are shown and where their states come
 from, with Copy for those rows. The Overview does not list them: one row
 under "Resources" counts them and those that need a look, and opens the
 tab, on those when there are some; under "Last sync" a row counts those the sync
-failed on (its hooks too) and opens the tab on them.
+failed on (its hooks too) and opens the tab on them. Orphans (objects of the app's namespace
+no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
+where Argo CD warns of them: they stay out of All and of the tab's count,
+keep their own chip, their summary line names Lookout as their source, and
+a line over them says what they are, and Argo CD's count when it differs
+with the likely cause, picked by which way it differs. Argo CD's warning on the Overview opens
+them ("Open 8 orphans").
 
 The objects of one kind (the Instances tab of a CustomResourceDefinition,
 the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
@@ -2044,7 +2050,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
-| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it | The Resources tab of the app's page, one row per resource | The Overview: a row counting them and those that need a look, which opens the tab |
+| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |
 | Objects opened lately | Search (empty search) | Nowhere |

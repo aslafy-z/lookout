@@ -18,7 +18,7 @@ enum class RowHealth {
   OK,
 }
 
-/** What a filter of the Resources tab keeps; [ALL] keeps every row of what the owner manages. */
+/** What a filter of the Resources tab keeps; [ALL] keeps every row of what the owner manages, [HOOKS] and [ORPHANED] rows beside it. */
 enum class ManagedFilter {
   ALL,
   LOOK,
@@ -29,6 +29,9 @@ enum class ManagedFilter {
 
   /** The hooks the owner's syncs run, which it does not manage: never in [ALL] nor counted. */
   HOOKS,
+
+  /** Objects beside what the owner manages that nothing manages: Argo CD's orphans. Never in [ALL]. */
+  ORPHANED,
 }
 
 /** A kind of the rows, with its API group (empty for the core group): two groups may name a kind alike. */
@@ -61,11 +64,13 @@ data class ManagedRow(
 
 /**
  * The resources one owner manages, worst first, and where their states come from ([source],
- * "Argo CD"). Built off the main thread, once per read of the owner.
+ * "Argo CD"), with the orphans beside them when the owner warns of some ([reportedOrphans]: how
+ * many the owner itself counts; [orphanGap]: what to say when that is not the number of orphan
+ * rows). Built off the main thread, once per read of the owner.
  */
-data class Managed(val rows: List<ManagedRow>, val source: Txt) {
-  /** The rows of what the owner manages: every row but the hooks. What "Resources N" counts. */
-  val owned: List<ManagedRow> = rows.filter { ManagedFilter.HOOKS !in it.tags }
+data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrphans: Int? = null, val orphanGap: Txt? = null) {
+  /** The rows of what the owner manages: every row but the hooks and the orphans. What "Resources N" counts. */
+  val owned: List<ManagedRow> = rows.filter { ManagedFilter.HOOKS !in it.tags && ManagedFilter.ORPHANED !in it.tags }
 
   /** How many rows each filter keeps, of every kind. */
   val counts: Map<ManagedFilter, Int> = ManagedFilter.entries.associateWith { f -> shown(f).size }

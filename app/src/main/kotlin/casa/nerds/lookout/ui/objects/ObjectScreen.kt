@@ -138,6 +138,7 @@ import androidx.compose.runtime.produceState
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.integrations.ArgoManaged
+import casa.nerds.lookout.ui.integrations.rememberArgoOrphans
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -264,7 +265,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val argoLine = argoNotice(argoTold)
         // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
         val argoApp = shownObject as? DesignedObject.Application
-        val argoManaged by produceState<Managed?>(null, argoApp) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view) } } }
+        val argoOrphans = rememberArgoOrphans(argoApp?.app)
+        val argoManaged by produceState<Managed?>(null, argoApp, argoOrphans) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view, argoOrphans) } } }
         val resourcesFilter = rememberResourcesFilter()
         val openResources = { filter: ManagedFilter ->
           resourcesFilter.filter = filter

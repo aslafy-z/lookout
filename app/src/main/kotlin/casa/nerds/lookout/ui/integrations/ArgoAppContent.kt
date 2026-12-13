@@ -74,6 +74,9 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.ui.objects.ResourcesRow
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Source
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
@@ -126,7 +129,16 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
           }
         }
       }
-      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> NoticeView(ArgoConditions.notice(c, now)) }
+      val orphans = managed?.counts?.get(ManagedFilter.ORPHANED) ?: 0
+      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c ->
+        val notice = ArgoConditions.notice(c, now)
+        // The orphan warning opens the orphans Lookout found, once it found some.
+        if (c.type == ArgoConditions.ORPHANED && orphans > 0) {
+          NoticeView(notice.copy(fixes = listOf(Fix.OPEN), source = Source("argo-orphans", plural(R.plurals.managed_orphans_open, orphans, orphans))), fixes = mapOf(Fix.OPEN to { openResources(ManagedFilter.ORPHANED) }))
+        } else {
+          NoticeView(notice)
+        }
+      }
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
       managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       // While a sync runs, the block above tells it.

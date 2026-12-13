@@ -37,6 +37,9 @@ object ArgoConditions {
     else Notice(Cause.INFO, title, body, tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.CONDITION)
   }
 
+  /** The warning of objects in an app's namespace that no app manages. */
+  const val ORPHANED = "OrphanedResourceWarning"
+
   /** The condition types of Argo CD, in Lookout's words. */
   private val TITLES =
     mapOf(
@@ -46,7 +49,7 @@ object ArgoConditions {
       "DeletionError" to R.string.argo_condition_deletion,
       "SharedResourceWarning" to R.string.argo_condition_shared,
       "RepeatedResourceWarning" to R.string.argo_condition_repeated,
-      "OrphanedResourceWarning" to R.string.argo_condition_orphaned,
+      ORPHANED to R.string.argo_condition_orphaned,
       "ExcludedResourceWarning" to R.string.argo_condition_excluded,
     )
 }

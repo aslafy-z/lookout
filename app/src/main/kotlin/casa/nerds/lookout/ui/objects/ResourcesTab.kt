@@ -82,6 +82,7 @@ private fun ManagedFilter.label(count: Int): String =
     ManagedFilter.OUT_OF_SYNC -> stringResource(R.string.managed_filter_out_of_sync, count)
     ManagedFilter.SYNC_FAILED -> stringResource(R.string.managed_filter_sync_failed, count)
     ManagedFilter.HOOKS -> stringResource(R.string.managed_filter_hooks, count)
+    ManagedFilter.ORPHANED -> stringResource(R.string.managed_filter_orphaned, count)
   }
 
 private fun RowHealth.glyph(): Health =
@@ -114,8 +115,16 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
       }
     }
     item(key = "summary") {
-      SectionTitle(stringResource(R.string.managed_summary, shown.size, managed.source.text())) {
+      // Orphans are Lookout's own finding, not Argo CD's.
+      val source = if (filter == ManagedFilter.ORPHANED) stringResource(R.string.managed_source_lookout) else managed.source.text()
+      SectionTitle(stringResource(R.string.managed_summary, shown.size, source)) {
         if (shown.isNotEmpty()) CopyButton(stringResource(R.string.managed_copy)) { Managed.text(shown) { it.resolve(resources) } }
+      }
+    }
+    // What an orphan is here, and Argo CD's count when it differs, with why it may.
+    if (filter == ManagedFilter.ORPHANED) {
+      item(key = "orphans") {
+        Text(listOfNotNull(stringResource(R.string.managed_orphans_note), managed.orphanGap?.text()).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
       }
     }
     if (shown.isEmpty()) {
@@ -233,7 +242,7 @@ fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit
 
 /**
  * The Resources tab of a page that manages [managed], counted by what it manages, disabled when it
- * has no row at all (open with hooks alone); null while they are read.
+ * has no row at all (open with hooks or orphans alone); null while they are read.
  */
 @Composable
 fun resourcesTab(managed: Managed?, filter: ResourcesFilter, owner: String?, navigate: (NavKey) -> Unit): ObjectsTab? {

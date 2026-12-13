@@ -1,9 +1,13 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -230,5 +234,44 @@ class ArgoProjectsTest {
     assertEquals(java.time.Duration.ofHours(720), goDuration("720h"))
     assertNull(goDuration("1 day"))
     assertNull(goDuration(""))
+  }
+
+  @Test
+  fun globsTakeClassesAndAlternativesAsArgoCdDoes() {
+    assertTrue(globMatches("{grafana,loki}-*", "loki-0"))
+    assertFalse(globMatches("{grafana,loki}-*", "tempo-0"))
+    assertTrue(globMatches("{a,b*}", "bcd"))
+    assertTrue(globMatches("web-[abc]", "web-b"))
+    assertFalse(globMatches("web-[!abc]", "web-a"))
+    assertTrue(globMatches("web-[0-9]", "web-7"))
+    assertTrue(globMatches("sh.helm.release.*", "sh.helm.release.v1.kuma.v3"))
+    assertFalse(globMatches("sh.helm.release.*", "shXhelm.release.v1"))
+  }
+
+  @Test
+  fun aGlobThatDoesNotCompileMatchesNothing() {
+    assertFalse(globMatches("[!]", "a"))
+    assertFalse(globMatches("[!]", "[!]"))
+    assertFalse(globMatches("[z-a]", "m"))
+    assertFalse(globMatches("[z-a]", "[z-a]"))
+  }
+
+  @Test
+  fun theIgnoreListWaitsForTheProjectReadAndIsUnreadOnlyWhenItFailsOrFindsNoProject() {
+    assertNull(ArgoProjects.orphanIgnores(Loaded(), "tenants", "lk-appproj"))
+    val read = ArgoProjects.orphanIgnores(Loaded(list, fetchedAt = 1), "tenants", "lk-appproj")!!
+    assertTrue(read.read)
+    assertEquals(listOf(OrphanIgnore("", "ConfigMap", "kube-root-ca.crt")), read.entries)
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(Loaded(list, fetchedAt = 1), "absent", "lk-appproj"))
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(Loaded(null, fetchedAt = 1), "tenants", "lk-appproj"))
+    val failed = Loaded<JsonObject?>(error = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline")))
+    assertEquals(ArgoOrphanIgnores(emptyList(), read = false), ArgoProjects.orphanIgnores(failed, "tenants", "lk-appproj"))
+  }
+
+  @Test
+  fun anIgnoreEntryWithoutGroupIsTheCoreGroupOnly() {
+    assertFalse(OrphanIgnore("", "Deployment", "").matches("apps", "Deployment", "kuma"))
+    assertTrue(OrphanIgnore("apps", "Deployment", "").matches("apps", "Deployment", "kuma"))
+    assertTrue(OrphanIgnore("", "", "").matches("", "Secret", "any"))
   }
 }

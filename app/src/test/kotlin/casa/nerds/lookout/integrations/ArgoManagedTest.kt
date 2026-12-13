@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedKind
@@ -96,7 +97,7 @@ class ArgoManagedTest {
     assertEquals(listOf("notify", "migrate"), m.shown(ManagedFilter.HOOKS).map { it.name })
     assertEquals(listOf("PreSync hook", "Succeeded"), m.rows.single { it.name == "migrate" }.states.map { it.en() })
     assertEquals(null, m.rows.firstOrNull { it.name == "gone" })
-    assertEquals(mapOf(ManagedFilter.ALL to 1, ManagedFilter.LOOK to 0, ManagedFilter.OUT_OF_SYNC to 0, ManagedFilter.SYNC_FAILED to 1, ManagedFilter.HOOKS to 2), m.counts)
+    assertEquals(mapOf(ManagedFilter.ALL to 1, ManagedFilter.LOOK to 0, ManagedFilter.OUT_OF_SYNC to 0, ManagedFilter.SYNC_FAILED to 1, ManagedFilter.HOOKS to 2, ManagedFilter.ORPHANED to 0), m.counts)
   }
 
   @Test
@@ -110,8 +111,8 @@ class ArgoManagedTest {
 
   @Test
   fun filtersCountTheirRowsAndOnlyThoseThatKeepOneGetAChip() {
-    assertEquals(mapOf(ManagedFilter.ALL to 6, ManagedFilter.LOOK to 3, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2, ManagedFilter.HOOKS to 1), managed.counts)
-    assertEquals(ManagedFilter.entries, managed.filters)
+    assertEquals(mapOf(ManagedFilter.ALL to 6, ManagedFilter.LOOK to 3, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2, ManagedFilter.HOOKS to 1, ManagedFilter.ORPHANED to 0), managed.counts)
+    assertEquals(ManagedFilter.entries - ManagedFilter.ORPHANED, managed.filters)
     assertEquals(listOf(ManagedKind("", "ConfigMap") to 2, ManagedKind("apps", "Deployment") to 2, ManagedKind("", "Namespace") to 1, ManagedKind("", "Service") to 1), managed.kinds(ManagedFilter.ALL))
     assertEquals(listOf("web", "worker"), managed.shown(ManagedFilter.ALL, ManagedKind("apps", "Deployment")).map { it.name })
     val synced = app("""{"metadata":{"name":"ok"},"status":{"resources":[{"kind":"ConfigMap","namespace":"a","name":"b","status":"Synced"}]}}""")
@@ -153,5 +154,90 @@ class ArgoManagedTest {
   fun rowsCopyAsTabSeparatedLines() {
     assertEquals("Deployment\tshop\tweb\tOutOfSync\tDegraded\tFailed last sync\tfield is immutable", Managed.text(managed.rows.take(1)) { it.en() })
     assertEquals("Namespace\t\tshop", Managed.text(managed.rows.takeLast(1)) { it.en() })
+  }
+
+  private val warned =
+    app(
+      """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"project":"homelab","destination":{"server":"https://kubernetes.default.svc","namespace":"shop"}},
+      "status":{"conditions":[{"type":"OrphanedResourceWarning","message":"Application has 3 orphaned resources"}],
+        "resources":[{"kind":"Service","namespace":"shop","name":"web","status":"Synced"}]}}"""
+    )
+
+  private val other =
+    app("""{"metadata":{"name":"cache","namespace":"argocd"},"status":{"resources":[{"kind":"Service","namespace":"shop","name":"cache"}]}}""")
+
+  private val index =
+    listOf(
+      IndexedObject("Service", "shop", "web"),
+      IndexedObject("Service", "shop", "cache"),
+      IndexedObject("Secret", "shop", "leftover"),
+      IndexedObject("Secret", "shop", "sh.helm.release.v1.kuma.v3"),
+      // As Search's index has them: no group for a kind Lookout knows.
+      IndexedObject("Deployment", "shop", "kuma"),
+      IndexedObject("ConfigMap", "shop", "kube-root-ca.crt"),
+      IndexedObject("ServiceAccount", "shop", "default"),
+      IndexedObject("ReplicaSet", "shop", "kuma-6f4cf88dd8", owners = listOf("u1")),
+      IndexedObject("ConfigMap", "shop", "owned", owners = listOf("u2")),
+      IndexedObject("Secret", "edge", "elsewhere"),
+    )
+
+  @Test
+  fun orphansAreTopLevelObjectsOfTheNamespaceNoAppManages() {
+    val found = ArgoManaged.orphans(warned, listOf(warned, other), index, emptyList())
+    assertEquals(listOf("leftover", "sh.helm.release.v1.kuma.v3", "kuma"), found.map { it.name })
+    // The project's ignore list: a name glob, a kind in a group.
+    val ignore = listOf(OrphanIgnore("", "Secret", "sh.helm.release.*"), OrphanIgnore("apps", "Deployment", ""))
+    assertEquals(listOf("leftover"), ArgoManaged.orphans(warned, listOf(warned, other), index, ignore).map { it.name })
+    // An entry without a group is the core group: Argo CD still counts the Deployment.
+    assertEquals(listOf("kuma"), ArgoManaged.orphans(warned, listOf(warned, other), index, listOf(OrphanIgnore("", "Secret", ""))).map { it.name })
+    assertEquals(listOf("leftover", "sh.helm.release.v1.kuma.v3", "kuma"), ArgoManaged.orphans(warned, listOf(warned, other), index, listOf(OrphanIgnore("", "Deployment", ""))).map { it.name })
+    // An app that deploys to another cluster has none Lookout can read.
+    val remote = warned.copy(spec = warned.spec.copy(destination = ArgoDestination(server = "https://edge.example:6443", namespace = "shop")))
+    assertEquals(emptyList<IndexedObject>(), ArgoManaged.orphans(remote, listOf(remote), index, emptyList()))
+  }
+
+  @Test
+  fun onlyWhatAnAppManagesOnThisClusterInTheSameGroupIsNoOrphan() {
+    // Another cluster's app and a kind of the same name in another group manage nothing here.
+    val remote = app("""{"metadata":{"name":"edge"},"spec":{"destination":{"server":"https://edge.example:6443","namespace":"shop"}},"status":{"resources":[{"kind":"Secret","namespace":"shop","name":"leftover"}]}}""")
+    val knative = app("""{"metadata":{"name":"kn"},"spec":{"destination":{"name":"in-cluster","namespace":"shop"}},"status":{"resources":[{"group":"serving.knative.dev","kind":"Deployment","namespace":"shop","name":"kuma"}]}}""")
+    assertEquals(listOf("leftover", "sh.helm.release.v1.kuma.v3", "kuma"), ArgoManaged.orphans(warned, listOf(warned, other, remote, knative), index, emptyList()).map { it.name })
+    // The Service the API server keeps in default is none, as Argo CD has it.
+    val inDefault = warned.copy(spec = warned.spec.copy(destination = ArgoDestination(server = "https://kubernetes.default.svc", namespace = "default")))
+    assertEquals(emptyList<IndexedObject>(), ArgoManaged.orphans(inDefault, listOf(inDefault), listOf(IndexedObject("Service", "default", "kubernetes")), emptyList()))
+  }
+
+  @Test
+  fun anOrphanThatIsAHookIsTheHookRowAlone() {
+    val hooked = app(
+      """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"destination":{"server":"https://kubernetes.default.svc","namespace":"shop"}},
+      "status":{"conditions":[{"type":"OrphanedResourceWarning","message":"Application has 1 orphaned resources"}],"resources":[],
+        "operationState":{"phase":"Succeeded","syncResult":{"resources":[{"kind":"ConfigMap","namespace":"shop","name":"seed","hookType":"PreSync","hookPhase":"Succeeded"}]}}}}"""
+    )
+    val m = ArgoManaged.of(hooked, Argo.view(hooked), ArgoOrphans(listOf(IndexedObject("ConfigMap", "shop", "seed"), IndexedObject("Secret", "shop", "leftover")), ignoresRead = true))
+    assertEquals(m.rows.size, m.rows.map { it.id }.toSet().size)
+    assertEquals(listOf("leftover"), m.shown(ManagedFilter.ORPHANED).map { it.name })
+  }
+
+  @Test
+  fun orphansAreTheirOwnFilterOutOfAllWithArgoCdsCount() {
+    val m = ArgoManaged.of(warned, Argo.view(warned), ArgoOrphans(ArgoManaged.orphans(warned, listOf(warned, other), index, emptyList()), ignoresRead = true))
+    assertEquals(listOf("web"), m.shown(ManagedFilter.ALL).map { it.name })
+    assertEquals(1, m.counts[ManagedFilter.ALL])
+    assertEquals(3, m.counts[ManagedFilter.ORPHANED])
+    assertEquals(0, m.look)
+    assertEquals(listOf("Orphaned"), m.shown(ManagedFilter.ORPHANED).first().states.map { it.en() })
+    // A Deployment found as an orphan is of its group, as the managed ones are.
+    assertEquals(ManagedKind("apps", "Deployment"), m.shown(ManagedFilter.ORPHANED).single { it.name == "kuma" }.type)
+    assertEquals(3, m.reportedOrphans)
+    assertEquals(null, m.orphanGap)
+    // Lookout finds another count than Argo CD's: the tab says which way, and why it may be.
+    val fewer = ArgoManaged.of(warned, Argo.view(warned), ArgoOrphans(emptyList(), ignoresRead = true))
+    assertEquals("Argo CD counts 3. It also reads kinds Lookout does not read here.", fewer.orphanGap?.en())
+    val four = ArgoOrphans(listOf("a", "b", "c", "d").map { IndexedObject("Secret", "shop", it) }, ignoresRead = true)
+    assertEquals("Argo CD counts 3. Its settings can leave out more, such as resource exclusions.", ArgoManaged.of(warned, Argo.view(warned), four).orphanGap?.en())
+    assertEquals("Argo CD counts 3. Lookout could not read the project's ignore list.", ArgoManaged.of(warned, Argo.view(warned), four.copy(ignoresRead = false)).orphanGap?.en())
+    assertEquals(true, ArgoManaged.warnsOfOrphans(warned))
+    assertEquals(false, ArgoManaged.warnsOfOrphans(shop))
   }
 }
