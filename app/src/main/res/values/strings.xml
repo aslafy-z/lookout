@@ -3360,7 +3360,11 @@
     <string name="mon_no_vmagent">No vmagent found to ask for its targets.</string>
     <string name="mon_no_target_in">No target of it in %1$s.</string>
     <string name="mon_targets_up">%1$d of %2$d targets up</string>
-    <string name="mon_selects_nothing">Selects nothing</string>
+    <string name="mon_scrapes_nothing">Scrapes nothing</string>
+    <string name="mon_selects_no_service">Selects no Service</string>
+    <string name="mon_selects_no_pod">Selects no Pod</string>
+    <string name="mon_selects_no_node">Selects no Node</string>
+    <string name="mon_selects_none">None.</string>
     <string name="mon_target_problem">%1$s: %2$s</string>
     <string name="mon_target_up">up · %1$s</string>
     <string name="mon_target_pending">not scraped yet · %1$s</string>
