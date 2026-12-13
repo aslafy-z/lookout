@@ -359,7 +359,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
           }
         // Kubernetes not answering leaves the Talos actions on: the line says so on a machine read through Talos.
-        val reason = if (off == ActionsOff.UNREACHABLE && talos && talosOff == null) stringResource(R.string.actions_unreachable_talos_reason) else (off ?: talosOff)?.reason()
+        // Offline outranks read-only here: it turns off the Talos reads too, which read-only leaves on.
+        val reason =
+          when {
+            talos && !talosReads -> ActionsOff.OFFLINE.reason()
+            off == ActionsOff.UNREACHABLE && talos && talosOff == null -> stringResource(R.string.actions_unreachable_talos_reason)
+            else -> (off ?: talosOff)?.reason()
+          }
         ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = notice, fixes = fixes)
       }
     }

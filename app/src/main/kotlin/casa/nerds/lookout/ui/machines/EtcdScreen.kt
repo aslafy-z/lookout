@@ -131,6 +131,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       ),
       reason =
         when {
+          // Offline outranks read-only: it turns off the snapshot too, which read-only leaves on.
+          snapshotOff != null -> snapshotOff.reason()
           off != null -> off.reason()
           reading == null -> null
           voters <= 1 -> stringResource(R.string.talos_forfeit_alone)
