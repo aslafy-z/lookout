@@ -70,6 +70,9 @@ fun EditFlow(
   onDone: (String?) -> Unit,
 ) {
   val id = "$cluster ${source.path}"
+  // An edit goes to the cluster it was started on, even if another is picked while editing.
+  val sendTo = remember { target }
+  val send = remember { write }
   var yaml by remember { mutableStateOf(YamlDrafts.has(id)) }
   var review by remember { mutableStateOf<WriteAction?>(null) }
   val namespace = key.namespace.orEmpty()
@@ -106,7 +109,7 @@ fun EditFlow(
     }
   }
   review?.let { action ->
-    ConfirmWrite(action, managed, write, target) { message ->
+    ConfirmWrite(action, managed, send, sendTo) { message ->
       review = null
       if (message == null) {
         refresh()
