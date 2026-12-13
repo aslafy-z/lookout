@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Held
+import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
@@ -440,8 +441,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   init {
     reading = read()
-    // The network is back: a page that could not be read is read at once, not at its next poll.
-    viewModelScope.launch { app.deviceOnline.drop(1).filter { it }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() } }
+    // The cluster can be reached again (a network found, the API server back): a page that could not be read is read at once, not at its next poll.
+    viewModelScope.launch {
+      val reach = app.currentData()?.reach ?: return@launch
+      reach.state.drop(1).filter { it is ReachState.Reachable }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() }
+    }
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */

@@ -132,6 +132,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
@@ -1329,6 +1330,25 @@ class ClusterData(
 
   fun close() = scope.cancel()
 
+  init {
+    // While the phone is online and the API server does not answer, it is asked every few seconds with short waits:
+    // its return turns the actions on and reads again what failed, without waiting for a page's poll.
+    scope.launch {
+      var was: ReachState = ReachState.Reachable
+      reach.state.collectLatest { now ->
+        if (was is ReachState.Unreachable && now is ReachState.Reachable) {
+          scope.coroutineContext[ResourceRegistry]?.retryFailed()
+          val _ = runCatching { events.refresh(Priority.VISIBLE) }
+        }
+        was = now
+        while (now is ReachState.Unreachable) {
+          delay(PROBE_EVERY)
+          val _ = runCatching { kube().probe() }
+        }
+      }
+    }
+  }
+
   companion object {
     /** How long after a change the lists it touched are read again. */
     private const val WRITE_SETTLE = 1_000L
@@ -1338,6 +1358,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How often an API server that does not answer is asked whether it answers again. */
+    private const val PROBE_EVERY = 5_000L
 
     /** How many pages keep their last read ([pages]). */
     const val PAGES = 32
