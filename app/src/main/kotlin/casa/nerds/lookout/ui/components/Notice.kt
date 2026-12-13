@@ -156,7 +156,7 @@ fun noticeColors(tone: Tone): NoticeColors =
 
 /** The icon of this cause; a fact that asks for a look (an Argo CD warning) takes the triangle, not the "i" of a fact. */
 @DrawableRes
-private fun Glyph.icon(tone: Tone): Int = if (this == Glyph.INFO && tone >= Tone.CAUTION) R.drawable.ic_notice_partial else icon()
+internal fun Glyph.icon(tone: Tone): Int = if (this == Glyph.INFO && tone >= Tone.CAUTION) R.drawable.ic_notice_partial else icon()
 
 @DrawableRes
 private fun Glyph.icon(): Int =
