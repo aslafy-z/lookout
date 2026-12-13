@@ -462,8 +462,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   same way. A metrics store, when there is one, keeps the fill over time on
   the Metrics tab), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
-  tapped), Secrets (keys and sizes; a value shows on Show and copies as
-  sensitive content), Ingresses and
+  tapped; a compressed value says how it is packed, and a very long one
+  shows its start), Secrets (keys and sizes; a value shows on Show and copies
+  as sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
   HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
   each metric of any type, resource, pods, object or external, its current

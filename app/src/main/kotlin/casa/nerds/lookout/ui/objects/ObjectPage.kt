@@ -340,8 +340,9 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
   var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
-  val text = v.text
-  val folds = value != null && shown && v.folds
+  val text = v.drawn
+  val packing = v.packing
+  val folds = value != null && shown && v.folds && packing == null
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
@@ -351,12 +352,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
             value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // A hidden value still says its size, as a Secret's keys are listed with theirs.
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            // Compressed bytes read as noise: the row says what they are, and a copy takes them.
+            packing != null -> Text(stringResource(if (packing.base64) R.string.object_value_packed_base64 else R.string.object_value_packed, packing.format, v.detail?.text().orEmpty()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
             // An empty value (a label that is only a key) draws no line of its own.
             text.isNullOrEmpty() -> Unit
             else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
+          if (shown && !folds && packing == null && v.clipped) Clipped(v)
         }
       }
       if (folds) FoldChevron(open)
@@ -373,8 +377,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
+      if (v.clipped) Clipped(v)
     }
   }
+}
+
+/** Says a value is drawn only in part: the copy menu and the YAML tab's copy take all of it. */
+@Composable
+private fun Clipped(v: KeyValue) {
+  Text(stringResource(R.string.object_value_clipped, KeyValue.SHOW_CHARS, v.text?.length ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */

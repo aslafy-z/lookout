@@ -757,7 +757,15 @@ the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
 flat rows, the key over its value, both data and selected as one block,
 copy in a menu at the end of the row (value, key, `key=value`). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
-size and lines, how many fields it holds) until the row is tapped. A hidden
+size and lines, how many fields it holds) until the row is tapped. A row
+lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
+says so under it ("The first 8,000 of 469,116 characters"); the YAML tab
+cuts a longer line the same way, ending it with " …"; a copy takes all of
+it. A compressed value (gzip, zstd, bzip2, xz, zip, raw or as base64:
+`Packing`) says what it is and its size in place of its text. Such values
+are not put in an edit field: the edit sheet shows their start (or a mask
+for a credential) and size, and clearing it opens an empty field whose
+value replaces the old one whole; the YAML editor is not offered. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.
 The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.

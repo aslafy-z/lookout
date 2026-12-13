@@ -397,6 +397,10 @@
     <string name="copy_yaml">Copy YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
+    <string name="object_value_packed">%1$s compressed · %2$s</string>
+    <string name="object_value_packed_base64">%1$s compressed, base64 · %2$s</string>
+    <string name="object_lines_clipped">Lines past %1$,d characters are cut. Copy takes them whole.</string>
+    <string name="object_value_clipped">The first %1$,d of %2$,d characters. Copy takes them all.</string>
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
     <string name="object_pods">Pods (%1$d)</string>
@@ -1430,6 +1434,7 @@
     <string name="edit_back">Back to the list of edits</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
+    <string name="edit_yaml_long">Not here: a value is too long to edit on this device.</string>
     <string name="find_placeholder">Find in YAML</string>
     <string name="find_position">%1$d of %2$d</string>
     <string name="find_none">No match</string>
@@ -2430,6 +2435,7 @@
         <item quantity="other">%1$d B · %2$d lines</item>
     </plurals>
     <string name="page_binary_bytes">binary · %1$d B</string>
+    <string name="page_packed_bytes">%1$s compressed · %2$d B</string>
     <string name="page_request">request %1$s</string>
     <string name="page_no_request">no request</string>
     <string name="page_limit">limit %1$s</string>
@@ -2627,6 +2633,8 @@
     <string name="edit_refused_data_key_blank">Type the key.</string>
     <string name="edit_refused_data_key_invalid">%1$s is not a valid key: at most 253 letters, digits, - _ or .</string>
     <string name="edit_refused_data_binary">%1$s holds binary data. Lookout edits text only.</string>
+    <string name="edit_value_held">%1$,d characters, too long or compressed to edit here.</string>
+    <string name="edit_value_clear">Clear it to write a new value</string>
     <string name="edit_refused_data_absent">This object has no key %1$s to remove.</string>
     <string name="edit_refused_field_absent">%1$s is not set: there is nothing to remove.</string>
     <string name="edit_refused_field_required">The schema requires %1$s: it cannot be removed.</string>
