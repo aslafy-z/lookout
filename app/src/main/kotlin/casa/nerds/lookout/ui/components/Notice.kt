@@ -327,7 +327,7 @@ private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink:
   val label = stringResource(R.string.notice_details)
   if (detail == null && places.row.isEmpty()) return
   // The fixes are one item: at the end of the toggle's line while they fit, else together on the
-  // next line, lined up with the words (a large font, a narrow host), never squeezed beside it.
+  // next line (a large font, a narrow host), never squeezed beside it.
   FlowRow(
     Modifier.fillMaxWidth(),
     horizontalArrangement = if (detail != null) Arrangement.SpaceBetween else Arrangement.End,
@@ -335,7 +335,8 @@ private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink:
   ) {
     if (detail != null) {
       Row(
-        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp).padding(end = 8.dp),
+        // No room after the chevron: on a 411 dp phone the toggle and two fixes then share one line.
+        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {

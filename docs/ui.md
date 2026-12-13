@@ -1095,9 +1095,9 @@ fixes, text buttons in the one accent, so a failed read's Cluster settings
 is in sight beside Retry without opening what reads as raw error text; a
 third fix and more show under the details once they are open (a notice
 without details shows every fix on that row). When the toggle and the
-fixes do not fit on one line (a large font, a narrow host), the fixes wrap
-together under the toggle, lined up with the words, never squeezed beside
-it (`fixPlaces`, a `FlowRow`). The icon and the title share the first line, the age of stale
+fixes do not fit on one line (a large font, a phone under 411 dp, a narrow
+host), the fixes wrap together under the toggle, never squeezed beside it
+(`fixPlaces`, a `FlowRow`). The icon and the title share the first line, the age of stale
 content at its end, the reason under them: `titleSmall` and `bodySmall`,
 12 dp inside the card. In a card or a strip the words and the icon take
 the container's color; inline, the neutral text colors and the tone's
