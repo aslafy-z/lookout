@@ -685,7 +685,8 @@ predictive back draws it and as Android does between apps
   (20 % in light, 80 % in dark). Let go, the leaving page slides on and
   fades, and the page under takes its place, in Material's emphasized
   easing; the finger going back puts both where they were. Logs, a shell
-  and Search opened over a tab are pages like any other.
+  and Search opened over a tab are pages like any other. A page shown under
+  the finger takes no keyboard until Back lands on it (Search's field).
 - **Two panes**: Back that leaves the list where it is plays in the right
   pane alone: its page shrinks the same way within the pane, over what Back
   shows there (the page under, or the list's page at rest), and the back
