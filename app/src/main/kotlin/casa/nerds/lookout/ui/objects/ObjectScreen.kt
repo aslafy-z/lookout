@@ -108,6 +108,7 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
+import casa.nerds.lookout.ui.forward.forwardInMenu
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
@@ -299,7 +300,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // A CronJob's log is its latest run's, every pod of that Job merged.
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(LogsKey(n, job, kind = "Job")) } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
-            if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods), menu = true) { forwarding = true } else null,
+            if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
@@ -321,6 +322,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
+            d.forwardBlock != null -> d.forwardBlock.text()
             else -> null
           }
         // metrics-server has no volume figures: a claim's tab needs a metrics store. Larger than a phone the tab stands from

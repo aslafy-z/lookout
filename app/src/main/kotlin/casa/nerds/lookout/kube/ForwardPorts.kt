@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -41,6 +44,17 @@ object ForwardPorts {
       ForwardPort(podName, number, name, servicePort, scheme(name, servicePort, port.text("appProtocol")) ?: scheme(null, number))
     }
   }
+
+  /**
+   * Why no forward can go through [service] whatever its pods do, null when one can: it needs a
+   * selector to find a pod, as `kubectl port-forward svc/…` does, and a TCP port.
+   */
+  fun serviceBlock(service: JsonObject): Txt? =
+    when {
+      selector(service) == null -> txt(R.string.forward_service_no_selector)
+      (service.at("spec", "ports") as? JsonArray).orEmpty().none { ((it as? JsonObject)?.text("protocol") ?: "TCP") == "TCP" } -> txt(R.string.forward_service_no_port)
+      else -> null
+    }
 
   /** The label selector of [service] as a query value, or null when it selects no pods (an ExternalName, endpoints kept by hand). */
   fun selector(service: JsonObject): String? =

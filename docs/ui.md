@@ -1600,8 +1600,11 @@ it a list of `PageAction` and never lays out action buttons itself.
   becomes Force delete once the pod is being deleted; Delete, on the page
   of any other object, is seldom needed and stays in the menu
   (`PageAction.menu`), last and in the error color.
-  Forward port is a read, like Shell: it changes no object. It is seldom
-  needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
+  Forward port is a read, like Shell: it changes no object. On a pod or a
+  workload it is seldom needed, so it stays in the menu (`PageAction.menu`)
+  and leaves its button to Edit. On a Service's page it is the read the page
+  is opened for and keeps a button before Edit; a Service that selects no
+  pods or declares no TCP port keeps it dimmed, with why above the buttons.
   On an object's page Edit is the first change, so it keeps a button where
   the row is short and the other changes go to the menu. Roll back and
   Pause or Resume rollout are seldom needed and stay in the menu

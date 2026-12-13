@@ -1545,6 +1545,8 @@
     <string name="forward_port">Forward port</string>
     <string name="forward_title">Forward a port</string>
     <string name="forward_loading">Reading the ports…</string>
+    <string name="forward_service_no_selector">No pod to forward to: this Service selects no pods.</string>
+    <string name="forward_service_no_port">No port to forward: this Service declares no TCP port.</string>
     <string name="forward_no_pod">No ready pod with a TCP port to forward to.</string>
     <string name="forward_other">Other port</string>
     <string name="forward_other_hint">Port in the pod, 1 to 65535</string>
