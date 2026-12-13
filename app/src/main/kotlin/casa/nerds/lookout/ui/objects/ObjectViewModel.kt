@@ -610,7 +610,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       )
     }
     read ?: return detail
-    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, detail.labels)
+    val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
+    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, detail.labels, served = served)
     val view = read.view(target)
     return if (view.rows.isEmpty()) detail else detail.copy(admission = view)
   }

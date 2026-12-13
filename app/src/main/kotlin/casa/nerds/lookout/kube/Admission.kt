@@ -73,8 +73,9 @@ data class AdmissionCheck(
 
 /**
  * The object a write goes to: its group, version and resource (plural) as the API serves it,
- * whether it is namespaced, its namespace and name, its labels, and the labels of its namespace
- * (null when they could not be read).
+ * whether it is namespaced, its namespace and name, its labels, the labels of its namespace
+ * (null when they could not be read), and the versions the group serves the resource at (null
+ * when not known).
  */
 data class AdmissionTarget(
   val group: String,
@@ -85,6 +86,7 @@ data class AdmissionTarget(
   val name: String,
   val labels: Map<String, String> = emptyMap(),
   val namespaceLabels: Map<String, String>? = emptyMap(),
+  val served: List<String>? = null,
 )
 
 /** One write a check may see: an operation on the object itself (empty [subresource]) or on one of its subresources. */
@@ -273,7 +275,10 @@ object Admission {
     if ("*" !in rule.operations && op.operation !in rule.operations) return false
     if ("*" !in rule.groups && target.group !in rule.groups) return false
     // Equivalent: the API server converts the request to a version the rule names when the group serves the same resource there.
-    if (!equivalent && "*" !in rule.versions && target.version !in rule.versions) return false
+    if ("*" !in rule.versions && target.version !in rule.versions) {
+      if (!equivalent) return false
+      if (target.served != null && rule.versions.none { it in target.served }) return false
+    }
     if (rule.resources.none { resourceCatches(it, target.resource, op.subresource) }) return false
     when (rule.scope) {
       "Cluster" -> if (target.namespaced) return false

@@ -150,6 +150,17 @@ class AdmissionTest {
   }
 
   @Test
+  fun anEquivalentMatchPolicyStillNeedsAVersionTheGroupServes() {
+    val rule = AdmissionRule(listOf("CREATE"), listOf("apps"), listOf("v1beta1"), listOf("deployments"))
+    // The group no longer serves v1beta1: nothing to convert the request to, so the rule catches nothing.
+    assertTrue(!Admission.catches(rule, equivalent = true, deployment().copy(served = listOf("v1")), AdmissionOp("CREATE")))
+    // Served at both: caught through the conversion.
+    assertTrue(Admission.catches(rule, equivalent = true, deployment().copy(served = listOf("v1", "v1beta1")), AdmissionOp("CREATE")))
+    // A star always catches.
+    assertTrue(Admission.catches(rule.copy(versions = listOf("*")), equivalent = true, deployment().copy(served = listOf("v1")), AdmissionOp("CREATE")))
+  }
+
+  @Test
   fun resourcesWithStarsNameResourcesAndSubresources() {
     assertTrue(Admission.resourceCatches("*", "pods", ""))
     assertTrue(!Admission.resourceCatches("*", "pods", "exec"))
