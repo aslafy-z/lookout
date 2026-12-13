@@ -763,8 +763,9 @@ says so under it ("The first 8,000 of 469,116 characters"); the YAML tab
 cuts a longer line the same way, ending it with " …"; a copy takes all of
 it. A compressed value (gzip, zstd, bzip2, xz, zip, raw or as base64:
 `Packing`) says what it is and its size in place of its text. Such values
-are not put in an edit field: the edit sheet says so and offers to remove
-them, and the YAML editor is not offered. A hidden
+are not put in an edit field: the edit sheet shows their start (or a mask
+for a credential) and size, and clearing it opens an empty field whose
+value replaces the old one whole; the YAML editor is not offered. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.
 The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.

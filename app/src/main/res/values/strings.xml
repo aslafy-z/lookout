@@ -2630,7 +2630,8 @@
     <string name="edit_refused_data_key_blank">Type the key.</string>
     <string name="edit_refused_data_key_invalid">%1$s is not a valid key: at most 253 letters, digits, - _ or .</string>
     <string name="edit_refused_data_binary">%1$s holds binary data. Lookout edits text only.</string>
-    <string name="edit_refused_value_long">%1$s is too long or compressed to edit here. It can still be removed.</string>
+    <string name="edit_value_held">%1$,d characters, too long or compressed to edit here.</string>
+    <string name="edit_value_clear">Clear it to write a new value</string>
     <string name="edit_refused_data_absent">This object has no key %1$s to remove.</string>
     <string name="edit_refused_field_absent">%1$s is not set: there is nothing to remove.</string>
     <string name="edit_refused_field_required">The schema requires %1$s: it cannot be removed.</string>

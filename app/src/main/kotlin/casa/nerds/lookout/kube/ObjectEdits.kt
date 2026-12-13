@@ -145,8 +145,8 @@ object ObjectEdits {
 
   /**
    * Too long for a field, or compressed: such a value is not put in a field to edit (a Helm
-   * release in a Secret runs to hundreds of kilobytes on one line and stalls its layout). It can
-   * still be removed, or replaced by a file applied another way.
+   * release in a Secret runs to hundreds of kilobytes on one line and stalls its layout). The
+   * edit sheet shows its start; once cleared, a new value replaces it whole.
    */
   fun tooLong(text: String): Boolean = text.length > KeyValue.SHOW_CHARS || Packing.ofBase64(text) != null
 
@@ -216,7 +216,6 @@ object ObjectEdits {
           now?.source != null -> txt(R.string.edit_refused_variable_reference, edit.variable, now.source)
           edit.value == null && now == null -> txt(R.string.edit_refused_variable_absent, c.name, edit.variable)
           edit.value != null && now?.value == edit.value -> txt(R.string.edit_refused_same_value, edit.variable)
-          edit.value != null && now?.value?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.variable)
           else -> null
         }
       }
@@ -230,7 +229,6 @@ object ObjectEdits {
           !NAME.matches(name) || name.length > NAME_MAX || ('/' in edit.key && !DNS.matches(prefix)) -> txt(R.string.edit_refused_key_invalid, edit.key)
           edit.value == null && now == null -> txt(if (edit.annotation) R.string.edit_refused_annotation_absent else R.string.edit_refused_label_absent, edit.key)
           edit.value != null && now == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
-          edit.value != null && now?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.key)
           edit.value != null && !edit.annotation && edit.value.isNotEmpty() && (!NAME.matches(edit.value) || edit.value.length > NAME_MAX) -> txt(R.string.edit_refused_label_value)
           else -> null
         }
@@ -242,7 +240,6 @@ object ObjectEdits {
           edit.key.isBlank() -> txt(R.string.edit_refused_data_key_blank)
           !DATA_KEY.matches(edit.key) || edit.key.length > DATA_KEY_MAX -> txt(R.string.edit_refused_data_key_invalid, edit.key)
           edit.key in (obj.at("binaryData") as? JsonObject).orEmpty() || (edit.key in now && now[edit.key] == null && edit.value != null) -> txt(R.string.edit_refused_data_binary, edit.key)
-          edit.value != null && now[edit.key]?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.key)
           edit.value == null && edit.key !in now -> txt(R.string.edit_refused_data_absent, edit.key)
           edit.value != null && now[edit.key] == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
           else -> null
@@ -256,7 +253,6 @@ object ObjectEdits {
           edit.value == null && now == null -> txt(R.string.edit_refused_field_absent, f.name)
           edit.value == null && f.required -> txt(R.string.edit_refused_field_required, f.name)
           edit.value == null -> null
-          now?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, f.name)
           f.type == SchemaField.Type.BOOLEAN && edit.value !in BOOLEANS -> txt(R.string.edit_refused_field_boolean, f.name)
           f.type == SchemaField.Type.CHOICE && edit.value !in f.choices -> txt(R.string.edit_refused_field_choice, f.name)
           f.type == SchemaField.Type.INTEGER && number == null -> txt(R.string.edit_refused_field_integer)

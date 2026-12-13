@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -82,6 +86,8 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
   val sensitive = remember(source.obj) { secret || InlineCredentials.holds(source.obj) }
   var value by if (sensitive) remember { mutableStateOf(TextFieldValue("")) } else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   var revealed by remember { mutableStateOf(false) }
+  // A value too long for a field (or compressed), as picked: its start shows, and it is cleared before a new one is typed.
+  var held by remember { mutableStateOf<String?>(null) }
   val offered = remember(source.obj, schema) { (schema as? SchemaRead.Ready)?.let { SchemaFields.offered(it.fields, source.obj, source.taken) }.orEmpty() }
   var remove by rememberSaveable { mutableStateOf(false) }
   var slot by rememberSaveable { mutableIntStateOf(0) }
@@ -107,6 +113,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
     slot = at
     touched = false
     revealed = false
+    held = null
   }
 
   Sheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
@@ -136,7 +143,8 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
       } else {
         val field = offered.firstOrNull { it.name == name }
         val edit: ObjectEdit? =
-          when (form) {
+          if (held != null && !remove) null
+          else when (form) {
             ObjectEdits.Kind.DATA -> ObjectEdit.Data(name.trim(), value.text.takeIf { !remove })
             ObjectEdits.Kind.FIELD -> field?.let { ObjectEdit.Field(it, value.text.takeIf { !remove }) }
             ObjectEdits.Kind.IMAGE -> ObjectEdit.Image(container, value.text.trim())
@@ -181,14 +189,14 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Chips(env.map { it.name }, selected = name) { chosen ->
                   name = chosen
                   val now = env.first { it.name == chosen }
-                  val long = now.value?.let(ObjectEdits::tooLong) == true
-                  put(if (long) "" else now.value.orEmpty())
+                  held = now.value?.takeIf(ObjectEdits::tooLong)
+                  put(if (held != null) "" else now.value.orEmpty())
                   // Picking a variable changes nothing yet; one that cannot be edited says so at once.
-                  touched = now.source != null || long
+                  touched = now.source != null
                 }
               }
               NameField(R.string.edit_field_name, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
-              if (!remove) Field(R.string.edit_field_value, value, shown.takeIf { !onName }, onDone = review) { value = it; touched = true }
+              if (!remove) held?.let { HeldValue(it, sensitive) { held = null; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, onDone = review) { value = it; touched = true }
               if (env.any { it.name == name }) RemoveChip(remove) { remove = !remove; touched = true }
             }
             ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> {
@@ -198,15 +206,15 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
                   name = chosen
-                  // A value too long for a field is not put in one: it says so, and can still be removed.
-                  val long = ObjectEdits.tooLong(now.getValue(chosen))
-                  put(if (long) "" else now.getValue(chosen))
-                  touched = ObjectEdits.systemOwned(chosen) || long
+                  // A value too long for a field is not put in one: its start shows until it is cleared.
+                  held = now.getValue(chosen).takeIf(ObjectEdits::tooLong)
+                  put(if (held != null) "" else now.getValue(chosen))
+                  touched = ObjectEdits.systemOwned(chosen)
                 }
               }
               NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
               // An annotation may hold several lines: its Enter key is a line break.
-              if (!remove) Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = !annotation, onDone = review) { value = it; touched = true }
+              if (!remove) held?.let { HeldValue(it, sensitive) { held = null; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = !annotation, onDone = review) { value = it; touched = true }
               if (name in now) RemoveChip(remove) { remove = !remove; touched = true }
             }
             ObjectEdits.Kind.DATA -> {
@@ -215,16 +223,16 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
                   name = chosen
-                  val long = now[chosen]?.let(ObjectEdits::tooLong) == true
-                  put(if (long) "" else now[chosen].orEmpty())
+                  held = now[chosen]?.takeIf(ObjectEdits::tooLong)
+                  put(if (held != null) "" else now[chosen].orEmpty())
                   revealed = false
-                  // Picking a key changes nothing yet; one whose value is not text, or too long for a field, says so at once.
-                  touched = now[chosen] == null || long
+                  // Picking a key changes nothing yet; one whose value is not text says so at once.
+                  touched = now[chosen] == null
                 }
               }
               NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
               // The value of a key is often a file: its Enter key is a line break.
-              if (!remove) {
+              if (!remove) held?.let { HeldValue(it, sensitive) { held = null; touched = true } } ?: run {
                 if (secret) SecretField(value, revealed, shown.takeIf { !onName }, onReveal = { revealed = !revealed }) { value = it; touched = true }
                 else Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = false, onDone = review) { value = it; touched = true }
               }
@@ -237,15 +245,15 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 name = chosen
                 // A switch nobody set and the schema gives no default for starts off.
                 val current = SchemaFields.value(source.obj, f)
-                val long = current?.let(ObjectEdits::tooLong) == true
-                put(if (long) "" else current ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
+                held = current?.takeIf(ObjectEdits::tooLong)
+                put(if (held != null) "" else current ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
                 remove = false
-                touched = long
+                touched = false
                 revealed = false
               }
               if (field != null) {
                 val now = remember(source.obj, field) { SchemaFields.value(source.obj, field) }
-                if (!remove) {
+                if (!remove) held?.let { HeldValue(it, sensitive) { held = null; touched = true } } ?: run {
                   when (field.type) {
                     SchemaField.Type.BOOLEAN ->
                       SwitchRow(field.name, value.text == "true", { put(it.toString()); touched = true }, titleStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono), inset = false)
@@ -435,3 +443,19 @@ private fun titleOf(kind: ObjectEdits.Kind) =
     ObjectEdits.Kind.LABEL -> R.string.edit_label
     ObjectEdits.Kind.ANNOTATION -> R.string.edit_annotation
   }
+
+/**
+ * A value too long for a field, or compressed (a Helm release, a dashboard kept inline): its start,
+ * or its mask when it may be a credential, and its size. Clearing it is how a new value is typed:
+ * the field then starts empty, and the review replaces the value whole.
+ */
+@Composable
+private fun HeldValue(text: String, sensitive: Boolean, onClear: () -> Unit) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(if (sensitive) MASK else text.take(KeyValue.FOLD_CHARS) + " …", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      Text(stringResource(R.string.edit_value_held, text.length), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      TextButton(onClick = onClear, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.edit_value_clear)) }
+    }
+  }
+}
