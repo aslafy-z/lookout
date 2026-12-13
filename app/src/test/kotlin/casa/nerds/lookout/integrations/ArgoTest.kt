@@ -117,29 +117,6 @@ class ArgoTest {
     assertEquals("v1:0123456789abcdef", Argo.short("v1:0123456789abcdef"))
   }
 
-  @Test
-  fun resourcesAreGroupedByKindWithTroubleFirst() {
-    val groups = Argo.resourceGroups(shop.status.resources)
-    assertEquals(listOf("Deployment", "Service", "ConfigMap"), groups.map { it.kind })
-    assertEquals(listOf("apps", "", ""), groups.map { it.group })
-    assertEquals(listOf("web", "worker"), groups[0].resources.map { it.name })
-    assertEquals(listOf(1, 1, 0), groups.map { it.troubled })
-    assertEquals(listOf("a-flags", "web-config"), groups[2].resources.map { it.name })
-    assertEquals("exceeded its progress deadline", groups[0].resources[0].health?.message)
-  }
-
-  @Test
-  fun resourcesComeOutOfSyncThenMissingDegradedProgressingThenTheRest() {
-    fun r(name: String, status: String, health: String? = null) = ArgoResource(kind = "ConfigMap", namespace = "shop", name = name, status = status, health = health?.let { ArgoHealth(it) })
-    val resources = listOf(r("a-fine", "Synced", "Healthy"), r("b-rolling", "Synced", "Progressing"), r("c-broken", "Synced", "Degraded"), r("d-gone", "Synced", "Missing"), r("e-edited", "OutOfSync"), r("f-untold", "Synced"))
-    val group = Argo.resourceGroups(resources).single()
-    assertEquals(listOf("e-edited", "d-gone", "c-broken", "b-rolling", "a-fine", "f-untold"), group.resources.map { it.name })
-    assertEquals(4, group.troubled)
-    // A kind with a resource out of sync comes before a kind whose worst one is only degraded.
-    val kinds = Argo.resourceGroups(listOf(ArgoResource(group = "apps", kind = "Deployment", name = "web", status = "Synced", health = ArgoHealth("Degraded")), ArgoResource(kind = "Secret", name = "db", status = "OutOfSync")))
-    assertEquals(listOf("Secret", "Deployment"), kinds.map { it.kind })
-  }
-
   /** Argo CD 3: no health on the resources, the ones behind the app's health named in its message. */
   private val logs =
     app(
@@ -167,21 +144,11 @@ class ArgoTest {
     assertEquals(null, byName["ConfigMap/monitoring/logs"])
     // Its own health stands.
     assertEquals("Healthy", byName["Volume/monitoring/logs"])
-    val groups = Argo.view(logs).groups
-    assertEquals(listOf("Deployment", "Namespace", "StatefulSet", "ConfigMap", "Volume"), groups.map { it.kind })
-    assertEquals(listOf("logs-read", "logs-gateway"), groups[0].resources.map { it.name })
-    assertEquals(listOf(1, 1, 1, 0, 0), groups.map { it.troubled })
   }
 
   @Test
   fun aHealthMessageThatNamesNothingChangesNoResource() {
     assertEquals(shop.status.resources, Argo.resources(shop))
-  }
-
-  @Test
-  fun aKindServedByTwoGroupsMakesTwoGroups() {
-    val resources = listOf(ArgoResource(group = "postgresql.cnpg.io", kind = "Cluster", name = "pg"), ArgoResource(group = "cluster.x-k8s.io", kind = "Cluster", name = "lab"))
-    assertEquals(listOf("cluster.x-k8s.io", "postgresql.cnpg.io"), Argo.resourceGroups(resources).map { it.group })
   }
 
   @Test
@@ -200,17 +167,7 @@ class ArgoTest {
     assertEquals(2, view.conditions.size)
     assertEquals(3, view.results.size)
     assertEquals(2, view.failed)
-    assertEquals(3, view.groups.size)
     assertEquals(3, view.history.size)
-  }
-
-  @Test
-  fun rowsCopyAsTabSeparatedLines() {
-    assertEquals(
-      "Job\tshop\tmigrate\tSynced\tPreSync\tFailed\tJob has reached the specified backoff limit",
-      Argo.resultsText(Argo.syncResults(shop.status.operationState)).lines().first(),
-    )
-    assertEquals("Deployment\tshop\tweb\tOutOfSync\tDegraded\texceeded its progress deadline", Argo.resourcesText(Argo.resourceGroups(shop.status.resources)).lines().first())
   }
 
   private val apps =
@@ -350,13 +307,6 @@ class ArgoTest {
     assertEquals("ComparisonError", Argo.operationCopy(ArgoOperation(phase = "Error", message = "ComparisonError")))
     assertEquals(null, Argo.operationCopy(ArgoOperation(phase = "Succeeded", message = "successfully synced (all tasks run)")))
     assertEquals(null, Argo.operationCopy(ArgoOperation(phase = "Failed", message = " ")))
-  }
-
-  @Test
-  fun theSyncResultsCopyOnlyWhenSomeFailed() {
-    val failed = Argo.syncResults(shop.status.operationState)
-    assertEquals(Argo.resultsText(failed), Argo.resultsCopy(failed))
-    assertEquals(null, Argo.resultsCopy(failed.filterNot(Argo::failed)))
   }
 
   @Test

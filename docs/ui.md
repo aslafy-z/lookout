@@ -741,6 +741,22 @@ A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
 column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
 
+The resources an owner manages (the Resources tab of an Argo CD app,
+`ui/objects/ResourcesTab.kt`, from `kube/Managed.kt`) are such rows too,
+with the kind column: one row per resource, whatever told of it (an app's
+resources and the result of its last sync are merged on one row), worst
+first: failing, then asking for a look, under way, the rest. Under the name,
+the namespace when it is not the page's, then only what is not as expected
+(`OutOfSync`, `Degraded`, "To prune", "Failed last sync") and the one
+message that says why, in the failing color when the row fails; a row as
+expected says nothing more. Above the rows, chips filter them (All, Need a
+look, Out of sync, Failed last sync), each with the count it keeps and shown
+only when it keeps one, then a Kind chip whose menu narrows to one kind; a
+line says how many are shown and where their states come from, with Copy
+for those rows. The Overview does not list them: one row under
+"Resources" counts them and those that need a look, and opens the tab, on
+those when there are some.
+
 The objects of one kind (the Instances tab of a CustomResourceDefinition,
 the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
 the kind column: worst first, a line over them that says where they are
@@ -1644,6 +1660,10 @@ too; at font 2.0 those five and four scroll. At rest the machine's row
 then cuts its disabled "Events 0": with the gutter kept, no other word
 falls under its edge.
 
+A page whose object manages others (an Argo CD app) has a tab right after
+the Overview, "Resources N", which counts them and is disabled at 0 like
+Events; the Overview opens it on a filter.
+
 A CustomResourceDefinition's page has one more tab after the Overview,
 "Instances N", which counts the objects of its kind and is disabled at 0
 like Events. Its list is read once the tab is first shown, not when the
@@ -1981,6 +2001,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
+| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it | The Resources tab of the app's page, one row per resource | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |
 | The images an Argo CD app runs, each with the digest the pods of its workloads on the cluster run it at | The app's page (Images), each copied pinned to its digest when one is known | A workload's page shows the images of its own containers |
