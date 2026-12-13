@@ -54,6 +54,9 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
    */
   fun poll(now: Instant = Instant.now()): Long = if (end == null || end.isAfter(now.minus(SETTLED))) Resource.POLL else ONCE
 
+  /** How long after [now] [poll] turns to once: null for a window up to now or one already settled. */
+  fun untilSettled(now: Instant = Instant.now()): Duration? = end?.plus(SETTLED)?.let { Duration.between(now, it) }?.takeIf { !it.isNegative && !it.isZero }
+
   /** Where the window ends: [end], else [now]. */
   fun endAt(now: Instant = Instant.now()): Instant = end ?: now
 

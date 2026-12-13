@@ -1,10 +1,28 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.KubeClient
+import java.time.Duration
+import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PromTest {
+  @Test
+  fun aWindowEndedJustBeforeIsPolledUntilTheStoreSettledThenReadOnce() {
+    val now = Instant.parse("2026-12-13T12:00:00Z")
+    val recent = MetricWindow(Duration.ofHours(1), now.minusSeconds(60))
+    assertEquals(Resource.POLL, recent.poll(now))
+    assertEquals(Duration.ofMinutes(1), recent.untilSettled(now))
+    val settled = now.plus(recent.untilSettled(now))
+    assertTrue(recent.poll(settled) > Resource.POLL)
+    assertNull(recent.untilSettled(settled))
+    assertNull(MetricWindow(Duration.ofHours(1), now.minusSeconds(300)).untilSettled(now))
+    assertNull(MetricWindow.HOUR.untilSettled(now))
+  }
+
 
   @Test
   fun parsesAMatrix() {
