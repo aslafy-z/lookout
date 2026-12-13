@@ -61,6 +61,7 @@ import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.rememberTalosReadOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.admissionTab
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
@@ -305,15 +306,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
           // Charts over time need a metrics store; what the machine uses now is on the Overview.
           val charts = detail != null && metricsSource() == MetricsSource.STORE
-          val tabs =
-            listOfNotNull(
-              MachineTab.OVERVIEW,
-              MachineTab.PODS.takeIf { detail != null },
-              MachineTab.SYSTEM.takeIf { talos },
-              MachineTab.METRICS.takeIf { charts },
-              MachineTab.EVENTS.takeIf { detail != null },
-              MachineTab.YAML.takeIf { detail != null },
-            )
+          val admission = admissionTab(detail?.admission, navigate)
+          val tabs = MachineTab.of(read = detail != null, talos = talos, charts = charts, admission = admission != null)
           var tab by rememberSaveable { mutableStateOf(MachineTab.OVERVIEW) }
           // Events not read say so on their tab, which then counts nothing.
           val eventCount = detail?.takeIf { it.eventsFailure == null }?.events?.size
@@ -328,6 +322,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 MachineTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
                 MachineTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
                 MachineTab.YAML -> PageTabItem(stringResource(R.string.object_yaml))
+                MachineTab.ADMISSION -> admission?.item ?: PageTabItem("")
               }
             }
           // Metrics are read once their tab is shown.
@@ -342,6 +337,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
+              MachineTab.ADMISSION -> admission?.content?.invoke()
             }
           }
         }
@@ -452,13 +448,23 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 }
 
 /** The tabs of a machine's page, in their order; a machine shows those it has something for. */
-private enum class MachineTab {
+internal enum class MachineTab {
   OVERVIEW,
   PODS,
   SYSTEM,
   METRICS,
   EVENTS,
   YAML,
+  ADMISSION;
+
+  companion object {
+    /**
+     * The tabs of a machine with its Node [read] or not, on Talos or not, with [charts] from a
+     * metrics store, and [admission] when a check applies to its Node: Admission last, after YAML.
+     */
+    fun of(read: Boolean, talos: Boolean, charts: Boolean, admission: Boolean): List<MachineTab> =
+      listOfNotNull(OVERVIEW, PODS.takeIf { read }, SYSTEM.takeIf { talos }, METRICS.takeIf { charts }, EVENTS.takeIf { read }, YAML.takeIf { read }, ADMISSION.takeIf { admission })
+  }
 }
 
 /** The Talos service whose restart takes a member away from etcd for a moment. */

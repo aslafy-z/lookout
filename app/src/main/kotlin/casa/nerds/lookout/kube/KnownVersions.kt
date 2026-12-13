@@ -101,6 +101,13 @@ object KnownVersions {
       Known(NetworkPolicies.CALICO, "GlobalNetworkPolicy", listOf("v3")),
       Known(NetworkPolicies.CALICO_CRD, "NetworkPolicy", listOf("v1")),
       Known(NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy", listOf("v1")),
+      // The admission objects keep their shape from beta to v1.
+      Known(Admission.GROUP, "MutatingWebhookConfiguration", listOf("v1")),
+      Known(Admission.GROUP, "ValidatingWebhookConfiguration", listOf("v1")),
+      Known(Admission.GROUP, "ValidatingAdmissionPolicy", listOf("v1", "v1beta1")),
+      Known(Admission.GROUP, "ValidatingAdmissionPolicyBinding", listOf("v1", "v1beta1")),
+      Known(Admission.GROUP, "MutatingAdmissionPolicy", listOf("v1", "v1beta1", "v1alpha1")),
+      Known(Admission.GROUP, "MutatingAdmissionPolicyBinding", listOf("v1", "v1beta1", "v1alpha1")),
     ) +
       VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
       listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) } +

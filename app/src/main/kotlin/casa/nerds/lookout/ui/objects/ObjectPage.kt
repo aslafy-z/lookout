@@ -103,7 +103,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * The page of one object under its header, from its [model]: the banners, the headline and the
  * problem under it, the [links] row, then the tabs, Overview, the objects of [objects] when
  * given, the fields of a kind's [schema] when given, Metrics when [metrics] is given, Events when
- * the model has them (a failed read of them with [seeAccess] when a role may not list them), and YAML. The Overview holds [top], what only one kind has (a
+ * the model has them (a failed read of them with [seeAccess] when a role may not list them), YAML, and last the [admission] tab when a check applies. The Overview holds [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
@@ -128,6 +128,7 @@ fun PageBody(
   schema: (@Composable () -> Unit)? = null,
   browse: (String) -> Unit = {},
   seeAccess: (() -> Unit)? = null,
+  admission: AdmissionTab? = null,
   bottom: @Composable () -> Unit = {},
 ) {
   val collapsing = rememberCollapsingHeader()
@@ -152,7 +153,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission)
         }
         bottom()
       }
@@ -192,9 +193,10 @@ private fun ColumnScope.PageTabs(
   browse: (String) -> Unit,
   onPull: (() -> Unit)?,
   seeAccess: (() -> Unit)?,
+  admission: AdmissionTab?,
 ) {
   val events = model.events
-  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.RESOURCES.takeIf { resources != null }, PageTab.INSTANCES.takeIf { objects != null }, PageTab.SCHEMA.takeIf { schema != null }, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
+  val keys = PageTab.keys(resources = resources != null, instances = objects != null, schema = schema != null, metrics = metrics != null, events = events != null, admission = admission != null)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val items =
@@ -205,6 +207,7 @@ private fun ColumnScope.PageTabs(
         PageTab.INSTANCES -> PageTabItem(objects?.label.orEmpty(), objects?.enabled ?: true)
         PageTab.RESOURCES -> PageTabItem(resources?.label.orEmpty(), resources?.enabled ?: true)
         PageTab.SCHEMA -> PageTabItem(stringResource(R.string.object_schema))
+        PageTab.ADMISSION -> admission?.item ?: PageTabItem("")
         PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
         else -> PageTabItem(stringResource(R.string.object_yaml))
       }
@@ -223,6 +226,7 @@ private fun ColumnScope.PageTabs(
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
+      PageTab.ADMISSION -> admission?.content?.invoke()
       else -> Overview(model, overview, top, browse)
     }
   }
@@ -407,6 +411,11 @@ object PageTab {
   const val INSTANCES = "instances"
   const val RESOURCES = "resources"
   const val SCHEMA = "schema"
+  const val ADMISSION = "admission"
+
+  /** The tabs of a page in their order: Admission comes last, after YAML, and only when a check applies (docs/ui.md "Tabs"). */
+  fun keys(resources: Boolean, instances: Boolean, schema: Boolean, metrics: Boolean, events: Boolean, admission: Boolean): List<String> =
+    listOfNotNull(OVERVIEW, RESOURCES.takeIf { resources }, INSTANCES.takeIf { instances }, SCHEMA.takeIf { schema }, METRICS.takeIf { metrics }, EVENTS.takeIf { events }, YAML, ADMISSION.takeIf { admission })
 
   /**
    * Whether a tab that counts its rows ("Events 0") takes a tap: not once they are read and

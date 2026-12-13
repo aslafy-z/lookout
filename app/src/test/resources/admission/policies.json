@@ -1,0 +1,236 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+        "name": "lookout-no-debug-containers"
+      },
+      "spec": {
+        "failurePolicy": "Fail",
+        "matchConstraints": {
+          "matchPolicy": "Equivalent",
+          "namespaceSelector": {},
+          "objectSelector": {},
+          "resourceRules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "UPDATE"
+              ],
+              "resources": [
+                "pods/ephemeralcontainers"
+              ],
+              "scope": "*"
+            }
+          ]
+        },
+        "validations": [
+          {
+            "expression": "false",
+            "message": "debug containers are not allowed in this namespace"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+        "name": "lookout-no-debug-containers"
+      },
+      "spec": {
+        "matchResources": {
+          "matchPolicy": "Equivalent",
+          "namespaceSelector": {
+            "matchLabels": {
+              "lookout.dev/debug-containers": "refused"
+            }
+          },
+          "objectSelector": {}
+        },
+        "policyName": "lookout-no-debug-containers",
+        "validationActions": [
+          "Deny"
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+        "name": "replica-limit"
+      },
+      "spec": {
+        "failurePolicy": "Fail",
+        "paramKind": {
+          "apiVersion": "v1",
+          "kind": "ConfigMap"
+        },
+        "matchConstraints": {
+          "resourceRules": [
+            {
+              "apiGroups": [
+                "apps"
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "deployments",
+                "deployments/scale"
+              ]
+            }
+          ],
+          "excludeResourceRules": [
+            {
+              "apiGroups": [
+                "apps"
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "deployments"
+              ],
+              "resourceNames": [
+                "coredns"
+              ]
+            }
+          ]
+        },
+        "matchConditions": [
+          {
+            "name": "not-a-system-user",
+            "expression": "!request.userInfo.groups.exists(g, g == 'system:masters')"
+          }
+        ],
+        "validations": [
+          {
+            "expression": "object.spec.replicas <= 5"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+        "name": "replica-limit-everywhere"
+      },
+      "spec": {
+        "policyName": "replica-limit",
+        "paramRef": {
+          "name": "replica-limit",
+          "namespace": "default",
+          "parameterNotFoundAction": "Deny"
+        },
+        "validationActions": [
+          "Warn",
+          "Audit"
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+        "name": "unbound"
+      },
+      "spec": {
+        "matchConstraints": {
+          "resourceRules": [
+            {
+              "apiGroups": [
+                "*"
+              ],
+              "apiVersions": [
+                "*"
+              ],
+              "operations": [
+                "*"
+              ],
+              "resources": [
+                "*"
+              ]
+            }
+          ]
+        },
+        "validations": [
+          {
+            "expression": "true"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingAdmissionPolicy",
+      "metadata": {
+        "name": "team-label"
+      },
+      "spec": {
+        "failurePolicy": "Ignore",
+        "matchConstraints": {
+          "resourceRules": [
+            {
+              "apiGroups": [
+                "apps"
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE"
+              ],
+              "resources": [
+                "deployments"
+              ]
+            }
+          ]
+        },
+        "reinvocationPolicy": "Never",
+        "mutations": [
+          {
+            "patchType": "ApplyConfiguration",
+            "applyConfiguration": {
+              "expression": "Object{metadata: Object.metadata{labels: {'team': 'shop'}}}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingAdmissionPolicyBinding",
+      "metadata": {
+        "name": "team-label-shop"
+      },
+      "spec": {
+        "policyName": "team-label",
+        "matchResources": {
+          "namespaceSelector": {
+            "matchLabels": {
+              "team": "shop"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

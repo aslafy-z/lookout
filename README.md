@@ -376,8 +376,11 @@ Each line opens on its detail. The full description of every screen is in
 
 - A page per kind (workloads, Pods, Services, EndpointSlices, Nodes, PVCs,
   ConfigMaps, Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
-  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
-  Any other kind gets a generic page. A workload names its autoscaler and
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML,
+  and a last Admission tab when webhooks or admission policies apply to
+  the object, its label telling the webhooks that are down (red when one
+  fails closed, amber when they fail open). Any
+  other kind gets a generic page. A workload names its autoscaler and
   the budgets over its pods; a namespace shows its quotas used against
   their caps.
 - Network policies of Kubernetes, Cilium and Calico on one page: the pods a

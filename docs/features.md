@@ -686,7 +686,36 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   when any policy selects it: what incoming and outgoing traffic become ("All
   denied", "Denied unless one of these policies allows it"), then one line
   per policy, opening its page. Nothing goes to Now: a policy that selects
-  no pod is no fault. A workload, a Job or a CronJob lists its containers, init containers and
+  no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
+  ValidatingWebhookConfiguration at admissionregistration.k8s.io/v1,
+  ValidatingAdmissionPolicy and MutatingAdmissionPolicy with their
+  bindings, v1 down to their beta and alpha versions) are matched to every
+  object as the API server matches them: rules (operations, groups,
+  versions, resources and subresources, scope), the labels of the object's
+  namespace and of the object, a policy's binding, and the exemption of the
+  admission objects themselves. They show on an "Admission N" tab, the last
+  of an object's page and of a machine's (its Node), after YAML, only when
+  at least one check applies (when the credentials may list no admission
+  webhook nor policy, the cluster's Access section says that pages show
+  no Admission tab); while webhooks that apply for certain have
+  no ready endpoint the label adds "· N down", red when one of them fails
+  closed and amber when they all fail open. Each check is a row: its kind,
+  for a policy the binding it applies through (one row per binding), the
+  writes it catches (`CREATE, UPDATE · scale: UPDATE`), what it does when
+  its Service is down, and "May apply" when matchConditions decide (CEL is
+  not evaluated) or the namespace could not be read; the row opens the
+  configuration or the policy. A webhook whose Service has no ready
+  endpoint is red when it fails closed (the writes it catches fail) and
+  amber when it fails open (they go through unchecked). A webhook called
+  by URL, or whose Service is an ExternalName (the API server calls that
+  name, which no endpoint slice tells), is not checked, nor one whose
+  endpoint slices could not be read. A webhook configuration's page lists its webhooks, each opening its Service, with
+  its rules and selectors as written and the namespaces it picks, then
+  what it catches, each kind opening Search; a policy's page lists its
+  bindings, a binding's links its policy. The checks and the endpoints of
+  their Services are one shared read, every 2 min; a page shows the
+  checks held and takes a newer read when it comes, its own read never
+  waits for it (an admission object's page does). A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
   for and may use: CPU and memory as request–limit, "no limit" or "not
