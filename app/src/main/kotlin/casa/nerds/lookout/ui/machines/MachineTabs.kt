@@ -71,6 +71,9 @@ import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.ConditionRow
+import casa.nerds.lookout.ui.objects.EntryRow
+import casa.nerds.lookout.ui.objects.rowList
+import androidx.compose.ui.platform.LocalUriHandler
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
 import casa.nerds.lookout.ui.objects.ValueRows
@@ -89,7 +92,8 @@ import casa.nerds.lookout.data.ReadFailure
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null) {
+fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null, navigate: (NavKey) -> Unit = {}) {
+  val uri = LocalUriHandler.current
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -111,6 +115,13 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
     if (facts.isNotEmpty()) {
       item(key = "kubernetes-title") { SectionTitle(stringResource(R.string.machine_kubernetes)) }
       item(key = "kubernetes") { Facts(facts) }
+    }
+  }
+  // The devices the node offers through Dynamic Resource Allocation, one list a driver, each opening the claim that holds it.
+  val devices: LazyListScope.() -> Unit = {
+    detail?.page?.lists.orEmpty().forEach { list ->
+      item(key = "list-${list.key}") { SectionTitle(list.title.text()) }
+      rowList("rows-${list.key}", list.entries) { e -> EntryRow(e, glyphs = list.entries.any { it.look }, navigate) { uri.openUri(it) } }
     }
   }
   val conditions: LazyListScope.() -> Unit = {
@@ -146,9 +157,9 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
     // A wide pane lays the page in columns, as an object's Overview: what the machine does now and what is wrong with it first, its facts beside them.
     val columns =
       when (if (LocalPane.current.large && detail != null) pageColumnCount(maxWidth) else 1) {
-        1 -> listOf(listOf(live, facts, conditions, meta))
-        2 -> listOf(listOf(live, conditions), listOf(facts, meta))
-        else -> listOf(listOf(live, conditions), listOf(facts), listOf(meta))
+        1 -> listOf(listOf(live, facts, devices, conditions, meta))
+        2 -> listOf(listOf(live, conditions), listOf(facts, devices, meta))
+        else -> listOf(listOf(live, conditions), listOf(facts, devices), listOf(meta))
       }
     Row(Modifier.fillMaxSize()) {
       columns.forEachIndexed { at, parts ->

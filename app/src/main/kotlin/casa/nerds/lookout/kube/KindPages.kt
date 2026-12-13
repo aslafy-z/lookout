@@ -397,7 +397,8 @@ object KindPages {
         c.at("name")?.text().orEmpty(),
         detail = listOfNotNull(role, image?.let { raw(shortImage(it)) }).joined(" · ").takeIf { role != null || image != null },
         image = image,
-        resources = ContainerResources.line(ContainerResources.of(c)),
+        // Devices come by claims (Dynamic Resource Allocation), not by requests: the line names those the container uses.
+        resources = ContainerResources.line(ContainerResources.of(c)).let { line -> Dra.containerClaims(c).takeIf { it.isNotEmpty() }?.let { txt(R.string.res_claims, line, it.joinToString(", ")) } ?: line },
         more =
           listOfNotNull(
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },

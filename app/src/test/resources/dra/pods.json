@@ -1,0 +1,117 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "greedy",
+        "namespace": "dra1-example"
+      },
+      "spec": {
+        "resourceClaims": [
+          {
+            "name": "gpus",
+            "resourceClaimName": "too-many-gpus"
+          }
+        ],
+        "containers": [
+          {
+            "name": "train",
+            "image": "registry.k8s.io/pause:3.10",
+            "resources": {
+              "claims": [
+                {
+                  "name": "gpus"
+                }
+              ]
+            }
+          }
+        ],
+        "nodeName": null
+      },
+      "status": {
+        "phase": "Pending",
+        "resourceClaimStatuses": null
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "shared-a",
+        "namespace": "dra1-example"
+      },
+      "spec": {
+        "resourceClaims": [
+          {
+            "name": "gpu",
+            "resourceClaimName": "shared-gpu"
+          }
+        ],
+        "containers": [
+          {
+            "name": "infer",
+            "image": "registry.k8s.io/pause:3.10",
+            "resources": {
+              "claims": [
+                {
+                  "name": "gpu"
+                }
+              ]
+            }
+          }
+        ],
+        "nodeName": "lookout-control-plane"
+      },
+      "status": {
+        "phase": "Running",
+        "resourceClaimStatuses": null
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "trainer",
+        "namespace": "dra1-example"
+      },
+      "spec": {
+        "resourceClaims": [
+          {
+            "name": "gpu",
+            "resourceClaimTemplateName": "single-gpu"
+          }
+        ],
+        "containers": [
+          {
+            "name": "train",
+            "image": "registry.k8s.io/pause:3.10",
+            "resources": {
+              "claims": [
+                {
+                  "name": "gpu"
+                }
+              ],
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "lookout-control-plane"
+      },
+      "status": {
+        "phase": "Running",
+        "resourceClaimStatuses": [
+          {
+            "name": "gpu",
+            "resourceClaimName": "trainer-gpu-c5n26"
+          }
+        ]
+      }
+    }
+  ],
+  "kind": "List"
+}
