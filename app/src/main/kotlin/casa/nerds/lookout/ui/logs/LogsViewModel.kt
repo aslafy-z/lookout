@@ -637,8 +637,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
         // A run before the current one is read only where there was one.
         _state.update {
+          // Opened over held lines, the container picked on them stays when the pods still have it.
+          val keepPick = it.heldSince != null && (it.all || containers.any { c -> c.name == it.container })
           it
-            .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = first.all, container = first.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous, lines = if (it.heldSince != null) emptyList() else it.lines, heldSince = null)
+            .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = if (keepPick) it.all else first.all, container = if (keepPick) it.container else first.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous, lines = if (it.heldSince != null) emptyList() else it.lines, heldSince = null)
             .runChecked()
         }
         if (key.history && store != null) setHistory(true, asked = false) else reload()
@@ -1081,7 +1083,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob?.cancel()
     val d = data ?: return
     // Held lines shown while the pods were never read: a pick opens the log, there is nothing to read again yet.
-    if (order.isEmpty()) {
+    if (lastRead.isEmpty()) {
       open()
       return
     }
