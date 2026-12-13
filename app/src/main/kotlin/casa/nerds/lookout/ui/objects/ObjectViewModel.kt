@@ -119,6 +119,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.store.StoredCluster
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -339,6 +340,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   var cluster: String? = null
     private set
 
+  /** That cluster: a change opened from the page names it and goes to it, whatever the page reads since. */
+  var target: StoredCluster? = null
+    private set
+
   private var data: ClusterData? = null
 
   /** Whether that cluster is set read-only: the page dims what would change it, and the data layer refuses anyway. */
@@ -351,8 +356,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
   /** Sends [action] to the cluster this object was read from with [proof] of the device unlock, or checks it with a dry run. */
-  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
-    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, proof)
+  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent = send(data ?: throw TxtException(txt(R.string.error_no_cluster)), action, dryRun, proof)
+
+  /** [write] bound to [cluster], for a sheet that names it: the change goes there even if the page reads another cluster since. */
+  fun writer(cluster: StoredCluster): suspend (WriteAction, Boolean, Proof?) -> Sent = writers.getOrPut(cluster.key) { { action, dryRun, proof -> send(app.data(cluster), action, dryRun, proof) } }
+
+  /** One [writer] a cluster, so a sheet gets the same one at each composition. */
+  private val writers = mutableMapOf<String, suspend (WriteAction, Boolean, Proof?) -> Sent>()
+
+  private suspend fun send(data: ClusterData, action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
+    val sent = data.write(action, dryRun, proof)
     if (!dryRun) writes++
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
@@ -486,8 +499,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val startedAt = readAt
       _state.value =
         try {
-          val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
-          cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
+          app.clusters.awaitLoaded()
+          val stored = app.clusters.selected.value ?: throw TxtException(txt(R.string.error_no_cluster))
+          val data = app.data(stored)
+          cluster = app.clusters.nameOf(stored)
+          target = stored
           this@ObjectViewModel.data = data
           val heldAt = openHeld(data)
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.

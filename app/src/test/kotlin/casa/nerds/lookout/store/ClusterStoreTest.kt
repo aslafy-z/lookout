@@ -104,6 +104,26 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun aColorIsKeptAcrossStartsAndForgottenWithItsFile() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    s.import(kubeconfig("work", work))
+    val labKey = s.clusters.value.single { it.context == "lab" }.key
+    val workKey = s.clusters.value.single { it.context == "work" }.key
+    s.setColor(labKey, ClusterColor.GREEN)
+    s.setColor(workKey, ClusterColor.RED)
+
+    val again = store()
+    assertEquals(mapOf(labKey to ClusterColor.GREEN, workKey to ClusterColor.RED), again.colors.value)
+    again.setColor(labKey, null)
+    assertEquals(mapOf(workKey to ClusterColor.RED), store().colors.value)
+
+    again.remove(s.clusters.value.single { it.context == "work" }.fileId)
+    assertEquals(emptyMap<String, ClusterColor>(), again.colors.value)
+    assertEquals(emptyMap<String, ClusterColor>(), store().colors.value)
+  }
+
+  @Test
   fun removingTheFileInUseHandsOverAndForgetsWhatWasKeptForIt() = runTest {
     val s = store()
     s.import(kubeconfig("lab", lab, home))

@@ -75,6 +75,8 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.ui.components.rememberSheetCluster
+import casa.nerds.lookout.ui.components.OnCluster
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
@@ -89,7 +91,7 @@ private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.str
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanager: String, cluster: String, write: AlertSend, onDone: (String?) -> Unit) {
+fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
   var matchers by remember { mutableStateOf(Silences.matchersOf(labels)) }
   var preset by remember { mutableStateOf<Duration?>(DURATIONS.first().second) }
   var custom by remember { mutableStateOf("") }
@@ -114,7 +116,6 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
   AlertWriteSheet(
     title = stringResource(R.string.silence_title),
     alertmanager = alertmanager,
-    cluster = cluster,
     action = action,
     hint = hint?.let { stringResource(it) },
     done = stringResource(R.string.silence_done, until.orEmpty()),
@@ -158,11 +159,10 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
 
 /** Ends [silence] now, after showing what it holds back and the exact request. */
 @Composable
-fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, cluster: String, write: AlertSend, onDone: (String?) -> Unit) {
+fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
   AlertWriteSheet(
     title = stringResource(R.string.silence_expire_title),
     alertmanager = alertmanager,
-    cluster = cluster,
     action = remember(silence.id) { AlertWrite.Expire(silence.id) },
     hint = null,
     done = stringResource(R.string.silence_expire_done),
@@ -219,7 +219,6 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
 private fun AlertWriteSheet(
   title: String,
   alertmanager: String,
-  cluster: String,
   action: AlertWrite?,
   hint: String?,
   done: String,
@@ -232,6 +231,9 @@ private fun AlertWriteSheet(
   val scope = rememberCoroutineScope()
   var request by remember { mutableStateOf<Pair<AlertWrite, Sent>?>(null) }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(null)
+  val send = remember { write }
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last send got no answer: it may have created the silence, so it is not sent again from this sheet.
   var unconfirmed by remember { mutableStateOf(false) }
@@ -239,20 +241,21 @@ private fun AlertWriteSheet(
   LaunchedEffect(action) {
     // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
     if (!unconfirmed) error = null
-    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
+    if (action != null) runCatching { send(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
+      OnCluster(target)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Selectable { Text(alertmanager, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-          Text(stringResource(R.string.write_target, "Alertmanager", cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(R.string.silence_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       content()
@@ -280,7 +283,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              val _ = write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
+              val _ = send(confirmed, true, requireUnlock(context, title, alertmanager, target))
               onDone(done)
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.

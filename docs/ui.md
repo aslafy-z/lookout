@@ -141,6 +141,23 @@ The grammar, in the order a screen is checked against it:
 
 Not colors of the interface:
 
+- A cluster's color is the person's, not a meaning: one of six fills
+  (`ClusterColor`, `store/ClusterColor.kt`; `LookoutTheme.colors.clusterFills`),
+  picked on the cluster's page, so a cluster is told apart without reading
+  its name. While the cluster is in use it fills the room of the status bar
+  (white icons on it) and draws a 3 dp line inside the edge of the tabs: the
+  top of the navigation bar, the inner side of the rail. Neither takes room
+  from a page, and neither moves while a page scrolls; where the window has
+  no status bar (the lower window of a split screen) the line still shows.
+  Where the cluster is named it is a dot or a fill beside the name: the
+  circle of Now's pill and of the rail, the rows that pick a cluster, the
+  line "On ● name" of a change sheet, and the handle of that sheet. The
+  YAML editor, which covers the tabs and the status bar, fills the status
+  bar and draws the line along its foot. A cluster with no color picked
+  shows none of it, as before. One fill serves both themes, so a cluster
+  looks the same in either: each holds white text at 4.5:1 and stands 3:1
+  from the light and the dark page, a line included (`ContrastTest`). Red
+  is one of them and means nothing broken there.
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
   It shows only as the magenta a log line or the shell asks for.
@@ -384,7 +401,7 @@ phone either way up, the cover of a foldable) nothing here applies.
 
 **Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
-the cluster in use at its top, on one line (smaller down to 11 sp, then
+the cluster in use at its top, its circle in the cluster's color, on one line (smaller down to 11 sp, then
 cut in its middle; a tap opens the clusters to pick from in a menu beside
 it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
 bar, Now's pill opens the same menu by the pill while a page shows beside
@@ -796,6 +813,19 @@ it (the log's "Colors from the log" and "Wrap long lines").
   reach without scrolling.
 - Its action is one 56 dp full-width button at the bottom, Cancel under
   it. "Where actions go" says which sheets keep their buttons in view.
+- A sheet that changes a cluster (a write, a delete, a creation, a
+  silence, a drain, a Talos operation, a node or debug shell it creates)
+  names it under its title: "On ● homelab", the cluster's color first
+  (`OnCluster`, `ui/components/ClusterMark.kt`), and its handle takes the
+  color. It names the cluster its change goes to: the one it was given
+  (an object's or a machine's page gives the cluster it was read from, a
+  creation the one in use when it opened), else the one in use when it
+  opened. It keeps that cluster and its write while it is open, so a
+  switch meanwhile changes neither what it names nor where it sends
+  (`rememberSheetCluster`). The target card under it names the object
+  and its namespace, not the cluster again. The device unlock that
+  follows names the same cluster in its title, "On homelab", what is done
+  and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
   passed is a green note; a change the API server turned down (a 4xx but
@@ -1813,6 +1843,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
+| The cluster in use | Now's pill, or the rail's top beside the panes | Its color on the status bar and the tabs' edge, on every page; its name on each change sheet and in the unlock |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |

@@ -72,7 +72,8 @@ data class ShellUiState(
  * lines print lives here only, in memory, until the screen closes.
  */
 class ShellViewModel(private val app: LookoutApplication, private val key: ShellKey) : ViewModel() {
-  private val cluster = app.clusters.selected.value
+  /** The cluster the shell is in: the one in use when the screen opened. */
+  val cluster = app.clusters.selected.value
   private var place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
   private var shell = key.shell
 

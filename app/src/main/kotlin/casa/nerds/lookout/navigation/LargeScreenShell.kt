@@ -4,6 +4,12 @@ import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import casa.nerds.lookout.ui.components.Edge
+import casa.nerds.lookout.ui.components.StatusBarFill
+import casa.nerds.lookout.ui.components.edgeLine
+import casa.nerds.lookout.ui.components.inUseFill
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
@@ -148,13 +154,16 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
       NavPlace.BAR -> NavigationSuiteType.NavigationBar
       NavPlace.RAIL -> NavigationSuiteType.NavigationRail
     }
+  // The color of the cluster in use, if it has one: the status bar and a line on the tabs' edge.
+  val fill = inUseFill()
   Surface(color = NavigationSuiteScaffoldDefaults.containerColor, contentColor = NavigationSuiteScaffoldDefaults.contentColor) {
+    Box {
     NavigationSuiteScaffoldLayout(
       navigationSuite = {
         if (screen.nav == NavPlace.RAIL) {
-          Rail(current, onTab, switching, onSwitching, onSettings, label)
+          Rail(current, onTab, switching, onSwitching, onSettings, label, fill)
         } else {
-          NavigationSuite(layoutType = type) {
+          NavigationSuite(layoutType = type, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.TOP)) {
             TopLevel.entries.forEach { tab ->
               item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
             }
@@ -171,13 +180,15 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
         }
       Box(Modifier.consumeWindowInsets(taken)) { content() }
     }
+    fill?.let { StatusBarFill(it, LocalActivity.current?.window, LocalView.current) }
+    }
   }
 }
 
 /** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
 @Composable
-private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit) {
-  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }) {
+private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, fill: Color?) {
+  NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
     Spacer(Modifier.weight(1f))
     TopLevel.entries.forEach { tab ->
       NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
@@ -212,8 +223,10 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
       }.padding(vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+      // The circle takes the cluster's color, as Now's pill does.
+      val fill = inUseFill()
+      Surface(shape = Corners.pill, color = fill ?: MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = if (fill != null) LookoutTheme.colors.onClusterFill else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
       }
       Spacer(Modifier.height(4.dp))
       // One line: smaller down to a floor, then cut in its middle; the menu names it whole.

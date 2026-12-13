@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import casa.nerds.lookout.store.ClusterColor
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.glyphColor
 import casa.nerds.lookout.ui.components.pillColors
@@ -55,6 +56,13 @@ class ContrastTest {
       if (health != null) check(theme, "$health glyph on its pill", health.glyphColor(c), bg, GLYPH)
     }
     check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
+    // A cluster color: the status bar's clock on it, and the fill as a 3 dp line on the page.
+    assertEquals("one fill per cluster color", ClusterColor.entries.size, c.clusterFills.size)
+    for (color in ClusterColor.entries) {
+      check(theme, "status bar text on $color", c.onClusterFill, c.fill(color), TEXT)
+      check(theme, "$color line on the page", c.fill(color), s.background, GLYPH)
+      check(theme, "$color line on the navigation bar", c.fill(color), s.surfaceContainer, GLYPH)
+    }
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
     check(theme, "onError on error", s.onError, s.error, TEXT)

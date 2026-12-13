@@ -1656,6 +1656,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   found) and keeps the person's choices (pins, snoozes, recent
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
   cleared, renamed or removed.
+  Under Safety, the cluster gets a color and Read-only. The color (red,
+  orange, green, blue, violet, magenta, or none, the default) fills the
+  status bar and draws a thin line on the edge of the tabs while the
+  cluster is in use, on every page and in the YAML editor, and shows as a
+  dot or a fill beside its name wherever a cluster is picked or a change
+  names it ("On ● name" under the title of each change sheet, and "On
+  name" as the title of the unlock); a cluster without one shows no mark.
   Rename, in the menu of the page, gives the cluster a name of its own,
   kept on the device with its other settings and never written into the
   kubeconfig: a field opened on the name in use and selected, a clear icon, and "Use
@@ -1663,8 +1670,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   shows wherever the cluster is named: Now's cluster pill and its sheet,
   the rows of Settings, the title of the cluster page, the widget, the
   headers of etcd and the Talos page, Search's "N objects indexed in"
-  line, the port-forward notification, and the target of each write,
-  shell and unlock. The cluster page keeps the context name in a line
+  line, the port-forward notification, the line "On ● name" of each
+  change sheet, the target of each shell and forward, and the title of
+  each unlock. The cluster page keeps the context name in a line
   under its title. Links still name the context, which is what other
   devices know. Removing the kubeconfig forgets the names of its contexts.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and

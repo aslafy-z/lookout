@@ -64,6 +64,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.ui.components.rememberSheetCluster
+import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -78,11 +81,12 @@ import casa.nerds.lookout.data.Cause
 @Composable
 fun ConfirmDelete(
   action: WriteAction.Delete,
-  cluster: String,
   managed: Notice?,
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
+  /** The cluster [write] goes to; null for the one in use when the sheet opens. */
+  cluster: StoredCluster? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -97,6 +101,9 @@ fun ConfirmDelete(
   var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(cluster)
+  val send = remember { write }
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last delete got no answer: the next check may find the object gone, deleted by it.
   var unconfirmed by remember { mutableStateOf(false) }
@@ -104,7 +111,7 @@ fun ConfirmDelete(
   val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
 
   LaunchedEffect(action, checks) {
-    runCatching { write(action, true, null) }
+    runCatching { send(action, true, null) }
       .onSuccess { request = it; passed = true }
       .onFailure {
         // Gone after a delete that got no answer: that delete went through.
@@ -122,15 +129,16 @@ fun ConfirmDelete(
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
+        OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
@@ -185,8 +193,8 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
-              onDone(deleted(context, action, write(action, false, unlocked)))
+              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", target)
+              onDone(deleted(context, action, send(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
             } finally {
