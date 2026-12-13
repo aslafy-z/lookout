@@ -37,6 +37,7 @@ import casa.nerds.lookout.integrations.RestartHistory
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.VolumeFill
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -60,12 +61,26 @@ import androidx.compose.runtime.mutableStateMapOf
 import casa.nerds.lookout.data.problem
 import androidx.navigation3.runtime.NavKey
 
-/** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
+/**
+ * The metrics of a machine over time, from the metrics store: the root cgroup of its node,
+ * whole, read against what the machine has (its Node's capacity, else what it offers pods), as
+ * "Right now" reads it.
+ */
 @Composable
 fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
+  val status = cluster?.let { app.data(it).nodes.collectOnPage().value.value }?.firstOrNull { it.metadata.name == node }?.status
+  val has = { key: String -> status?.capacity?.get(key) ?: status?.allocatable?.get(key) }
+  val cores = coresFormat()
+  val resources = LocalContext.current.resources
+  // A machine's cores are a whole number: "8 cores", not "8.00 cores".
+  val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getQuantityString(R.plurals.metrics_cores_whole, v.toInt(), v.toInt()) else cores(v) }
+  val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, whole(it)), it, dashed = false, reference = true)) }.orEmpty()
+  val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
   MetricsPanel(navigate) { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat(), ChartUnit.CORES)
-    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES)
+    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, cores, ChartUnit.CORES, cpu)
+    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES, memory)
   }
 }
 
@@ -90,11 +105,11 @@ fun PodMetrics(namespace: String, pods: List<KubePod>, navigate: ((NavKey) -> Un
   }
 }
 
-/** The request as a dashed level and the limit as a solid one, each saying so when there is none. */
+/** The request as a dashed level and the limit as a solid one, each saying so when there is none; the limit, else the request, is what the peak is told against. */
 @Composable
 private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLevel> =
   listOf(
-    ChartLevel(of.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request), of.request, dashed = true),
+    ChartLevel(of.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request), of.request, dashed = true, reference = of.limit == null),
     ChartLevel(
       when {
         of.limit != null -> stringResource(R.string.metrics_limit, format(of.limit))
@@ -103,6 +118,7 @@ private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLe
       },
       of.limit,
       dashed = false,
+      reference = true,
     ),
   )
 

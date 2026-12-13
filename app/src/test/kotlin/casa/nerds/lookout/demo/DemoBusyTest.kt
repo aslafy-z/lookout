@@ -22,7 +22,7 @@ class DemoBusyTest {
   fun theBusyAppTellsWhatAPageMustShow() {
     val app = app(DemoBusy.APP)
     val view = Argo.view(app)
-    assertEquals(46, app.status.resources.size)
+    assertEquals(47, app.status.resources.size)
     assertEquals(listOf("ComparisonError", "OrphanedResourceWarning"), view.conditions.map { it.type }.sorted())
     assertEquals("Application has 8 orphaned resources", view.conditions.first { it.type == "OrphanedResourceWarning" }.message)
     assertEquals(2, view.failed)

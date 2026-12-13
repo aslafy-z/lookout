@@ -63,9 +63,30 @@ fun ChartCard(title: String, value: String? = null, warn: Boolean = false, conte
 
 /**
  * A level drawn across a chart: dashed for what is asked for, solid and thin for a ceiling.
- * Without a [value] it is only told in the legend ("no limit").
+ * Without a [value] it is only told in the legend ("no limit"). A [reference] level is what the
+ * peak is told against in the line over the chart ("peak 195 m, 5 % of capacity 4 cores"): a
+ * machine's capacity, a pod's limit, else its request.
  */
-data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean)
+data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean, val reference: Boolean = false)
+
+/**
+ * Where a chart's axis ends and which of its levels it reaches: a level within [OFF_SCALE] times
+ * the [peak] is drawn and the axis reaches it; one higher would press the line to the floor, so
+ * the legend tells it as off scale and the axis keeps to the data. A [ceiling] (100 % of a
+ * volume) is always reached, and so is a level under it. A peak of 0 (a series that idles at
+ * nothing) gives no room to scale by, so the lowest level stands in for it.
+ */
+data class ChartScale(val top: Double, val drawn: List<ChartLevel>, val offScale: List<ChartLevel>)
+
+fun chartScale(peak: Double, levels: List<ChartLevel>, ceiling: Double? = null): ChartScale {
+  val base = if (peak > 0) peak else levels.mapNotNull { it.value }.filter { it > 0 }.minOrNull() ?: peak
+  val (drawn, off) = levels.filter { it.value != null }.partition { level -> level.value!!.let { it <= base * OFF_SCALE || (ceiling != null && it <= ceiling) } }
+  val top = (drawn.mapNotNull { it.value } + listOfNotNull(peak, ceiling)).max()
+  return ChartScale(top, drawn, off)
+}
+
+/** How far above the peak of a window a level may stand and still be drawn. */
+const val OFF_SCALE = 2.0
 
 /**
  * One line of a chart, in [color]: `usage` for the first, `usageSoft` for a second one, the warning
@@ -74,9 +95,10 @@ data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
 
 /**
- * Metrics over time inside a [ChartCard]: the range (or [summary] in its place), a line each,
- * and [levels] they are read against, over a value axis in [unit]. The axis reaches [ceiling]
- * when the values have a known end.
+ * Metrics over time inside a [ChartCard]: the peak of the window against the reference level
+ * (or [summary] in its place), a line each, and [levels] they are read against, over a value
+ * axis in [unit]. A level far above the data is told in the legend instead of drawn
+ * ([chartScale]). The axis reaches [ceiling] when the values have a known end.
  */
 @Composable
 fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
@@ -94,17 +116,21 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
       } + levels.map { it.label })
         .joinToString(", ")
     val min = all.min().coerceAtMost(0.0)
-    // The axis holds the levels too, so the lines read against them.
-    val top = (levels.mapNotNull { it.value } + listOfNotNull(max, ceiling)).max()
-    val axis = rememberAxis(top, unit, LINE_HEIGHT)
-    Text(summary ?: stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+    val scale = chartScale(max, levels, ceiling)
+    val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
+    val reference = levels.firstOrNull { it.reference && (it.value ?: 0.0) > 0 }
+    val peak =
+      summary
+        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(max), percent(max * 100 / it), reference.label, window) }
+        ?: stringResource(R.string.metrics_max, format(max), window)
+    Text(peak, style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
     Canvas(
       Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT).semantics {
         contentDescription = described
       }
     ) {
       val y = axis.draw(this, grid, min)
-      levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
+      scale.drawn.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
       val width = size.width - axis.gutter
       drawn.forEach { (line, values) ->
         if (values.size < 2) return@forEach
@@ -124,7 +150,15 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
       named.forEach { (line, values) ->
         LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
-      levels.forEach { level -> LegendEntry(level.label, if (level.value == null) null else ({ drawLevel(level.dashed, levelColor, size.height / 2, 0f) })) }
+      // A level off the scale of the lines is named without a sample: no line on the chart stands for it.
+      val off = if (all.isEmpty()) emptyList() else chartScale(all.max(), levels, ceiling).offScale
+      levels.forEach { level ->
+        when {
+          level.value == null -> LegendEntry(level.label, null)
+          level in off -> LegendEntry(stringResource(R.string.metrics_off_scale, level.label), null)
+          else -> LegendEntry(level.label) { drawLevel(level.dashed, levelColor, size.height / 2, 0f) }
+        }
+      }
     }
   }
 }
