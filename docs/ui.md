@@ -1581,8 +1581,13 @@ place and its "0", in `textDisabled` unless it is the one shown, a tap
 does nothing, and a screen reader says "disabled" (`PageTab.enabled`).
 It takes the room of its label, as any tab. While they are read, and
 when the read failed (the tab then says "Events" and tells the failure),
-it takes a tap. A reader already on the tab when it empties stays there
-and reads its note; a swipe still reaches it.
+it takes a tap. A swipe passes over a disabled tab: the pages swiped
+through are the tabs that take a tap (`TabPager`, `TabPages`), so on an
+object with no events Overview swipes straight to YAML. A tab that fills
+again ("Events 0" once events arrive) comes back among them and the page
+shown stays the same. A reader already on the tab when it empties stays
+there and reads its note, and leaves it for good with the next swipe. A
+page reopened on a tab kept that is disabled opens on the Overview.
 
 **Fit, then scroll** (`TabFit`, `ui/components/TabFit.kt`). No tab is
 hidden or moved to fit:

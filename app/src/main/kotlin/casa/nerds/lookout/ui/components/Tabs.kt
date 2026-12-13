@@ -5,9 +5,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** One tab of a page: its words, and whether it takes a tap (an empty count does not). */
 data class PageTabItem(val label: String, val enabled: Boolean = true)
@@ -105,6 +111,79 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
       }
       HorizontalDivider()
     }
+  }
+}
+
+/**
+ * The pages a pager holds under a row of tabs ([keys], what each tab is, in the row's order): the
+ * tabs that take a tap ([enabled]) and [held], the tab shown, even once it stops taking one. A
+ * swipe so passes over a disabled tab, which keeps its place in the row.
+ */
+class TabPages<K>(val keys: List<K>, enabled: List<Boolean>, held: K?) {
+  val pages: List<K> = keys.filterIndexed { i, k -> enabled.getOrElse(i) { true } || k == held }
+  val size: Int
+    get() = pages.size
+
+  /** The place in the row of the tab on [page]; the first when there is no such page. */
+  fun tabOf(page: Int): Int = pages.getOrNull(page)?.let(keys::indexOf)?.coerceAtLeast(0) ?: 0
+
+  /** The page of the tab at [tab] in the row, or -1 when the pager does not hold it. */
+  fun pageOf(tab: Int): Int = keys.getOrNull(tab)?.let(pages::indexOf) ?: -1
+
+  /** The page a pager opens on for the [tab] kept: its own, else the first (the Overview). */
+  fun initial(tab: K): Int = pages.indexOf(tab).coerceAtLeast(0)
+}
+
+/**
+ * A row of tabs over the pages they open (docs/ui.md "Tabs"): [keys] say what each tab is,
+ * [items] how it reads, [page] draws one. The pager holds only the tabs that take a tap and the
+ * one shown ([TabPages]), and keeps the page shown by its key when a tab comes back ("Events 0"
+ * once events arrive). The row shows when there is more than one tab. [tab] is the screen's to
+ * keep, told by [onTab]: back on the page it may come later (Metrics, System), and until it is
+ * there, or the person picks another, the page position does not replace it. A tab kept that no
+ * longer takes a tap opens the first.
+ */
+@Composable
+fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab: K, onTab: (K) -> Unit, page: @Composable (K) -> Unit) {
+  // The tab the pager rests on: it stays a page while it is shown, even once it takes no tap.
+  var held by remember { mutableStateOf<K?>(null) }
+  val enabled = items.map { it.enabled }
+  val pages = remember(keys, enabled, held) { TabPages(keys, enabled, held) }
+  val current by rememberUpdatedState(pages)
+  val pager = rememberPagerState(initialPage = pages.initial(tab)) { current.size }
+  val scope = rememberCoroutineScope()
+  var restoring by remember { mutableStateOf(true) }
+  LaunchedEffect(pages) {
+    if (!restoring) return@LaunchedEffect
+    val i = pages.pages.indexOf(tab)
+    when {
+      i >= 0 -> {
+        if (i != pager.currentPage) pager.scrollToPage(i)
+        restoring = false
+      }
+      // The tab kept is there and takes no tap: the first page instead.
+      tab in keys -> {
+        if (pager.currentPage != 0) pager.scrollToPage(0)
+        restoring = false
+      }
+    }
+  }
+  LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+  // By index alone: a list that just changed is read once the pager has placed its pages again.
+  LaunchedEffect(pager.currentPage, restoring) { if (!restoring) current.pages.getOrNull(pager.currentPage)?.let(onTab) }
+  LaunchedEffect(pager.settledPage) { held = current.pages.getOrNull(pager.settledPage) }
+  if (keys.size > 1) {
+    PageTabRow(items, pages.tabOf(pager.currentPage)) { i ->
+      val to = pages.pageOf(i)
+      if (to >= 0) {
+        restoring = false
+        scope.launch { pager.animateScrollToPage(to) }
+      }
+    }
+  }
+  // The pager draws the tab next to the one shown.
+  HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { current.pages.getOrElse(it) { it } }) { i ->
+    current.pages.getOrNull(i)?.let { page(it) }
   }
 }
 
