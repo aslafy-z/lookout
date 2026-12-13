@@ -41,12 +41,18 @@ package `casa.nerds.lookout`).
   the phone's network from a `ConnectivityManager` callback kept for the
   life of the process (`LookoutApplication.deviceOnline`), and the last
   call to the API server, which an interceptor on the cluster's client
-  reports (any answer is the server reached; a failure of the way,
-  `FailureKind.cutsOff`, is not). It decides the actions a page offers
-  (`actionsOff`). A network found again reads at once what failed on the
-  way (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, the
-  events, an object's page, a log not opened) and asks the API server once
-  with 3 s waits (`KubeClient.probe`).
+  reports (any answer is the server reached; a failure to connect,
+  `Reach.connectFailed`, is not; a call that connected and then hung says
+  nothing). It decides the actions a page offers (`actionsOff`). A network
+  found again reads at once what failed on the way
+  (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, an object's
+  page, a log not opened) and, for the cluster a started screen shows
+  (`LookoutApplication.foreground` and the selection), listens to the
+  events again and asks the API server once with 3 s waits
+  (`KubeClient.probe`). While that cluster's server does not answer it is
+  asked again after 5 s, each wait twice the last up to 1 min
+  (`probeWhileUnreachable`); a cluster no started screen shows is never
+  asked in the background.
 - A call that waits for an answer holds nothing another cluster needs:
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`

@@ -485,7 +485,7 @@ private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
 private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
   val pods by remember(data) { data.nodeShellPods() }.collectOnPage()
-  val off = rememberActionsOff()
+  val off = rememberActionsOff(cluster = cluster)
   var deleting by remember { mutableStateOf<NodeShellPod?>(null) }
   val scope = rememberCoroutineScope()
   val list = pods.value.orEmpty()

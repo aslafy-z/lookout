@@ -1,5 +1,17 @@
 package casa.nerds.lookout.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
+import java.net.NoRouteToHostException
+import java.net.ConnectException
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,17 +61,27 @@ class Reach(private val device: StateFlow<Boolean>, scope: CoroutineScope) {
     api.value = null
   }
 
-  /** Reports every call of a client to this: an answer, or a failure put in its kind by [diagnose]. A cancelled call tells nothing. */
+  /**
+   * Reports every call of a client to this: an answer, or a failure to connect put in its kind
+   * by [diagnose]. A call that connected and then waited (a proxied service that hangs, a slow
+   * log) says nothing of the way to the server, nor does a cancelled one.
+   */
   fun interceptor(diagnose: (Throwable) -> ReadFailure): Interceptor = Interceptor { chain ->
     try {
       chain.proceed(chain.request()).also { answered() }
     } catch (e: IOException) {
-      if (!chain.call().isCanceled()) failed(diagnose(e))
+      if (!chain.call().isCanceled() && connectFailed(e)) failed(diagnose(e))
       throw e
     }
   }
 
   companion object {
+    /** Whether [e] failed before the server was reached: no address, nothing listening, no route, or no connection in time. */
+    fun connectFailed(e: Throwable): Boolean =
+      generateSequence(e) { it.cause }.take(8).any {
+        it is UnknownHostException || it is ConnectException || it is NoRouteToHostException || (it is SocketTimeoutException && it.message.orEmpty().contains("connect", ignoreCase = true))
+      }
+
     fun reach(device: Boolean, api: ReadFailure?): ReachState =
       when {
         !device -> ReachState.DeviceOffline
@@ -68,6 +90,31 @@ class Reach(private val device: StateFlow<Boolean>, scope: CoroutineScope) {
       }
   }
 }
+
+/**
+ * Asks an API server that does not answer whether it answers again with [probe], only while
+ * [active] (a screen of the app shows its cluster): first after [first] ms, then each wait twice
+ * the last, up to [most]. A server that answers, a screen that goes, stop it.
+ */
+fun CoroutineScope.probeWhileUnreachable(reach: Reach, active: Flow<Boolean>, first: Long, most: Long, probe: suspend () -> Unit): Job =
+  launch {
+    combine(reach.state.map { it is ReachState.Unreachable }.distinctUntilChanged(), active.distinctUntilChanged()) { cut, shown -> cut && shown }
+      .distinctUntilChanged()
+      .collectLatest { asking ->
+        var wait = first
+        while (asking) {
+          delay(wait)
+          try {
+            probe()
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            // Its failure, if one of the way, is what the client's interceptor told.
+          }
+          wait = (wait * 2).coerceAtMost(most)
+        }
+      }
+  }
 
 /** Why the actions that need a cluster (changes, shells, forwards, new logs) are off now; null when they are on. */
 enum class ActionsOff {

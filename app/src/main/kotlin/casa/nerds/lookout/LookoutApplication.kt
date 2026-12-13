@@ -1,5 +1,8 @@
 package casa.nerds.lookout
 
+import kotlinx.coroutines.flow.stateIn
+import android.os.Bundle
+import android.app.Activity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
@@ -122,9 +125,10 @@ class LookoutApplication : Application() {
     clusterData.computeIfAbsent(cluster.key) {
       val diagnosis = diagnosis(cluster.key)
       val scope = CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis)
-      // Every call of the cluster's client tells whether its API server answers.
-      val reach = Reach(deviceOnline, scope)
-      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach)
+      // Every call of the cluster's client tells whether its API server answers; the demo needs no network.
+      val reach = Reach(if (cluster.demo) MutableStateFlow(true) else deviceOnline, scope)
+      val active = combine(foreground, clusters.selected) { shown, selected -> shown && selected?.key == cluster.key }.stateIn(scope, SharingStarted.Eagerly, false)
+      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active)
     }
 
   /**
@@ -336,8 +340,38 @@ class LookoutApplication : Application() {
     clusterData.values.forEach { it.forgetHeld() }
   }
 
+  private val _foreground = MutableStateFlow(false)
+
+  /** Whether a screen of the app is started now: what asks a cluster on its own (a server that does not answer, asked again) runs only then. */
+  val foreground: StateFlow<Boolean> = _foreground.asStateFlow()
+
   override fun onCreate() {
     super.onCreate()
+    registerActivityLifecycleCallbacks(
+      object : ActivityLifecycleCallbacks {
+        private var started = 0
+
+        override fun onActivityStarted(activity: Activity) {
+          started++
+          _foreground.value = true
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+          started = (started - 1).coerceAtLeast(0)
+          _foreground.value = started > 0
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+      }
+    )
     appScope.launch {
       // A network found again: every cluster read is tried again at once, not at its next poll.
       var was = deviceOnline.value

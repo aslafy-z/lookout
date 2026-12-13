@@ -1589,8 +1589,8 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 - **On a stale page** (a read failed after the page was shown) the actions
   stay enabled while the cluster answers (a 5xx, a refused role); while it
-  cannot be reached they are off (see "Dimmed, never hidden"). Most are held to the live object when sent, never to the
-  page's old copy: a scale reads the live count and is held to its
+  cannot be reached they are off (see "Dimmed, never hidden"). Most are
+  held to the live object when sent, never to the page's old copy: a scale reads the live count and is held to its
   version, a delete to the object's uid, an edit to the version the page
   read, a restart sets a time and changes nothing else, a drain reads the
   node's pods again once it is cordoned and holds each eviction to the
@@ -1656,11 +1656,13 @@ it a list of `PageAction` and never lays out action buttons itself.
   online."). The phone's network is told by the system the moment it is
   lost or found, so the actions go off within a second and come back as
   soon as a network is; an API server that does not answer is told by the
-  first read that fails, and comes back with its first answer. An action
-  through the Talos API (Reboot, Debug shell, a service restart, etcd's
-  leadership, the Kernel log and Files) goes off only offline or read-only,
-  as the machines may answer while Kubernetes does not. Logs stays on
-  offline for a log whose lines the app holds. What the last action did shows there too: the page
+  first read that fails to connect, and comes back with its first answer.
+  A change through the Talos API (Reboot, Debug shell, a service restart,
+  etcd's leadership) goes off only offline or read-only, and the Talos
+  reads of a machine's page (Kernel log, Files) only offline: the machines
+  may answer while Kubernetes does not, and the line of a machine's page
+  then says the Talos actions stay on. Logs stays on offline for a log
+  whose lines the app holds. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
   the fixes it can do for it. A green note when it worked, a gray one while
   what it started still runs, an amber inline notice when it did only part

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.components
 
+import casa.nerds.lookout.store.StoredCluster
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -14,19 +15,20 @@ import casa.nerds.lookout.data.actionsOff
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Why the actions that need the selected cluster are off now ([actionsOff]): it is set
- * read-only, the phone is offline, or its API server does not answer. Null while they are on;
- * they come back the moment the network or the server does. [talos] for an action through the
- * Talos API, which the API server not answering leaves on.
+ * Why the actions that need [cluster] (the selected one by default) are off now
+ * ([actionsOff]): it is set read-only, the phone is offline, or its API server does not answer.
+ * Null while they are on; they come back the moment the network or the server does. [talos] for
+ * an action through the Talos API, which the API server not answering leaves on.
  */
 @Composable
-fun rememberActionsOff(talos: Boolean = false): ActionsOff? {
+fun rememberActionsOff(talos: Boolean = false, cluster: StoredCluster? = null): ActionsOff? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
-  val reachFlow = remember(selected?.key) { selected?.let { app.data(it).reach.state } ?: MutableStateFlow<ReachState>(ReachState.Reachable) }
+  val of = cluster ?: selected
+  val reachFlow = remember(of?.key) { of?.let { app.data(it).reach.state } ?: MutableStateFlow<ReachState>(ReachState.Reachable) }
   val reach by reachFlow.collectAsStateWithLifecycle()
-  return actionsOff(selected?.key in readOnly, reach, talos)
+  return actionsOff(of?.key in readOnly, reach, talos)
 }
 
 /** The line an action bar puts over the actions this turned off, as the read-only switch words its own. */

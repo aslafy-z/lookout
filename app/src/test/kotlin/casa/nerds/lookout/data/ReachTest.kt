@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.raw
 import java.net.ConnectException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
@@ -13,7 +14,9 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -98,5 +101,70 @@ class ReachTest {
     assertEquals(ActionsOff.UNREACHABLE, actionsOff(readOnly = false, cut))
     // The machines may answer the Talos API while the API server does not.
     assertNull(actionsOff(readOnly = false, cut, talos = true))
+  }
+
+  @Test
+  fun anUnansweringServerIsAskedOnlyWhileAScreenShowsItLessOftenAsItGoesOn() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    val shown = MutableStateFlow(true)
+    val asked = mutableListOf<Long>()
+    backgroundScope.probeWhileUnreachable(reach, shown, first = 5_000, most = 20_000) { asked += testScheduler.currentTime }
+    advanceTimeBy(60_000)
+    // Reachable: nothing asked.
+    assertEquals(emptyList<Long>(), asked)
+    val start = testScheduler.currentTime
+    reach.failed(failure(FailureKind.NO_ANSWER))
+    advanceTimeBy(46_000)
+    assertEquals(listOf(5_000L, 15_000L, 35_000L), asked.map { it - start })
+    // The screen goes: no more asks.
+    shown.value = false
+    advanceTimeBy(120_000)
+    assertEquals(3, asked.size)
+    // It comes back, the server answers: the asks start over, then stop.
+    shown.value = true
+    advanceTimeBy(5_001)
+    assertEquals(4, asked.size)
+    reach.answered()
+    advanceTimeBy(120_000)
+    assertEquals(4, asked.size)
+  }
+
+  @Test
+  fun aFailureOfTheSameKindDoesNotPutTheNextAskOff() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    var asked = 0
+    backgroundScope.probeWhileUnreachable(reach, MutableStateFlow(true), first = 5_000, most = 20_000) { asked++ }
+    reach.failed(ReadFailure(FailureKind.NO_ANSWER, raw("a"), raw("timeout one")))
+    advanceTimeBy(3_000)
+    reach.failed(ReadFailure(FailureKind.NO_ANSWER, raw("a"), raw("timeout two")))
+    advanceTimeBy(2_001)
+    assertEquals(1, asked)
+  }
+
+  @Test
+  fun onlyAFailureToConnectSaysTheServerIsCutOff() {
+    assertTrue(Reach.connectFailed(java.net.UnknownHostException("api.test")))
+    assertTrue(Reach.connectFailed(ConnectException("Connection refused")))
+    assertTrue(Reach.connectFailed(java.net.NoRouteToHostException()))
+    assertTrue(Reach.connectFailed(java.net.SocketTimeoutException("failed to connect to api.test (port 6443) after 10000ms")))
+    assertTrue(Reach.connectFailed(java.io.IOException("wrapped", ConnectException("Connection refused"))))
+    // Connected, then waited: a hung proxied service, a slow log.
+    assertFalse(Reach.connectFailed(java.net.SocketTimeoutException("timeout")))
+    assertFalse(Reach.connectFailed(java.net.SocketTimeoutException("Read timed out")))
+    assertFalse(Reach.connectFailed(java.io.IOException("unexpected end of stream")))
+  }
+
+  @Test
+  fun aCallThatConnectedAndHungOrWasCancelledTellsNothing() = runTest {
+    val reach = Reach(MutableStateFlow(true), backgroundScope)
+    val hung = Interceptor { throw java.net.SocketTimeoutException("timeout") }
+    val client = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.NO_ANSWER) }).addInterceptor(hung).build()
+    runCatching { client.newCall(Request.Builder().url("https://api.test/api/v1/namespaces/x/services/y/proxy/").build()).execute() }
+    val refusing = OkHttpClient.Builder().addInterceptor(reach.interceptor { failure(FailureKind.REFUSED) }).addInterceptor { throw ConnectException("Connection refused") }.build()
+    val call = refusing.newCall(Request.Builder().url("https://api.test/version").build())
+    call.cancel()
+    runCatching { call.execute() }
+    runCurrent()
+    assertEquals(ReachState.Reachable, reach.state.value)
   }
 }

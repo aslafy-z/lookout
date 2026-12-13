@@ -35,8 +35,8 @@ class ResourceRegistry : AbstractCoroutineContextElement(ResourceRegistry) {
   /** Every read still held, each forgetting its value. */
   fun clearAll() = synchronized(resources) { resources.toList() }.forEach { it.clear() }
 
-  /** Every read held whose last read failed on the way is read again: now where a screen shows it, else by the next one that does. */
-  fun retryFailed() = synchronized(resources) { resources.toList() }.filter { it.last.value.error?.kind?.passes == true }.forEach { it.stale(Priority.USER) }
+  /** Every read held whose last read failed on the way is read again: now where a screen shows it, else by the next one that does; no page waits for it. */
+  fun retryFailed() = synchronized(resources) { resources.toList() }.filter { it.last.value.error?.kind?.passes == true }.forEach { it.stale(Priority.VISIBLE) }
 }
 
 /** The last value read, when it was read, and how the latest read went. */
