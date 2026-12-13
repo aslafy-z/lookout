@@ -26,7 +26,7 @@ sealed interface UpdateToastModel {
      * release it leaves is still the one offered.
      */
     fun of(state: UpdateState, dismissed: Long, error: UpdateError?): UpdateToastModel? {
-      val failure = error?.takeIf { it.step != UpdateError.Step.CHECK }?.words
+      val failure = error?.takeIf { it.step != UpdateError.Step.CHECK && it.blocked?.onToast != false }?.words
       val toast =
         when (state) {
           UpdateState.Idle, UpdateState.Checking -> null

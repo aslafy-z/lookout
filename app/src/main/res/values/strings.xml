@@ -268,6 +268,9 @@
     <string name="notice_fix_talos">Talos settings</string>
     <string name="notice_fix_access">See access</string>
     <string name="notice_fix_open">Open %1$s</string>
+    <string name="notice_fix_allow_installs">Allow installs</string>
+    <string name="notice_fix_security_settings">Security settings</string>
+    <string name="notice_fix_release_page">Release page</string>
     <string name="notice_op_denied_body">These credentials may not make this change.</string>
     <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
     <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
@@ -3004,6 +3007,19 @@
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>
     <string name="update_no_reason">no reason given</string>
+    <string name="update_blocked_short">Not installed: this device blocks it. Settings > Updates says how to allow it.</string>
+    <string name="update_blocked_restricted_title">This device blocks app installs</string>
+    <string name="update_blocked_restricted">A setting of this device blocks installs by apps such as Lookout, so Android refuses the update.</string>
+    <string name="update_blocked_not_allowed_title">Lookout may not install apps</string>
+    <string name="update_blocked_not_allowed">The Install unknown apps switch is off for Lookout. Turn it on to install the update: Lookout only installs its own builds.</string>
+    <string name="update_blocked_refused_title">Android refused the install</string>
+    <string name="update_blocked_refused">A protection of this device, Play Protect or one of the maker, stopped the update before it installed.</string>
+    <string name="update_blocked_stopped_title">The update did not install</string>
+    <string name="update_blocked_stopped">If the device said it blocked the install, it is a protection of the device, not Lookout.</string>
+    <string name="update_blocked_samsung">On a Samsung device this may be Auto Blocker: Settings > Security and privacy > Auto Blocker. Turn it off for the install, then turn it on again.</string>
+    <string name="update_blocked_samsung_switch">If the switch is grayed out on a Samsung device, Auto Blocker holds it: Settings > Security and privacy > Auto Blocker. Turn it off for the install, then turn it on again.</string>
+    <string name="update_blocked_admin">A device administrator or a protection mode of the device sets it; Lookout cannot change it.</string>
+    <string name="update_blocked_other_ways">Updaters such as Obtainium install through the same Android rule. The release page has the APK to install by hand once installs are allowed.</string>
     <string name="unlock_no_screen_lock">Set a screen lock on this device to make changes from Lookout</string>
     <string name="unlock_not_confirmed">Not confirmed; nothing was changed</string>
 
