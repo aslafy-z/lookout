@@ -65,6 +65,7 @@ object Dra {
   fun podEntries(pod: JsonObject, claims: List<JsonObject>?): List<Entry> {
     val ns = pod.at("metadata", "namespace").text()
     val podName = pod.at("metadata", "name").text().orEmpty()
+    val podNode = pod.at("spec", "nodeName").text()
     val generated = pod.at("status", "resourceClaimStatuses").list().associate { it.at("name").text().orEmpty() to it.at("resourceClaimName").text() }
     val byName = claims?.associateBy { it.at("metadata", "name").text() }
     val containers = (pod.at("spec", "initContainers").list() + pod.at("spec", "containers").list())
@@ -98,6 +99,9 @@ object Dra {
         }
       }
       val others = read?.reservedFor.orEmpty().filter { it != podName }
+      // The pod's page names its node already, and drivers often name a node's pool after it: each is told once.
+      val node = read?.node?.takeIf { it != podNode }
+      val pools = read?.given?.map { it.pool }?.distinct()?.filter { it.isNotEmpty() && it != (read.node ?: podNode) }.orEmpty()
       Entry(
         name,
         detail = detail,
@@ -106,8 +110,8 @@ object Dra {
         target = claimName?.let { Ref(CLAIM, ns, it, GROUP) },
         facts =
           listOfNotNull(
-            read?.given?.map { it.pool }?.distinct()?.takeIf { it.any(String::isNotEmpty) }?.let { row(R.string.label_dra_pool, it.joinToString(", ")) },
-            read?.node?.let { row(R.string.label_dra_node, it) },
+            pools.takeIf { it.isNotEmpty() }?.let { row(R.string.label_dra_pool, it.joinToString(", ")) },
+            node?.let { row(R.string.label_dra_node, it) },
             read?.classes?.takeIf { it.isNotEmpty() }?.let { row(R.string.label_dra_class, it.joinToString(", ")) },
             users.takeIf { it.isNotEmpty() }?.let { row(R.string.label_dra_used_by, it.joinToString(", ")) },
             others.takeIf { it.isNotEmpty() }?.let { row(R.string.label_dra_shared, plural(R.plurals.dra_shared_pods, it.size, it.size, it.joinToString(", "))) },

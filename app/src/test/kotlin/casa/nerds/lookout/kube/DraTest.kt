@@ -31,9 +31,12 @@ class DraTest {
     assertEquals(true, entry.ok)
     assertEquals(Ref("ResourceClaim", "dra1-example", "trainer-gpu-c5n26", "resource.k8s.io"), entry.target)
     assertEquals(
-      listOf("Pool" to "lookout-control-plane", "Node" to "lookout-control-plane", "Class" to "gpu.example.com", "Used by" to "train", "Template" to "single-gpu"),
+      listOf("Class" to "gpu.example.com", "Used by" to "train", "Template" to "single-gpu"),
       entry.facts,
     )
+    // Pool and node are told when the page does not tell them already: before the pod has a node, or a pool of another name.
+    val unplaced = Json.parseToJsonElement(pods.getValue("trainer").toString().replace("\"nodeName\":\"lookout-control-plane\"", "\"nodeName\":null")).jsonObject
+    assertEquals(listOf("Node" to "lookout-control-plane"), Dra.podEntries(unplaced, claims).single().en().facts.filter { it.first == "Node" || it.first == "Pool" })
   }
 
   @Test
