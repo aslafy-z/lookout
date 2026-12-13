@@ -85,7 +85,9 @@ object AdmissionPages {
   /**
    * A ValidatingAdmissionPolicy or MutatingAdmissionPolicy: how many bindings put it to work
    * (one with none checks nothing), what it does when it cannot be evaluated, where it reads its
-   * settings, and the kinds it catches.
+   * settings, and the kinds it catches. Without the admission read, or when the policies or
+   * their bindings may not be listed, the page says the bindings could not be read, never that
+   * there are none.
    */
   fun policy(kind: String, obj: JsonObject, read: AdmissionRead?, kinds: List<ApiKind>?): KindPage {
     val name = obj.at("metadata", "name").str().orEmpty()
@@ -100,17 +102,23 @@ object AdmissionPages {
         (spec.at("mutations") as? JsonArray)?.let { row(R.string.adm_label_mutations, "${it.size}") },
       )
     val bindingKind = "${kind}Binding"
+    val bindingsRead = read != null && kind !in read.unread && bindingKind !in read.unread
     val entries =
       checks.map { c ->
         Entry(c.binding.orEmpty(), detail = c.actions.takeIf { it.isNotEmpty() }?.let { raw(it.joinToString(", ")) }, target = Ref(bindingKind, null, c.binding.orEmpty(), Admission.GROUP))
       }
     val alone = Admission.policy(AdmissionKind.entries.first { it.configKind == kind }, obj)
     return KindPage(
-      headline = if (checks.isEmpty()) txt(R.string.adm_policy_unbound) else plural(R.plurals.adm_policy_bound, checks.size, checks.size),
+      headline =
+        when {
+          !bindingsRead -> txt(R.string.adm_policy_bindings_unread)
+          checks.isEmpty() -> txt(R.string.adm_policy_unbound)
+          else -> plural(R.plurals.adm_policy_bound, checks.size, checks.size)
+        },
       rows = rows,
       listTitle = txt(R.string.adm_list_bindings),
       entries = entries,
-      empty = txt(R.string.adm_policy_no_binding),
+      empty = txt(if (bindingsRead) R.string.adm_policy_no_binding else R.string.adm_policy_bindings_unread_list),
       lists = listOf(catches(listOf(alone), read, kinds)),
     )
   }

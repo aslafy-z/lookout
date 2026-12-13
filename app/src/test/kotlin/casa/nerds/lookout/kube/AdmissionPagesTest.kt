@@ -101,6 +101,13 @@ class AdmissionPagesTest {
     val unbound = AdmissionPages.policy("ValidatingAdmissionPolicy", of("ValidatingAdmissionPolicy").single { it.toString().contains("\"unbound\"") }, read, kinds).en()
     assertEquals("Not bound: it checks nothing", unbound.headline)
     assertEquals("No binding names this policy.", unbound.empty)
+    // Bindings that could not be read, or no admission read at all: not known, never "Not bound".
+    val policyObject = of("ValidatingAdmissionPolicy").single { it.toString().contains("replica-limit") }
+    for (notRead in listOf(AdmissionRead(unread = listOf("ValidatingAdmissionPolicyBinding")), AdmissionRead(unread = listOf("ValidatingAdmissionPolicy")), null)) {
+      val page = AdmissionPages.policy("ValidatingAdmissionPolicy", policyObject, notRead, kinds).en()
+      assertEquals("Bindings not read", page.headline)
+      assertEquals("Its bindings could not be read: whether any binding names this policy is not known.", page.empty)
+    }
   }
 
   @Test

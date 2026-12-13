@@ -4325,6 +4325,8 @@
     </plurals>
     <string name="adm_policy_unbound">Not bound: it checks nothing</string>
     <string name="adm_policy_no_binding">No binding names this policy.</string>
+    <string name="adm_policy_bindings_unread">Bindings not read</string>
+    <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
     <string name="adm_list_bindings">Bindings</string>
     <string name="adm_label_failure">If it cannot run</string>
     <string name="adm_label_params">Settings from</string>
