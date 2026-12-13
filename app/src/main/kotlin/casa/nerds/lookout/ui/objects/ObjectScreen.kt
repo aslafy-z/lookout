@@ -277,7 +277,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               remember(shownObject, index, argoApps) {
                 val a = shownObject.app
                 val home = setOfNotNull(a.spec.destination?.namespace?.ifEmpty { null })
-                val orphans = if (index != null && argoApps != null) ManagedRows.orphans(home, argoApps, index) else emptyList()
+                // Orphans are listed where Argo CD warns of them: its project then monitors them.
+                val warned = shownObject.view.conditions.any { it.type == "OrphanedResourceWarning" }
+                val orphans = if (warned && index != null && argoApps != null) ManagedRows.orphans(home, argoApps, index) else emptyList()
                 ManagedRows.argo(a, shownObject.view, orphans)
               }
             key.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" -> remember(d, index) { d.edits?.obj?.let { ManagedRows.flux(it, index) } }
