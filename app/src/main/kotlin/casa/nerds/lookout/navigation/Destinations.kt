@@ -66,7 +66,7 @@ data class ShellKey(
 
 @Serializable data class SearchKey(val query: String = "") : NavKey
 
-/** Every object of [kind] in [group] (null for a built-in kind), the list the Instances tab of a CustomResourceDefinition shows. */
+/** Every object of the custom [kind] of [group], the list the Instances tab of its CustomResourceDefinition shows. */
 @Serializable data class KindKey(val kind: String, val group: String? = null) : NavKey
 
 @Serializable data object AlertsKey : NavKey

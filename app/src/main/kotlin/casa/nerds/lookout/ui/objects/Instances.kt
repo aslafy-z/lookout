@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -68,19 +70,25 @@ import java.time.Instant
 internal fun rememberInstancesTab(kind: CustomKind?, navigate: (NavKey) -> Unit): ObjectsTab? {
   val data = rememberClusterData()
   if (kind == null || data == null) return null
-  val type = remember(kind, data) { kind.listed(data.catalog.last.value.value) }
+  // A kind that cannot be listed is not read at all: its tab says why.
+  val type = remember(kind, data) { kind.listed(data.catalog.last.value.value)?.takeIf { kind.unserved == null } }
   val list = remember(data, type) { type?.let(data::instances) }
+  val counted = remember(data, type) { type?.let(data::instanceCount) }
   val held = list?.last?.collectAsStateWithLifecycle()?.value?.value
   val count =
     when {
       held != null -> held.total
-      type != null -> remember(data, type) { data.instanceCount(type) }.collectOnPage().value.value
+      counted != null -> counted.collectOnPage().value.value
       else -> null
     }
   return ObjectsTab(
     label = count?.let { stringResource(R.string.object_instances, it) } ?: stringResource(R.string.object_instances_unknown),
     enabled = PageTab.enabled(count),
-    refresh = { list?.refresh(Priority.USER) },
+    // A pull reads the list again only where it shows: a tab never opened reads nothing.
+    refresh = {
+      list?.stale(Priority.USER)
+      counted?.stale(Priority.USER)
+    },
   ) {
     Instances(kind.kind, kind.group, list, kind.unserved, kind.webhook, navigate)
   }
@@ -146,23 +154,28 @@ private fun InstanceRow(i: Instance, glyphs: Boolean, showNamespace: Boolean, on
   }
 }
 
-/** The page of every object of a kind ([KindKey]), the list the Instances tab of its definition shows, for Search and links to open. */
+/** The page of every object of a custom kind ([KindKey]), the list the Instances tab of its definition shows, for Search and links to open. */
 @Composable
 fun KindScreen(key: KindKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
-  val found by produceState<Found?>(null, data, key) { value = data?.let { Found.of(it, key) } }
-  val type = found?.kind?.type
+  var asked by remember { mutableIntStateOf(0) }
+  val found by produceState<Found?>(null, data, key, asked) { value = data?.let { Found.of(it, key) } }
+  // A built-in kind is Search's to list: this page lists custom kinds only, and so never reads a Secret.
+  val type = found?.kind?.takeIf { !it.builtIn }?.type
   val read = remember(data, type) { type?.let { data?.instances(it) } }
   val total = read?.last?.collectAsStateWithLifecycle()?.value?.value?.total
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(found?.kind?.kind ?: key.kind, total?.let { stringResource(R.string.instances_subtitle, key.group.orEmpty(), it) } ?: key.group, onBack)
-    PullToRead({ read?.refresh(Priority.USER) }, Modifier.weight(1f)) {
+    val group = found?.kind?.type?.group ?: key.group
+    ScreenHeader(found?.kind?.kind ?: key.kind, total?.let { stringResource(R.string.instances_subtitle, group.orEmpty(), it) } ?: group, onBack)
+    PullToRead({ read?.refresh(Priority.USER) ?: asked++ }, Modifier.weight(1f)) {
       val f = found
+      val kind = f?.kind
       when {
         data == null -> EmptyNote(stringResource(R.string.load_no_cluster), Modifier.padding(16.dp))
         f == null -> Reading(stringResource(R.string.instances_reading, key.kind), Modifier.padding(16.dp))
-        f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp))
-        else -> Instances(f.kind?.kind ?: key.kind, f.kind?.type?.group ?: key.group.orEmpty(), read, null, null, navigate)
+        f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp)) { asked++ }
+        kind != null && kind.builtIn -> EmptyNote(stringResource(R.string.instances_built_in, kind.kind), Modifier.padding(16.dp))
+        else -> Instances(kind?.kind ?: key.kind, kind?.type?.group ?: key.group.orEmpty(), read, null, null, navigate)
       }
     }
   }

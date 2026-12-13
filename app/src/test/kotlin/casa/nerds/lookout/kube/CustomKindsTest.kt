@@ -104,6 +104,25 @@ class CustomKindsTest {
   }
 
   @Test
+  fun notReadyWhileAControllerWorksIsUnderWay() {
+    val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"False","reason":"DoesNotExist","message":"Issuing certificate as Secret does not exist"},{"type":"Issuing","status":"True"}]}"""))
+    assertEquals(InstanceHealth.PENDING, i.health)
+    assertEquals("Issuing certificate as Secret does not exist", i.state?.en())
+  }
+
+  @Test
+  fun anArgoCdAppTellsItsHealthApart() {
+    assertEquals(InstanceHealth.OK, CustomKinds.instance(item("a", status = """{"health":{"status":"Healthy"},"sync":{"status":"Synced"}}""")).health)
+    CustomKinds.instance(item("b", status = """{"health":{"status":"Degraded","message":"Deployment web exceeded its progress deadline"},"conditions":[{"type":"SyncError","message":"x"}]}""")).let {
+      assertEquals(InstanceHealth.FAIL, it.health)
+      assertEquals("Deployment web exceeded its progress deadline", it.state?.en())
+    }
+    assertEquals(InstanceHealth.FAIL, CustomKinds.instance(item("c", status = """{"health":{"status":"Missing"}}""")).health)
+    assertEquals(InstanceHealth.PENDING, CustomKinds.instance(item("d", status = """{"health":{"status":"Progressing"}}""")).health)
+    assertNull(CustomKinds.instance(item("e", status = """{"health":{"status":"Suspended"}}""")).health)
+  }
+
+  @Test
   fun readyUnknownIsUnderWay() {
     val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"Unknown","reason":"Progressing","message":"Reconciliation in progress"}]}"""))
     assertEquals(InstanceHealth.PENDING, i.health)
@@ -171,6 +190,7 @@ class CustomKindsTest {
     val capped = InstanceList(listOf(Instance(null, "a", null, null)), total = 3000, more = true)
     assertEquals("The first 1 of 3000 are listed.", CustomKinds.capped(capped)?.en())
     assertNull(CustomKinds.capped(InstanceList(listOf(Instance(null, "a", null, null)), total = 1)))
+    assertEquals("The first 1 are listed; the cluster did not say how many more there are.", CustomKinds.capped(InstanceList(listOf(Instance(null, "a", null, null)), total = 1, more = true))?.en())
   }
 
   private fun page(names: List<String>, next: String? = null, remaining: Int? = null) =

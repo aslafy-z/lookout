@@ -745,13 +745,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster-scoped. Its count ("Instances 12") comes from a list of one
   object read while the page shows, or from the list once read; with none
   the tab is disabled, "Instances 0". The list itself is read when the tab
-  first shows, never in the background: a page of 250 objects at a time, at
+  first shows, never in the background: a page of 50 objects at a time, at
   most 2,000 (past that a line says how many were left out), at the
   version discovery prefers, else the stored version when it is served,
   and per namespace under credentials that may not list the whole cluster.
   Each row is the object's name, opening its page, with a glyph from its
-  Ready condition, else a condition named after a problem (Degraded,
-  Stalled) or Available, else its phase, the gray ring for one that tells
+  Ready condition (not ready while Issuing, Reconciling or Progressing is
+  under way, not failing), else a condition named after a problem
+  (Degraded, Stalled) or Available, else an Argo CD app's health, else its
+  phase, the gray ring for one that tells
   nothing when others do, and under it why it is not as expected in the
   cluster's words. Failing ones come first, then those under way, then by
   namespace and name. The line over the list says where they are ("All in
@@ -760,7 +762,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   no version, or whose definition is not established (names refused), says
   so in place of the list; a list that fails on a kind with a conversion
   webhook names the webhook over the failure. The same list is a page of
-  its own (`KindKey`, `lookout://kind/...`) for Search to open later.
+  its own for custom kinds (`KindKey`, `lookout://kind/...`) for Search to
+  open later; a pull on the definition's page reads the list again only
+  once its tab was shown.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
@@ -2039,7 +2043,7 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
   which the page of its workload replaces once the pod is read;
 - `lookout://machine/<node>`: the machine's page, the same one
   `lookout://object/Node/<node>` opens;
-- `lookout://kind/<kind>[.<group>]`: every object of the kind, the list
+- `lookout://kind/<kind>[.<group>]`: every object of a custom kind, the list
   the Instances tab of its CustomResourceDefinition shows.
 
 Any link takes `?cluster=<context or server>`. It opens at once when that is

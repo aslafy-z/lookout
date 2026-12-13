@@ -1177,9 +1177,14 @@ class ClusterData(
       InstanceList.join(each).let { it.copy(rows = CustomKinds.sorted(it.rows)) }
     }
 
-  /** How many objects of the kind [type] the cluster holds, from a list of one: the count of the Instances tab before the tab shows. */
+  /** How many objects of the kind [type] the cluster holds, from a list of one: the count of the Instances tab, read while the page of its definition shows. */
   fun instanceCount(type: ResourceType): Resource<Int?> =
-    read("instance-count|${type.group}/${type.version}/${type.plural}", SLOW_POLL) { CustomKinds.count(kube().raw(KubeClient.collection(apiPrefix(type), type.plural, null) + "?limit=1")) }
+    read("instance-count|${type.group}/${type.version}/${type.plural}", SLOW_POLL) {
+      val kube = kube()
+      // Per namespace under credentials that may not list the whole cluster; one that does not say leaves the count unknown.
+      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.count(kube.raw(KubeClient.collection(apiPrefix(type), type.plural, ns) + "?limit=1"))) }
+      if (each.any { it == null }) null else each.sumOf { it ?: 0 }
+    }
 
   private fun apiPrefix(type: ResourceType) = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
 

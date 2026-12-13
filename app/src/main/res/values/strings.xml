@@ -744,6 +744,8 @@
         <item quantity="other">%1$d under way</item>
     </plurals>
     <string name="instances_capped">The first %1$d of %2$d are listed.</string>
+    <string name="instances_capped_more">The first %1$d are listed; the cluster did not say how many more there are.</string>
+    <string name="instances_built_in">%1$s is a built-in kind: Search lists its objects.</string>
     <string name="instances_none">No %1$s exists.</string>
     <string name="instances_reading">Reading the objects of %1$s from the cluster…</string>
     <!-- The kind, then the webhook's Service or URL: said over a list that failed. -->

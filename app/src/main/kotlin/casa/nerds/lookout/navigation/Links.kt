@@ -85,7 +85,8 @@ object Links {
           }
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
         "machine" -> if (names.size == 1) LinkTarget.Machine(names[0]) else null
-        "kind" -> if (names.size == 1) kindOf(names[0]).let { (kind, group) -> named(kind, group).let { (k, g) -> LinkTarget.Kind(k, g) } } else null
+        // The page of a kind lists custom kinds only: a built-in kind is Search's to list.
+        "kind" -> if (names.size == 1) kindOf(names[0]).let { (kind, group) -> named(kind, group).let { (k, g) -> if (g == null && ResourceTypes.forWord(k) != null) null else LinkTarget.Kind(k, g) } } else null
         else -> null
       } ?: return null
     return DeepLink(target, query["cluster"]?.takeIf { it.isNotBlank() })

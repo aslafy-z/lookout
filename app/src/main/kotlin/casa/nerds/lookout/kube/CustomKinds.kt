@@ -59,8 +59,12 @@ data class InstanceList(val rows: List<Instance>, val total: Int, val more: Bool
  * the health of one object from its status, and the paged read of the list.
  */
 object CustomKinds {
-  /** Objects asked for in one call: a page of objects of a few kB each stays well under a MB. */
-  const val PAGE = 250
+  /**
+   * Objects asked for in one call. Some kinds weigh hundreds of kB an object (an Argo CD
+   * Application's resources and history), and a page is decoded whole: a small page keeps that
+   * within a phone's heap.
+   */
+  const val PAGE = 50
 
   /** Objects read at most: past it the list says how many it left out. */
   const val CAP = 2000
@@ -107,7 +111,10 @@ object CustomKinds {
     conditions.firstOrNull { it.type == "Ready" }?.let { ready ->
       return when (ready.status) {
         "True" -> Instance(namespace, name, InstanceHealth.OK, null)
-        "False" -> Instance(namespace, name, InstanceHealth.FAIL, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
+        // Not ready while it works (cert-manager issuing, a controller reconciling) is under way, not broken.
+        "False" ->
+          if (conditions.any { it.type in WORKING && it.status == "True" }) Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
+          else Instance(namespace, name, InstanceHealth.FAIL, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
         else -> Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_ready_unknown))
       }
     }
@@ -115,6 +122,15 @@ object CustomKinds {
       return Instance(namespace, name, InstanceHealth.FAIL, raw(said(bad) ?: bad.type))
     }
     if (conditions.any { it.type in AVAILABLE && it.status == "True" }) return Instance(namespace, name, InstanceHealth.OK, null)
+    // Argo CD writes an app's health apart, with no Ready condition nor phase; a missing app counts as degraded, as on its page.
+    obj.text("status", "health", "status")?.takeIf { it.isNotEmpty() }?.let { health ->
+      return when (health) {
+        "Healthy" -> Instance(namespace, name, InstanceHealth.OK, null)
+        "Degraded", "Missing" -> Instance(namespace, name, InstanceHealth.FAIL, raw(obj.text("status", "health", "message") ?: health))
+        "Progressing" -> Instance(namespace, name, InstanceHealth.PENDING, raw(obj.text("status", "health", "message") ?: health))
+        else -> Instance(namespace, name, null, raw(health))
+      }
+    }
     val phase = obj.text("status", "phase")?.takeIf { it.isNotEmpty() } ?: return Instance(namespace, name, null, null)
     return when (phase.lowercase()) {
       in OK_PHASES -> Instance(namespace, name, InstanceHealth.OK, null)
@@ -155,7 +171,12 @@ object CustomKinds {
   }
 
   /** What a list stopped at its cap says under its rows. */
-  fun capped(list: InstanceList): Txt? = if (list.more) txt(R.string.instances_capped, list.rows.size, list.total) else null
+  fun capped(list: InstanceList): Txt? =
+    when {
+      !list.more -> null
+      list.total > list.rows.size -> txt(R.string.instances_capped, list.rows.size, list.total)
+      else -> txt(R.string.instances_capped_more, list.rows.size)
+    }
 
   /**
    * The objects at [path] (a list of one namespace or of the whole cluster), read [pageSize] at a
@@ -188,6 +209,9 @@ object CustomKinds {
       else -> items
     }
   }
+
+  /** Conditions True while a controller works on an object that is not ready yet. */
+  private val WORKING = setOf("Issuing", "Reconciling", "Progressing")
 
   /** Conditions that say the object serves, as Ready does on others. */
   private val AVAILABLE = setOf("Available", "Healthy")
