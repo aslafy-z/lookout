@@ -40,6 +40,7 @@ class DemoApi(
   private val clock: () -> Instant = Instant::now,
   private val story: () -> DemoStory? = { null },
   private val down: () -> DemoDown? = { null },
+  private val busy: () -> Boolean = { false },
 ) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
@@ -107,10 +108,12 @@ class DemoApi(
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
     val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    // The busy app is a day of its own: a story, the quiet day or the day the API is down keep theirs.
+    val shown = if (busy() && story() == null && !quiet() && down() == null) DemoBusy.list(key, listed, data) else listed
     return when {
-      groupVersion == "v1" && plural == "nodes" -> listed + fleet()
-      groupVersion == "v1" && plural == "services" -> listed + metrics.service()
-      else -> listed
+      groupVersion == "v1" && plural == "nodes" -> shown + fleet()
+      groupVersion == "v1" && plural == "services" -> shown + metrics.service()
+      else -> shown
     }
   }
 

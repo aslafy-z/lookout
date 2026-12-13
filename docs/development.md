@@ -294,7 +294,16 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
-Any build honours `demo_now`, `demo_quiet`, `demo_story` and `demo_down`, release builds
+The `demo_busy` extra (`--ez demo_busy true`) makes the demo's Argo CD app
+`monitoring` a busy one (`demo/DemoBusy.kt`), for the pictures of an app's
+page: 47 resources of the monitoring and logging namespaces, of
+kube-system and the metrics store's Service, a long ComparisonError, a last sync that failed on a Deployment
+and a PreSync hook, resources out of sync, missing and to prune, and the
+eight objects of its namespace that Helm installed or that were left behind
+as the orphans Argo CD warns about. The objects it adds to the app carry no
+tracking annotation, so their pages name no owner.
+
+Any build honours `demo_now`, `demo_quiet`, `demo_busy`, `demo_story` and `demo_down`, release builds
 too: they only change what the demo cluster answers, which a real cluster
 never reads, so another app sending them changes nothing else.
 
