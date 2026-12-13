@@ -1,6 +1,7 @@
 package casa.nerds.lookout
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -138,7 +139,13 @@ class MainActivity : FragmentActivity() {
   /** Opens Android's "Install unknown apps" page for Lookout; the install starts on return when it was turned on. */
   fun allowInstalls() {
     app.lock.ownTrip()
-    unknownAppsPage.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+    try {
+      unknownAppsPage.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+    } catch (e: ActivityNotFoundException) {
+      // A build without the page: the trip announced never happens, and the notice says installs are off.
+      app.lock.tripOver(confirmed = false)
+      app.updater.refuseIfBlocked(asked = true)
+    }
   }
 
   override fun onStart() {
