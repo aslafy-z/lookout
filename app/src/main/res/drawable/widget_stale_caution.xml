@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The stale icon of a notice (ic_notice_stale) beside the age of a widget whose last read failed, in the caution tone. -->
+<!-- The stale icon of a notice (ic_notice_stale, Material Icons Round "watch_later", Apache License 2.0) beside the age of a widget whose last read failed, in the caution tone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="14dp"
     android:height="14dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="@color/widget_glyph_warn"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M4.2,13.5A8,8 0 1,0 5.6,7.2M4.5,3.8v3.7h3.7M12,8.5v3.5l2.5,1.8" />
+        android:fillColor="@color/widget_glyph_warn"
+        android:pathData="M12,2C6.5,2,2,6.5,2,12s4.5,10,10,10s10-4.5,10-10S17.5,2,12,2z M15.55,15.8l-4.08-2.51c-0.3-0.18-0.48-0.5-0.48-0.85 V7.75C11,7.34,11.34,7,11.75,7s0.75,0.34,0.75,0.75v4.45l3.84,2.31c0.36,0.22,0.48,0.69,0.26,1.05 C16.38,15.91,15.91,16.02,15.55,15.8z" />
 </vector>

@@ -1,8 +1,10 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.ui.components.icon
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,5 +45,13 @@ class ArgoConditionsTest {
     assertEquals("SomeNewError", other.title.en())
     // The type is the title: the body does not repeat it.
     assertEquals("it broke", other.body?.en())
+  }
+
+  @Test
+  fun anErrorStripShowsTheFailureIconAndAWarningStripTheTriangle() {
+    val error = ArgoConditions.notice(ArgoCondition("ComparisonError", message), now)
+    assertEquals(R.drawable.ic_notice_failed, error.glyph.icon(error.loudest))
+    val warning = ArgoConditions.notice(ArgoCondition("OrphanedResourceWarning", "Application has 2 orphaned resources"), now)
+    assertEquals(R.drawable.ic_notice_partial, warning.glyph.icon(warning.loudest))
   }
 }
