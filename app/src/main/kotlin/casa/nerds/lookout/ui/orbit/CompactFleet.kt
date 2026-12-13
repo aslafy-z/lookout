@@ -304,7 +304,7 @@ private fun why(m: FleetMachine): Why? {
     finding != null -> Why(finding.line(Instant.now()).text())
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
     (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
-    (m.usage?.fullest ?: 0.0) >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
+    (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
     m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing))
     m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded))
     m.pending > 0 -> Why(stringResource(R.string.fleet_pending, m.pending), look = false)

@@ -27,6 +27,11 @@ class NodeUsageTest {
   }
 
   @Test
+  fun aFilesystemWarnsWhereAUsageBarTurnsAmber() {
+    assertEquals(casa.nerds.lookout.ui.components.USAGE_WARN * 100.0, NodeUsage.FULL_WARN, 1e-3)
+  }
+
+  @Test
   fun `cpu quantities in every suffix`() {
     assertEquals(2.0, NodeUsageParse.cores("2")!!, 1e-9)
     assertEquals(0.25, NodeUsageParse.cores("250m")!!, 1e-9)

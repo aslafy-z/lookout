@@ -328,13 +328,13 @@ private fun LoadLine(m: FleetMachine) {
 
 /**
  * What the metrics store says the machine runs short of, a line each: tasks waiting on memory
- * from [NodeUsage.PRESSURE_WARN], a filesystem from [USAGE_WARN] full. Nothing while both are
+ * from [NodeUsage.PRESSURE_WARN], a filesystem from [NodeUsage.FULL_WARN] full. Nothing while both are
  * fine; the machine's Metrics tab holds them over time.
  */
 @Composable
 private fun ShortLines(m: FleetMachine) {
   m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-  m.usage?.fullest?.takeIf { it >= USAGE_WARN * 100 }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+  m.usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */

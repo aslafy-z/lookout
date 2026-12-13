@@ -19,10 +19,17 @@ import kotlinx.serialization.Serializable
  * and how full its fullest filesystem is ([fullest], percent), which the Machines row warns of.
  */
 data class NodeUsage(val cpuCores: Double?, val memoryBytes: Double?, val memoryPressure: Double? = null, val fullest: Double? = null) {
-  /** Memory pressure (percent of time tasks waited on memory) from which the Machines row warns. */
   companion object {
+    /** Memory pressure (percent of time tasks waited on memory) from which the Machines row warns. */
     const val PRESSURE_WARN = 10.0
+
+    /** How full a filesystem is (percent) when the Machines row warns of it: where a usage bar turns amber. */
+    const val FULL_WARN = 85.0
   }
+
+  /** The store says the machine runs short: tasks wait on memory, or a filesystem fills up. */
+  val short: Boolean
+    get() = (memoryPressure ?: 0.0) >= PRESSURE_WARN || (fullest ?: 0.0) >= FULL_WARN
 
   /** Both numbers are known. */
   val complete: Boolean

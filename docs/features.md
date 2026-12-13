@@ -1041,7 +1041,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   twice the count, each with its shape. Where the store has node-exporter,
   a line says when tasks wait on memory 10 % of the time or more, and when
   a filesystem is 85 % full or more (two more queries in the usage read,
-  for every machine at once); the machine's Metrics tab has both over time.
+  for every machine at once), and the machine takes the amber triangle and
+  sorts with the ones that need a look; the machine's Metrics tab has both
+  over time.
   A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
   version, every 5 minutes while the tab shows and on a pull. Fleet health,
