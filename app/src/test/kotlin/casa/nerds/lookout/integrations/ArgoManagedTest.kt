@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.ManagedKind
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
@@ -51,11 +52,50 @@ class ArgoManagedTest {
   }
 
   @Test
-  fun aHookThatIsNoResourceGetsItsOwnRow() {
+  fun aHookThatIsNoResourceGetsItsOwnRowOutOfTheCount() {
     val hook = managed.rows.single { it.kind == "Job" }
     assertEquals(listOf("PreSync hook", "Failed"), hook.states.map { it.en() })
     assertEquals("Job has reached the specified backoff limit", hook.message?.en())
-    assertEquals(setOf(ManagedFilter.LOOK, ManagedFilter.SYNC_FAILED), hook.tags)
+    assertEquals(setOf(ManagedFilter.HOOKS, ManagedFilter.SYNC_FAILED), hook.tags)
+    assertEquals(6, managed.owned.size)
+    assertEquals(listOf("migrate"), managed.shown(ManagedFilter.HOOKS).map { it.name })
+  }
+
+  private val hooked =
+    app(
+      """{"metadata":{"name":"hooked","namespace":"argocd"},
+      "status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"},
+        "resources":[
+          {"kind":"ConfigMap","namespace":"shop","name":"web-config","status":"Synced"},
+          {"group":"batch","kind":"Job","namespace":"shop","name":"migrate","hook":true,"health":{"status":"Healthy"}}],
+        "operationState":{"phase":"Failed","syncResult":{"resources":[
+          {"group":"batch","kind":"Job","namespace":"shop","name":"notify","status":"Synced","hookType":"PreSync","hookPhase":"Succeeded","syncPhase":"PreSync"},
+          {"group":"batch","kind":"Job","namespace":"shop","name":"notify","status":"Synced","message":"Job has reached the specified backoff limit","hookType":"PostSync","hookPhase":"Failed","syncPhase":"PostSync"},
+          {"group":"batch","kind":"Job","namespace":"shop","name":"migrate","status":"Synced","hookType":"PreSync","hookPhase":"Succeeded","syncPhase":"PreSync"},
+          {"kind":"ConfigMap","namespace":"shop","name":"gone","status":"Pruned","message":"pruned"},
+          {"kind":"ConfigMap","namespace":"shop","name":"web-config","status":"Synced","message":"unchanged"}]}}}}"""
+    )
+
+  @Test
+  fun aHookOfTwoPhasesIsOneRowWithItsWorstRun() {
+    val m = ArgoManaged.of(hooked, Argo.view(hooked))
+    // One row per object: the keys of the list stay unique.
+    assertEquals(m.rows.size, m.rows.map { it.id }.toSet().size)
+    val notify = m.rows.single { it.name == "notify" }
+    assertEquals(listOf("PreSync, PostSync hook", "Failed"), notify.states.map { it.en() })
+    assertEquals("Job has reached the specified backoff limit", notify.message?.en())
+    assertEquals(RowHealth.FAIL, notify.health)
+  }
+
+  @Test
+  fun onlyManagedResourcesAreCountedAndPrunedResultsLeave() {
+    val m = ArgoManaged.of(hooked, Argo.view(hooked))
+    // The hook Argo CD lists among the resources is the hook row, not a resource.
+    assertEquals(listOf("web-config"), m.owned.map { it.name })
+    assertEquals(listOf("notify", "migrate"), m.shown(ManagedFilter.HOOKS).map { it.name })
+    assertEquals(listOf("PreSync hook", "Succeeded"), m.rows.single { it.name == "migrate" }.states.map { it.en() })
+    assertEquals(null, m.rows.firstOrNull { it.name == "gone" })
+    assertEquals(mapOf(ManagedFilter.ALL to 1, ManagedFilter.LOOK to 0, ManagedFilter.OUT_OF_SYNC to 0, ManagedFilter.SYNC_FAILED to 1, ManagedFilter.HOOKS to 2), m.counts)
   }
 
   @Test
@@ -69,12 +109,34 @@ class ArgoManagedTest {
 
   @Test
   fun filtersCountTheirRowsAndOnlyThoseThatKeepOneGetAChip() {
-    assertEquals(mapOf(ManagedFilter.ALL to 7, ManagedFilter.LOOK to 4, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2), managed.counts)
+    assertEquals(mapOf(ManagedFilter.ALL to 6, ManagedFilter.LOOK to 3, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2, ManagedFilter.HOOKS to 1), managed.counts)
     assertEquals(ManagedFilter.entries, managed.filters)
-    assertEquals(listOf("ConfigMap" to 2, "Deployment" to 2, "Job" to 1, "Namespace" to 1, "Service" to 1), managed.kinds(ManagedFilter.ALL))
-    assertEquals(listOf("web", "worker"), managed.shown(ManagedFilter.ALL, "Deployment").map { it.name })
+    assertEquals(listOf(ManagedKind("", "ConfigMap") to 2, ManagedKind("apps", "Deployment") to 2, ManagedKind("", "Namespace") to 1, ManagedKind("", "Service") to 1), managed.kinds(ManagedFilter.ALL))
+    assertEquals(listOf("web", "worker"), managed.shown(ManagedFilter.ALL, ManagedKind("apps", "Deployment")).map { it.name })
     val synced = app("""{"metadata":{"name":"ok"},"status":{"resources":[{"kind":"ConfigMap","namespace":"a","name":"b","status":"Synced"}]}}""")
     assertEquals(listOf(ManagedFilter.ALL), ArgoManaged.of(synced, Argo.view(synced)).filters)
+  }
+
+  @Test
+  fun chipCountsFollowTheKindChosen() {
+    val deployments = ManagedKind("apps", "Deployment")
+    assertEquals(1, managed.count(ManagedFilter.OUT_OF_SYNC, deployments))
+    assertEquals(2, managed.count(ManagedFilter.ALL, deployments))
+    assertEquals(0, managed.count(ManagedFilter.HOOKS, deployments))
+    assertEquals(3, managed.count(ManagedFilter.OUT_OF_SYNC, null))
+  }
+
+  @Test
+  fun kindsOfTheSameNameInTwoGroupsStayApart() {
+    val two =
+      app(
+        """{"metadata":{"name":"two"},"status":{"resources":[
+          {"kind":"Service","namespace":"a","name":"web","status":"Synced"},
+          {"group":"serving.knative.dev","kind":"Service","namespace":"a","name":"web","status":"Synced"}]}}"""
+      )
+    val m = ArgoManaged.of(two, Argo.view(two))
+    assertEquals(listOf(ManagedKind("", "Service") to 1, ManagedKind("serving.knative.dev", "Service") to 1), m.kinds(ManagedFilter.ALL))
+    assertEquals(listOf("serving.knative.dev"), m.shown(ManagedFilter.ALL, ManagedKind("serving.knative.dev", "Service")).map { it.group })
   }
 
   @Test

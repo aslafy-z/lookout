@@ -18,13 +18,21 @@ enum class RowHealth {
   OK,
 }
 
-/** What a filter of the Resources tab keeps; [ALL] keeps every row. */
+/** What a filter of the Resources tab keeps; [ALL] keeps every row of what the owner manages. */
 enum class ManagedFilter {
   ALL,
   LOOK,
   OUT_OF_SYNC,
+
+  /** What the last sync failed on, its hooks too. */
   SYNC_FAILED,
+
+  /** The hooks the owner's syncs run, which it does not manage: never in [ALL] nor counted. */
+  HOOKS,
 }
+
+/** A kind of the rows, with its API group (empty for the core group): two groups may name a kind alike. */
+data class ManagedKind(val group: String, val kind: String)
 
 /**
  * One resource an owner manages, as one row of its Resources tab: what it is, the glyph of its
@@ -42,14 +50,24 @@ data class ManagedRow(
   val message: Txt? = null,
   val tags: Set<ManagedFilter> = emptySet(),
   val target: ObjectKey? = null,
-)
+) {
+  /** What the row is, unique in its list: the key of its line. */
+  val id: String
+    get() = "$group|$kind|${namespace.orEmpty()}|$name"
+
+  val type: ManagedKind
+    get() = ManagedKind(group, kind)
+}
 
 /**
  * The resources one owner manages, worst first, and where their states come from ([source],
  * "Argo CD"). Built off the main thread, once per read of the owner.
  */
 data class Managed(val rows: List<ManagedRow>, val source: Txt) {
-  /** How many rows each filter keeps. */
+  /** The rows of what the owner manages: every row but the hooks. What "Resources N" counts. */
+  val owned: List<ManagedRow> = rows.filter { ManagedFilter.HOOKS !in it.tags }
+
+  /** How many rows each filter keeps, of every kind. */
   val counts: Map<ManagedFilter, Int> = ManagedFilter.entries.associateWith { f -> shown(f).size }
 
   /** The filters worth a chip: All, and each other one that keeps a row. */
@@ -60,10 +78,13 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt) {
   val look: Int
     get() = counts[ManagedFilter.LOOK] ?: 0
 
-  fun shown(filter: ManagedFilter, kind: String? = null): List<ManagedRow> = rows.filter { (filter == ManagedFilter.ALL || filter in it.tags) && (kind == null || it.kind == kind) }
+  fun shown(filter: ManagedFilter, kind: ManagedKind? = null): List<ManagedRow> = (if (filter == ManagedFilter.ALL) owned else rows.filter { filter in it.tags }).filter { kind == null || it.type == kind }
 
-  /** The kinds of the rows [filter] keeps, each with its count, by name. */
-  fun kinds(filter: ManagedFilter): List<Pair<String, Int>> = shown(filter).groupingBy { it.kind }.eachCount().toSortedMap().toList()
+  /** How many rows [filter] keeps of [kind], or of every kind: the count of its chip. */
+  fun count(filter: ManagedFilter, kind: ManagedKind?): Int = if (kind == null) counts[filter] ?: 0 else shown(filter, kind).size
+
+  /** The kinds of the rows [filter] keeps, each with its count, by name, then group. */
+  fun kinds(filter: ManagedFilter): List<Pair<ManagedKind, Int>> = shown(filter).groupingBy { it.type }.eachCount().toList().sortedWith(compareBy({ it.first.kind }, { it.first.group }))
 
   companion object {
     private val ORDER = compareBy<ManagedRow> { it.health.ordinal }.thenBy { it.kind }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }

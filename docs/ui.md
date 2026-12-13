@@ -750,14 +750,19 @@ first: failing, then asking for a look, under way, the rest. Under the name,
 the namespace when it is not the page's, then only what is not as expected
 (`OutOfSync`, `Degraded`, "To prune", "Failed last sync") and the one
 message that says why, in the failing color when the row fails; a row as
-expected says nothing more. Above the rows, chips filter them (All, Need a
-look, Out of sync, Failed last sync), each with the count it keeps and shown
-only when it keeps one, then a Kind chip whose menu narrows to one kind; a
-line says how many are shown and where their states come from, with Copy
-for those rows. The Overview does not list them: one row under
-"Resources" counts them and those that need a look, and opens the tab, on
-those when there are some; under "Last sync" a row counts those the sync
-failed on and opens the tab on them.
+expected says nothing more. Only what the owner manages is a row of All and
+counted: a result the last sync pruned is gone, and the hooks its syncs run
+(one row per hook, its phases joined: "PreSync, PostSync hook") are under
+Hooks alone, as Argo CD keeps them out of its count; a failed hook is under
+Failed last sync too. Above the rows, chips filter them (All, Need a look,
+Out of sync, Failed last sync, Hooks), each with the count it keeps within
+the kind picked and shown only when it keeps a row of any kind, then a Kind
+chip whose menu narrows to one kind (by group too: a kind two groups name
+says its group); a line says how many are shown and where their states come
+from, with Copy for those rows. The Overview does not list them: one row
+under "Resources" counts them and those that need a look, and opens the
+tab, on those when there are some; under "Last sync" a row counts those the sync
+failed on (its hooks too) and opens the tab on them.
 
 The objects of one kind (the Instances tab of a CustomResourceDefinition,
 the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
@@ -1667,8 +1672,9 @@ then cuts its disabled "Events 0": with the gutter kept, no other word
 falls under its edge.
 
 A page whose object manages others (an Argo CD app) has a tab right after
-the Overview, "Resources N", which counts them and is disabled at 0 like
-Events; the Overview opens it on a filter.
+the Overview, "Resources N", which counts them (not its hooks) and is
+disabled when it has no row at all, like Events at 0; the Overview opens it
+on a filter.
 
 A CustomResourceDefinition's page has one more tab after the Overview,
 "Instances N", which counts the objects of its kind and is disabled at 0
