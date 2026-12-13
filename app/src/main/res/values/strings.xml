@@ -397,6 +397,8 @@
     <string name="copy_yaml">Copy YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
+    <string name="object_value_packed">%1$s compressed · %2$s</string>
+    <string name="object_value_packed_base64">%1$s compressed, base64 · %2$s</string>
     <string name="object_value_clipped">The first %1$d of %2$d characters. Copy takes them all.</string>
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
@@ -2428,6 +2430,7 @@
         <item quantity="other">%1$d B · %2$d lines</item>
     </plurals>
     <string name="page_binary_bytes">binary · %1$d B</string>
+    <string name="page_packed_bytes">%1$s compressed · %2$d B</string>
     <string name="page_request">request %1$s</string>
     <string name="page_no_request">no request</string>
     <string name="page_limit">limit %1$s</string>

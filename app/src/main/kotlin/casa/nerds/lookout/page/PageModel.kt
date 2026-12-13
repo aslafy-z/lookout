@@ -22,6 +22,8 @@ data class KeyValue(
   val hidden: Boolean = false,
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
+  /** The value is compressed: the row says how in place of drawing it. */
+  val packing: Packing? = null,
 ) {
   /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
   val text: String?
