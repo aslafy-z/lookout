@@ -8,9 +8,11 @@ Material Icons (https://github.com/google/material-design-icons)
 ------------------------------------------------------------------------------
 
 The icons of a notice (app/src/main/res/drawable/ic_notice_*.xml) and of the
-widget's stale line (widget_stale_*.xml) draw the paths of Material Icons,
-filled: error, warning, info, check_circle, lock, watch_later, cloud_off,
-do_not_disturb_on and account_tree. Each file names its icon in a comment.
+widget's stale line (widget_stale_*.xml) draw the paths of the Material
+Icons Round set (the materialiconsround/24px.svg files under src/ of the
+repository above): error, warning, info, check_circle, lock, watch_later,
+cloud_off, do_not_disturb_on and account_tree. Each file names its icon and
+source path in a comment.
 
 Copyright Google LLC. Licensed under the Apache License 2.0, the license of
 Lookout itself (see LICENSE).

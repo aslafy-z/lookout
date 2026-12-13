@@ -298,7 +298,7 @@ of the navigation bar stay as Material draws them.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
   names the cause of the problem, one icon per cause (`ic_notice_*`, Material
-  Icons, filled: a clock for stale content, a cloud crossed out for a way
+  Icons Rounded, filled with rounded corners: a clock for stale content, a cloud crossed out for a way
   that fails, a lock for credentials or a role refused, a no-entry sign for
   a change turned down, an exclamation in a circle for a failure, a
   triangle for a partial result and for a fact that asks for a look (an Argo
