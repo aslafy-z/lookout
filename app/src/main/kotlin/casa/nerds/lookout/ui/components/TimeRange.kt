@@ -33,6 +33,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -115,9 +118,11 @@ private fun MoreChip(window: MetricWindow, rest: List<MetricWindow>, onPick: (Me
   var open by remember { mutableStateOf(false) }
   val own = window !in MetricWindow.chips || window in rest
   Box {
+    // It opens a menu: told as one, not as a chip to toggle.
     FilterChip(
       selected = own,
       onClick = { open = true },
+      modifier = Modifier.semantics { role = Role.DropdownList },
       label = { Text(if (own) window.label else stringResource(R.string.range_more), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp)) },
       trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp).rotate(90f)) },
     )
