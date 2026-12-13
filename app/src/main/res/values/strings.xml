@@ -2236,6 +2236,9 @@
     <string name="shell_debug_chip">debug %1$s</string>
     <string name="metrics_no_data">No data in the last %1$s</string>
     <string name="metrics_max">max %1$s · %2$s</string>
+    <string name="metrics_peak_of">peak %1$s, %2$s of %3$s · %4$s</string>
+    <string name="metrics_capacity">capacity %1$s</string>
+    <string name="metrics_off_scale">%1$s, off scale</string>
     <string name="metrics_described">%1$s over the last %2$s, from %3$s to %4$s, peak %5$s</string>
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>
