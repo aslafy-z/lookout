@@ -809,15 +809,30 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   opens on a page of its own with each of these and its id to copy, the
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
-- **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
+- **Metrics**: CPU and memory over a window for
   pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
   series): the first of the three that is found and on, in that order. A
   machine is its node's root cgroup in cAdvisor, or node-exporter's
   counts where the scrape drops that cgroup (kube-prometheus-stack does),
   joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
+  The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
+  and 7 d one tap away (as many as the width holds), the rest (5 and 30
+  min, and the ones the width left out) in a menu beside them with "Pick a
+  window…": a day and two clock times, a "to" before "from" ending the
+  next day (a night that would start later today is last night). A
+  picked window that runs past now keeps its start and ends now; one that
+  starts later cannot be shown yet. Sliding a finger along a chart reads
+  the value at each instant on every chart of the panel (the value beside
+  each title follows it, "–" where a series has no point near that
+  instant); a long press, then a drag across a chart, shows every chart
+  of the panel over that span, with "Back to last 6 h" under the chips. A window with an
+  end is read once, after the store had two minutes to take in its last
+  scrapes; a window up to now is read again with the charts.
   On windows past an hour each point's CPU rate covers its whole
-  step, so a peak shows as its average over that step.
+  step, so a peak shows as its average over that step; on windows of
+  30 min and less it covers 2 minutes, so a short window is not one
+  smoothed line.
   Each chart is read on its own and says on one line why it has nothing to
   show. A store that does not answer (no answer in 8 s, no pod behind its
   Service, queries refused as overloaded) is told once for the panel, on
@@ -825,11 +840,34 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   own wait for 20 s, the charts with nothing to draw leave, and the ones
   already drawn stay as they were last read. The charts ask again at their
   next read, every 30 s while shown, and come back with the first answer.
+  A machine's CPU and memory are drawn against its capacity (the Node's,
+  else what it offers pods), and the line over each chart gives the peak
+  of the window as a share of it. A ceiling (a capacity, a request, a
+  limit) is drawn only within twice the peak; above, the axis keeps to the
+  data so small values do not lie flat on the floor, and the legend says
+  "off scale".
+  For machines, besides CPU (with the time waiting on disks as a softer
+  line) and memory (with the page cache): the 1 minute load against the
+  CPU count, pressure stall (percent of time tasks waited on memory and on
+  IO), disk throughput read and written, how full each filesystem that
+  holds data is (the 4 fullest, flagged from 85 %; pod volumes under the
+  kubelet's directory and network filesystems are the volume's, not the
+  machine's, and left out), network throughput of the machine's own
+  interfaces, pending and running pods placed on it against its max pods
+  (kube-state-metrics) and the hottest temperature sensor. All of them
+  come from node-exporter, joined to the Node by its host name. Such a
+  chart takes no room until it has something to draw; one whose series
+  the store does not have stays out, and the app remembers that for the
+  cluster for the session (until a Retry, after which only a new answer
+  counts), asking again every 5 min rather than with the charts, so a store with cAdvisor alone shows CPU and memory as before.
+  A softer second line that fails to read (a query the store refuses)
+  leaves the chart drawn with its first line.
   For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
     their specs, with the amounts under the chart. "no limit" when a
-    container has none, since the others' sum is then no ceiling.
+    container has none, since the others' sum is then no ceiling. The peak
+    is told as a share of the limit, else of the request.
   - **Restarts**: container restarts as bars over the window, with their
     total, from kube-state-metrics. Without it, one line says so and gives
     the count the pods carry since they started.
@@ -854,7 +892,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count; a tap shows the error lines alone), the clock (live,
-  previous run, or the store's history over 1 h to 7 d, with a dot when a
+  previous run, or the store's history over 5 min to 7 d or a window
+  picked, with a dot when a
   container ran before), the Log options menu (Copy the lines shown,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
@@ -945,7 +984,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   then.
   - **History**: with a log store (VictoriaLogs or Loki), the History chip
     next to the live chips reads what the store kept instead of what the
-    kubelet still has: over the last hour, 6 hours, day (at first) or week,
+    kubelet still has: over a window of the same choices as the charts
+    (the last 24 h at first), or a day and two clock times picked,
     the newest 500 lines first and older ones 500 at a time as the reader
     scrolls up, to 5000 lines. Same filter, same errors chip, same structured
     reading; fields a collector already read apart (vlagent does for JSON)
@@ -1008,7 +1048,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
-  twice the count, each with its shape. A machine flagged for its load
+  twice the count, each with its shape. Where the store has node-exporter,
+  a line says when tasks wait on memory 10 % of the time or more, and when
+  a filesystem is 85 % full or more (two more queries in the usage read,
+  for every machine at once), and the machine takes the amber triangle and
+  sorts as one under kubelet pressure does, ahead of a load or failing
+  pods; the machine's Metrics tab has both over time.
+  A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
   version, every 5 minutes while the tab shows and on a pull. Fleet health,
   one line per finding. Under the summary, for the fleet: Talos versions
@@ -1043,8 +1089,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   thing to know of it when there is one, the worst first (NotReady and for
   how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
   services, a KubeSpan link down, a finding of the fleet's health, a load
-  above its CPUs, pods failing, degraded or pending, CPU or memory from
-  85 %); a machine as expected is its name alone, and its page has the
+  above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
+  pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
   rest. The rows are grouped, and the tab picks by what: by pool when a
   label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by
@@ -1243,34 +1289,54 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the apps span several; each chip carries the count it would show. An
   app opens on the object page: its sync state and health are the
   headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
-  its actions, and its Overview says why it is not synced or healthy: its
-  conditions as notices (ComparisonError, SyncError, InvalidSpecError,
-  OrphanedResourceWarning...), errors first, red with their first lines
-  and the whole message under Technical details, warnings amber and whole,
-  the health message, every
-  source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, the resources it manages,
-  and what the last sync did to each object, hooks included: the failed ones
-  first, the others behind a row. That last list comes before the resources
-  only when the sync failed on some; otherwise the resources lead, so an
-  out-of-sync app shows what differs before what was synced. The resources
-  are grouped by kind, the kinds holding one that needs a look first, and
-  within a kind out of sync, missing, degraded, progressing, then the rest,
-  each row with its sync and health
-  state and what its health check said (where Argo CD keeps resource health
-  out of the Application, the resources its health message names, "Caused
-  by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
-  without trouble start folded. Every row opens its object. The history
+  its actions, and its Overview says why it is not synced or healthy, in
+  the order a person asks: the health message, its conditions
+  (ComparisonError, SyncError, InvalidSpecError,
+  OrphanedResourceWarning...), errors first, each a strip of one line, red
+  for an error and amber for a warning, that a tap unfolds to the whole
+  message (an error's under Technical details), a row that counts the
+  resources it manages and those that need a look, opening its Resources
+  tab, how the last sync ended under "Last sync" (its phase, when, the
+  start of Argo CD's message, Copy on the title when it failed, and "2
+  objects failed" (resources and hooks), which opens the tab on them), every source with the
+  revision last compared under "Source" (an app with several sources has
+  one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
+  with what Argo CD knows of it merged on its row: its sync and health state
+  (where Argo CD keeps resource health out of the Application, the
+  resources its health message names, "Caused by apps/Deployment:shop/web",
+  take the health of the app), "To prune", and what the last sync did to it
+  ("Failed last sync" with the sync's own words). "Resources N" and the
+  Overview's row count only what Argo CD manages, as Argo CD does: a hook
+  is not one, and a resource the last sync pruned is gone. Each hook the
+  last sync ran gets one row under Hooks, its phases joined ("PreSync,
+  PostSync hook"), and under Failed last sync when it failed. Rows come
+  worst first (failing, out of sync, under way, the rest), each with its
+  kind, and chips filter them, each with its count within the kind picked
+  and shown only when it keeps a row: All, Need a look, Out of sync, Failed
+  last sync, Hooks, Orphaned, and a Kind chip for one kind (with its group
+  when two groups name it). Every row opens its
+  object. Where Argo CD warns of orphans (the project's
+  `orphanedResources.warn`), Lookout lists them from its own reads of
+  that namespace alone: the objects of the app's destination namespace
+  that no app deploying to this cluster manages (by group, kind and name)
+  and nothing owns, less the project's ignore list (with Argo CD's globs:
+  `*`, `?`, `[abc]`, `{a,b}`) and what the API server or a controller makes
+  (pods, events, endpoints, leases, ReplicaSets, Jobs, the root CA
+  ConfigMap, the default ServiceAccount, the `kubernetes` Service of
+  `default`). They stay out of All, the warning opens them ("Open 8
+  orphans"), the tab says they are Lookout's finding, and when Argo CD
+  counts another number it says which way and why it may: fewer found, Argo
+  CD reads kinds Lookout does not; more found, the project's ignore list
+  could not be read, or Argo CD's settings (resource exclusions) leave out
+  more. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back. A
   Git source has a button that opens it in the browser, on the app's page
   and in that sheet: the commit on GitHub, GitLab and Codeberg, where the
   address of one is known, the repository on any other forge; a Helm chart
   and an OCI source have none.
-  Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines. An image copies from a menu: its name, with its
-  tag, with its digest, or the digest alone, as on a container's Image row
-  of a workload or a pod. The app's page links its project by name, and
+  Messages and revisions copy, and so do the rows the Resources tab shows,
+  as tab-separated lines. The app's page links its project by name, and
   says in a sentence when the project's sync windows keep it from syncing
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:

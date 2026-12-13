@@ -117,29 +117,6 @@ class ArgoTest {
     assertEquals("v1:0123456789abcdef", Argo.short("v1:0123456789abcdef"))
   }
 
-  @Test
-  fun resourcesAreGroupedByKindWithTroubleFirst() {
-    val groups = Argo.resourceGroups(shop.status.resources)
-    assertEquals(listOf("Deployment", "Service", "ConfigMap"), groups.map { it.kind })
-    assertEquals(listOf("apps", "", ""), groups.map { it.group })
-    assertEquals(listOf("web", "worker"), groups[0].resources.map { it.name })
-    assertEquals(listOf(1, 1, 0), groups.map { it.troubled })
-    assertEquals(listOf("a-flags", "web-config"), groups[2].resources.map { it.name })
-    assertEquals("exceeded its progress deadline", groups[0].resources[0].health?.message)
-  }
-
-  @Test
-  fun resourcesComeOutOfSyncThenMissingDegradedProgressingThenTheRest() {
-    fun r(name: String, status: String, health: String? = null) = ArgoResource(kind = "ConfigMap", namespace = "shop", name = name, status = status, health = health?.let { ArgoHealth(it) })
-    val resources = listOf(r("a-fine", "Synced", "Healthy"), r("b-rolling", "Synced", "Progressing"), r("c-broken", "Synced", "Degraded"), r("d-gone", "Synced", "Missing"), r("e-edited", "OutOfSync"), r("f-untold", "Synced"))
-    val group = Argo.resourceGroups(resources).single()
-    assertEquals(listOf("e-edited", "d-gone", "c-broken", "b-rolling", "a-fine", "f-untold"), group.resources.map { it.name })
-    assertEquals(4, group.troubled)
-    // A kind with a resource out of sync comes before a kind whose worst one is only degraded.
-    val kinds = Argo.resourceGroups(listOf(ArgoResource(group = "apps", kind = "Deployment", name = "web", status = "Synced", health = ArgoHealth("Degraded")), ArgoResource(kind = "Secret", name = "db", status = "OutOfSync")))
-    assertEquals(listOf("Secret", "Deployment"), kinds.map { it.kind })
-  }
-
   /** Argo CD 3: no health on the resources, the ones behind the app's health named in its message. */
   private val logs =
     app(
@@ -167,21 +144,11 @@ class ArgoTest {
     assertEquals(null, byName["ConfigMap/monitoring/logs"])
     // Its own health stands.
     assertEquals("Healthy", byName["Volume/monitoring/logs"])
-    val groups = Argo.view(logs).groups
-    assertEquals(listOf("Deployment", "Namespace", "StatefulSet", "ConfigMap", "Volume"), groups.map { it.kind })
-    assertEquals(listOf("logs-read", "logs-gateway"), groups[0].resources.map { it.name })
-    assertEquals(listOf(1, 1, 1, 0, 0), groups.map { it.troubled })
   }
 
   @Test
   fun aHealthMessageThatNamesNothingChangesNoResource() {
     assertEquals(shop.status.resources, Argo.resources(shop))
-  }
-
-  @Test
-  fun aKindServedByTwoGroupsMakesTwoGroups() {
-    val resources = listOf(ArgoResource(group = "postgresql.cnpg.io", kind = "Cluster", name = "pg"), ArgoResource(group = "cluster.x-k8s.io", kind = "Cluster", name = "lab"))
-    assertEquals(listOf("cluster.x-k8s.io", "postgresql.cnpg.io"), Argo.resourceGroups(resources).map { it.group })
   }
 
   @Test
@@ -200,17 +167,7 @@ class ArgoTest {
     assertEquals(2, view.conditions.size)
     assertEquals(3, view.results.size)
     assertEquals(2, view.failed)
-    assertEquals(3, view.groups.size)
     assertEquals(3, view.history.size)
-  }
-
-  @Test
-  fun rowsCopyAsTabSeparatedLines() {
-    assertEquals(
-      "Job\tshop\tmigrate\tSynced\tPreSync\tFailed\tJob has reached the specified backoff limit",
-      Argo.resultsText(Argo.syncResults(shop.status.operationState)).lines().first(),
-    )
-    assertEquals("Deployment\tshop\tweb\tOutOfSync\tDegraded\texceeded its progress deadline", Argo.resourcesText(Argo.resourceGroups(shop.status.resources)).lines().first())
   }
 
   private val apps =
@@ -353,13 +310,6 @@ class ArgoTest {
   }
 
   @Test
-  fun theSyncResultsCopyOnlyWhenSomeFailed() {
-    val failed = Argo.syncResults(shop.status.operationState)
-    assertEquals(Argo.resultsText(failed), Argo.resultsCopy(failed))
-    assertEquals(null, Argo.resultsCopy(failed.filterNot(Argo::failed)))
-  }
-
-  @Test
   fun theDigestIsTheRepositoryDigestOfTheImageID() {
     val digest = "sha256:" + "e7".repeat(32)
     assertEquals(digest, Argo.digest("ghcr.io/acme/web@$digest"))
@@ -368,100 +318,6 @@ class ArgoTest {
     assertEquals(null, Argo.digest(digest))
     assertEquals(null, Argo.digest("docker://$digest"))
     assertEquals(null, Argo.digest(""))
-  }
-
-  private fun digestOf(c: Char) = "sha256:" + c.toString().repeat(64)
-
-  private fun pod(name: String, owner: String, ownerName: String, image: String, imageID: String, namespace: String = "shop", ran: String = image, phase: String = "Running") =
-    json.decodeFromString(
-      casa.nerds.lookout.kube.KubePod.serializer(),
-      """{"metadata":{"name":"$name","namespace":"$namespace","ownerReferences":[{"kind":"$owner","name":"$ownerName"}]},
-      "spec":{"containers":[{"name":"main","image":"$image"}]},
-      "status":{"phase":"$phase","containerStatuses":[{"name":"main","image":"$ran","imageID":"$imageID"}]}}""",
-    )
-
-  private val running =
-    app(
-      """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"destination":{"server":"https://kubernetes.default.svc","namespace":"shop"}},
-      "status":{"summary":{"images":["nginx:1.25","ghcr.io/acme/worker:2.0","postgres:17"]},"resources":[
-        {"group":"apps","kind":"Deployment","namespace":"shop","name":"web"},
-        {"group":"apps","kind":"Deployment","namespace":"shop","name":"worker"},
-        {"group":"apps","kind":"StatefulSet","namespace":"shop","name":"db"},
-        {"group":"batch","kind":"CronJob","namespace":"shop","name":"backup"},
-        {"kind":"Service","namespace":"edge","name":"web"},
-        {"kind":"ConfigMap","namespace":"shop","name":"web-config"}]}}"""
-    )
-
-  @Test
-  fun theImagesOfAnAppCarryTheDigestsItsPodsRun() {
-    val pods =
-      listOf(
-        // The runtime names the image in full; the manifest's name is the one shown and copied.
-        pod("web-6f4cf88dd8-hlnsb", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}", ran = "docker.io/library/nginx:1.25"),
-        pod("web-6f4cf88dd8-v9lgj", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}"),
-        // A rollout under way: the tag moved, the new pod runs another digest.
-        pod("web-7d669cd878-gfmz7", "ReplicaSet", "web-7d669cd878", "nginx:1.25", "docker.io/library/nginx@${digestOf('b')}"),
-        pod("db-0", "StatefulSet", "db", "postgres:17", "docker.io/library/postgres@${digestOf('c')}"),
-        pod("backup-29944351-hb2dr", "Job", "backup-29944351", "ghcr.io/restic/restic:0.18.1", "ghcr.io/restic/restic@${digestOf('d')}"),
-        // Not the app's: another app's pod on the same image, a pod that has not pulled yet.
-        pod("webhook-5c97c8978b-8gmqh", "ReplicaSet", "webhook-5c97c8978b", "nginx:1.25", "docker.io/library/nginx@${digestOf('e')}"),
-        pod("db-1", "StatefulSet", "db", "postgres:17", ""),
-      )
-    assertEquals(
-      listOf(
-        "ghcr.io/acme/worker:2.0",
-        "ghcr.io/restic/restic:0.18.1@${digestOf('d')}",
-        "nginx:1.25@${digestOf('a')}",
-        "nginx:1.25@${digestOf('b')}",
-        "postgres:17@${digestOf('c')}",
-      ),
-      Argo.images(running, pods).map { it.line },
-    )
-    assertEquals(listOf("ghcr.io/acme/worker:2.0", "nginx:1.25", "postgres:17"), Argo.images(running, emptyList()).map { it.line })
-  }
-
-  @Test
-  fun anImageTheManifestPinsShowsOnceWhateverItsNodesReport() {
-    val pinned = "ghcr.io/acme/worker@${digestOf('f')}"
-    val pods =
-      listOf(
-        // A node that also pulled the image by its tag reports the digest of its index.
-        pod("worker-55dbdbbf89-lm2zp", "ReplicaSet", "worker-55dbdbbf89", pinned, "ghcr.io/acme/worker@${digestOf('f')}"),
-        pod("worker-55dbdbbf89-q9bg6", "ReplicaSet", "worker-55dbdbbf89", pinned, "ghcr.io/acme/worker@${digestOf('0')}"),
-      )
-    assertEquals(listOf(ArgoImage(pinned, null)), Argo.images(running, pods).filter { it.image == pinned })
-  }
-
-  @Test
-  fun aPodThatEndedTellsADigestOnlyForAnImageNoLivePodRuns() {
-    val pods =
-      listOf(
-        pod("web-6f4cf88dd8-hlnsb", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('a')}"),
-        // Evicted before the tag moved.
-        pod("web-6f4cf88dd8-x2x2x", "ReplicaSet", "web-6f4cf88dd8", "nginx:1.25", "docker.io/library/nginx@${digestOf('9')}", phase = "Failed"),
-        // The only pods of the CronJob's image are of Jobs that ended.
-        pod("backup-29944351-hb2dr", "Job", "backup-29944351", "ghcr.io/restic/restic:0.18.1", "ghcr.io/restic/restic@${digestOf('d')}", phase = "Succeeded"),
-      )
-    assertEquals(
-      listOf("ghcr.io/acme/worker:2.0", "ghcr.io/restic/restic:0.18.1@${digestOf('d')}", "nginx:1.25@${digestOf('a')}", "postgres:17"),
-      Argo.images(running, pods).map { it.line },
-    )
-    // A new pod still pulls the image: the digest an ended pod ran may no longer be the one.
-    val pulling =
-      listOf(
-        pod("db-0", "StatefulSet", "db", "postgres:17", ""),
-        pod("db-1", "StatefulSet", "db", "postgres:17", "docker.io/library/postgres@${digestOf('c')}", phase = "Failed"),
-      )
-    assertEquals(listOf(ArgoImage("postgres:17", null)), Argo.images(running, pulling).filter { it.image == "postgres:17" })
-  }
-
-  @Test
-  fun podsAreReadWhereTheAppRunsWorkloadsOnThisCluster() {
-    assertEquals(listOf("shop"), Argo.podNamespaces(running))
-    val remote = running.copy(spec = running.spec.copy(destination = ArgoDestination(server = "https://edge.example:6443", namespace = "shop")))
-    assertEquals(emptyList<String>(), Argo.podNamespaces(remote))
-    val named = running.copy(spec = running.spec.copy(destination = ArgoDestination(name = "in-cluster", namespace = "shop")))
-    assertEquals(listOf("shop"), Argo.podNamespaces(named))
   }
 
   @Test
@@ -474,7 +330,3 @@ class ArgoTest {
     assertEquals(PageHealth.FAIL, Argo.pageHealth(unreadable))
   }
 }
-
-/** An image as one line: pinned to the digest its pods run, when they tell one. */
-private val ArgoImage.line: String
-  get() = if (digest == null) image else "$image@$digest"

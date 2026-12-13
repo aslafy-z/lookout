@@ -124,6 +124,7 @@ fun PageBody(
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
   objects: ObjectsTab? = null,
+  resources: ObjectsTab? = null,
   schema: (@Composable () -> Unit)? = null,
   browse: (String) -> Unit = {},
   seeAccess: (() -> Unit)? = null,
@@ -151,7 +152,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, schema, browse, onPull, seeAccess)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess)
         }
         bottom()
       }
@@ -186,13 +187,14 @@ private fun ColumnScope.PageTabs(
   top: LazyListScope.() -> Unit,
   metrics: (@Composable () -> Unit)?,
   objects: ObjectsTab?,
+  resources: ObjectsTab?,
   schema: (@Composable () -> Unit)?,
   browse: (String) -> Unit,
   onPull: (() -> Unit)?,
   seeAccess: (() -> Unit)?,
 ) {
   val events = model.events
-  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.INSTANCES.takeIf { objects != null }, PageTab.SCHEMA.takeIf { schema != null }, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
+  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.RESOURCES.takeIf { resources != null }, PageTab.INSTANCES.takeIf { objects != null }, PageTab.SCHEMA.takeIf { schema != null }, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val items =
@@ -201,6 +203,7 @@ private fun ColumnScope.PageTabs(
         PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
         PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
         PageTab.INSTANCES -> PageTabItem(objects?.label.orEmpty(), objects?.enabled ?: true)
+        PageTab.RESOURCES -> PageTabItem(resources?.label.orEmpty(), resources?.enabled ?: true)
         PageTab.SCHEMA -> PageTabItem(stringResource(R.string.object_schema))
         PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
         else -> PageTabItem(stringResource(R.string.object_yaml))
@@ -215,6 +218,7 @@ private fun ColumnScope.PageTabs(
   TabPager(keys, items, tab, onTab) { key ->
     when (key) {
       PageTab.INSTANCES -> if (objectsSeen) objects?.content?.invoke()
+      PageTab.RESOURCES -> resources?.content?.invoke()
       PageTab.SCHEMA -> schema?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
@@ -401,6 +405,7 @@ object PageTab {
   const val EVENTS = "events"
   const val YAML = "yaml"
   const val INSTANCES = "instances"
+  const val RESOURCES = "resources"
   const val SCHEMA = "schema"
 
   /**

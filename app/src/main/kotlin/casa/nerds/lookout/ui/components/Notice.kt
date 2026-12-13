@@ -82,7 +82,8 @@ import java.time.Instant
  *
  * - expanded, a page with nothing to show or a change in a sheet: a card filled with the tone's
  *   container, its words and icon in the container's own color;
- * - compact, a page that keeps its last content: the same card folded to its first two lines,
+ * - compact, a page that keeps its last content, or a condition of the object a page shows:
+ *   the same card folded to its first two lines,
  *   the fix at its end, the rest unfolding in place;
  * - inline, a part of a page: the same anatomy in its host's container, with no fill of its own;
  * - note, a fact or an expected result: one gray line.
@@ -95,7 +96,11 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
   val shown = notice.fixes.filter { it in fixes }
   when (notice.presentation) {
     Presentation.EXPANDED -> Anatomy(notice, shown, fixes, now, modifier.readableWidth(), Frame.CARD)
-    Presentation.COMPACT -> Anatomy(notice, shown, fixes, now, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), Frame.STRIP)
+    // A strip under the header takes the page's gutter; a condition sits in content that already has it.
+    Presentation.COMPACT -> {
+      val gutter = if (notice.scope == Scope.CONDITION) 0.dp else 16.dp
+      Anatomy(notice, shown, fixes, now, modifier.padding(start = gutter, end = gutter, top = 8.dp, bottom = 4.dp), Frame.STRIP)
+    }
     Presentation.INLINE -> if (notice.scope == Scope.ROW) RowNotice(notice, modifier) else Anatomy(notice, shown, fixes, now, modifier, Frame.INLINE)
     Presentation.NOTE -> Note(notice, shown.firstOrNull()?.let { it to fixes.getValue(it) }, modifier)
   }
@@ -210,7 +215,7 @@ private data class Ink(val title: Color, val body: Color, val icon: Color)
  * one line with the age of stale content at its end, the reason under it (one line in a folded
  * strip, the start of the cluster's words in a card), the parts, then Technical details folded
  * with up to two fixes at the end of its row ([fixPlaces]); the others show once the details are
- * open. A strip is the card folded to its first two lines, its first fix beside them: a tap unfolds the rest
+ * open. A strip (under the header, or in the content for a condition) is the card folded to its first two lines, its first fix beside them: a tap unfolds the rest
  * in place, in a part that scrolls past a share of the window so the content keeps room; the
  * details are outside the tapped line, so they stay selectable.
  */

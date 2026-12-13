@@ -64,6 +64,14 @@ fun <T> rememberRead(key: String, poll: Long = Resource.POLL, fetch: suspend Cli
   return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
 }
 
+/** [rememberRead] with a poll taken as of each use ([casa.nerds.lookout.data.ClusterData.read]). */
+@Composable
+fun <T> rememberRead(key: String, poll: () -> Long, fetch: suspend Clients.() -> T): Resource<T>? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
+}
+
 /** A refresh of [resource] that a person asked for, ahead of background reads; its page shows it ([LoadLine]). */
 @Composable
 fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
