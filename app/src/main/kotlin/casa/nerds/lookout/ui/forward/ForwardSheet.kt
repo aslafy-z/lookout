@@ -73,7 +73,7 @@ private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>
 /** Whether a forward can be asked from the page of an object of [kind] with [pods] under it. */
 fun forwardable(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.isNotEmpty()
 
-/** Whether Forward port stays in the menu: on a Service's page it is the read the page is opened for and keeps a button. */
+/** Whether Forward port is seldom needed ([PageAction.menu]): on a Service's page it is the read the page is opened for. */
 fun forwardInMenu(kind: String, group: String?): Boolean = !(group.isNullOrEmpty() && kind == "Service")
 
 /** Whether a forward can start now: a Service finds its pod when asked, a pod or workload needs a container that runs. */
@@ -211,7 +211,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
                 askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 answer.await()
               }
-              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port} · ${app.clusters.nameOf(cluster)}")
+              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}", cluster)
               withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
               ForwardsList.open.value = true

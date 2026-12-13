@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import casa.nerds.lookout.store.ClusterColor
 
 /** Colors with a fixed meaning that Material color roles do not cover. */
 @Immutable
@@ -55,7 +56,13 @@ data class LookoutColors(
   val ansi: List<Color>,
   /** The backgrounds of the same sixteen: a faint wash of each over the log, under text of any of them. */
   val ansiWash: List<Color>,
-)
+  /** The cluster colors, in the order of [ClusterColor]: the status bar, the line on the navigation edge, a dot. */
+  val clusterFills: List<Color>,
+  /** Text and icons on a cluster fill: the status bar's clock and icons. */
+  val onClusterFill: Color,
+) {
+  fun fill(color: ClusterColor): Color = clusterFills[color.ordinal]
+}
 
 /**
  * A notice of one tone: its icon in [glyph], on [wash], a faint tint of the glyph over the
@@ -117,6 +124,8 @@ private fun lookoutColors(p: Palette) =
     logErrorWash = noticeColors(p, p.glyphFail).let { if (p.dark) lerp(it.wash, it.edge, ERROR_WASH_DARK) else it.wash },
     ansi = ansiColors(p),
     ansiWash = ansiColors(p).map { lerp(p.surfaceLowest, it, ANSI_WASH) },
+    clusterFills = p.clusterFills,
+    onClusterFill = Color.White,
   )
 
 /**

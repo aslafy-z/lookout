@@ -48,6 +48,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Offers a debug container next to [target]'s container, whose image has no shell: names the
@@ -100,18 +101,19 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet) {
+  Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet, marked = cluster) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       val title = stringResource(if (reuse != null) R.string.debug_title_running else R.string.debug_title)
       Text(title, style = MaterialTheme.typography.headlineSmall)
+      OnCluster(cluster)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(stringResource(R.string.write_target, target.namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable { Text(target.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(target.pod) { target.pod }
@@ -165,13 +167,13 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
             try {
               if (reuse != null) {
                 val place = target.copy(container = reuse)
-                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${app.clusters.nameOf(cluster)}"))
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse", cluster))
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
                 val added = name
                 // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${app.clusters.nameOf(cluster)}"))
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container}", cluster))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

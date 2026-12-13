@@ -314,7 +314,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
-            // A debug container is added to the pod, so it is a change, seldom needed: in the menu.
+            // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
@@ -433,7 +433,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target) { message ->
               editing = false
               if (message != null) {
                 done(message)
@@ -442,7 +442,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, viewModel.cluster.orEmpty(), managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
               removing = null
               if (message != null) {
                 done(message)
@@ -452,7 +452,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed?.takeIf { heldInGit(action) }, viewModel::write) { message ->
+            ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
@@ -488,7 +488,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 
 /**
  * The removal a page offers: Delete pod on a pod, with its button, which becomes Force delete
- * once the pod is being deleted (dimmed until its grace period is over); Delete, in the menu, on
+ * once the pod is being deleted (dimmed until its grace period is over); Delete, seldom needed, on
  * any other kind. None on a ReplicaSet a Deployment owns, whose page offers no change.
  */
 @Composable

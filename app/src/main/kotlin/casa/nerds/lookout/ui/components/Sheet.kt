@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.components
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -17,6 +18,10 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.store.StoredCluster
+
+/** The handle of a sheet in the cluster's color: twice Material's width, so the color reads. */
+private val MARKED_HANDLE = 64.dp
 
 /** The widest a sheet gets: its 56 dp button stays a button, not a bar across a tablet. */
 private val SHEET_MAX_WIDTH = 560.dp
@@ -43,21 +48,24 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
  * Every modal sheet of the app. On a phone it is Material's sheet as it is. In a window with two
  * panes it is 560 dp wide at most and opens over the pane that asked for it, so it stays by the
  * control that opened it. On a vertical fold it keeps to the half of that pane, at most as wide.
+ * A sheet that changes a cluster takes that cluster's color on its handle ([marked]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
   val pane = LocalPane.current
   val span = pane.span
+  val fill = fillOf(marked)
+  val handle: @Composable () -> Unit = { if (fill != null) BottomSheetDefaults.DragHandle(width = MARKED_HANDLE, color = fill) else BottomSheetDefaults.DragHandle() }
   if (span == null) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, content = content)
+    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content)
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val (start, end) = pane.fold?.let { foldHalf(window, span.first, span.second, it) } ?: span
   val width = min(SHEET_MAX_WIDTH, if (pane.fold != null) end - start else window)
   val shift = if (pane.fold != null) (start + end) / 2 - window / 2 else sheetOffset(window, width, start, end)
-  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, content = content)
+  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content)
 }
 
 /**

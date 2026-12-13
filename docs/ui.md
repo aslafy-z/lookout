@@ -141,6 +141,23 @@ The grammar, in the order a screen is checked against it:
 
 Not colors of the interface:
 
+- A cluster's color is the person's, not a meaning: one of six fills
+  (`ClusterColor`, `store/ClusterColor.kt`; `LookoutTheme.colors.clusterFills`),
+  picked on the cluster's page, so a cluster is told apart without reading
+  its name. While the cluster is in use it fills the room of the status bar
+  (white icons on it) and draws a 3 dp line inside the edge of the tabs: the
+  top of the navigation bar, the inner side of the rail. Neither takes room
+  from a page, and neither moves while a page scrolls; where the window has
+  no status bar (the lower window of a split screen) the line still shows.
+  Where the cluster is named it is a dot or a fill beside the name: the
+  circle of Now's pill and of the rail, the rows that pick a cluster, the
+  line "On ● name" of a change sheet, and the handle of that sheet. The
+  YAML editor, which covers the tabs and the status bar, fills the status
+  bar and draws the line along its foot. A cluster with no color picked
+  shows none of it, as before. One fill serves both themes, so a cluster
+  looks the same in either: each holds white text at 4.5:1 and stands 3:1
+  from the light and the dark page, a line included (`ContrastTest`). Red
+  is one of them and means nothing broken there.
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
   It shows only as the magenta a log line or the shell asks for.
@@ -239,8 +256,9 @@ A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
 button beside it makes taller sits in the middle of that height, never at
 its top; a row whose lines can wrap or unfold keeps its glyph on the first
-line. A button is 48 dp high in the action bar and 56 dp at the bottom of
-a sheet.
+line. A button is 48 dp high in the action bar, at any font scale (a
+larger label makes it wider, never taller), and 56 dp at the bottom of a
+sheet.
 
 ### Corners
 
@@ -384,7 +402,7 @@ phone either way up, the cover of a foldable) nothing here applies.
 
 **Bar or rail.** Under 880 dp of width the tabs are a bar under the pages.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
-the cluster in use at its top, on one line (smaller down to 11 sp, then
+the cluster in use at its top, its circle in the cluster's color, on one line (smaller down to 11 sp, then
 cut in its middle; a tap opens the clusters to pick from in a menu beside
 it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
 bar, Now's pill opens the same menu by the pill while a page shows beside
@@ -796,6 +814,19 @@ it (the log's "Colors from the log" and "Wrap long lines").
   reach without scrolling.
 - Its action is one 56 dp full-width button at the bottom, Cancel under
   it. "Where actions go" says which sheets keep their buttons in view.
+- A sheet that changes a cluster (a write, a delete, a creation, a
+  silence, a drain, a Talos operation, a node or debug shell it creates)
+  names it under its title: "On ● homelab", the cluster's color first
+  (`OnCluster`, `ui/components/ClusterMark.kt`), and its handle takes the
+  color. It names the cluster its change goes to: the one it was given
+  (an object's or a machine's page gives the cluster it was read from, a
+  creation the one in use when it opened), else the one in use when it
+  opened. It keeps that cluster and its write while it is open, so a
+  switch meanwhile changes neither what it names nor where it sends
+  (`rememberSheetCluster`). The target card under it names the object
+  and its namespace, not the cluster again. The device unlock that
+  follows names the same cluster in its title, "On homelab", what is done
+  and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
   passed is a green note; a change the API server turned down (a 4xx but
@@ -1611,22 +1642,19 @@ it a list of `PageAction` and never lays out action buttons itself.
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster), then removals (Delete pod or Force delete, Delete,
-  Remove kubeconfig). Delete pod keeps its button on a pod's page and
-  becomes Force delete once the pod is being deleted; Delete, on the page
-  of any other object, is seldom needed and stays in the menu
-  (`PageAction.menu`), last and in the error color.
+  Remove kubeconfig). Delete pod is a pod's removal and becomes Force
+  delete once the pod is being deleted; Delete, on the page of any other
+  object, is seldom needed (`PageAction.menu`), last and in the error color.
   Forward port is a read, like Shell: it changes no object. On a pod or a
-  workload it is seldom needed, so it stays in the menu (`PageAction.menu`)
-  and leaves its button to Edit. On a Service's page it is the read the page
-  is opened for and keeps a button before Edit; a Service that selects no
-  pods or declares no TCP port keeps it dimmed, with why above the buttons.
-  On an object's page Edit is the first change, so it keeps a button where
-  the row is short and the other changes go to the menu. Roll back and
-  Pause or Resume rollout are seldom needed and stay in the menu
-  (`PageAction.menu`); Restart keeps its button.
-  Create in this namespace (on a Namespace) and Duplicate as new (on any
-  other object but a Secret) are changes, seldom needed: they stay in the
-  menu (`PageAction.menu`). Search has no action bar: it starts a creation
+  workload it is seldom needed (`PageAction.menu`), so it leaves its button
+  to Edit first. On a Service's page it is the read the page is opened for,
+  before Edit; a Service that selects no pods or declares no TCP port keeps
+  it dimmed, with why above the buttons. On an object's page Edit is the
+  first change, so it keeps its button longest. Roll back and Pause or
+  Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  Create in this namespace (on a Namespace) and Duplicate (on any other
+  object but a Secret) are changes, seldom needed (`PageAction.menu`).
+  Search has no action bar: it starts a creation
   from a row, at the end of its browse page and over a list of one kind or
   one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
   read-only reason on a read-only cluster.
@@ -1635,9 +1663,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   container. Reboot is a change, not a removal: the machine comes back. The
   bar sorts by `ActionRole`, so a page cannot get it wrong.
   A machine's page has up to eight actions: Kernel log, Cordon and Drain
-  keep a button, and Files, Node shell, Debug shell, Reboot and Edit stay
-  in the menu (`PageAction.menu`). Without Talos, Node shell has a button
-  too.
+  keep a button longest, and Files, Node shell, Debug shell, Reboot and
+  Edit are seldom needed (`PageAction.menu`). Without Talos, Node shell is
+  not.
 - **One Edit.** The quick edits (image, environment variable, requests
   and limits, data key, spec field, size of a claim, label, annotation) and Edit YAML share
   one action, Edit, the first change of an object's page. Its sheet (`EditSheet`) lists the ones
@@ -1649,8 +1677,12 @@ it a list of `PageAction` and never lays out action buttons itself.
     this cluster). At most one per page, and a page may have none.
   - Tonal: every other read and change.
   - Outlined in the error color, apart at the end of the row: removals.
-- **Overflow.** Each action has a button as long as the row has room, in
-  order. The others go in the "More actions" menu at the end of the row,
+- **Overflow.** Every action has a button while they all fit at their
+  own width, never squeezed. When they do not, actions go in the "More
+  actions" menu at the end of the row, one at a time until the rest fit
+  next to it: the seldom needed ones first (`PageAction.menu`), then the
+  others, each from the end of the row, so Logs and Shell keep their
+  first places longest. The row keeps its order; the menu lists them,
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the
@@ -1831,6 +1863,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
+| The cluster in use | Now's pill, or the rail's top beside the panes | Its color on the status bar and the tabs' edge, on every page; its name on each change sheet and in the unlock |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |

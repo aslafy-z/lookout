@@ -55,6 +55,9 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ui.components.rememberSheetCluster
+import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -67,10 +70,11 @@ import casa.nerds.lookout.LookoutApplication
 @Composable
 fun ConfirmCreate(
   objects: List<NewObject>,
-  cluster: String,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   /** Runs the requests of the batch as one operation confirmed by the device unlock: [ClusterData.confirmed]. */
   confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
+  /** The cluster [write] and [confirm] go to, which the sheet names. */
+  cluster: StoredCluster?,
   onBack: () -> Unit,
   onOpen: (ObjectKey) -> Unit,
   onDone: () -> Unit,
@@ -80,21 +84,25 @@ fun ConfirmCreate(
   val scope = rememberCoroutineScope()
   val batch = remember(objects) { CreateBatch(objects) }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(cluster)
+  val send = remember { write }
+  val confirmed = remember { confirm }
   var error by remember { mutableStateOf<Notice?>(null) }
-  LaunchedEffect(batch) { batch.check { action, dryRun -> write(action, dryRun, null) } }
+  LaunchedEffect(batch) { batch.check { action, dryRun -> send(action, dryRun, null) } }
   val count = objects.size
   val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
 
   // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
   val pinned by rememberUpdatedState(busy || batch.started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet) {
+  Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          Text(stringResource(R.string.write_target_cluster, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          OnCluster(target)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))
           objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let(onOpen) } }
@@ -122,7 +130,7 @@ fun ConfirmCreate(
             error = null
             scope.launch {
               try {
-                confirm(requireUnlock(context, title, cluster)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
+                confirmed(requireUnlock(context, title, "", target)) { proof -> batch.send { action, dryRun -> send(action, dryRun, proof) } }
               } catch (e: Exception) {
                 error = changeNotice(app, e, dryRun = false, recheck = false)
               } finally {

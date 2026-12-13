@@ -41,6 +41,7 @@ import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.DemoTag
+import casa.nerds.lookout.ui.components.inUseFill
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1180,9 +1181,11 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
     modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = PILL_HEIGHT),
   ) {
     Row(Modifier.padding(start = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
+      // The circle takes the cluster's color, the one of the status bar.
+      val fill = inUseFill()
+      Surface(shape = Corners.pill, color = fill ?: MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = if (fill != null) LookoutTheme.colors.onClusterFill else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
       }
       Column {

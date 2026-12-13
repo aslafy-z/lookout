@@ -51,7 +51,19 @@ internal class Palette(
   val series: List<Color>,
   /** The green a log line or the shell asks for (ANSI green). */
   val ansiGreen: Color,
-)
+) {
+  /**
+   * The fills of the cluster colors ([casa.nerds.lookout.store.ClusterColor], in its order): one
+   * per color for both themes, so a cluster looks the same in either. Each holds white text at
+   * 4.98:1 or more and stands 3.82:1 from the dark page and 4.64:1 from the light one, so a 3 dp
+   * line of it reads on either page without a second shade.
+   */
+  val clusterFills: List<Color>
+    get() = CLUSTER_FILLS
+}
+
+/** Red, orange, green, blue, violet, magenta: the same lightness, white text at 4.98:1 or more on each. */
+private val CLUSTER_FILLS = listOf(Color(0xFFD62A1D), Color(0xFFC04A00), Color(0xFF007F63), Color(0xFF3269DE), Color(0xFF8A54CB), Color(0xFFD21D7E))
 
 internal val DarkPalette =
   Palette(

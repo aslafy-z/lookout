@@ -73,6 +73,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.rememberSheetCluster
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -84,7 +87,7 @@ import casa.nerds.lookout.kube.KubeApiException
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -99,7 +102,10 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
   var error by remember(action) { mutableStateOf<Notice?>(null) }
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
-  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(cluster)
+  val send = remember { write }
+  val steps = ConfirmSteps(send) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
 
   LaunchedEffect(action, checks) {
     passed = null
@@ -125,15 +131,16 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, managed: Notice?, write:
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
+        OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
@@ -396,7 +403,7 @@ fun veleroLabel(a: WriteAction.VeleroDownload): Int =
     else -> R.string.write_velero_results
   }
 
-/** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
+/** Whether [a] is seldom needed on its page: the first to go in the menu of a short action bar ([PageAction.menu]). */
 fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || a is WriteAction.VeleroDeleteBackup
 
 /** Where the button that starts [a] sits among a page's actions. */
