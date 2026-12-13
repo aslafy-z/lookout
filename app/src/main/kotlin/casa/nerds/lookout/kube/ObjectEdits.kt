@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -140,6 +142,22 @@ object ObjectEdits {
       if (secret) decoded(text) else text
     }
   }
+
+  /**
+   * Too long for a field, or compressed: such a value is not put in a field to edit (a Helm
+   * release in a Secret runs to hundreds of kilobytes on one line and stalls its layout). The
+   * edit sheet shows its start; once cleared, a new value replaces it whole.
+   */
+  fun tooLong(text: String): Boolean = text.length > KeyValue.SHOW_CHARS || Packing.ofBase64(text) != null
+
+  /** Whether the object holds a string too long to edit as YAML ([tooLong] by its length). */
+  fun tooLongForYaml(obj: JsonElement): Boolean =
+    when (obj) {
+      is JsonObject -> obj.values.any(::tooLongForYaml)
+      is JsonArray -> obj.any(::tooLongForYaml)
+      is JsonPrimitive -> obj.isString && obj.content.lineSequence().any { it.length > KeyValue.SHOW_CHARS }
+      else -> false
+    }
 
   /** [text] as a Secret holds it: its UTF-8 bytes in base64. */
   fun encoded(text: String): String = Base64.getEncoder().encodeToString(text.toByteArray())

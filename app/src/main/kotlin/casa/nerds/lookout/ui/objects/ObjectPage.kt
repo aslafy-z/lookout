@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.PageTabItem
-import casa.nerds.lookout.ui.components.PageTabRow
+import casa.nerds.lookout.ui.components.TabPager
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +41,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +77,6 @@ import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
-import kotlinx.coroutines.launch
 
 /**
  * The header of an object's page: Back, the name and what it is under it, both data, then the
@@ -150,7 +146,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse, onPull)
+          PageTabs(model, tab, onTab, overview, top, metrics, browse, onPull)
         }
         bottom()
       }
@@ -177,46 +173,25 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
+private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
   val events = model.events
   val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
-  val labels =
+  val items =
     keys.map { k ->
       when (k) {
-        PageTab.OVERVIEW -> stringResource(R.string.object_overview)
-        PageTab.METRICS -> stringResource(R.string.object_metrics)
-        PageTab.EVENTS -> eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events)
-        else -> stringResource(R.string.object_yaml)
+        PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
+        PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+        PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
+        else -> PageTabItem(stringResource(R.string.object_yaml))
       }
     }
-  val pager = rememberPagerState(initialPage = keys.indexOf(tab).coerceAtLeast(0)) { keys.size }
-  val scope = rememberCoroutineScope()
-  // Back on the page, the tab left may come later (Metrics once the metrics source is known):
-  // until it is there, or until the person picks another, the page position does not replace it.
-  var restoring by remember { mutableStateOf(true) }
-  LaunchedEffect(keys) {
-    val i = keys.indexOf(tab)
-    if (i >= 0) {
-      if (i != pager.currentPage) pager.scrollToPage(i)
-      restoring = false
-    }
-  }
-  LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
-  if (keys.size > 1) {
-    val items = labels.mapIndexed { i, label -> PageTabItem(label, keys[i] != PageTab.EVENTS || PageTab.enabled(eventCount)) }
-    PageTabRow(items, pager.currentPage) { i ->
-      restoring = false
-      scope.launch { pager.animateScrollToPage(i) }
-    }
-  }
-  // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+  // Metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == PageTab.METRICS) metricsSeen = true }
-  HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-    when (keys[page]) {
+  LaunchedEffect(tab) { if (tab == PageTab.METRICS) metricsSeen = true }
+  TabPager(keys, items, tab, onTab) { key ->
+    when (key) {
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
@@ -340,8 +315,9 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
   var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
-  val text = v.text
-  val folds = value != null && shown && v.folds
+  val text = v.drawn
+  val packing = v.packing
+  val folds = value != null && shown && v.folds && packing == null
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
@@ -351,12 +327,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
             value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // A hidden value still says its size, as a Secret's keys are listed with theirs.
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            // Compressed bytes read as noise: the row says what they are, and a copy takes them.
+            packing != null -> Text(stringResource(if (packing.base64) R.string.object_value_packed_base64 else R.string.object_value_packed, packing.format, v.detail?.text().orEmpty()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
             // An empty value (a label that is only a key) draws no line of its own.
             text.isNullOrEmpty() -> Unit
             else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
+          if (shown && !folds && packing == null && v.clipped) Clipped(v)
         }
       }
       if (folds) FoldChevron(open)
@@ -373,8 +352,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
+      if (v.clipped) Clipped(v)
     }
   }
+}
+
+/** Says a value is drawn only in part: the copy menu and the YAML tab's copy take all of it. */
+@Composable
+private fun Clipped(v: KeyValue) {
+  Text(stringResource(R.string.object_value_clipped, KeyValue.SHOW_CHARS, v.text?.length ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */

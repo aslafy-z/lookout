@@ -22,14 +22,27 @@ data class KeyValue(
   val hidden: Boolean = false,
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
+  /** The value is compressed: the row says how in place of drawing it. */
+  val packing: Packing? = null,
 ) {
   /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
   val text: String?
     get() = value?.removeSuffix("\n")?.removeSuffix("\r")
 
+  /**
+   * What the row draws of [text]: its start when it is too long to lay out at once (a Helm
+   * release kept in a Secret runs to hundreds of kilobytes). A copy still takes [value] whole.
+   */
+  val drawn: String?
+    get() = text?.let { if (it.length > SHOW_CHARS) it.take(SHOW_CHARS) else it }
+
+  /** The row draws only the start of [text] ([drawn]). */
+  val clipped: Boolean
+    get() = (text?.length ?: 0) > SHOW_CHARS
+
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
-    get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
+    get() = text?.let { it.length > FOLD_CHARS || it.count { c -> c == '\n' } >= FOLD_LINES } ?: false
 
   companion object {
     /** The most lines a value shows under its key without being folded. */
@@ -37,6 +50,16 @@ data class KeyValue(
 
     /** The most characters a value shows under its key without being folded. */
     const val FOLD_CHARS = 200
+
+    /** The most characters of a value a row lays out: past that, the main thread stalls. */
+    const val SHOW_CHARS = 8_000
+
+    /**
+     * [text] with each line longer than [SHOW_CHARS] cut there and ended with " …": what stalls
+     * a layout is one long line, not many lines. Null when no line is that long.
+     */
+    fun clippedLines(text: String): String? =
+      if (text.lineSequence().none { it.length > SHOW_CHARS }) null else text.lineSequence().joinToString("\n") { if (it.length > SHOW_CHARS) it.take(SHOW_CHARS) + " …" else it }
   }
 }
 

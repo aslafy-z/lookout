@@ -374,7 +374,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
-  keyboard. An empty search browses: every indexed kind and every
+  keyboard. Otherwise the bar offers the filters, the ones the word being
+  typed starts first (`n` puts `ns:` first). What is picked takes the place
+  of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
+  `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
+  goes after it. A finished `key:value` is followed by a space, a bare
+  `kind:` is not. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. A row of
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
@@ -457,8 +462,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   same way. A metrics store, when there is one, keeps the fill over time on
   the Metrics tab), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
-  tapped), Secrets (keys and sizes; a value shows on Show and copies as
-  sensitive content), Ingresses and
+  tapped; a compressed value says how it is packed, and a very long one
+  shows its start), Secrets (keys and sizes; a value shows on Show and copies
+  as sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
   HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
   each metric of any type, resource, pods, object or external, its current
@@ -1296,7 +1302,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     neither Argo CD nor Flux owns it: an object Argo CD adopted from a
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
-    stores it.
+    stores it, and the page of each Secret or ConfigMap that stores a
+    revision links back to the release with a short chip, "helm" then the
+    release and the revision ("homepage v3"): a chip, not the owner banner,
+    since Helm's record of a
+    release is not an object the release manages. The release's page tells
+    the revisions; the chip opens it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its

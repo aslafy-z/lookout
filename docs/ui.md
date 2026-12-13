@@ -787,7 +787,15 @@ the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
 flat rows, the key over its value, both data and selected as one block,
 copy in a menu at the end of the row (value, key, `key=value`). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
-size and lines, how many fields it holds) until the row is tapped. A hidden
+size and lines, how many fields it holds) until the row is tapped. A row
+lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
+says so under it ("The first 8,000 of 469,116 characters"); the YAML tab
+cuts a longer line the same way, ending it with " …"; a copy takes all of
+it. A compressed value (gzip, zstd, bzip2, xz, zip, raw or as base64:
+`Packing`) says what it is and its size in place of its text. Such values
+are not put in an edit field: the edit sheet shows their start (or a mask
+for a credential) and size, and clearing it opens an empty field whose
+value replaces the old one whole; the YAML editor is not offered. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.
 The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.
@@ -1603,8 +1611,13 @@ place and its "0", in `textDisabled` unless it is the one shown, a tap
 does nothing, and a screen reader says "disabled" (`PageTab.enabled`).
 It takes the room of its label, as any tab. While they are read, and
 when the read failed (the tab then says "Events" and tells the failure),
-it takes a tap. A reader already on the tab when it empties stays there
-and reads its note; a swipe still reaches it.
+it takes a tap. A swipe passes over a disabled tab: the pages swiped
+through are the tabs that take a tap (`TabPager`, `TabPages`), so on an
+object with no events Overview swipes straight to YAML. A tab that fills
+again ("Events 0" once events arrive) comes back among them and the page
+shown stays the same. A reader already on the tab when it empties stays
+there and reads its note, and leaves it for good with the next swipe. A
+page reopened on a tab kept that is disabled opens on the Overview.
 
 **Fit, then scroll** (`TabFit`, `ui/components/TabFit.kt`). No tab is
 hidden or moved to fit:
@@ -1897,7 +1910,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
-| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
+| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name; the page of a Secret or ConfigMap that stores a revision links to it with that revision's number and status |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |

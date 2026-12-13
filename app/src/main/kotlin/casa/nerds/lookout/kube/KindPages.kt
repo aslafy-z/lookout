@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -229,10 +230,11 @@ object KindPages {
   /** A ConfigMap: its keys and their values; a binary value by its size. */
   fun configMap(obj: JsonObject): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
-    val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { decodedSize(it.value.text().orEmpty()) }
-    val size = data.values.sumOf { it.toByteArray().size } + binary.values.sum()
+    val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
+    val size = data.values.sumOf { it.toByteArray().size } + binary.values.sumOf { decodedSize(it) }
     val values =
-      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size)) } + binary.map { (k, n) -> KeyValue(k, null, detail = txt(R.string.page_binary_bytes, n)) }
+      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), packing = Packing.ofBase64(v)?.let { Packing(it, base64 = true) }) } +
+        binary.map { (k, b64) -> KeyValue(k, null, detail = Packing.ofBase64(b64)?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64))) }
     return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
@@ -243,7 +245,7 @@ object KindPages {
     return KindPage(
       listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
       listTitle = txt(R.string.list_keys),
-      values = data.map { (k, bytes) -> KeyValue(k, text(bytes), detail = raw("${bytes.size} B"), hidden = true) },
+      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)) } },
     )
   }
 

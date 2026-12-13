@@ -381,4 +381,70 @@ class HelmTest {
     assertTrue(n.excerpt)
     assertEquals(description, n.detail?.en())
   }
+
+  /** A storage object as a page reads it: [type] for a Secret, [labels] as Helm writes them. */
+  private fun storage(kind: String, name: String, labels: Map<String, String>, type: String? = null): JsonObject =
+    KubeClient.json
+      .parseToJsonElement(
+        buildString {
+          append("""{"apiVersion":"v1","kind":"$kind","metadata":{"name":"$name","namespace":"apps","labels":{""")
+          append(labels.entries.joinToString(",") { (k, v) -> "\"$k\":\"$v\"" })
+          append("}}")
+          type?.let { append(""","type":"$it"""") }
+          append("}")
+        }
+      )
+      .jsonObject
+
+  private val helmLabels = mapOf("owner" to "helm", "name" to "web.front", "version" to "12", "status" to "superseded")
+
+  @Test
+  fun `a Secret of Helm stores a revision of its release`() {
+    val r = Helm.storedRevision(secret, "Secret", "")!!
+    assertEquals("helm-demo" to "shop", r.namespace to r.name)
+    assertEquals(3, r.revision)
+    assertEquals("deployed", r.status)
+    assertEquals(HelmStorage.SECRET, r.storage)
+  }
+
+  @Test
+  fun `a ConfigMap of Helm's configmap driver stores a revision, a release name with dots included`() {
+    val r = Helm.storedRevision(storage("ConfigMap", "sh.helm.release.v1.web.front.v12", helmLabels), "ConfigMap", "")!!
+    assertEquals("web.front", r.name)
+    assertEquals(12, r.revision)
+    assertEquals("superseded", r.status)
+    assertEquals(HelmStorage.CONFIG_MAP, r.storage)
+  }
+
+  @Test
+  fun `look-alikes store no revision`() {
+    val name = "sh.helm.release.v1.web.front.v12"
+    // A Secret under Helm's name but of another type.
+    assertNull(Helm.storedRevision(storage("Secret", name, helmLabels, type = "Opaque"), "Secret", ""))
+    // A ConfigMap under Helm's name that Helm did not label.
+    assertNull(Helm.storedRevision(storage("ConfigMap", name, helmLabels - "owner"), "ConfigMap", ""))
+    // Helm's labels and type on an object under another name.
+    assertNull(Helm.storedRevision(storage("Secret", "web-front-v12", helmLabels, type = Helm.SECRET_TYPE), "Secret", ""))
+    // Labels that name another release or revision than the object's name.
+    assertNull(Helm.storedRevision(storage("Secret", name, helmLabels + ("version" to "11"), type = Helm.SECRET_TYPE), "Secret", ""))
+    assertNull(Helm.storedRevision(storage("Secret", name, helmLabels + ("name" to "web"), type = Helm.SECRET_TYPE), "Secret", ""))
+    // A name with no revision number.
+    assertNull(Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.vx", emptyMap(), type = Helm.SECRET_TYPE), "Secret", ""))
+    // Another kind, or a Secret of another group.
+    assertNull(Helm.storedRevision(storage("Pod", name, helmLabels), "Pod", ""))
+    assertNull(Helm.storedRevision(secret, "Secret", "example.com"))
+  }
+
+  @Test
+  fun `a stored revision without its labels is in no release list, so it gets no link`() {
+    assertNull(Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", emptyMap(), type = Helm.SECRET_TYPE), "Secret", ""))
+    assertNull(Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", mapOf("name" to "web"), type = Helm.SECRET_TYPE), "Secret", ""))
+  }
+
+  @Test
+  fun `the link to the release names it and the revision, short`() {
+    val r = Helm.storedRevision(secret, "Secret", "")!!
+    assertEquals("${r.name} v3", Helm.storedName(r))
+    assertEquals("web.front v12", Helm.storedName(Helm.storedRevision(storage("ConfigMap", "sh.helm.release.v1.web.front.v12", helmLabels), "ConfigMap", "")!!))
+  }
 }
