@@ -76,7 +76,8 @@ object ContainerResources {
     val keys = ordered(initAsks.flatMap { it.second.keys } + appAsks.flatMap { it.keys } + podRequests.keys + podLimits.keys)
     // The Kubernetes rule (PodRequests in k8s.io/component-helpers): sidecars add to the app containers, and an
     // init container runs beside the sidecars started before it.
-    fun effective(value: (Map<String, Ask>) -> Double?): Double {
+    // The two phases of a pod: its app containers with the sidecars running, and its largest init step.
+    fun phases(value: (Map<String, Ask>) -> Double?): Pair<Double, Double> {
       var running = appAsks.sumOf { value(it) ?: 0.0 }
       var sidecars = 0.0
       var initMax = 0.0
@@ -90,16 +91,21 @@ object ContainerResources {
           initMax = maxOf(initMax, v + sidecars)
         }
       }
-      return maxOf(running, initMax)
+      return running to initMax
     }
+    fun effective(value: (Map<String, Ask>) -> Double?): Double = phases(value).let { (running, init) -> maxOf(running, init) }
     val every = initAsks.map { it.second } + appAsks
     val asks =
       keys.associateWith { k ->
         val request = podRequests[k] ?: podLimits[k] ?: if (every.any { it[k]?.request != null }) effective { it[k]?.request } else null
-        val limit = podLimits[k] ?: if (every.isNotEmpty() && every.all { it[k]?.limit != null }) effective { it[k]?.limit } else null
+        // A container without a CPU, memory or ephemeral-storage limit is unbounded; one that does not
+        // name an extended resource or hugepages gets none of it, so only those who name it count.
+        val bounded = k !in UNBOUNDED_WITHOUT_LIMIT
+        val limit = podLimits[k] ?: if (every.isNotEmpty() && every.all { it[k]?.limit != null || (bounded && it[k] == null) }) effective { it[k]?.limit } else null
         Ask(request, limit)
       }
-    val initCounted = initAsks.any { (sidecar, a) -> !sidecar && a.isNotEmpty() }
+    // Said only when an init step is what the pod's request comes to, for one resource at least.
+    val initCounted = podRequests.isEmpty() && keys.any { k -> phases { it[k]?.request }.let { (running, init) -> init > running } }
     return PodAsk(asks, initCounted)
   }
 
@@ -162,7 +168,8 @@ object ContainerResources {
       val x = n / size
       return (if (x >= 100) "${x.roundToLong()}" else number(Math.round(x * 10) / 10.0, 1)) + unit
     }
-    return "${n.roundToLong()}"
+    // Less than a byte is a quantity written wrong (`100m` of memory): "<1" says so, where "0" would hide it.
+    return if (n < 1) "<1" else "${n.roundToLong()}"
   }
 
   /** [x] with at most [decimals] decimals, trailing zeros dropped, written the same in every locale. */
@@ -191,6 +198,9 @@ object ContainerResources {
   private const val MEMORY = "memory"
   private const val EPHEMERAL = "ephemeral-storage"
   private val BYTES = setOf(MEMORY, EPHEMERAL, "storage")
+
+  /** The resources a container without a limit may use without bound; any other it gets only by naming it. */
+  private val UNBOUNDED_WITHOUT_LIMIT = setOf(CPU, MEMORY, EPHEMERAL)
   private const val EPS = 1e-6
 
   private const val KI = 1024.0

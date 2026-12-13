@@ -181,4 +181,36 @@ class ContainerResourcesTest {
     val pod = ContainerResources.pod(json("""{"containers":[{"name":"web","resources":{"requests":{"cpu":"100m","memory":"128Mi"},"limits":{"memory":"256Mi"}}}]}"""))
     assertEquals("CPU 300m, no limit · memory 384Mi–768Mi", ContainerResources.line(pod.times(3).asks).en())
   }
+
+  @Test
+  fun aGpuNamedByOneContainerIsBoundedForThePod() {
+    // A container that does not name an extended resource gets none of it: the pod's GPU limit is the one container's.
+    val pod =
+      ContainerResources.pod(
+        json(
+          """{"initContainers":[{"name":"log","restartPolicy":"Always","resources":{"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"cpu":"50m","memory":"32Mi"}}}],
+          "containers":[{"name":"infer","resources":{"requests":{"cpu":"1","memory":"1Gi","nvidia.com/gpu":"1"},"limits":{"cpu":"2","memory":"2Gi","nvidia.com/gpu":"1"}}}]}"""
+        )
+      )
+    assertEquals("1", ContainerResources.line(pod.asks).en().substringAfter("nvidia.com/gpu ").substringBefore(" "))
+    assertFalse(ContainerResources.line(pod.asks).en().contains("nvidia.com/gpu 1, no limit"))
+  }
+
+  @Test
+  fun lessThanAByteIsShownAsWrittenWrong() {
+    // `100m` of memory is a tenth of a byte: a chart mistake that "0" would hide.
+    assertEquals("<1", ContainerResources.show("memory", ContainerResources.quantity("100m")!!))
+  }
+
+  @Test
+  fun theInitNoteShowsOnlyWhenAnInitContainerSetsTheTotal() {
+    val pod =
+      ContainerResources.pod(
+        json(
+          """{"initContainers":[{"name":"wait","resources":{"requests":{"cpu":"10m","memory":"8Mi"}}}],
+          "containers":[{"name":"web","resources":{"requests":{"cpu":"200m","memory":"256Mi"}}}]}"""
+        )
+      )
+    assertFalse(pod.initCounted)
+  }
 }
