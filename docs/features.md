@@ -2004,7 +2004,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     of `--listen-address`), which Lookout listens on, on the loopback
     interface only, while the sign-in runs: a client registered for
     kubelogin needs no other redirect URI. The browser is then sent to
-    `casa.nerds.lookout:/oidc`, which only brings the app back.
+    `<application id>:/oidc` (`casa.nerds.lookout:/oidc` for Lookout),
+    which only brings that app back.
   - The ID token is the bearer token. With a refresh token (most issuers
     give one for `--oidc-extra-scope=offline_access`) it is renewed a minute
     before it expires, and once when the API server answers 401. When the
