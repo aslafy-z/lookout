@@ -78,10 +78,12 @@ import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.store.savedSchema
+import casa.nerds.lookout.store.holdVersions
 import casa.nerds.lookout.store.SchemaShelf
 import casa.nerds.lookout.kube.OpenApiIndex
 import casa.nerds.lookout.kube.KindSchemas
 import casa.nerds.lookout.kube.KindSchema
+import casa.nerds.lookout.kube.SchemaVersion
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
@@ -1175,6 +1177,15 @@ class ClusterData(
 
   /** The OpenAPI documents [kindSchema] reads, shared by the kinds of a group and version for a few minutes. */
   private val openApi = OpenApiIndexes(scope)
+
+  /**
+   * Keeps the schemas of the served [versions] of [kind] of [group], read from its
+   * CustomResourceDefinition at [readAt] (its page's Schema tab), where [kindSchema] keeps its
+   * own: the page that explains the kind opens on them offline.
+   */
+  suspend fun holdCrdSchemas(group: String, kind: String, versions: List<SchemaVersion>, readAt: Long) {
+    heldLists?.schemas?.holdVersions(key, group, kind, versions, readAt)
+  }
 
   /** The group and version of each schema of [kind] kept on the device, of [group] when given, read last first: what the page that explains it offers offline. */
   suspend fun heldSchemaVersions(group: String?, kind: String): List<Pair<String, String>> =

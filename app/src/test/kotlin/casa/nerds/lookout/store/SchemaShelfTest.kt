@@ -1,6 +1,7 @@
 package casa.nerds.lookout.store
 
 import casa.nerds.lookout.kube.KindSchema
+import casa.nerds.lookout.kube.SchemaVersion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -39,5 +40,44 @@ class SchemaShelfTest {
   fun aShelfReadsBackAsWritten() {
     val shelf = SchemaShelf().put("apps/v1/Deployment", HeldSchema(KindSchema(Json.parseToJsonElement("""{"type":"object"}""") as JsonObject, mapOf("a" to JsonObject(emptyMap()))), 7))
     assertEquals(shelf, Json.decodeFromString(SchemaShelf.serializer(), Json.encodeToString(SchemaShelf.serializer(), shelf)))
+  }
+
+  @Test
+  fun theServedVersionsOfADefinitionAreKeptTheOneShownFirstAhead() {
+    val v1 = KindSchema(Json.parseToJsonElement("""{"type":"object","description":"v1"}""") as JsonObject)
+    val beta = KindSchema(Json.parseToJsonElement("""{"type":"object","description":"beta"}""") as JsonObject)
+    val versions =
+      listOf(
+        SchemaVersion("v1alpha1", served = true, storage = false, deprecated = true, schema = KindSchema(JsonObject(emptyMap()))),
+        SchemaVersion("v1beta1", served = false, storage = false, deprecated = false, schema = beta),
+        SchemaVersion("v2", served = true, storage = false, deprecated = false, schema = null),
+        SchemaVersion("v1", served = true, storage = true, deprecated = false, schema = v1),
+      )
+    val shelf = SchemaShelf().put("apps/v1/Deployment", HeldSchema(schema, 1)).putVersions("example.com", "Widget", versions, 5)
+    // Neither a version the cluster does not serve nor one without a schema; the stored one first.
+    assertEquals(listOf("example.com" to "v1", "example.com" to "v1alpha1"), shelf.versions("example.com", "Widget"))
+    assertEquals(HeldSchema(v1, 5), shelf.schemas[SchemaShelf.key("example.com", "v1", "Widget")])
+    // Kept on disk as written.
+    assertEquals(shelf, Json.decodeFromString(SchemaShelf.serializer(), Json.encodeToString(SchemaShelf.serializer(), shelf)))
+  }
+
+  @Test
+  fun aDefinitionReadEarlierLeavesAVersionReadLater() {
+    val later = KindSchema(Json.parseToJsonElement("""{"description":"later"}""") as JsonObject)
+    val shelf =
+      SchemaShelf()
+        .put(SchemaShelf.key("example.com", "v1", "Widget"), HeldSchema(later, 9))
+        .putVersions("example.com", "Widget", listOf(SchemaVersion("v1", served = true, storage = true, deprecated = false, schema = schema)), 5)
+    assertEquals(HeldSchema(later, 9), shelf.schemas[SchemaShelf.key("example.com", "v1", "Widget")])
+  }
+
+  @Test
+  fun aDefinitionKeepsTheBound() {
+    var shelf = SchemaShelf()
+    (1..SchemaShelf.KEPT).forEach { shelf = shelf.put(SchemaShelf.key("example.com", "v1", "Kind$it"), HeldSchema(schema, it.toLong())) }
+    shelf = shelf.putVersions("example.com", "Widget", listOf("v1", "v2").map { SchemaVersion(it, served = true, storage = it == "v1", deprecated = false, schema = schema) }, 100)
+    assertEquals(SchemaShelf.KEPT, shelf.schemas.size)
+    assertEquals(listOf("example.com" to "v1", "example.com" to "v2"), shelf.versions("example.com", "Widget"))
+    assertEquals(null, shelf.schemas[SchemaShelf.key("example.com", "v1", "Kind1")])
   }
 }

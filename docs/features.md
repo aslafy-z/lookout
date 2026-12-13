@@ -779,8 +779,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   values, pattern, format, bounds and CEL rules, what its `x-kubernetes-*`
   extensions mean in words (fields kept that the schema does not name, an
   integer or a string, a list keyed by its items' names), and its own
-  fields under it. A schema read once is kept on the device and opens
-  offline. Not yet: the doc of a key from the YAML tab.
+  fields under it. A schema read once, or shown in a definition's Schema
+  tab, is kept on the device and opens offline. Not yet: the doc of a key
+  from the YAML tab.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by

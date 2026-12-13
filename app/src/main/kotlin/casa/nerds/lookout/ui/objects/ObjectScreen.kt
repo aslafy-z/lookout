@@ -408,7 +408,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             designed?.items?.invoke(this)
           },
           objects = instances,
-          schema = d.schemas?.let { versions -> { CrdSchema(versions) } },
+          schema =
+            d.schemas?.let { versions ->
+              {
+                // A page read now keeps the schemas for the kind's explain page offline; one held from an earlier visit is that visit's.
+                CrdSchema(versions, d.customKind, held = s.since?.toEpochMilli() ?: System.currentTimeMillis().takeIf { s.problem == null })
+              }
+            },
           metrics =
             if (!metrics) null
             else {
