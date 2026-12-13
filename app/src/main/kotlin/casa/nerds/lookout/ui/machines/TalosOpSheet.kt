@@ -86,6 +86,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
+  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   var verdict by remember { mutableStateOf<QuorumVerdict?>(null) }
   var allDown by remember { mutableStateOf(false) }
@@ -120,13 +121,15 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
   // turned down leaves them, and how the last attempt ended, as they were.
-  val go = { again: List<String> ->
+  // Every run waits for the name on a production cluster, a retry or a continue included.
+  val go = go@{ again: List<String> ->
+    if (!production.passes) return@go
     job =
       scope.launch {
         try {
           // One unlock covers one attempt, the drain and the call together: another attempt asks again.
           unlocking = true
-          val proof = requireUnlock(context, title, machine)
+          val proof = requireUnlock(context, title, machine, cluster)
           unlocking = false
           error = null
           failure = null
@@ -178,14 +181,13 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   // Once a drain started or the machine answered, the sheet closes with its button only.
   val pinned by rememberUpdatedState(running || drainStarted || result != null)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          OnCluster()
+          OnCluster(production)
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {

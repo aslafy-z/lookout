@@ -97,7 +97,7 @@ fun ConfirmCreate(
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          OnCluster()
+          OnCluster(production)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))
           objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let(onOpen) } }
@@ -126,7 +126,7 @@ fun ConfirmCreate(
             error = null
             scope.launch {
               try {
-                confirm(requireUnlock(context, title, "")) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
+                confirm(requireUnlock(context, title, "", production.cluster)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
               } catch (e: Exception) {
                 error = changeNotice(app, e, dryRun = false, recheck = false)
               } finally {

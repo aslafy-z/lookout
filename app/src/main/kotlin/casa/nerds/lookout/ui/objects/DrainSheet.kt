@@ -86,6 +86,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
+  val production = rememberProductionCheck(cluster)
   val drain = remember { app.data(cluster).drain(node) }
   val state by drain.state.collectAsStateWithLifecycle()
   var withBare by remember { mutableStateOf(false) }
@@ -110,13 +111,15 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   val close = { onDone(if (started) state.outcome(withBare, error, stopped = stopped) else null) }
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
   // turned down leaves them, and how the last run ended, as they were.
-  val go = { again: List<String> ->
+  // Every run waits for the name on a production cluster, a retry or a continue included.
+  val go = go@{ again: List<String> ->
+    if (!production.passes) return@go
     job =
       scope.launch {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
           unlocking = true
-          val proof = requireUnlock(context, title, node)
+          val proof = requireUnlock(context, title, node, cluster)
           unlocking = false
           error = null
           stopped = false
@@ -143,14 +146,13 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   // Once something was sent the sheet closes with its button only: a swipe through the list would hide what was held and what is left.
   val pinned by rememberUpdatedState(running || started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = { if (!running && !started) close() }, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          OnCluster()
+          OnCluster(production)
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {

@@ -66,6 +66,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
+  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   val debug = data.debug
   // A name serves once: a container that was added keeps it, whether or not it then starts.
@@ -103,7 +104,6 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet, changes = true) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
@@ -111,7 +111,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
     ) {
       val title = stringResource(if (reuse != null) R.string.debug_title_running else R.string.debug_title)
       Text(title, style = MaterialTheme.typography.headlineSmall)
-      OnCluster()
+      OnCluster(production)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -172,13 +172,13 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
             try {
               if (reuse != null) {
                 val place = target.copy(container = reuse)
-                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse"))
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse", cluster))
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
                 val added = name
                 // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container}"))
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container}", cluster))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

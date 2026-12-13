@@ -130,7 +130,7 @@ fun ConfirmDelete(
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
-        OnCluster()
+        OnCluster(production)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -190,7 +190,7 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}")
+              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", production.cluster)
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }

@@ -250,7 +250,7 @@ private fun AlertWriteSheet(
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), changes = true) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
-      OnCluster()
+      OnCluster(production)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Selectable { Text(alertmanager, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -283,7 +283,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              val _ = write(confirmed, true, requireUnlock(context, title, alertmanager))
+              val _ = write(confirmed, true, requireUnlock(context, title, alertmanager, production.cluster))
               onDone(done)
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.

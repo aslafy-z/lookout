@@ -42,6 +42,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Production
 import casa.nerds.lookout.store.ClusterColor
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -54,10 +55,7 @@ data class ClusterMark(val key: String, val name: String, val color: ClusterColo
 @Composable
 fun inUseMark(): ClusterMark? {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
-  val colors by app.clusters.colors.collectAsStateWithLifecycle()
-  val production by app.clusters.production.collectAsStateWithLifecycle()
-  return ClusterMark(cluster.key, clusterName(cluster), colors[cluster.key], cluster.key in production)
+  return markOf(app.clusters.selected.collectAsStateWithLifecycle().value)
 }
 
 /** The fill of the color of the cluster in use, null when it has none: then nothing is marked. */
@@ -70,13 +68,24 @@ fun ColorDot(color: ClusterColor, modifier: Modifier = Modifier, size: Dp = 12.d
   Box(modifier.size(size).background(LookoutTheme.colors.fill(color), Corners.pill))
 }
 
+/** The mark of [cluster]: its name, its color, whether it is production; null for none. */
+@Composable
+fun markOf(cluster: StoredCluster?): ClusterMark? {
+  cluster ?: return null
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val colors by app.clusters.colors.collectAsStateWithLifecycle()
+  val production by app.clusters.production.collectAsStateWithLifecycle()
+  return ClusterMark(cluster.key, clusterName(cluster), colors[cluster.key], cluster.key in production)
+}
+
 /**
- * Under the title of a sheet that changes the cluster in use: where the change goes, "On ●
- * homelab", its color first and the Production mark after it.
+ * Under the title of a sheet that changes a cluster: where the change goes, "On ● homelab", its
+ * color first and the Production mark after it. The cluster is the one of [check], the one the
+ * sheet acts on.
  */
 @Composable
-fun OnCluster(modifier: Modifier = Modifier) {
-  val mark = inUseMark() ?: return
+fun OnCluster(check: ProductionCheck, modifier: Modifier = Modifier) {
+  val mark = check.mark ?: return
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.write_on), style = MaterialTheme.typography.titleMedium)
     mark.color?.let { ColorDot(it) }
@@ -85,8 +94,8 @@ fun OnCluster(modifier: Modifier = Modifier) {
   }
 }
 
-/** What a change on a production cluster waits for: its name, typed in [ProductionField]. */
-class ProductionCheck(private val mark: ClusterMark?) {
+/** What a change to [cluster] waits for when it is production: its name, typed in [ProductionField]. */
+class ProductionCheck(val cluster: StoredCluster?, val mark: ClusterMark?) {
   var typed by mutableStateOf("")
 
   /** Whether the sheet asks for the name: a production cluster. */
@@ -100,11 +109,17 @@ class ProductionCheck(private val mark: ClusterMark?) {
     get() = mark?.name.orEmpty()
 }
 
-/** The check of the cluster in use for the sheet being composed: a new one when the cluster or its mark changes. */
+/**
+ * The check of the sheet being composed, for [cluster], the one it acts on: by default the
+ * cluster in use when the sheet opened, which a switch while it is open does not change. A new
+ * check, its field empty, when the cluster's name or Production changes.
+ */
 @Composable
-fun rememberProductionCheck(): ProductionCheck {
-  val mark = inUseMark()
-  return remember(mark?.key, mark?.name, mark?.production) { ProductionCheck(mark) }
+fun rememberProductionCheck(cluster: StoredCluster? = null): ProductionCheck {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val target = cluster ?: remember { app.clusters.selected.value }
+  val mark = markOf(target)
+  return remember(target, mark?.name, mark?.production) { ProductionCheck(target, mark) }
 }
 
 /** The field a change on a production cluster waits on, above the sheet's button; nothing on any other cluster. */

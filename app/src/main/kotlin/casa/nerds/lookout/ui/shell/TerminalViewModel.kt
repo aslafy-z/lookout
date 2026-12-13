@@ -46,7 +46,8 @@ data class TerminalUiState(
  * each ending with a line in the scrollback that says how.
  */
 class TerminalViewModel(private val app: LookoutApplication, private val key: ShellKey) : ViewModel() {
-  private val cluster = app.clusters.selected.value
+  /** The cluster the shell is in: the one in use when the screen opened. */
+  val cluster = app.clusters.selected.value
   private var place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
   private var shell = key.shell
 

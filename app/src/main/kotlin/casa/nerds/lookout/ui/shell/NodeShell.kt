@@ -79,6 +79,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
+  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   // A name serves once: a pod that was created keeps it, whether or not it then starts.
   var suffix by remember { mutableStateOf(KubeNodeShell.newSuffix()) }
@@ -122,14 +123,13 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = onCancel, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
-        OnCluster()
+        OnCluster(production)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -208,14 +208,14 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
-                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, node))
+                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, node, cluster))
                 onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
                 val created = name
                 // The creation opens the new pod's shell window too: its shell opens without a second prompt.
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node))
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node, cluster))
                 suffix = KubeNodeShell.newSuffix()
                 stuck = null
                 starting = created

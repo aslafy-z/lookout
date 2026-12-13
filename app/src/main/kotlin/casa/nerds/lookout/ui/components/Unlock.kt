@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.store.StoredCluster
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -63,22 +64,22 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
 /**
  * Asks for a fingerprint or the screen lock before a write, and gives the proof every change,
  * shell window and forward is opened with. A phone without a screen lock cannot write at all:
- * anyone holding it would otherwise hold the cluster. The prompt's title is the cluster in use,
- * which every one of them acts on ("On homelab (production)"), the last thing read before it
- * leaves; [title], what is done, and [target], what it is done to, are its subtitle.
+ * anyone holding it would otherwise hold the cluster. The prompt's title is [cluster], the one
+ * acted on ("On homelab (production)"), the last thing read before it leaves; [title], what is
+ * done, and [target], what it is done to, are its subtitle.
  */
-suspend fun requireUnlock(context: Context, title: String, target: String): Unlocked {
+suspend fun requireUnlock(context: Context, title: String, target: String, cluster: StoredCluster?): Unlocked {
   if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))
-  val on = unlockTitle(context)
+  val on = unlockTitle(context, cluster)
   val confirmed = if (on == null) authenticate(context, title, target) else authenticate(context, on, unlockSubtitle(title, target))
   if (!confirmed) throw UnlockException(txt(R.string.unlock_not_confirmed))
   return Unlocked(Unlocked.now())
 }
 
-/** "On homelab", "(production)" after it on a production cluster; null with no cluster in use. */
-private fun unlockTitle(context: Context): String? {
+/** "On homelab", "(production)" after it on a production cluster; null with no cluster. */
+private fun unlockTitle(context: Context, cluster: StoredCluster?): String? {
   val clusters = (context.applicationContext as? LookoutApplication)?.clusters ?: return null
-  val cluster = clusters.selected.value ?: return null
+  cluster ?: return null
   val name = clusters.nameOf(cluster)
   return context.getString(if (cluster.key in clusters.production.value) R.string.unlock_on_production else R.string.unlock_on, name)
 }

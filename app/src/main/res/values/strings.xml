@@ -476,7 +476,7 @@
     <string name="cluster_color_violet">Violet</string>
     <string name="cluster_color_magenta">Magenta</string>
     <string name="cluster_production">Production</string>
-    <string name="cluster_production_text">Every change waits for the cluster\'s name typed on its sheet. Shells and forwards do not ask.</string>
+    <string name="cluster_production_text">Every change waits for the cluster\'s name typed on its sheet. Opening a shell or a forward that changes nothing does not ask.</string>
     <string name="cluster_production_title">Mark as production?</string>
     <string name="cluster_production_ask">Every change to this cluster will wait for its name typed before it is sent.</string>
     <string name="cluster_production_read_only">Make it read-only too</string>

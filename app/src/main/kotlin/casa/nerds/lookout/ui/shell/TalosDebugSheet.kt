@@ -69,6 +69,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
+  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   var profile by remember { mutableStateOf(DebugProfile.PRIVILEGED) }
   // Each profile keeps its own image and arguments: what suits one does not run under the other.
@@ -82,13 +83,12 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   val title = stringResource(R.string.talos_debug_title)
 
   val sheet = rememberSheetState()
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = onCancel, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
-        OnCluster()
+        OnCluster(production)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -139,7 +139,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
           scope.launch {
             try {
               val asked = run
-              val proof = requireUnlock(context, title, machine)
+              val proof = requireUnlock(context, title, machine, cluster)
               var last = PullState()
               // The pull opens the machine's shell window too: its shell opens without a second prompt.
               data.talosDebug.pull(asked, machine, proof).conflate().collect {

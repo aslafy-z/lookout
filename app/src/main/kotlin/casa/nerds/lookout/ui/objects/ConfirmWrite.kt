@@ -102,7 +102,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   var error by remember(action) { mutableStateOf<Notice?>(null) }
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
-  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}") }
+  val production = rememberProductionCheck()
+  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", production.cluster) }
 
   LaunchedEffect(action, checks) {
     passed = null
@@ -128,13 +129,12 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  val production = rememberProductionCheck()
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), changes = true) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
-        OnCluster()
+        OnCluster(production)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }

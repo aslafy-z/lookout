@@ -208,7 +208,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
                 askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 answer.await()
               }
-              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}")
+              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}", cluster)
               withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
               ForwardsList.open.value = true

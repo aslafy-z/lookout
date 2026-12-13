@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -222,9 +223,13 @@ private fun StatusBarFill(fill: Color) {
   val window = LocalActivity.current?.window ?: return
   val view = LocalView.current
   val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-  // After the activity styles its bars (a theme change, a new configuration), the fill's icons win again.
-  SideEffect { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false }
-  DisposableEffect(window, light) { onDispose { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = light } }
+  // The activity styles its bars again on a theme change and on a new configuration (a turn, a
+  // fold): keyed on both, the fill's white icons are set again after it.
+  val configuration = LocalConfiguration.current
+  DisposableEffect(window, light, configuration) {
+    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+    onDispose { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = light }
+  }
 }
 
 /** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
