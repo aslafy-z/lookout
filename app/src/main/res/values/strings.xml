@@ -332,7 +332,7 @@
     <string name="act_as_unset">Not set</string>
     <string name="act_as_from_kubeconfig">from the kubeconfig</string>
     <string name="act_as_change">Change</string>
-    <string name="act_as_text">Reads and changes on this cluster are made as this user. The credentials need the impersonate permission for it.</string>
+    <string name="act_as_text">Reads and changes on this cluster are made as this user, and its open shells and port-forwards close. The credentials need the impersonate permission for it.</string>
     <string name="act_as_user">User</string>
     <string name="act_as_groups">Groups</string>
     <string name="act_as_groups_hint">Separated by commas</string>
@@ -349,8 +349,10 @@
         <item quantity="one">%1$d extra field</item>
         <item quantity="other">%1$d extra fields</item>
     </plurals>
+    <string name="act_as_not_ascii">%1$s holds a character a request header cannot carry: use plain ASCII letters, digits and signs.</string>
     <string name="act_as_needs_user">Groups, a UID and extra fields need a user to act as.</string>
     <string name="read_impersonation">These credentials may not act as the user set under Act as.</string>
+    <string name="read_impersonation_invalid">Act as cannot be sent: %1$s</string>
     <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
     <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>
     <string name="read_list_refused">%1$s may not be listed with these credentials</string>

@@ -125,6 +125,13 @@ object KubeTls {
   }
 
   /**
+   * The client of a connection's WebSockets (exec, port-forward): no read timeout, a ping every
+   * [pingSeconds], and no redirect followed. WebSockets skip network interceptors, so a redirect
+   * to another host would keep the `Impersonate-*` headers.
+   */
+  fun sockets(http: OkHttpClient, pingSeconds: Long): OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(pingSeconds, TimeUnit.SECONDS).followRedirects(false).build()
+
+  /**
    * Checks the API server's certificate against `tls-server-name` when the context has one, and
    * not at all with `insecure-skip-tls-verify`. Null leaves the check to the host of `server:`.
    */

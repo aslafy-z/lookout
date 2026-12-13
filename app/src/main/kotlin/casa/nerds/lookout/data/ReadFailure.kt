@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ImpersonationInvalidException
 import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.ListRefusedException
@@ -125,6 +126,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
       // Its words say what to allow; the API server's are kept as said.
       chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
+      chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, it.txt) }
       val said = e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE

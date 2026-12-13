@@ -207,4 +207,62 @@ class ImpersonationTest {
     assertEquals(Impersonation("alice", listOf("devs", "oncall"), "42", mapOf("scopes" to listOf("view"))), config.resolve("as-alice").impersonation)
     assertTrue(config.resolve("plain").impersonation.empty)
   }
+
+  @Test
+  fun onlyPrintableAsciiCanBeSent() {
+    assertEquals("josé holds a character a request header cannot carry: use plain ASCII letters, digits and signs.", Impersonation("josé").problem!!.en())
+    // A control character, shown as a question mark.
+    assertEquals("ops?team holds a character a request header cannot carry: use plain ASCII letters, digits and signs.", Impersonation("alice", listOf("ops\u0007team")).problem!!.en())
+    assertTrue(Impersonation("alice", uid = "\u00a042").problem != null)
+    assertTrue(Impersonation("alice", extra = mapOf("scopes" to listOf("view\u2019s"))).problem != null)
+    // A key is escaped, whatever its characters.
+    assertNull(Impersonation("alice", extra = mapOf("équipe" to listOf("a"))).problem)
+  }
+
+  @Test
+  fun aValueThatCannotBeSentFailsEveryCallInWordsAndNeverThrowsElse() {
+    val josé = Impersonation("josé")
+    val e = assertThrows(ImpersonationInvalidException::class.java) { get(josé) }
+    val failure = ReadFailure.of(e)
+    assertEquals(FailureKind.IMPERSONATION, failure.kind)
+    assertEquals("Act as cannot be sent: josé holds a character a request header cannot carry: use plain ASCII letters, digits and signs.", failure.sentence.en())
+    assertEquals(0, server.requestCount)
+    // Asynchronous calls (WebSockets, enqueued reads) get an IOException in their callback, never an exception on the dispatcher thread.
+    val failed = java.util.concurrent.CompletableFuture<java.io.IOException>()
+    KubeTls.client(context(Impersonation("alice", listOf("ops\u0007team")))).newCall(Request.Builder().url(server.url("/api")).build()).enqueue(
+      object : okhttp3.Callback {
+        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+          failed.complete(e)
+        }
+
+        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+          response.close()
+          failed.completeExceptionally(AssertionError("answered"))
+        }
+      }
+    )
+    assertTrue(failed.get(10, java.util.concurrent.TimeUnit.SECONDS) is ImpersonationInvalidException)
+    val socketFailed = java.util.concurrent.CompletableFuture<Throwable>()
+    KubeTls.client(context(josé)).newWebSocket(Request.Builder().url(server.url("/api/v1/namespaces/a/pods/b/exec")).build(), object : okhttp3.WebSocketListener() {
+      override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) {
+        socketFailed.complete(t)
+      }
+    })
+    assertTrue(socketFailed.get(10, java.util.concurrent.TimeUnit.SECONDS) is ImpersonationInvalidException)
+  }
+
+  @Test
+  fun extraKeysAreKeptInLowercaseAsTheApiServerReadsThem() {
+    assertEquals(mapOf("scopes" to listOf("a", "b")), Impersonation("alice", extra = mapOf("Scopes" to listOf("a"), "scopes" to listOf("b"))).cleaned().extra)
+  }
+
+  @Test
+  fun theSocketClientsFollowNoRedirect() {
+    // A WebSocket skips network interceptors: a redirect elsewhere would keep the headers, so none is followed.
+    server.enqueue(MockResponse.Builder().code(302).addHeader("Location", elsewhere.url("/out")).build())
+    val sockets = KubeTls.sockets(KubeTls.client(context(alice)), 20)
+    assertEquals(302, sockets.newCall(Request.Builder().url(server.url("/api/v1/namespaces/a/pods/b/exec")).build()).execute().use { it.code })
+    assertEquals(0, elsewhere.requestCount)
+    assertEquals(0, sockets.readTimeoutMillis)
+  }
 }
