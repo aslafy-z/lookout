@@ -412,7 +412,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.schemas?.let { versions ->
               {
                 // A page read now keeps the schemas for the kind's explain page offline; one held from an earlier visit is that visit's.
-                CrdSchema(versions, d.customKind, held = s.since?.toEpochMilli() ?: System.currentTimeMillis().takeIf { s.problem == null })
+                CrdSchema(versions, d.customKind, held = s.since?.toEpochMilli() ?: System.currentTimeMillis().takeIf { s.problem == null }, epoch = d.schemaEpoch)
               }
             },
           metrics =

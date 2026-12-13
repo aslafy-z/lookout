@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
  * shared for [ttl]: the schemas of two kinds of one group read close together, or both pages'
  * polls, fetch the document once (1.6 MB for the core group). The [kept] asked last are kept,
  * and each is dropped when its time is over, so a document weighs on memory only while pages
- * read it. A failed fetch is not kept.
+ * read it. A document stays up to [ttl] after the last page that asked for it closed. A failed
+ * fetch is not kept.
  */
 class OpenApiIndexes(
   private val scope: CoroutineScope,

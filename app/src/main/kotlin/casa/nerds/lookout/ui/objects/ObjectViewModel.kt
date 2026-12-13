@@ -255,6 +255,8 @@ data class ObjectDetail(
   val customKind: CustomKind? = null,
   /** The versions of a CustomResourceDefinition with their schemas, for its Schema tab; null on any other page. */
   val schemas: List<SchemaVersion>? = null,
+  /** The epoch of the cluster's schema shelf before this page was read ([ClusterData.schemaEpoch]): its [schemas] are kept only on that shelf. */
+  val schemaEpoch: Int = 0,
   /** The page that explains the kind of the object, at the version it was read at. */
   val explain: ExplainKey? = null,
 )
@@ -527,6 +529,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           cluster = app.clusters.nameOf(stored)
           target = stored
           this@ObjectViewModel.data = data
+          val schemaEpoch = data.schemaEpoch()
           val heldAt = openHeld(data)
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
@@ -566,6 +569,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
               owner = owner,
+              schemaEpoch = schemaEpoch,
             )
           if (shown.holdable) data.pages.keep(key.toString(), shown, startedAt)
           ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)

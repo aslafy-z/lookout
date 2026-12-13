@@ -4,7 +4,9 @@ import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.SchemaVersion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class SchemaShelfTest {
@@ -79,5 +81,43 @@ class SchemaShelfTest {
     assertEquals(SchemaShelf.KEPT, shelf.schemas.size)
     assertEquals(listOf("example.com" to "v1", "example.com" to "v2"), shelf.versions("example.com", "Widget"))
     assertEquals(null, shelf.schemas[SchemaShelf.key("example.com", "v1", "Kind1")])
+  }
+
+  @Test
+  fun aDefinitionReadAgainUnchangedLeavesTheShelfAsItIs() {
+    val versions = listOf("v1", "v2").map { SchemaVersion(it, served = true, storage = it == "v1", deprecated = false, schema = schema) }
+    val shelf = SchemaShelf().putVersions("example.com", "Widget", versions, 5)
+    assertSame(shelf, shelf.putVersions("example.com", "Widget", versions, 50))
+    // One version changed: all are read again, the stored one still first.
+    val changed = versions.map { if (it.name == "v2") it.copy(schema = KindSchema(Json.parseToJsonElement("""{"type":"object"}""") as JsonObject)) else it }
+    val next = shelf.putVersions("example.com", "Widget", changed, 50)
+    assertEquals(listOf(50L, 50L), listOf("v1", "v2").map { next.schemas.getValue(SchemaShelf.key("example.com", it, "Widget")).readAt })
+    assertEquals(listOf("example.com" to "v1", "example.com" to "v2"), next.versions("example.com", "Widget"))
+  }
+
+  /** A shelf on disk as [Snapshots] keeps it: a write whose epoch is not the current one is dropped. */
+  private class Disk {
+    var shelf: SchemaShelf? = null
+    var epoch = 0
+    var writes = 0
+
+    suspend fun hold(versions: List<SchemaVersion>, readAt: Long, epoch: Int) =
+      holdVersions({ shelf }, { next, at -> writes++; if (at == this.epoch) shelf = next }, "example.com", "Widget", versions, readAt, epoch)
+  }
+
+  @Test
+  fun versionsReadBeforeTheShelfWasForgottenAreDropped() = runTest {
+    val disk = Disk()
+    val versions = listOf(SchemaVersion("v1", served = true, storage = true, deprecated = false, schema = schema))
+    // Read as one identity, then the cache was cleared (or Act as changed) before the tab showed.
+    val readAt = disk.epoch
+    disk.epoch++
+    disk.hold(versions, 5, readAt)
+    assertEquals(null, disk.shelf)
+    disk.hold(versions, 6, disk.epoch)
+    assertEquals(listOf("example.com" to "v1"), disk.shelf!!.versions("example.com", "Widget"))
+    // Shown again with nothing new: nothing is written.
+    disk.hold(versions, 7, disk.epoch)
+    assertEquals(2, disk.writes)
   }
 }

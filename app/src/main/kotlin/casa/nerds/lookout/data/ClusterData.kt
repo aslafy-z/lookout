@@ -1178,13 +1178,18 @@ class ClusterData(
   /** The OpenAPI documents [kindSchema] reads, shared by the kinds of a group and version for a few minutes. */
   private val openApi = OpenApiIndexes(scope)
 
+  /** Where the shelf of schemas kept on the device stands, taken before a definition is read and passed with it to [holdCrdSchemas]. */
+  fun schemaEpoch(): Int = heldLists?.schemas?.epoch(key) ?: 0
+
   /**
    * Keeps the schemas of the served [versions] of [kind] of [group], read from its
    * CustomResourceDefinition at [readAt] (its page's Schema tab), where [kindSchema] keeps its
-   * own: the page that explains the kind opens on them offline.
+   * own: the page that explains the kind opens on them offline. Nothing is kept when the shelf
+   * was forgotten after [epoch] ([schemaEpoch] before that read): a cleared cache or an Act as
+   * change since.
    */
-  suspend fun holdCrdSchemas(group: String, kind: String, versions: List<SchemaVersion>, readAt: Long) {
-    heldLists?.schemas?.holdVersions(key, group, kind, versions, readAt)
+  suspend fun holdCrdSchemas(group: String, kind: String, versions: List<SchemaVersion>, readAt: Long, epoch: Int) {
+    heldLists?.schemas?.holdVersions(key, group, kind, versions, readAt, epoch)
   }
 
   /** The group and version of each schema of [kind] kept on the device, of [group] when given, read last first: what the page that explains it offers offline. */
