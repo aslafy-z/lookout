@@ -153,7 +153,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
               Column(Modifier.weight(1f)) {
                 Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
               }
-              CopyButton(node) { node }
+              CopyButton(stringResource(R.string.copy_node_name)) { node }
             }
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
@@ -377,7 +377,7 @@ private fun DrainRequests(state: DrainState, withBare: Boolean) {
         Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
         if (first != null && plan.targets(withBare).size > 1) Text(stringResource(R.string.drain_requests_each, plan.targets(withBare).size - 1), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Box { CopyButton(stringResource(R.string.drain_requests)) { shown } }
+      Box { CopyButton(stringResource(R.string.copy_requests)) { shown } }
     }
   }
 }

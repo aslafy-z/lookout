@@ -189,7 +189,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
                 Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
                 Text(listOfNotNull(stringResource(R.string.talos_debug_target), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
-              CopyButton(machine) { machine }
+              CopyButton(stringResource(R.string.copy_machine_name)) { machine }
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
@@ -224,7 +224,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
                 Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
               }
-              CopyButton(stringResource(R.string.write_request)) { shown }
+              CopyButton(stringResource(R.string.copy_request)) { shown }
             }
           }
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

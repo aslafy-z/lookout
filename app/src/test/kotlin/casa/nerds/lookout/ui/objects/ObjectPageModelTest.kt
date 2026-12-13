@@ -48,7 +48,7 @@ class ObjectPageModelTest {
     val page = detail(key, """{"data":{"app.conf":"a=1\nb=2"}}""").model("kind-lookout")
     assertEquals("settings", page.title)
     assertEquals("ConfigMap · shop", page.subtitle)
-    assertEquals(listOf("Copy name", "Copy link"), page.copies.map { it.label.en() })
+    assertEquals(listOf("name", "link"), page.copies.map { it.what.en() })
     assertTrue(page.copies[1].text.startsWith("lookout://"))
     assertEquals(listOf("Keys", "Details", "Conditions", "Labels", "Annotations"), page.sections.map { it.title.en() })
     val keys = page.sections[0] as PageSection.Values

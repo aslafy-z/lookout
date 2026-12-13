@@ -1226,7 +1226,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   address of one is known, the repository on any other forge; a Helm chart
   and an OCI source have none.
   Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines. The app's page links its project by name, and
+  as tab-separated lines. An image copies from a menu: its name, with its
+  tag, with its digest, or the digest alone, as on a container's Image row
+  of a workload or a pod. The app's page links its project by name, and
   says in a sentence when the project's sync windows keep it from syncing
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:

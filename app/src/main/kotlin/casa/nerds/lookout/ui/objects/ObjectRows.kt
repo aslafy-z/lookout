@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.kube.ImageRef
+import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
@@ -120,6 +123,19 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
   }
 }
 
+/**
+ * The image a container runs, as its spec writes it, and the copy menu of an image next to it:
+ * its name, with its tag, with [digest] (the one its pod runs it at, when the spec pins none).
+ */
+@Composable
+private fun ImageFact(image: String, digest: String?) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(stringResource(R.string.label_image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+    Selectable(Modifier.weight(1f)) { Text(image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+    CopyMenu(stringResource(R.string.argo_image), Copies.image(ImageRef.parse(image).at(digest)), preview = true)
+  }
+}
+
 /** The end of the name line of a row that opens the object it names: a chevron pointing right. */
 @Composable
 private fun OpensChevron(modifier: Modifier = Modifier) {
@@ -167,6 +183,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
     }
     if (open) {
       Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        c.spec.image?.let { ImageFact(it, s?.imageID?.let(Argo::digest)) }
         c.spec.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
         if (onLogs != null || onShell != null || onDebug != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,13 +266,16 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
       if (folds) FoldChevron(open)
       if (target != null && e.url == null) OpensChevron()
       // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
-      if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
+      if (lines != null) CopyMenu(e.title, Copies.keyValue(e.title, lines))
     }
     // What the cluster said is in mono; a word of Lookout's alone (a Job's "succeeded") is not.
     e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = if (it is Txt.Res || it is Txt.Plural) null else Mono, style = MaterialTheme.typography.bodySmall, color = lineColor(health)) } }
     e.resources?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
-    if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) } }
+    if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        e.image?.let { ImageFact(it, null) }
+        e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
+      }
     lines?.let { text ->
       val each = text.lines()
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {

@@ -65,6 +65,9 @@ import casa.nerds.lookout.integrations.ArgoSyncResource
 import casa.nerds.lookout.navigation.ObjectKey
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.kube.ImageRef
+import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.objects.OpenInBrowser
 import casa.nerds.lookout.ui.components.Health
@@ -273,7 +276,7 @@ private fun SourceCard(line: ArgoSourceLine) {
         }
       }
       Argo.web(s, line.revision)?.let { url -> OpenInBrowser(url) { openBrowser(context, it) } }
-      CopyButton(stringResource(R.string.argo_revision)) { line.revision ?: s.targetRevision.orEmpty() }
+      CopyButton(stringResource(if (line.revision != null) R.string.argo_revision else R.string.argo_target_revision_copy)) { line.revision ?: s.targetRevision.orEmpty() }
     }
   }
 }
@@ -291,12 +294,12 @@ private fun OperationCard(op: ArgoOperation, now: Instant) {
         }
         op.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       }
-      Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_last_op)) { message } }
+      Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } }
     }
   }
 }
 
-/** One image the app runs, its digest under it cut short, and a button that copies it pinned to the digest whole. */
+/** One image the app runs, its digest under it cut short, and the copy menu of an image: its name, with its tag, with its digest, the digest. */
 @Composable
 private fun ImageRow(i: ArgoImage) {
   Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -306,7 +309,7 @@ private fun ImageRow(i: ArgoImage) {
         i.digest?.takeIf { '@' !in i.image }?.let { Text(Argo.short(it), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
-    CopyButton(stringResource(R.string.argo_image)) { i.reference }
+    CopyMenu(stringResource(R.string.argo_image), Copies.image(ImageRef.parse(i.image).at(i.digest)), preview = true)
   }
 }
 

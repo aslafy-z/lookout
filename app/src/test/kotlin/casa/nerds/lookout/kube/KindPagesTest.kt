@@ -29,8 +29,9 @@ class KindPagesTest {
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertEquals("nginx:1.27", page.entries.single().detail)
+    assertEquals("nginx:1.27", page.entries.single().image)
     assertEquals("CPU 100m–1 · memory 70Mi, no limit", page.entries.single().resources)
-    assertEquals(listOf("Image" to "nginx:1.27", "Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
+    assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
     assertEquals("CPU 100m–1 · memory 70Mi, no limit", page.rows.first { it.first == "Resources per pod" }.second)
     assertEquals("CPU 300m–3 · memory 210Mi, no limit", page.rows.first { it.first == "Resources for all 3 pods" }.second)
     assertTrue(page.rows.none { it.first == "Init containers" })
@@ -93,7 +94,7 @@ class KindPagesTest {
       ).en()
     assertEquals(listOf("migrate", "proxy", "backup"), page.entries.map { it.title })
     assertEquals(listOf("init · postgres:16", "sidecar · ghcr.io/acme/proxy:1.2", "alpine/k8s:1.33.4"), page.entries.map { it.detail })
-    assertEquals("Image" to "docker.io/alpine/k8s:1.33.4@$digest", page.entries.last().more.first())
+    assertEquals("docker.io/alpine/k8s:1.33.4@$digest", page.entries.last().image)
   }
 
   @Test

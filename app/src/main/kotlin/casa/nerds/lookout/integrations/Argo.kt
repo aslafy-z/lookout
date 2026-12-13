@@ -33,11 +33,7 @@ data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
 /** An image an app runs, as its manifest names it, with the [digest] a pod of the app runs it at when one is known. */
-data class ArgoImage(val image: String, val digest: String?) {
-  /** What a person pastes: the image pinned to its digest (`repo/name:tag@sha256:…`), or as written when no pod tells one or the manifest pins it already. */
-  val reference: String
-    get() = if (digest == null || '@' in image) image else "$image@$digest"
-}
+data class ArgoImage(val image: String, val digest: String?)
 
 /** The managed resources of one kind, the troubled first; [troubled] counts those. */
 data class ArgoResourceGroup(val group: String, val kind: String, val resources: List<ArgoResource>, val troubled: Int)

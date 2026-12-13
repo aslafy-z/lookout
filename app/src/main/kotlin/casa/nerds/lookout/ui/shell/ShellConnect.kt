@@ -101,7 +101,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
             Selectable { Text(target.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
             Text(stringResource(R.string.write_target, namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          CopyButton(target.metadata.name) { target.metadata.name }
+          CopyButton(stringResource(R.string.copy_pod_name)) { target.metadata.name }
         }
       }
       if (pods.size > 1) {

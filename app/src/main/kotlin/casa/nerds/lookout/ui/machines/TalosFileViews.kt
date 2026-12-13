@@ -166,7 +166,7 @@ fun TextFile(file: TalosPath.File, content: FileContent.Text, credentials: Boole
         color = if (content.truncated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
-      CopyButton(file.path, sensitive = credentials) { content.text }
+      CopyButton(stringResource(R.string.copy_file_content), sensitive = credentials) { content.text }
     }
     Selectable(Modifier.weight(1f)) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)) {

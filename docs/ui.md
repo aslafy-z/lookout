@@ -755,7 +755,9 @@ Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
 the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
 flat rows, the key over its value, both data and selected as one block,
-copy in a menu at the end of the row (value, key, `key=value`). A value of
+copy in a menu at the end of the row (value, key, `key=value`, and
+`key: value` as YAML reads it back: quoted where it must be, a block for
+several lines). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
 size and lines, how many fields it holds) until the row is tapped. A row
 lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
@@ -2044,10 +2046,27 @@ turns selection on; there is no app-wide selection.
 - **Copy buttons stay** next to what they copy: they take the whole value,
   the selection takes a part of it.
 - **A copy button is for what a person pastes elsewhere**: a name, a
-  revision, an address, an image pinned to the digest its pods run
-  (`repo/name:tag@sha256:…`), the text of an error. Status prose and
+  revision, an address, an image, the text of an error. Status prose and
   warnings ("successfully synced", a SharedResourceWarning) take none; a
   long press still selects them.
+- **A copy says what it copies.** One value per copy button, next to that
+  value. The button is named for it in a few words ("Copy pod name", never
+  "Copy web-0" nor a label that starts with "Copy"). From Android 13 the
+  system confirms a copy itself, so a plain copy says nothing more; a form
+  picked in a menu is confirmed by a toast in its words ("Copied image
+  name"), since Android's notice shows the text at most, never which form
+  it is. Before Android 13 every copy is confirmed by such a toast.
+  Several forms of one thing are one menu (`CopyMenu`,
+  `ui/components/Copy.kt`), an item per form ("Copy key: value"), its
+  confirmation in the item's words; the forms are worked out in
+  `page/Copies.kt`.
+- **An image copies in its forms** wherever it shows (the Images of an
+  Argo CD app, the Image of a container on a workload or a pod): a menu of
+  its name (`ghcr.io/org/app`, registry and port kept, Docker Hub's never
+  added), with its tag (`name:tag`), with its digest (`name@sha256:…`), and
+  the digest alone, each shown under its item on one line, as far as the
+  image has them. The digest is the one the reference pins, else the one
+  its pods run (`kube/ImageRef.kt`); a workload's spec tells no digest.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
 

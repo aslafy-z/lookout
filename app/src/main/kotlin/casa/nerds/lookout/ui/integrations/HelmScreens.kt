@@ -272,7 +272,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         if (payload.objects.isEmpty()) item(key = "objects-none") { EmptyNote(stringResource(R.string.helm_objects_none)) }
         rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
         payload.notes?.let { notes ->
-          item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
+          item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_notes_copy)) { notes } }) }
           item(key = "notes") {
             val clipped = remember(notes) { KeyValue.clippedLines(notes) }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -328,7 +328,7 @@ private fun Values(payload: HelmPayload) {
         if (values.isEmpty()) null
         else ({
           TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-          CopyButton(stringResource(R.string.helm_section_values), sensitive = true) { values }
+          CopyButton(stringResource(R.string.helm_values_copy), sensitive = true) { values }
         }),
     )
     when {
