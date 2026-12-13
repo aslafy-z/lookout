@@ -107,7 +107,10 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
 
     private val SHORT = Duration.ofMinutes(30)
 
-    /** The window from [start] to [end], at least [SHORTEST] long, never past [now]. */
+    /**
+     * The window from [start] to [end], at least [SHORTEST] long, never past [now]: one that
+     * would pass it moves back to end there. A zoom asks for it, inside what a chart drew.
+     */
     fun between(start: Instant, end: Instant, now: Instant = Instant.now()): MetricWindow {
       var from = minOf(start, end)
       var to = maxOf(start, end)
@@ -125,13 +128,21 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
 
     /**
      * The window picked as a [day] and two clock times in [zone]: a [to] at or before [from] ends
-     * on the next day, so a night can be picked; then as [between].
+     * on the next day, so a night can be picked, and a night that would start after [now] is the
+     * one before. A window that runs past now keeps its start and ends now (at least [SHORTEST]
+     * long); one that starts after now has nothing to show yet: null. Else as [between].
      */
-    fun picked(day: LocalDate, from: LocalTime, to: LocalTime, zone: ZoneId, now: Instant = Instant.now()): MetricWindow {
-      val start = day.atTime(from).atZone(zone).toInstant()
-      var end = day.atTime(to).atZone(zone).toInstant()
-      if (!end.isAfter(start)) end = day.plusDays(1).atTime(to).atZone(zone).toInstant()
-      return between(start, end, now)
+    fun picked(day: LocalDate, from: LocalTime, to: LocalTime, zone: ZoneId, now: Instant = Instant.now()): MetricWindow? {
+      val overnight = !to.isAfter(from)
+      val first = if (overnight && day.atTime(from).atZone(zone).toInstant().isAfter(now)) day.minusDays(1) else day
+      val start = first.atTime(from).atZone(zone).toInstant()
+      val end = (if (overnight) first.plusDays(1) else first).atTime(to).atZone(zone).toInstant()
+      return when {
+        start.isAfter(now) -> null
+        !end.isAfter(now) -> between(start, end, now)
+        Duration.between(start, now) < SHORTEST -> MetricWindow(SHORTEST, now)
+        else -> MetricWindow(Duration.between(start, now), now)
+      }
     }
 
     /** A length in the largest unit it fills: "5 min", "1 h", "7 d". */

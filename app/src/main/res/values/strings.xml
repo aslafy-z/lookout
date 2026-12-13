@@ -2258,6 +2258,7 @@
     <string name="range_to">To</string>
     <string name="range_show">Show</string>
     <string name="range_cancel">Cancel</string>
+    <string name="range_starts_later">This window starts after now: pick an earlier start.</string>
     <string name="metrics_described">%1$s over %2$s, from %3$s to %4$s, peak %5$s</string>
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>

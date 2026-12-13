@@ -160,7 +160,8 @@ fun RangeItems(window: MetricWindow?, offered: List<MetricWindow> = MetricWindow
 
 /**
  * A day and two clock times, from and to, in the zone of the phone ([MetricWindow.picked]: a
- * "to" at or before "from" ends on the next day). The window never ends past now.
+ * "to" at or before "from" ends on the next day). The window never ends past now, and one that
+ * starts later cannot be shown: Show waits, with why under the times.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,14 +174,16 @@ fun PickWindowDialog(window: MetricWindow, onDismiss: () -> Unit, onPick: (Metri
   var choosingDay by remember { mutableStateOf(false) }
   val from = rememberTimePickerState(start.hour, start.minute, is24Hour = true)
   val to = rememberTimePickerState(end.hour, end.minute, is24Hour = true)
+  val chosen = MetricWindow.picked(LocalDate.ofEpochDay(day), LocalTime.of(from.hour, from.minute), LocalTime.of(to.hour, to.minute), zone)
   PaneDialog(
     onDismissRequest = onDismiss,
     confirmButton = {
       TextButton(
+        enabled = chosen != null,
         onClick = {
           onDismiss()
-          onPick(MetricWindow.picked(LocalDate.ofEpochDay(day), LocalTime.of(from.hour, from.minute), LocalTime.of(to.hour, to.minute), zone))
-        }
+          chosen?.let(onPick)
+        },
       ) {
         Text(stringResource(R.string.range_show))
       }
@@ -196,6 +199,7 @@ fun PickWindowDialog(window: MetricWindow, onDismiss: () -> Unit, onPick: (Metri
         TimeInput(from)
         Text(stringResource(R.string.range_to), style = MaterialTheme.typography.labelLarge)
         TimeInput(to)
+        if (chosen == null) Text(stringResource(R.string.range_starts_later), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     },
   )
