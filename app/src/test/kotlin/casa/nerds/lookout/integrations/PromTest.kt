@@ -185,4 +185,20 @@ class PromTest {
     )
     assertEquals(Prom.volumeUsed("media", matcher).replace("used", "capacity"), Prom.volumeCapacity("media", matcher))
   }
+
+  @Test
+  fun aMachinesFilesystemsLeaveOutPodVolumesAndNetworkMounts() {
+    for (q in listOf(Prom.NodeExporter.filesystems("a"), Prom.NodeExporter.FULLEST_BY_NODE)) {
+      assertTrue(q, "mountpoint!~\"/var/lib/kubelet/.+|/run/.+\"" in q)
+      assertTrue(q, "nfs.*|cifs|smb.*|fuse.*|ceph" in q)
+    }
+  }
+
+  @Test
+  fun aMachinesPodsAreTheOnesThatHoldAPlace() {
+    val q = Prom.NodeExporter.pods("a")
+    assertTrue(q, "kube_pod_status_phase{phase=~\"Pending|Running\"} == 1" in q)
+    // Two kube-state-metrics replicas report each pod twice: each pod counts once.
+    assertTrue(q, q.startsWith("count(count by (namespace, pod) ("))
+  }
 }

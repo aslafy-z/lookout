@@ -248,9 +248,11 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val scale = chartScale(max, levels, ceiling)
     val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
     val reference = levels.firstOrNull { it.reference && (it.value ?: 0.0) > 0 }
+    // A share of the reference is the first line's (what is used, not a cache beside it); none when it has no points.
+    val used = drawn.first().second.maxOfOrNull { it.value }
     val peak =
       summary
-        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(max), percent(max * 100 / it), reference.label, window.label) }
+        ?: reference?.value?.takeIf { used != null }?.let { stringResource(R.string.metrics_peak_of, format(used!!), percent(used * 100 / it), reference.label, window.label) }
         ?: stringResource(R.string.metrics_max, format(max), window.label)
     val span = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
     val zoom = LocalChartZoom.current
@@ -304,7 +306,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     }
   }
   // Without a line drawn there is nothing for a legend to name.
-  val named = if (all.isEmpty() || to == null) emptyList() else drawn.filter { it.first.label != null }
+  // A line with nothing to draw (a series the store does not have) is not named either.
+  val named = if (all.isEmpty() || to == null) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, points) ->
@@ -453,6 +456,8 @@ fun coresFormat(): (Double) -> String {
 }
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
+
+fun celsius(v: Double): String = "${v.roundToInt()} °C"
 
 fun bytesPerSecond(v: Double): String =
   when {

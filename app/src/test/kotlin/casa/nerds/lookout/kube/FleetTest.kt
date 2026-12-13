@@ -123,6 +123,10 @@ class FleetTest {
     assertEquals(MachineRank.LOOK, up.copy(cordoned = true).rank)
     assertEquals(MachineRank.LOOK, up.copy(unhealthyServices = listOf("etcd")).rank)
     assertEquals(MachineRank.LOOK, up.copy(link = "down").rank)
+    // What the metrics store says the machine runs short of is a look; below its thresholds it is fine.
+    assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 12.0)).rank)
+    assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, fullest = 88.0)).rank)
+    assertEquals(MachineRank.FINE, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 3.0, fullest = 60.0)).rank)
   }
 
   @Test

@@ -65,9 +65,9 @@ data class FleetMachine(
   val memoryPercent: Int?
     get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
 
-  /** Something about the machine itself, not what runs on it. */
+  /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true
+    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -98,7 +98,7 @@ enum class MachineRank {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
      * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
-     * a KubeSpan link down, a stage or a clock that is off). A load however high, and pods
+     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short). A load however high, and pods
      * however many that fail or are degraded, are a look: the machine still answers.
      */
     fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel, failing: Int, degraded: Int, pending: Int): MachineRank =

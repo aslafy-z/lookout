@@ -20,14 +20,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Mimir
@@ -43,7 +46,11 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
+import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.integrations.Series
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import casa.nerds.lookout.text.txt
@@ -78,11 +85,181 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getQuantityString(R.plurals.metrics_cores_whole, v.toInt(), v.toInt()) else cores(v) }
   val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, whole(it)), it, dashed = false, reference = true)) }.orEmpty()
   val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
+  val pods = has("pods")?.toDoubleOrNull()?.let { listOf(ChartLevel(stringResource(R.string.metrics_max_pods, it.toLong()), it, dashed = false, reference = true)) }.orEmpty()
+  val count = has("cpu")?.let(NodeUsageParse::cores)
+  val loadLevels = count?.let { listOf(ChartLevel(pluralStringResource(R.plurals.metrics_load_cpus, it.toInt(), it.toInt()), it, dashed = true, reference = true)) }.orEmpty()
+  val ne = Prom.NodeExporter
+  val used = stringResource(R.string.metrics_used)
   MetricsPanel(navigate) { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, cores, ChartUnit.CORES, cpu)
-    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES, memory)
+    // CPU and memory always; the rest only where node-exporter (or kube-state-metrics) answers for the machine.
+    NodeLines("node-$node|cpu", stringResource(R.string.metrics_cpu), listOf(Prom.nodeCpu(node) to used, ne.iowait(node) to stringResource(R.string.metrics_iowait)), window, cores, ChartUnit.CORES, cpu, always = true)
+    NodeLines("node-$node|load", stringResource(R.string.metrics_load), listOf(ne.load(node) to null), window, { "%.2f".format(java.util.Locale.ROOT, it) }, ChartUnit.LOAD, loadLevels)
+    NodeLines("node-$node|memory", stringResource(R.string.metrics_memory), listOf(Prom.nodeMemory(node) to used, ne.cache(node) to stringResource(R.string.metrics_cache)), window, ::bytes, ChartUnit.BYTES, memory, always = true)
+    NodeLines("node-$node|pressure", stringResource(R.string.metrics_pressure), listOf(ne.memoryPressure(node) to stringResource(R.string.metrics_pressure_memory), ne.ioPressure(node) to stringResource(R.string.metrics_pressure_io)), window, ::percent, ChartUnit.PERCENT)
+    NodeLines("node-$node|disk", stringResource(R.string.metrics_disk_io), listOf(ne.diskRead(node) to stringResource(R.string.metrics_read), ne.diskWritten(node) to stringResource(R.string.metrics_written)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    FilesystemCharts(node, window)
+    NodeLines("node-$node|network", stringResource(R.string.metrics_network), listOf(ne.networkReceive(node) to stringResource(R.string.metrics_receive), ne.networkTransmit(node) to stringResource(R.string.metrics_transmit)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    NodeLines("node-$node|pods", stringResource(R.string.metrics_pods), listOf(ne.pods(node) to null), window, { "%.0f".format(java.util.Locale.ROOT, it) }, ChartUnit.COUNT, pods)
+    NodeLines("node-$node|temperature", stringResource(R.string.metrics_temperature), listOf(ne.temperature(node) to null), window, ::celsius, ChartUnit.CELSIUS)
   }
 }
+
+/**
+ * One or two lines of a machine over [window] in one chart, [lines] each a query and its name in
+ * the legend (the second in the softer gray). The card's value is the first line's. Unless it is
+ * [always] there (CPU and memory, which cAdvisor answers), the chart is one a store may not have
+ * the series of ([optionalCard]): a store without node-exporter shows only what it has.
+ */
+@Composable
+private fun NodeLines(key: String, title: String, lines: List<Pair<String, String?>>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), always: Boolean = false) {
+  val queries = lines.map { window.stretch(it.first) }
+  MetricRead(
+    "$key|${window.key}|${queries.first()}",
+    title,
+    fetch = { prom -> readLines(queries.map { q -> { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }) },
+    value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+    valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
+    optional = key.takeIf { !always },
+    empty = { all -> all.all { it.isEmpty() } },
+  ) { all ->
+    LineChart(title, all.mapIndexed { i, points -> ChartLine(points, if (i == 0) LookoutTheme.colors.usage else LookoutTheme.colors.usageSoft, lines[i].second.takeIf { lines.size > 1 }) }, window, format, unit, levels)
+  }
+}
+
+/**
+ * The lines of one chart, read at once. The first must answer, or the read fails; a later one
+ * (iowait beside CPU, the cache beside memory) that fails reads as no points, so a query the
+ * store refuses or a node-exporter that times out leaves the chart drawn with its first line.
+ */
+internal suspend fun readLines(reads: List<suspend () -> List<Point>>): List<List<Point>> =
+  coroutineScope {
+    reads
+      .mapIndexed { i, read ->
+        async {
+          if (i == 0) {
+            read()
+          } else {
+            try {
+              read()
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              emptyList()
+            }
+          }
+        }
+      }
+      .awaitAll()
+  }
+
+/**
+ * How full each filesystem of the machine that holds data is over [window], as a percent, a card
+ * per mount point, fullest first ([fullestMounts]), flagged from [USAGE_WARN]. A chart a store
+ * may not have the series of, as [NodeLines]; drawn, its cards follow the panel's rules as
+ * [MetricRead] does: they stay as last read while the panel tells a failure, and the first one
+ * says why a refresh failed.
+ */
+@Composable
+private fun FilesystemCharts(node: String, window: MetricWindow) {
+  val query = Prom.NodeExporter.filesystems(node)
+  val seen = rememberSeriesKey("fs|$node")
+  val known = seriesMemory.state(seen)
+  val key = "fs|$node|${window.key}"
+  val read = rememberMetric(key, seen) { prom -> fullestMounts(prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end)) }
+  val covered = toldByPanel(key, read.notice)
+  val mounts = read.answer
+  val none = mounts?.isEmpty()
+  LaunchedEffect(seen, none, read.readAt) { if (none != null) seriesMemory.saw(seen, present = !none, read.readAt) }
+  if (optionalCard(known, mounts != null, none == true, read.failed) == OptionalCard.HIDE) return
+  if (mounts == null) {
+    // Nothing drawn yet: why, unless the panel tells it.
+    if (!read.hidden && !covered) ChartCard(stringResource(R.string.metrics_filesystems)) { read.Status() }
+    return
+  }
+  val at = panelCursor()
+  mounts.forEachIndexed { i, (mount, points) ->
+    val title = stringResource(R.string.metrics_filesystem, mount)
+    val shown = if (at != null) points.nearest(at, window.reach())?.value?.let(::percent) ?: "–" else percent(points.last().value)
+    val full = points.last().value >= USAGE_WARN * 100
+    ChartCard(title, shown, warn = full) {
+      LineChart(title, listOf(ChartLine(points, if (full) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+      // One read for every mount: its notice is told once, under the first.
+      read.Status(covered || i > 0)
+    }
+  }
+}
+
+/** The [MAX_FILESYSTEMS] fullest of [series] by the latest fill each read, by mount point; a mount with no number read is left out. */
+internal fun fullestMounts(series: List<Series>): List<Pair<String, List<Point>>> =
+  series
+    .map { it.labels["mountpoint"].orEmpty() to it.points.filter { p -> !p.value.isNaN() } }
+    .filter { it.second.isNotEmpty() }
+    .sortedByDescending { it.second.last().value }
+    .take(MAX_FILESYSTEMS)
+
+/** The filesystems a machine's Metrics tab draws at most: the fullest ones. */
+private const val MAX_FILESYSTEMS = 4
+
+/**
+ * What the panels learnt this session of the series each store has, by chart (true when it has
+ * them): a chart of a machine whose series the store does not have is read every
+ * [ClusterData.SLOW_POLL] rather than with the charts ([seriesPoll]), and takes no room
+ * ([optionalCard]). A Retry asks again at once, and only an answer read after it counts.
+ */
+internal class SeriesMemory {
+  private val known = mutableStateMapOf<String, Boolean>()
+
+  /** When the absent ones were last forgotten: an answer read before says nothing new. */
+  @Volatile private var forgotAt = 0L
+
+  fun state(key: String): Boolean? = known[key]
+
+  /** What an answer read at [readAt] tells of the series under [key]. */
+  fun saw(key: String, present: Boolean, readAt: Long) {
+    if (readAt < forgotAt) return
+    if (known[key] != present) known[key] = present
+  }
+
+  fun forgetAbsent(now: Long = System.currentTimeMillis()) {
+    forgotAt = now
+    known.filterValues { !it }.keys.forEach { known.remove(it) }
+  }
+}
+
+/** How often a chart is read, as of what is [known] of its series: one the store does not have every [ClusterData.SLOW_POLL] at most. */
+internal fun seriesPoll(known: Boolean?, poll: Long): Long = if (known == false) maxOf(poll, ClusterData.SLOW_POLL) else poll
+
+private val seriesMemory = SeriesMemory()
+
+/** A chart of [store] under [key] on [cluster]: another cluster, store or tenant is another chart. */
+internal fun seriesKey(cluster: String?, store: Integration?, key: String) = "$cluster|${store?.id}|${store?.headers?.values?.joinToString()}|$key"
+
+/** [seriesKey] for the selected cluster and the metrics store in use. */
+@Composable
+private fun rememberSeriesKey(key: String): String {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  return seriesKey(cluster, rememberMetricsStore(), key)
+}
+
+/** Whether a chart a store may not have the series of takes room in its panel. */
+internal enum class OptionalCard {
+  SHOW,
+  HIDE,
+}
+
+/**
+ * Whether a chart whose series a store may not have shows, from what is [known] of them (null on
+ * the first read) and its read: [answered], [empty], [failed]. A chart not yet known takes no
+ * room until it has something to draw, so a store without node-exporter shows no card that comes
+ * and goes; one known to exist keeps its card while another window is read; a failure is told.
+ */
+internal fun optionalCard(known: Boolean?, answered: Boolean, empty: Boolean, failed: Boolean): OptionalCard =
+  when {
+    answered -> if (empty) OptionalCard.HIDE else OptionalCard.SHOW
+    known == true || failed -> OptionalCard.SHOW
+    else -> OptionalCard.HIDE
+  }
 
 /**
  * The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. CPU
@@ -214,6 +391,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     }
     val retry = {
       circuit.retry()
+      seriesMemory.forgetAbsent()
       panel.reads.forEach { it.refresh(Priority.USER) }
     }
     val name = source?.kind?.title ?: stringResource(R.string.metrics_source_generic)
@@ -415,7 +593,7 @@ internal fun chartNotice(line: MetricLine, error: ReadFailure?, readAt: Long, st
 private class MetricState<T : Any>(
   val answer: T?,
   private val error: ReadFailure?,
-  private val readAt: Long,
+  val readAt: Long,
   private val noCluster: Boolean,
   private val refreshing: Boolean,
   private val down: Boolean,
@@ -423,6 +601,10 @@ private class MetricState<T : Any>(
   private val store: Source?,
   private val retry: () -> Unit,
 ) {
+  /** Whether the last read failed. */
+  val failed: Boolean
+    get() = error != null
+
   /** A chart with nothing to draw while the panel already says why. */
   val hidden: Boolean
     get() = answer == null && down
@@ -457,14 +639,15 @@ private class MetricState<T : Any>(
  * others their wait.
  */
 @Composable
-private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
+private fun <T : Any> rememberMetric(key: String, seen: String? = null, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val store = rememberMetricsStore()
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
   val poll = LocalWindowPoll.current
   val read =
-    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key|$poll", poll) {
+    // A chart whose series the store was found not to have keeps its read, polled slowly ([seriesPoll]).
+    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key|$poll", { seriesPoll(seen?.let(seriesMemory::state), poll) }) {
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
@@ -493,9 +676,25 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
  * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
-private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, valueAt: ((T, Instant) -> String?)? = null, chart: @Composable ColumnScope.(T) -> Unit) {
-  val read = rememberMetric(key, fetch)
+private fun <T : Any> MetricRead(
+  key: String,
+  title: String,
+  fetch: suspend (Prom) -> T,
+  value: (T) -> String?,
+  valueAt: ((T, Instant) -> String?)? = null,
+  optional: String? = null,
+  empty: (T) -> Boolean = { false },
+  chart: @Composable ColumnScope.(T) -> Unit,
+) {
+  val seen = optional?.let { rememberSeriesKey(it) }
+  val known = seen?.let(seriesMemory::state)
+  val read = rememberMetric(key, seen, fetch)
   val covered = toldByPanel(key, read.notice)
+  if (seen != null) {
+    val none = read.answer?.let(empty)
+    LaunchedEffect(seen, none, read.readAt) { if (none != null) seriesMemory.saw(seen, present = !none, read.readAt) }
+    if (optionalCard(known, read.answer != null, none == true, read.failed) == OptionalCard.HIDE) return
+  }
   // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
   if (read.hidden || (covered && read.answer == null)) return
   // While a finger stands on a chart of the panel, the value is the one at that instant: "–" where the chart has no point near it.

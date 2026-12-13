@@ -26,6 +26,7 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
+import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
@@ -1051,7 +1052,18 @@ class ClusterData(
           coroutineScope {
             val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
             val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
-            StoredUsage(store.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await()))
+            // What the Machines row warns of; a store without node-exporter answers nothing, and that is no failure.
+            suspend fun optional(query: String): List<Series> =
+              try {
+                prom.range(query, window, points = 5)
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                emptyList()
+              }
+            val pressure = async { optional(Prom.NodeExporter.MEMORY_PRESSURE_BY_NODE) }
+            val fullest = async { optional(Prom.NodeExporter.FULLEST_BY_NODE) }
+            StoredUsage(store.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await(), pressure.await(), fullest.await()))
           }
         }
       },
@@ -1452,6 +1464,10 @@ class ClusterData(
    */
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
     reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
+
+  /** [read] with a poll taken as of each use: [poll] must give the same answer for the same key and state. */
+  fun <T> read(key: String, poll: () -> Long, fetch: suspend Clients.() -> T): Resource<T> =
+    reads.get(key) { Resource(scope, queue, pollOf = poll) { fetch(this) } }
 
   /** Whether the cluster holds kubeadm's ConfigMap, which names how its nodes were installed ([NodeOrigin]). */
   fun kubeadm(): Resource<Boolean?> = read("kubeadm-config", SLOW_POLL) { kube().kubeadmConfigured() }
