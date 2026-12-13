@@ -482,6 +482,7 @@
     <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
     <string name="access_refused_lists">These credentials cannot list %1$s across the cluster, so Lookout shows only what it may read of them.</string>
     <string name="access_refused_reads">These credentials may not read what Now asks of %1$s.</string>
+    <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
     <string name="access_namespace_remove">Remove</string>

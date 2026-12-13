@@ -403,13 +403,15 @@ object Admission {
  * The admission checks of a cluster as one read: every webhook and bound policy, how the Service
  * of each webhook answers ([backends], null when endpoint slices could not be read), the labels
  * of each namespace when a check picks namespaces by them ([namespaceLabels], null when they
- * could not be read), and the kinds of configuration the credentials may not list ([unread]).
+ * could not be read), the kinds of configuration the credentials may not list ([unread]), and
+ * whether they may list none of those the cluster serves ([refused]): no page can tell its checks.
  */
 data class AdmissionRead(
   val checks: List<AdmissionCheck> = emptyList(),
   val backends: Map<AdmissionService, AdmissionBackend>? = emptyMap(),
   val namespaceLabels: Map<String, Map<String, String>>? = emptyMap(),
   val unread: List<String> = emptyList(),
+  val refused: Boolean = false,
 )
 
 /** A check that applies to an object, and how it answers. */

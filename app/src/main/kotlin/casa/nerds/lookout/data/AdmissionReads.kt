@@ -43,6 +43,7 @@ object AdmissionReads {
     val lists = PLURALS.keys.associateWith { kind -> async { list(kube, versionOf, kind) } }.mapValues { it.value.await() }
     // A kind the credentials may not list is told as unread; one the cluster does not serve is none.
     val unread = lists.filterValues { it == null }.keys.toList()
+    val refused = unread.isNotEmpty() && PLURALS.keys.filter { versionOf(Admission.GROUP, it) != null }.all { it in unread }
     fun of(kind: String) = lists[kind].orEmpty()
     val checks =
       (of("MutatingWebhookConfiguration") + of("ValidatingWebhookConfiguration")).flatMap(Admission::webhooks) +
@@ -52,7 +53,7 @@ object AdmissionReads {
     val backends = async { backends(kube, services) }
     val needsNamespaces = checks.any { c -> c.scopes.any { s -> (s.namespaceSelector as? JsonObject)?.isNotEmpty() == true } }
     val namespaces = async { if (needsNamespaces) MonitoringReads.namespaceLabels(kube) else emptyMap() }
-    AdmissionRead(checks, backends.await(), namespaces.await(), unread)
+    AdmissionRead(checks, backends.await(), namespaces.await(), unread, refused)
   }
 
   /**

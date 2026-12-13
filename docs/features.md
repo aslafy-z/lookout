@@ -695,7 +695,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace and of the object, a policy's binding, and the exemption of the
   admission objects themselves. They show on an "Admission N" tab, the last
   of an object's page and of a machine's (its Node), after YAML, only when
-  at least one check applies; while webhooks that apply for certain have
+  at least one check applies (when the credentials may list no admission
+  webhook nor policy, the cluster's Access section says that pages show
+  no Admission tab); while webhooks that apply for certain have
   no ready endpoint the label adds "· N down", red when one of them fails
   closed and amber when they all fail open. Each check is a row: its kind,
   for a policy the binding it applies through (one row per binding), the

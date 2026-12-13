@@ -49,6 +49,7 @@ class AdmissionReadsTest {
     val read = AdmissionReads.read(kube(), versionOf)
     // A kind the credentials may not list is told; the read goes on.
     assertEquals(listOf("MutatingWebhookConfiguration"), read.unread)
+    assertEquals(false, read.refused)
     assertEquals(mapOf(AdmissionService("ok", "svc-a") to AdmissionBackend(1, 1)), read.backends)
     // The refused namespace and the one that did not answer: neither down nor answering.
     assertEquals(listOf(AdmissionState.ANSWERS, AdmissionState.UNKNOWN, AdmissionState.UNKNOWN), read.checks.map { Admission.state(it, read.backends) })
@@ -73,5 +74,14 @@ class AdmissionReadsTest {
     val read = AdmissionReads.read(kube(), versionOf)
     // An ExternalName has no slices and is not down; a Service that does not exist or has no endpoint is; one that could not be read is not known.
     assertEquals(listOf(AdmissionState.EXTERNAL, AdmissionState.BLOCKS, AdmissionState.BLOCKS, AdmissionState.UNKNOWN), read.checks.map { Admission.state(it, read.backends) })
+  }
+
+  @Test
+  fun everyKindTheClusterServesRefusedIsToldAsRefused() = runTest {
+    server.dispatcher = { r -> if (r.url.encodedPath.endsWith("webhookconfigurations")) forbidden else throw AssertionError("unexpected ${r.target}") }
+    val read = AdmissionReads.read(kube(), versionOf)
+    // The policies are not served here: refusing both webhook kinds is refusing all.
+    assertEquals(true, read.refused)
+    assertEquals(emptyList<Any>(), read.checks)
   }
 }
