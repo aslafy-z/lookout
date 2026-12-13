@@ -1635,11 +1635,41 @@ falls under its edge.
 A CustomResourceDefinition's page has one more tab after the Overview,
 "Instances N", which counts the objects of its kind and is disabled at 0
 like Events. Its list is read once the tab is first shown, not when the
-pager draws it beside the Overview.
+pager draws it beside the Overview. Then comes "Schema", the fields of the
+kind it defines (below, "A kind's schema").
 
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
 list of tabs changed meanwhile.
+
+### A kind's schema
+
+The fields of a kind are told as `kubectl explain` tells them, in one list
+(`SchemaFields`, `ui/objects/Explain.kt`) shown by two pages: the Schema tab
+of a CustomResourceDefinition, from the definition already read, and the
+page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any
+object's page, or a `lookout://explain/` link), from the cluster.
+
+- **One row per field**, flat, a hairline between two: its name in Mono,
+  its type as kubectl writes it (`string`, `[]Container`,
+  `map[string]string`, `int-or-string`) in the secondary color, "required"
+  in the accent when it is, and the first paragraph of its description on
+  two lines at most. A field under another is indented 12 dp per level, to
+  six levels; deeper ones stay at six.
+- **A tap unfolds a row in place**, with the chevron of what unfolds: the
+  whole description (selectable), then a label column with its path
+  (`spec.template.spec.containers[].image`, `[]` an item of a list, `*` a
+  value of a map) and Copy next to it, its default, values, pattern,
+  format, bounds and CEL rules, each value selectable, then what its
+  `x-kubernetes-*` extensions mean in words ("A list keyed by name: an
+  apply merges its items by key."). Its own fields follow under it. Every
+  row unfolds, a field without fields of its own too: its path is there.
+- **Versions are chips** over the list when there are several, the stored
+  one (a CRD) or the preferred one (the cluster's catalog) first selected;
+  on a definition's tab a version not served or deprecated says so on its
+  chip. What is unfolded is kept per version.
+- A schema read once is kept on the device, so the page opens on it
+  offline, under the strip that says how old it is.
 
 ### Where actions go
 

@@ -196,7 +196,7 @@ private fun limitLabel(kind: SchemaLimit.Kind): Int =
 @Composable
 private fun Labelled(label: String, value: String, under: String? = null, trailing: (@Composable () -> Unit)? = null) {
   Row(verticalAlignment = if (trailing != null) Alignment.CenterVertically else Alignment.Top) {
-    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL).padding(top = 1.dp))
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL).padding(top = 2.dp))
     Column(Modifier.weight(1f)) {
       Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       under?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
