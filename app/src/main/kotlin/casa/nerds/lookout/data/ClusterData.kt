@@ -78,10 +78,12 @@ import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.store.savedSchema
+import casa.nerds.lookout.store.holdVersions
 import casa.nerds.lookout.store.SchemaShelf
 import casa.nerds.lookout.kube.OpenApiIndex
 import casa.nerds.lookout.kube.KindSchemas
 import casa.nerds.lookout.kube.KindSchema
+import casa.nerds.lookout.kube.SchemaVersion
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
@@ -588,6 +590,7 @@ class ClusterData(
     helmHistory.clear()
     schemas.clear()
     skeletons.clear()
+    openApi.clear()
     forgetHeld()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
     _generation.update { it + 1 }
@@ -1148,7 +1151,8 @@ class ClusterData(
    * The schema of [kind] of [group] at [version], for the page that explains it: from its
    * CustomResourceDefinition (named by [plural]) for a custom kind, else, or when the definition
    * cannot be read, from the OpenAPI document of its group and version, of which only the
-   * schemas the kind reaches are parsed and kept ([OpenApiIndex]). Null when neither describes
+   * schemas the kind reaches are parsed and kept ([OpenApiIndex]), shared a few minutes with the
+   * other kinds of that group and version ([OpenApiIndexes]). Null when neither describes
    * it. Read when the page opens, again at most every [CATALOG_POLL] while it shows, and kept on
    * the device ([SchemaShelf]), so the page opens on it offline.
    */
@@ -1166,12 +1170,26 @@ class ClusterData(
             }
           }
         definition?.let { crd -> withContext(Dispatchers.Default) { KindSchemas.fromCrd(crd).firstOrNull { it.name == version }?.schema } }
-          ?: run {
-            val text = kube.text(SchemaFields.openApiPath(group, version))
-            withContext(Dispatchers.Default) { OpenApiIndex.of(text)?.let { KindSchemas.fromOpenApi(it, group, version, kind) } }
-          }
+          ?: openApi.of(SchemaFields.openApiPath(group, version)) { kube.text(it) }?.let { withContext(Dispatchers.Default) { KindSchemas.fromOpenApi(it, group, version, kind) } }
       }
     }
+  }
+
+  /** The OpenAPI documents [kindSchema] reads, shared by the kinds of a group and version for a few minutes. */
+  private val openApi = OpenApiIndexes(scope)
+
+  /** Where the shelf of schemas kept on the device stands, taken before a definition is read and passed with it to [holdCrdSchemas]. */
+  fun schemaEpoch(): Int = heldLists?.schemas?.epoch(key) ?: 0
+
+  /**
+   * Keeps the schemas of the served [versions] of [kind] of [group], read from its
+   * CustomResourceDefinition at [readAt] (its page's Schema tab), where [kindSchema] keeps its
+   * own: the page that explains the kind opens on them offline. Nothing is kept when the shelf
+   * was forgotten after [epoch] ([schemaEpoch] before that read): a cleared cache or an Act as
+   * change since.
+   */
+  suspend fun holdCrdSchemas(group: String, kind: String, versions: List<SchemaVersion>, readAt: Long, epoch: Int) {
+    heldLists?.schemas?.holdVersions(key, group, kind, versions, readAt, epoch)
   }
 
   /** The group and version of each schema of [kind] kept on the device, of [group] when given, read last first: what the page that explains it offers offline. */

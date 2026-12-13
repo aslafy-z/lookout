@@ -43,6 +43,7 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.kube.CustomKind
 import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.KindSchemas
 import casa.nerds.lookout.kube.ResourceTypes
@@ -70,10 +71,15 @@ import java.time.Instant
 
 /**
  * The Schema tab of a CustomResourceDefinition's page: the fields of one of its [versions], the
- * one stored first, the others a chip away.
+ * one stored first, the others a chip away. Shown, it keeps the versions of [defined], the kind
+ * the definition defines, on the device as read at [held] (none when null), so the page that
+ * explains the kind opens on them offline, unless the shelf was forgotten after [epoch], taken
+ * before the definition was read ([ClusterData.schemaEpoch]).
  */
 @Composable
-internal fun CrdSchema(versions: List<SchemaVersion>) {
+internal fun CrdSchema(versions: List<SchemaVersion>, defined: CustomKind? = null, held: Long? = null, epoch: Int = 0) {
+  val data = rememberClusterData()
+  LaunchedEffect(data, versions, defined, held != null, epoch) { if (data != null && defined != null && held != null) data.holdCrdSchemas(defined.group, defined.kind, versions, held, epoch) }
   var chosen by rememberSaveable { mutableStateOf(KindSchemas.shownFirst(versions)?.name) }
   val shown = versions.firstOrNull { it.name == chosen } ?: KindSchemas.shownFirst(versions)
   val schema = shown?.schema

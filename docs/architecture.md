@@ -457,8 +457,14 @@ package `casa.nerds.lookout`).
   document, when the page of a kind opens (`ExplainKey`,
   `ui/objects/Explain.kt`), and keeps it on the device
   (`store/HeldSchemas.kt`, the last `SchemaShelf.KEPT` per cluster), so the
-  page opens on it offline. A definition's Schema tab reads nothing: it
-  draws the definition its page read.
+  page opens on it offline. The kinds of one group and version share the
+  indexed document for a few minutes (`data/OpenApiIndexes.kt`, the last
+  three per cluster, dropped with the cluster's cache and on an Act as
+  change), so pages read in a row and their polls fetch it once. A
+  definition's Schema tab reads nothing: it draws the definition its page
+  read, and puts its served versions on the same shelf
+  (`ClusterData.holdCrdSchemas`), so the kind's page opens offline even
+  when it was never opened.
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `page/`: `PageModel`, what the page of one object shows, whatever it was

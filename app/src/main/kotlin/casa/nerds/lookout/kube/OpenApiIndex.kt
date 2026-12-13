@@ -18,9 +18,11 @@ class OpenApiIndex private constructor(private val text: String, private val spa
 
   private val parsed = HashMap<String, JsonObject?>()
 
-  /** The schema named [name], parsed on the first ask; null when the document has none by that name. */
+  /** The schema named [name], parsed on the first ask; null when the document has none by that name. Reads of several kinds may share one index. */
   fun schema(name: String): JsonObject? =
-    parsed.getOrPut(name) { spans[name]?.let { runCatching { KubeClient.json.parseToJsonElement(text.substring(it.first, it.last + 1)).jsonObject }.getOrNull() } }
+    synchronized(parsed) {
+      parsed.getOrPut(name) { spans[name]?.let { runCatching { KubeClient.json.parseToJsonElement(text.substring(it.first, it.last + 1)).jsonObject }.getOrNull() } }
+    }
 
   /** Whether the text of the schema [name] holds [needle], without parsing it. */
   fun mentions(name: String, needle: String): Boolean = spans[name]?.let { text.regionIndexOf(needle, it) } == true
