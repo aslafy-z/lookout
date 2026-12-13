@@ -1297,9 +1297,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
     stores it, and the page of each Secret or ConfigMap that stores a
-    revision links back to the release with a chip that names the revision
-    and, when it is not the deployed one, its status ("helm revision 2,
-    superseded"): a chip, not the owner banner, since Helm's record of a
+    revision links back to the release with a short chip, "helm" then the
+    release and the revision ("homepage v3"): a chip, not the owner banner,
+    since Helm's record of a
     release is not an object the release manages. The release's page tells
     the revisions; the chip opens it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is

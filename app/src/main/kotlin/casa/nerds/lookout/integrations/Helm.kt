@@ -472,9 +472,8 @@ object Helm {
     return HelmRevision(meta.text("namespace").orEmpty(), name, revision, labels.text("status").orEmpty(), null, storage)
   }
 
-  /** The words of the link from a stored revision to its release: its number, and its status unless it is the deployed revision. */
-  fun storedLabel(revision: HelmRevision): Txt =
-    if (revision.status.isEmpty() || revision.status == DEPLOYED) txt(R.string.link_helm_stored, revision.revision) else txt(R.string.link_helm_stored_status, revision.revision, revision.status)
+  /** The release a stored revision belongs to and its number, short, as its link names it: `homepage v3`. */
+  fun storedName(revision: HelmRevision): String = "${revision.name} v${revision.revision}"
 
   /** The namespace and name of the release that manages an object, from the annotations Helm puts on what it installs. */
   fun managing(annotations: Map<String, String>): Pair<String, String>? {

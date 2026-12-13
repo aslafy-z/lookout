@@ -442,12 +442,9 @@ class HelmTest {
   }
 
   @Test
-  fun `the link to the release says the revision, and its status unless it is the deployed one`() {
-    assertEquals("helm revision 3", Helm.storedLabel(Helm.storedRevision(secret, "Secret", "")!!).en())
-    assertEquals("helm revision 12, superseded", Helm.storedLabel(Helm.storedRevision(storage("ConfigMap", "sh.helm.release.v1.web.front.v12", helmLabels), "ConfigMap", "")!!).en())
-    val failed = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v2", mapOf("owner" to "helm", "name" to "web", "version" to "2", "status" to "failed"), type = Helm.SECRET_TYPE), "Secret", "")!!
-    assertEquals("helm revision 2, failed", Helm.storedLabel(failed).en())
-    val noStatus = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", mapOf("owner" to "helm", "name" to "web", "version" to "4"), type = Helm.SECRET_TYPE), "Secret", "")!!
-    assertEquals("helm revision 4", Helm.storedLabel(noStatus).en())
+  fun `the link to the release names it and the revision, short`() {
+    val r = Helm.storedRevision(secret, "Secret", "")!!
+    assertEquals("${r.name} v3", Helm.storedName(r))
+    assertEquals("web.front v12", Helm.storedName(Helm.storedRevision(storage("ConfigMap", "sh.helm.release.v1.web.front.v12", helmLabels), "ConfigMap", "")!!))
   }
 }

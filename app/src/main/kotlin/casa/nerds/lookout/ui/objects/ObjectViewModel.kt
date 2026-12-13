@@ -986,7 +986,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (app.integrations.active(IntegrationKind.HELM) != null) {
       Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
       // A Secret or ConfigMap Helm keeps a revision in links to its release, whose page tells the revisions.
-      Helm.storedRevision(raw, key.kind, type.group)?.let { r -> links += Link(Helm.storedLabel(r), r.name, HelmReleaseKey(r.namespace, r.name)) }
+      Helm.storedRevision(raw, key.kind, type.group)?.let { r -> links += Link(txt(R.string.link_helm), Helm.storedName(r), HelmReleaseKey(r.namespace, r.name)) }
     }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
