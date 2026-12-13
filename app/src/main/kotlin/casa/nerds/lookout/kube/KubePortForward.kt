@@ -5,7 +5,6 @@ import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,7 +71,7 @@ class PortTunnel internal constructor(private val socket: WebSocket) {
 class KubePortForward(private val server: String, http: OkHttpClient) {
 
   // A forwarded connection may stay silent for long; pings tell a dead link from a quiet one.
-  private val sockets: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(PING_SECONDS, TimeUnit.SECONDS).build()
+  private val sockets: OkHttpClient = KubeTls.sockets(http, PING_SECONDS)
 
   /**
    * Opens a connection to [port] of [pod]. What is sent before the upgrade is done waits for

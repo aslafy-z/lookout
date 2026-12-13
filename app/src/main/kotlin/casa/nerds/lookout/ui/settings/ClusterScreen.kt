@@ -172,6 +172,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }
           ClusterPart.SIGN_IN_ROW -> (cloudStatus as? OidcStatus.SignedIn)?.let { status -> cloud.let { item { CloudSignedInRows(it, status, onSignIn = { cloudSigningIn = true }, onSignOut = cloudSignOut) } } }
           ClusterPart.OIDC_FACTS -> if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
+          ClusterPart.ACT_AS -> item { ActAsSection(app, cluster) }
           ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
           ClusterPart.VERSIONS ->
             item {

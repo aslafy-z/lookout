@@ -71,7 +71,7 @@ data class RefreshJob(val intervalMs: Long, val unmeteredOnly: Boolean)
 
 /** Whether only the person can end a failure of this kind, in the app (a sign-in, credentials to import): it is tried at the longest wait. */
 val FailureKind.waitsOnPerson: Boolean
-  get() = this == FailureKind.SIGN_IN || this == FailureKind.CREDENTIALS || this == FailureKind.CERTIFICATE_ENDED || this == FailureKind.CLIENT_REFUSED || this == FailureKind.TALOS_CREDENTIALS
+  get() = this == FailureKind.SIGN_IN || this == FailureKind.CREDENTIALS || this == FailureKind.CERTIFICATE_ENDED || this == FailureKind.CLIENT_REFUSED || this == FailureKind.TALOS_CREDENTIALS || this == FailureKind.IMPERSONATION || this == FailureKind.ACT_AS_INVALID
 
 /** How the background reads of one cluster went: when it was last tried, and how many tries in a row failed and why. */
 data class ReadStatus(val triedAt: Long = 0, val failures: Int = 0, val trouble: FailureKind? = null)

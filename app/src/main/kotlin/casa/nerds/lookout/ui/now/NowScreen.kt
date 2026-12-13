@@ -51,6 +51,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.actAsLabel
+import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.ui.components.rememberNow
@@ -382,7 +384,7 @@ private fun NowContent(
       // A compact list names the cluster in one line, which switches it as the pill does.
       item {
         Box {
-          Text(clusterName(s.key, s.cluster), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp))
+          Text(listOfNotNull(clusterName(s.key, s.cluster), actAsLabel(rememberActAs(cluster))).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp))
           if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
         }
       }
@@ -390,7 +392,7 @@ private fun NowContent(
       item {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) {
-            ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch)
+            ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, actAs = actAsLabel(rememberActAs(cluster)), onClick = onSwitch)
             if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
           }
           SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
@@ -1171,7 +1173,7 @@ private val PILL_WIDTH = 264.dp
 private val PILL_HEIGHT = 56.dp
 
 @Composable
-private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: () -> Unit) {
+private fun ClusterPill(name: String, server: String?, demo: Boolean, actAs: String?, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.pill,
@@ -1194,7 +1196,8 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
           if (demo) DemoTag()
         }
         if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+        // Who it acts as comes first: the server is cut before it is.
+        else if (server != null || actAs != null) Text(listOfNotNull(actAs, server?.removePrefix("https://")).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
       }
     }
   }

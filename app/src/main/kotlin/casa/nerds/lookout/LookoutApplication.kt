@@ -50,6 +50,7 @@ import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
@@ -468,17 +469,30 @@ class LookoutApplication : Application() {
    */
   suspend fun clearCache(cluster: StoredCluster) {
     val one = listOf(cluster.key)
+    val data = data(cluster)
+    // The reads and the connection first: the generation they bump keeps a write on its way from landing after the forget below.
+    data.clearCache()
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
     integrations.forgetFound(cluster.key)
-    val data = data(cluster)
-    data.clearCache()
     // After the reads forgot their values: a list written by a read on its way is forgotten too.
     heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
       val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
     }
+  }
+
+  /**
+   * Sets who [cluster] acts as (null: the kubeconfig's `as` fields). Its shells and port-forwards,
+   * which hold the identity before, close without asking: the sheet says so. What was read as
+   * that identity is forgotten, as by a cleared cache, and screens read anew as the new one.
+   */
+  suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
+    clusters.setActAs(cluster.key, impersonation)
+    clearCache(cluster)
+    forwards.stopClusters(listOf(cluster.key))
+    if (shell.open.value?.cluster == cluster.key) shell.close()
   }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
@@ -544,7 +558,7 @@ class LookoutApplication : Application() {
 
   private suspend fun kubeClient(cluster: StoredCluster, reach: Interceptor): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo }.newBuilder().addInterceptor(reach).build())
-    val context = clusters.resolve(cluster)
+    val context = clusters.resolve(cluster).copy(impersonation = clusters.actAsOf(cluster))
     val auth = context.auth
     val bearer =
       when (auth) {

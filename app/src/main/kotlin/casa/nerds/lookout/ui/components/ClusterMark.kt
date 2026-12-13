@@ -94,7 +94,7 @@ fun rememberSheetCluster(cluster: StoredCluster?): StoredCluster? {
 
 /**
  * Under the title of a sheet that changes [cluster]: where the change goes, "On ● homelab", its
- * color first.
+ * color first, and who it is made as when the cluster acts as another user ("as alice").
  */
 @Composable
 fun OnCluster(cluster: StoredCluster?, modifier: Modifier = Modifier) {
@@ -103,6 +103,8 @@ fun OnCluster(cluster: StoredCluster?, modifier: Modifier = Modifier) {
     Text(stringResource(R.string.write_on), style = MaterialTheme.typography.titleMedium)
     mark.color?.let { ColorDot(it) }
     Selectable(Modifier.weight(1f, fill = false)) { Text(mark.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+    // Who the change is made as, when not the credentials themselves.
+    actAsLabel(rememberActAs(cluster))?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
   }
 }
 

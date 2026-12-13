@@ -69,6 +69,12 @@ object KubeTls {
       .sslSocketFactory(sockets, trustManager)
       .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {
+        // Who the calls act as goes on every call to the API server, the access reviews included, and nowhere else.
+        Impersonation.refusal(context.impersonation)?.let(::addInterceptor)
+        Impersonation.interceptor(context.server, context.impersonation)?.let(::addInterceptor)
+        Impersonation.stripElsewhere(context.server, context.impersonation)?.let(::addNetworkInterceptor)
+      }
+      .apply {
         // The proxy of the kubeconfig stands in for the one of the system, as with kubectl and its environment.
         context.proxy?.let {
           proxy(Proxy.NO_PROXY)
@@ -117,6 +123,13 @@ object KubeTls {
       .readTimeout(60, TimeUnit.SECONDS)
       .build()
   }
+
+  /**
+   * The client of a connection's WebSockets (exec, port-forward): no read timeout, a ping every
+   * [pingSeconds], and no redirect followed. WebSockets skip network interceptors, so a redirect
+   * to another host would keep the `Impersonate-*` headers.
+   */
+  fun sockets(http: OkHttpClient, pingSeconds: Long): OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(pingSeconds, TimeUnit.SECONDS).followRedirects(false).build()
 
   /**
    * Checks the API server's certificate against `tls-server-name` when the context has one, and

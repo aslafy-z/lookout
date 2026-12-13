@@ -5,7 +5,6 @@ import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.TxtIOException
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
@@ -46,7 +45,7 @@ data class ExecAccess(val allowed: Boolean, val reason: String?)
 class KubeExec(private val server: String, private val http: OkHttpClient) {
 
   // A command may stay silent for as long as it runs; pings tell a dead link from a quiet one.
-  private val sockets: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(PING_SECONDS, TimeUnit.SECONDS).build()
+  private val sockets: OkHttpClient = KubeTls.sockets(http, PING_SECONDS)
 
   /**
    * Runs [argv] in [container] without a terminal or stdin. The flow ends after [ExecEvent.Exit];

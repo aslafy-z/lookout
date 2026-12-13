@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import casa.nerds.lookout.kube.ResolvedContext
 import java.io.File
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /** A kubeconfig context the user imported, addressed by the file it came from. */
 data class StoredCluster(
@@ -46,6 +48,8 @@ data class StoredCluster(
   val proxy: String? = null,
   /** When the client certificate of the kubeconfig ends, for a context that signs in with one. */
   val certificate: CertificateEnd? = null,
+  /** Who the kubeconfig's user acts as (`as`, `as-groups`, `as-uid`, `as-user-extra`): the Act as setting until the person changes it. */
+  val kubeconfigActAs: Impersonation = Impersonation.NONE,
 ) {
   /** True when [problem] is an exec plugin Lookout does not know. */
   val execPlugin: Boolean
@@ -78,8 +82,8 @@ data class UnreadableFile(
 
 /**
  * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
- * [dir], sealed by [box]; the selection, the read-only set, the added namespaces, the names and
- * the colors given in [prefs].
+ * [dir], sealed by [box]; the selection, the read-only set, the added namespaces, the names, the
+ * colors and who each cluster acts as in [prefs].
  */
 class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
@@ -150,6 +154,30 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     _colors.value = if (color == null) _colors.value - clusterKey else _colors.value + (clusterKey to color)
   }
 
+  private val _actAs =
+    MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_ACT_AS) && v is String) runCatching { Json.decodeFromString(Impersonation.serializer(), v) }.getOrNull()?.let { k.removePrefix(KEY_ACT_AS) to it } else null }.toMap())
+
+  /**
+   * Who the person set each cluster to act as, by key, in place of the kubeconfig's `as`
+   * fields; an empty one acts as the credentials themselves. Kept here only: the kubeconfig is
+   * never changed.
+   */
+  val actAs: StateFlow<Map<String, Impersonation>> = _actAs.asStateFlow()
+
+  /** Who [cluster]'s calls act as: the person's setting, else the kubeconfig's. */
+  fun actAsOf(cluster: StoredCluster): Impersonation = _actAs.value[cluster.key] ?: cluster.kubeconfigActAs
+
+  /**
+   * Sets who the cluster [clusterKey] acts as. Null, or what its kubeconfig says already, goes
+   * back to the kubeconfig's `as` fields.
+   */
+  fun setActAs(clusterKey: String, impersonation: Impersonation?) {
+    val kubeconfig = _clusters.value.firstOrNull { it.key == clusterKey }?.kubeconfigActAs ?: Impersonation.NONE
+    val kept = impersonation?.cleaned()?.takeIf { it != kubeconfig }
+    prefs.edit().apply { if (kept == null) remove(KEY_ACT_AS + clusterKey) else putString(KEY_ACT_AS + clusterKey, Json.encodeToString(Impersonation.serializer(), kept)) }.apply()
+    _actAs.value = if (kept == null) _actAs.value - clusterKey else _actAs.value + (clusterKey to kept)
+  }
+
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
@@ -213,7 +241,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
@@ -223,6 +251,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
         setNamespaces(it, emptyList())
         setName(it, null)
         setColor(it, null)
+        setActAs(it, null)
       }
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
@@ -262,6 +291,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
             proxy = resolved.getOrNull()?.proxy?.shown,
             certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
+            kubeconfigActAs = resolved.getOrNull()?.impersonation ?: Impersonation.NONE,
           )
         }
       } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })
@@ -288,5 +318,8 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** The color of a cluster, by key after the bar: its [ClusterColor.id]. */
     private const val KEY_COLOR = "color|"
+
+    /** Followed by a cluster's key: who it acts as, an [Impersonation] as JSON. */
+    private const val KEY_ACT_AS = "act_as|"
   }
 }

@@ -582,7 +582,16 @@ class ClusterData(
     skeletons.clear()
     forgetHeld()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
+    _generation.update { it + 1 }
   }
+
+  private val _generation = MutableStateFlow(0)
+
+  /**
+   * Counts [clearCache]s: what a screen holds of its own (Now's state, an object's page, a live
+   * log) was read before the last one, maybe as another identity (Act as), and is read anew.
+   */
+  val generation: StateFlow<Int> = _generation
 
   override suspend fun talos(): TalosClient {
     val context = talosContext() ?: refuse(txt(R.string.error_no_talosconfig))

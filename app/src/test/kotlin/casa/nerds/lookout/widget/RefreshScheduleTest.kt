@@ -72,7 +72,7 @@ class RefreshScheduleTest {
 
   @Test
   fun onlyWhatAPersonMendsInTheAppWaitsTheLongest() {
-    val person = setOf(FailureKind.SIGN_IN, FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.TALOS_CREDENTIALS)
+    val person = setOf(FailureKind.SIGN_IN, FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.TALOS_CREDENTIALS, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
     for (kind in FailureKind.entries) assertEquals(kind.name, kind in person, kind.waitsOnPerson)
   }
 

@@ -71,6 +71,7 @@ data class Kubeconfig(
       namespace = context.namespace,
       auth = auth,
       rancher = rancherRoute(context, cluster.server, auth),
+      impersonation = user.impersonation,
     )
   }
 
@@ -170,7 +171,16 @@ data class User(
   val password: String? = null,
   val exec: Exec? = null,
   @SerialName("auth-provider") val authProvider: AuthProvider? = null,
+  /** `kubectl --as`: the user every call acts as. */
+  @SerialName("as") val actAs: String? = null,
+  @SerialName("as-uid") val actAsUid: String? = null,
+  @SerialName("as-groups") val actAsGroups: List<String>? = null,
+  @SerialName("as-user-extra") val actAsExtra: Map<String, List<String>>? = null,
 ) {
+  /** Who the user acts as, from `as`, `as-groups`, `as-uid` and `as-user-extra`. */
+  val impersonation: Impersonation
+    get() = Impersonation(actAs, actAsGroups.orEmpty(), actAsUid, actAsExtra.orEmpty()).cleaned()
+
   override fun toString() = "User(<redacted>)"
 }
 
@@ -199,6 +209,8 @@ data class ResolvedContext(
   val proxy: ProxyConfig? = null,
   /** How the context reaches a cluster of Rancher, when it does. */
   val rancher: RancherRoute? = null,
+  /** Who every call of the Kubernetes API acts as: the user's `as` fields, or the Act as setting of the cluster in their place. */
+  val impersonation: Impersonation = Impersonation.NONE,
 )
 
 sealed interface Auth {

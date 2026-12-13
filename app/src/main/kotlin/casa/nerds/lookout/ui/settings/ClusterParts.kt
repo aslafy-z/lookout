@@ -49,6 +49,9 @@ enum class ClusterPart {
   SIGN_IN_ROW,
   OIDC_FACTS,
 
+  /** Who every call acts as (`kubectl --as`): a setting of any cluster but the demo, signed in or not. */
+  ACT_AS,
+
   /** Whether a talosconfig is paired: right after how the cluster is reached, since it is the other way in. */
   TALOS,
   ACCESS,
@@ -79,6 +82,7 @@ object ClusterParts {
     return buildList {
       if (cloud != null && signIn != null) add(if (out) ClusterPart.SIGN_IN_CARD else ClusterPart.SIGN_IN_ROW)
       if (oidc && signIn != null) add(ClusterPart.OIDC_FACTS)
+      if (!demo) add(ClusterPart.ACT_AS)
       if (inUse && !out) {
         add(ClusterPart.ACCESS)
         add(ClusterPart.VERSIONS)

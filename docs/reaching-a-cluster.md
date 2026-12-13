@@ -31,7 +31,7 @@ and how to move the config onto it.
 | `username` and `password` | Refused: Kubernetes no longer takes them |
 | `DATA+OMITTED`, `REDACTED` | Refused: `kubectl config view` without `--flatten` or `--raw` left the data out |
 | `*-data` that is not base64 of PEM | Refused, the context says which: not base64, PEM text not encoded, or base64 of something else (often encoded twice) |
-| `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
+| `as`, `as-groups`, `as-uid`, `as-user-extra` (impersonation) | Used: every call to the API server acts as them, as `kubectl --as` does. They are the cluster's Act as setting until it is changed on the cluster's page, see [Acting as another user](#acting-as-another-user) |
 
 Lookout checks the API server's certificate against the host in `server:`,
 so the certificate must name the address the device uses (a SAN). When it
@@ -42,8 +42,55 @@ it. An IP address there is checked and not sent. With
 `insecure-skip-tls-verify` the name is still sent and nothing is checked.
 The cluster's page shows the name under Connection.
 
-A kubeconfig that relies on impersonation imports without a word and
-connects as the user itself, with other rights than intended.
+### Acting as another user
+
+A cluster can act as another user, with its groups, as `kubectl --as` and
+`--as-group` do: the credentials of the kubeconfig authenticate, and the API
+server authorizes every call as the user acted as. It comes from the `as`
+fields of the kubeconfig user, or from **Act as** on the cluster's page
+(user and groups; UID and extra fields under Details), which the device
+keeps without changing the kubeconfig. Every call to the API server carries
+the `Impersonate-User`, `Impersonate-Group` (one per group), `Impersonate-Uid`
+and `Impersonate-Extra-<key>` headers: reads, writes and their dry runs,
+logs, shells, port-forwards and the access reviews that tell what may be
+read, so the cluster's Access section is the user's. Nothing else gets them:
+not the Talos API, not a cloud, not a host a redirect leads to. The
+credentials need the `impersonate` verb on that user and those groups:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lookout-act-as-alice
+rules:
+- apiGroups: [""]
+  resources: ["users"]
+  verbs: ["impersonate"]
+  resourceNames: ["alice"]
+- apiGroups: [""]
+  resources: ["groups"]
+  verbs: ["impersonate"]
+  resourceNames: ["developers"]
+```
+
+Without it the API server refuses every call, and the cluster says it once,
+as it says refused credentials: "Act as refused", with what to allow ("bob
+may not act as alice on this cluster: its role needs the verb impersonate on
+users "alice"."). Groups, a UID or extra fields without a user cannot be
+saved: the API server refuses them. Neither can a value with a character a
+request header cannot carry (anything but printable ASCII); one that comes
+from the kubeconfig fails every call of the cluster with that sentence, under
+"Act as cannot be used" and a button to the cluster's page, until Act as is
+changed: nothing is sent. Extra keys are kept in lowercase, as the API server reads
+them.
+
+Changing Act as asks for no unlock: the cluster's RBAC decides what the
+user may do, and every write still passes the read-only switch, its dry run
+and the device unlock. The change closes the cluster's open shells and
+port-forwards, which were opened as the identity before, forgets what was
+read as it (as Clear cache does), and every screen reads anew. Exec and
+port-forward WebSockets follow no redirect, so the headers never reach
+another host that way either.
 
 What is refused is said where the context shows, in the import sheet, the
 context switcher and the cluster's page: the field, its line in the file,

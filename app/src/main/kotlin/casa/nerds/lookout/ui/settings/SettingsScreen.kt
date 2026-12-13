@@ -72,6 +72,8 @@ import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.components.actAsLabel
+import casa.nerds.lookout.ui.components.rememberActAs
 import java.time.Instant
 import kotlinx.coroutines.launch
 
@@ -259,7 +261,7 @@ private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
   when (status) {
     ContextStatus.Ready ->
       if (cluster.demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.bodySmall, color = secondary)
-      else Text(cluster.server.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      else Text(listOfNotNull(actAsLabel(rememberActAs(cluster)), cluster.server).joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     is ContextStatus.CloudSignIn -> Text(stringResource(R.string.context_cloud_sign_in, status.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
     ContextStatus.OidcSignIn -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
     is ContextStatus.UnknownPlugin -> Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

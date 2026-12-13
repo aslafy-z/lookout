@@ -282,7 +282,7 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
       }
 
     /** The kinds of a read whose credentials the cluster refused or never got, a client certificate refused at the handshake too. */
-    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED)
+    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
   }
 }
 
@@ -469,6 +469,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     viewModelScope.launch {
       val reach = app.currentData()?.reach ?: return@launch
       reach.state.drop(1).filter { it is ReachState.Reachable }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() }
+    }
+    // The cluster's cache was cleared (another identity, say): what the page holds goes, and it reads anew.
+    viewModelScope.launch {
+      val generation = app.currentData()?.generation ?: return@launch
+      generation.drop(1).collect {
+        _state.value = ObjectUiState.Loading
+        refresh()
+      }
     }
   }
 

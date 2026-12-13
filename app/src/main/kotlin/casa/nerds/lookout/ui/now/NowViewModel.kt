@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -248,6 +249,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** What the screen last showed, for the moment it is shown again. */
   private var last: NowUiState.Ready? = null
 
+  /** The [ClusterData.generation] [last] was read in: after a cleared cache (another identity, say) it is not shown again. */
+  private var lastGeneration = 0
+
   fun refresh() {
     refreshRequests.trySend(Unit)
   }
@@ -255,12 +259,13 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** The selected cluster's state as its calls answer, before its items are arranged into cards. */
   private val gathered: Flow<NowUiState> =
     app.clusters.selected
-      .flatMapLatest { cluster ->
+      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).generation.map { cluster to it } }
+      .flatMapLatest { (cluster, generation) ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
         else
           channelFlow {
             // The last state of this cluster shows at once while the shared lists fill it again.
-            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server }
+            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server && lastGeneration == generation }
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
@@ -273,6 +278,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
               current = change(current)
               last = current
+              lastGeneration = generation
               trySend(current)
               // Saved a moment after the last change, as soon as there is something worth opening on, with
               // the time the nodes and pods were read: a change after a failed read is not newer data.
@@ -281,6 +287,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               saving =
                 launch {
                   delay(SAVE_DELAY)
+                  // Read before a cleared cache (another Act as identity): not saved after the forget.
+                  if (app.data(cluster).generation.value != generation) return@launch
                   app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
