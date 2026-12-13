@@ -1263,7 +1263,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   gets its own row. Rows come worst first (failing, out of sync, under way,
   the rest), each with its kind, and chips filter them, each with its count
   and shown only when it keeps a row: All, Need a look, Out of sync, Failed
-  last sync, and a Kind chip for one kind. Every row opens its object. The history
+  last sync, Orphaned, and a Kind chip for one kind. Every row opens its
+  object. Where Argo CD warns of orphans (the project's
+  `orphanedResources.warn`), Lookout lists them from its own reads: the
+  objects of the app's destination namespace that no app manages and
+  nothing owns, less the project's ignore list and what the API server or a
+  controller makes (pods, events, endpoints, leases, ReplicaSets, Jobs, the
+  root CA ConfigMap, the default ServiceAccount). They stay out of All, the
+  warning opens them ("Open 8 orphans"), and the tab says when Argo CD
+  counts another number. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back. A
   Git source has a button that opens it in the browser, on the app's page

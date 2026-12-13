@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,7 @@ private fun ManagedFilter.label(count: Int): String =
     ManagedFilter.LOOK -> stringResource(R.string.managed_filter_look, count)
     ManagedFilter.OUT_OF_SYNC -> stringResource(R.string.managed_filter_out_of_sync, count)
     ManagedFilter.SYNC_FAILED -> stringResource(R.string.managed_filter_sync_failed, count)
+    ManagedFilter.ORPHANED -> stringResource(R.string.managed_filter_orphaned, count)
   }
 
 private fun RowHealth.glyph(): Health =
@@ -104,6 +106,14 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
     item(key = "summary") {
       SectionTitle(stringResource(R.string.managed_summary, shown.size, managed.source.text())) {
         if (shown.isNotEmpty()) CopyButton(stringResource(R.string.managed_copy)) { Managed.text(shown) { it.resolve(resources) } }
+      }
+    }
+    // Orphans are Lookout's own finding: say so, and when Argo CD counts otherwise.
+    if (filter == ManagedFilter.ORPHANED) {
+      item(key = "orphans") {
+        val note = stringResource(R.string.managed_orphans_note)
+        val differ = managed.reportedOrphans?.takeIf { !managed.orphansAgree }?.let { pluralStringResource(R.plurals.managed_orphans_differ, it, it) }
+        Text(listOfNotNull(note, differ).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
       }
     }
     if (shown.isEmpty()) {
@@ -197,16 +207,16 @@ fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit
   val look = managed.look
   Column {
     SectionTitle(stringResource(R.string.managed_title))
-    if (managed.rows.isEmpty()) {
+    if (managed.owned.isEmpty()) {
       EmptyNote(none)
       return@Column
     }
     ListRow(
       onClick = { onOpen(if (look > 0) ManagedFilter.LOOK else ManagedFilter.ALL) },
-      leading = { HealthGlyph(managed.rows.firstOrNull()?.health?.glyph() ?: Health.OK) },
+      leading = { HealthGlyph(managed.owned.firstOrNull()?.health?.glyph() ?: Health.OK) },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
     ) {
-      Text(stringResource(R.string.managed_count, managed.rows.size), style = MaterialTheme.typography.bodyMedium)
+      Text(stringResource(R.string.managed_count, managed.owned.size), style = MaterialTheme.typography.bodyMedium)
       // A list that is as expected says nothing more than its count.
       if (look > 0) Text(stringResource(R.string.managed_look, look), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -217,5 +227,6 @@ fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit
 @Composable
 fun resourcesTab(managed: Managed?, filter: ResourcesFilter, owner: String?, navigate: (NavKey) -> Unit): ObjectsTab? {
   val m = managed ?: return null
-  return ObjectsTab(stringResource(R.string.managed_tab, m.rows.size), PageTab.enabled(m.rows.size), refresh = {}) { ResourcesPane(m, filter, owner, navigate) }
+  // Counted by what the owner manages; open while it has orphans alone too.
+  return ObjectsTab(stringResource(R.string.managed_tab, m.owned.size), PageTab.enabled(m.rows.size), refresh = {}) { ResourcesPane(m, filter, owner, navigate) }
 }

@@ -1231,6 +1231,17 @@
     <string name="managed_filter_look">Need a look %1$d</string>
     <string name="managed_filter_out_of_sync">Out of sync %1$d</string>
     <string name="managed_filter_sync_failed">Failed last sync %1$d</string>
+    <string name="managed_filter_orphaned">Orphaned %1$d</string>
+    <string name="managed_orphaned">Orphaned</string>
+    <string name="managed_orphans_note">Objects of the app\'s namespace that no Argo CD app manages, found in Lookout\'s reads.</string>
+    <plurals name="managed_orphans_differ">
+        <item quantity="one">Argo CD counts %1$d: it reads other kinds than Lookout.</item>
+        <item quantity="other">Argo CD counts %1$d: it reads other kinds than Lookout.</item>
+    </plurals>
+    <plurals name="managed_orphans_open">
+        <item quantity="one">%1$d orphan</item>
+        <item quantity="other">%1$d orphans</item>
+    </plurals>
     <string name="managed_filter_kind">Kind</string>
     <string name="managed_kind_every">Every kind</string>
     <string name="managed_kind_count">%1$s · %2$d</string>

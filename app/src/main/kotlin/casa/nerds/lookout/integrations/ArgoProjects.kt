@@ -30,6 +30,16 @@ data class ArgoProjectView(val roles: List<Entry>, val scope: ArgoProjectScope?)
 data class ArgoAppProject(val name: String, val namespace: String, val block: SyncBlock?)
 
 /**
+ * One entry of a project's `spec.orphanedResources.ignore`: objects Argo CD does not count as
+ * orphans. As Argo CD matches it: [kind] empty or a glob, [group] a glob (empty is the core
+ * group), [name] empty or a glob.
+ */
+data class OrphanIgnore(val group: String, val kind: String, val name: String) {
+  fun matches(group: String, kind: String, name: String): Boolean =
+    (this.kind.isEmpty() || globMatches(this.kind, kind)) && globMatches(this.group, group) && (this.name.isEmpty() || globMatches(this.name, name))
+}
+
+/**
  * The page of an Argo CD AppProject, at a version [KnownVersions] lists for it. Every field is
  * read where it is and left out when it is not, so a field Argo CD adds changes nothing; an
  * AppProject of another version gets no designed page.
@@ -60,6 +70,12 @@ object ArgoProjects {
     val namespace = known?.at("metadata", "namespace")?.text() ?: app.metadata.namespace
     return ArgoAppProject(name, namespace, known?.let { SyncWindows.block(SyncWindow.of(it), app, now) })
   }
+
+  /** What [project] tells Argo CD not to count as an orphan; none when it was not read. */
+  fun orphanIgnores(project: JsonObject?): List<OrphanIgnore> =
+    (project?.takeIf { knows(it) }?.at("spec", "orphanedResources", "ignore") as? JsonArray).orEmpty().mapNotNull { e ->
+      (e as? JsonObject)?.let { OrphanIgnore(it.at("group")?.text().orEmpty(), it.at("kind")?.text().orEmpty(), it.at("name")?.text().orEmpty()) }
+    }
 
   /** The apps of [all] that are in the project of [scope], the ones that need a look first. */
   fun apps(all: List<ArgoApp>, scope: ArgoProjectScope): List<ArgoApp> =
