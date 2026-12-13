@@ -248,11 +248,11 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val scale = chartScale(max, levels, ceiling)
     val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
     val reference = levels.firstOrNull { it.reference && (it.value ?: 0.0) > 0 }
-    // A share of the reference is the first line's: what is used, not a line drawn beside it (a cache).
-    val used = drawn.first().second.maxOfOrNull { it.value } ?: max
+    // A share of the reference is the first line's (what is used, not a cache beside it); none when it has no points.
+    val used = drawn.first().second.maxOfOrNull { it.value }
     val peak =
       summary
-        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(used), percent(used * 100 / it), reference.label, window.label) }
+        ?: reference?.value?.takeIf { used != null }?.let { stringResource(R.string.metrics_peak_of, format(used!!), percent(used * 100 / it), reference.label, window.label) }
         ?: stringResource(R.string.metrics_max, format(max), window.label)
     val span = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
     val zoom = LocalChartZoom.current
