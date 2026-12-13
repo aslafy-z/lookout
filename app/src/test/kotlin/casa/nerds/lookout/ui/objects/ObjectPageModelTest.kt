@@ -13,6 +13,7 @@ import casa.nerds.lookout.text.raw
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -143,5 +144,13 @@ class ObjectPageModelTest {
     assertSame(shown, shown.openedOn(held))
     assertEquals(ObjectUiState.Loading, ObjectUiState.Loading.openedOn(null))
     assertEquals(ObjectUiState.Loading, ObjectUiState.Loading.openedOn(Held.Value("not a page", 0L)))
+  }
+
+  @Test
+  fun aSecretsPageIsNeverHeld() {
+    assertFalse(ObjectKey("Secret", "shop", "db").holdable)
+    assertTrue(ObjectKey("ConfigMap", "shop", "web").holdable)
+    // A custom kind named Secret is no core Secret.
+    assertTrue(ObjectKey("Secret", "shop", "db", "example.com").holdable)
   }
 }

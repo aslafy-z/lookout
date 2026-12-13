@@ -166,4 +166,15 @@ class KeyedReadsTest {
     const val START = 1_000_000L
     const val IDLE = 600_000L
   }
+
+  @Test
+  fun aKeyThatHoldsSecretsKeepsNothingOnceDropped() = runTest {
+    val reads = KeyedReads(IDLE, clock(), holds = { !it.startsWith("helm|") })
+    reads.get("helm|payload", resource()).refresh(Priority.USER).await()
+    reads.get("ceph|pools", resource()).refresh(Priority.USER).await()
+    advanceTimeBy(IDLE)
+    reads.get("other", resource())
+    assertNull(reads.get("helm|payload", failing()).state.value.value)
+    assertEquals("value", reads.get("ceph|pools", failing()).state.value.value)
+  }
 }
