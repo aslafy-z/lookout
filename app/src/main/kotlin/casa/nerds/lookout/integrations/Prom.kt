@@ -332,8 +332,11 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     /** The hottest sensor the machine reports, in °C. */
     fun temperature(node: String) = "max(node_hwmon_temp_celsius * ${on(node)})"
 
-    /** Pods kube-state-metrics places on [node]. */
-    fun pods(node: String) = "count(kube_pod_info{node=\"$node\"})"
+    /**
+     * Pods kube-state-metrics places on [node] that hold a place there, as max pods counts them:
+     * pending or running, each once whatever the number of kube-state-metrics replicas.
+     */
+    fun pods(node: String) = "count(count by (namespace, pod) (kube_pod_info{node=\"$node\"} * on(namespace, pod) group_left() (kube_pod_status_phase{phase=~\"Pending|Running\"} == 1)))"
 
     /** Each machine's memory pressure, labelled `node`: what the Machines row warns of. */
     val MEMORY_PRESSURE_BY_NODE = "100 * " + byNode("rate($MEMORY_PRESSURE[5m])")

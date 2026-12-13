@@ -176,4 +176,12 @@ class PromTest {
       assertTrue(q, "nfs.*|cifs|smb.*|fuse.*|ceph" in q)
     }
   }
+
+  @Test
+  fun aMachinesPodsAreTheOnesThatHoldAPlace() {
+    val q = Prom.NodeExporter.pods("a")
+    assertTrue(q, "kube_pod_status_phase{phase=~\"Pending|Running\"} == 1" in q)
+    // Two kube-state-metrics replicas report each pod twice: each pod counts once.
+    assertTrue(q, q.startsWith("count(count by (namespace, pod) ("))
+  }
 }
