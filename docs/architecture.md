@@ -30,7 +30,14 @@ package `casa.nerds.lookout`).
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
   reads again soon after the network is back. Clearing the cache forgets
-  all of it.
+  all of it. Three shared lists are also kept on disk, encrypted as every
+  snapshot is (`store/HeldLists.kt`, `Resource.saved`): the nodes, the
+  pods and Search's index, written whole (a file moved over the last) at
+  most every `Resource.SAVE_EVERY`, and every `Resource.SAVE_SAME_EVERY`
+  when unchanged, so
+  Machines and Search open on them after a cold start, dated by their read
+  (`Loaded.held` until a read of this run answers). Now opens on its own
+  snapshot and takes those lists only once this run read them.
 - A call that waits for an answer holds nothing another cluster needs:
   each cluster has its own `FetchQueue` (three list calls at once,
   `FetchQueues`), its Kubernetes connection its own OkHttp `Dispatcher`

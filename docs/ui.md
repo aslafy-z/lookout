@@ -991,8 +991,10 @@ editor names them for the person to set.
   a section as its last read. When that read fails, the page keeps it
   under the same strip, never a failure in its place. A live log that
   cannot be opened again shows the newest 500 lines it had when it was
-  left (the last six logs are held), under the strip; Search keeps its index searchable under it,
-  dated by the older list it holds. Only a page that holds nothing
+  left (the last six logs are held), under the strip; Search keeps its
+  index searchable under it, dated by the older list it holds. After a
+  cold start Machines and Search open on the nodes, pods and index kept
+  on disk. Only a page that holds nothing
   tells the failure in the room of its content.
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".

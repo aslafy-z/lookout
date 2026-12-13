@@ -2,11 +2,13 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.Helm
 import java.time.Instant
+import kotlinx.serialization.Serializable
 
 /**
  * One searchable object: just enough to name it and open it. Pods also carry their machine, and
  * pods and workloads carry why they are failing, when they are.
  */
+@Serializable
 data class IndexedObject(
   val kind: String,
   val namespace: String?,
