@@ -196,3 +196,11 @@ fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false): Ac
     reach is ReachState.Unreachable && !talos -> ActionsOff.UNREACHABLE
     else -> null
   }
+
+/**
+ * What turns off a read through the Talos API that changes nothing on the cluster (a machine's
+ * kernel log and files, a file's download, an etcd snapshot): only a phone offline. The
+ * read-only switch keeps a cluster from being changed, and these change nothing; what some of
+ * them carry, credentials or a whole etcd database, waits for the device unlock instead.
+ */
+fun talosReadOff(reach: ReachState): ActionsOff? = if (reach is ReachState.DeviceOffline) ActionsOff.OFFLINE else null

@@ -2880,6 +2880,34 @@
     <string name="etcd_fragmented">%1$s: %2$s of the database is free pages; a defragment would give the space back.</string>
     <string name="etcd_even_voters">%1$d voting members tolerate no more failures than %2$d; an odd count is the usual choice.</string>
     <string name="etcd_member_no_answer">no answer in %1$d s</string>
+    <string name="etcd_snapshot_action">Save snapshot</string>
+    <string name="etcd_snapshot_machine_action">Save etcd snapshot</string>
+    <string name="etcd_snapshot_title">Save an etcd snapshot</string>
+    <string name="etcd_snapshot_from">From</string>
+    <string name="etcd_snapshot_db">Database %1$s</string>
+    <string name="etcd_snapshot_holds">an etcd snapshot holds every Secret of the cluster</string>
+    <string name="etcd_snapshot_effect">etcd\'s whole database, every object and every Secret of the cluster, goes straight to a file you pick. Lookout keeps no copy. Anyone who holds the file can read every Secret: keep it as you keep credentials.</string>
+    <string name="etcd_snapshot_save">Unlock and save</string>
+    <string name="etcd_snapshot_retry">Save again</string>
+    <string name="etcd_snapshot_unlock">Save an etcd snapshot?</string>
+    <string name="etcd_snapshot_unlock_subtitle">Every Secret of %1$s · %2$s</string>
+    <string name="etcd_snapshot_no_screen_lock">set a screen lock on this device first: an etcd snapshot holds every Secret of the cluster</string>
+    <string name="etcd_snapshot_saving">Saving %1$s from %2$s</string>
+    <string name="etcd_snapshot_saving_of">Saving %1$s of about %2$s from %3$s</string>
+    <string name="etcd_snapshot_saved">Saved %1$s from %2$s, taken at %3$s.</string>
+    <string name="etcd_snapshot_saved_notice">etcd snapshot saved: %1$s from %2$s</string>
+    <string name="etcd_snapshot_not_saved">Not saved, nothing of it was left behind: %1$s</string>
+    <string name="etcd_snapshot_not_started">Not saved: %1$s</string>
+    <string name="etcd_snapshot_cancelled">Cancelled: the partial file was deleted.</string>
+    <string name="etcd_snapshot_no_hash">The machine sent %1$d bytes without the checksum etcd ends a snapshot with: it is not complete.</string>
+    <string name="etcd_snapshot_bad_hash">The snapshot does not match the checksum etcd sent with it: it was damaged on its way.</string>
+    <string name="etcd_snapshot_restore_intro">A snapshot is restored from a computer with talosctl, not from Lookout:</string>
+    <string name="etcd_snapshot_restore_quorum">1. If etcd can still reach quorum, bring its members back instead: a restore replaces the state of the whole cluster.</string>
+    <string name="etcd_snapshot_restore_wipe">2. On each control plane still running, wipe the EPHEMERAL partition that holds etcd\'s data: talosctl -n &lt;IP&gt; reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL</string>
+    <string name="etcd_snapshot_restore_wait">3. Wait until etcd is Preparing on each: talosctl -n &lt;IP&gt; service etcd</string>
+    <string name="etcd_snapshot_restore_bootstrap">4. Restore on one control plane: talosctl -n &lt;IP&gt; bootstrap --recover-from=./%1$s</string>
+    <string name="etcd_snapshot_restore_join">5. The other control planes join it once its etcd is healthy.</string>
+    <string name="etcd_snapshot_restore_docs">Talos disaster recovery guide</string>
     <string name="etcd_unlisted">Without a leader etcd lists no member: each control plane below tells of its own.</string>
 
     <!-- Talos: calls, their answers and their failures -->
@@ -2928,6 +2956,7 @@
     <string name="demo_read_only">The demo cluster is read-only: it shows what a cluster looks like, and nothing was changed.</string>
     <string name="demo_talos_no_file">The demo keeps no copy of %1$s.</string>
     <string name="demo_talos_no_machine">The demo has no machine at %1$s.</string>
+    <string name="demo_talos_no_etcd_snapshot">The demo holds no etcd database to save.</string>
     <string name="demo_talos_not_held">The demo does not answer %1$s.</string>
     <string name="error_no_talosconfig">Add a talosconfig for this cluster in Settings, Talos</string>
     <string name="error_no_alertmanager">No Alertmanager found, or it is turned off</string>

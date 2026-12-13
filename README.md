@@ -470,6 +470,12 @@ Each line opens on its detail. The full description of every screen is in
   Ready node) and hand off etcd leadership, through the Talos API. It has
   no dry run: the call is shown field by field before the screen lock. A
   reboot or a restart of etcd that would cost etcd its quorum is refused.
+- An etcd snapshot, as `talosctl etcd snapshot` takes it, from the etcd
+  screen or a control plane's page: written straight to a file you pick,
+  with its progress, a Cancel and the checksum etcd sends checked. It holds
+  every Secret of the cluster, so it asks for the screen lock each time and
+  Lookout keeps no copy. Restoring is `talosctl bootstrap --recover-from`
+  from a computer: the sheet gives the steps and the Talos guide.
 - A debug shell on a Talos machine, as `talosctl debug` gives, through the
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.
