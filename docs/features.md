@@ -1296,7 +1296,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     neither Argo CD nor Flux owns it: an object Argo CD adopted from a
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
-    stores it.
+    stores it, and the page of each Secret or ConfigMap that stores a
+    revision links back to the release with a chip that names the revision
+    and, when it is not the deployed one, its status ("helm revision 2,
+    superseded"): a chip, not the owner banner, since Helm's record of a
+    release is not an object the release manages. The release's page tells
+    the revisions; the chip opens it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its

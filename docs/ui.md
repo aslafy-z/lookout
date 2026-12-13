@@ -1867,7 +1867,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
-| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
+| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name; the page of a Secret or ConfigMap that stores a revision links to it with that revision's number and status |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |

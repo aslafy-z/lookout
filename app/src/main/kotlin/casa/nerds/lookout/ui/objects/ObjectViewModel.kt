@@ -532,9 +532,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val apps = if (detail.gitOpsOwner != null && argoOn) data.argoApps.last.value.value ?: data.argoApps.current() else null
           val argoApp = detail.gitOpsOwner?.let { Owners.owningApp(apps, it) }
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
-          val helm = if (detail.links.any { it.target is HelmReleaseKey }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
-          val links = detail.links.filter { l -> (l.target as? HelmReleaseKey)?.let { Helm.stores(helm, it.namespace, it.name) } ?: true }
-          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, links.firstNotNullOfOrNull { it.target as? HelmReleaseKey })
+          // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.
+          val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
+          val helm = if (managing != null && detail.links.any { it.target == managing }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
+          val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
+          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } })
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
@@ -981,7 +983,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
-    if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
+    if (app.integrations.active(IntegrationKind.HELM) != null) {
+      Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
+      // A Secret or ConfigMap Helm keeps a revision in links to its release, whose page tells the revisions.
+      Helm.storedRevision(raw, key.kind, type.group)?.let { r -> links += Link(Helm.storedLabel(r), r.name, HelmReleaseKey(r.namespace, r.name)) }
+    }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null

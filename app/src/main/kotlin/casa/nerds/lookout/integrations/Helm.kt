@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
@@ -441,6 +442,36 @@ object Helm {
    * stores no release.
    */
   fun stores(list: HelmList?, namespace: String, name: String): Boolean = list?.releases.orEmpty().any { it.namespace == namespace && it.name == name }
+
+  /** The name of an object that stores a revision: the release name, which may hold dots, then the revision. */
+  private val STORED_NAME = Regex("""^sh\.helm\.release\.v1\.(.+)\.v(\d+)$""")
+
+  /**
+   * The revision the object [obj] of [kind] and [group] stores when Helm wrote it: a Secret of
+   * Helm's type or a ConfigMap Helm labelled, under the name of a revision. The `name` and
+   * `version` labels, when set, have to agree with that name; the status is the label's, empty
+   * without one. Null for any other object.
+   */
+  fun storedRevision(obj: JsonObject, kind: String, group: String): HelmRevision? {
+    if (group.isNotEmpty()) return null
+    val meta = obj["metadata"] as? JsonObject
+    val labels = meta?.get("labels") as? JsonObject
+    val storage =
+      when {
+        kind == HelmStorage.SECRET.kind && obj.text("type") == SECRET_TYPE -> HelmStorage.SECRET
+        kind == HelmStorage.CONFIG_MAP.kind && labels.text("owner") == "helm" -> HelmStorage.CONFIG_MAP
+        else -> return null
+      }
+    val match = STORED_NAME.matchEntire(meta.text("name").orEmpty()) ?: return null
+    val name = match.groupValues[1]
+    val revision = match.groupValues[2].toIntOrNull() ?: return null
+    if (labels.text("name").let { it != null && it != name } || labels.text("version").let { it != null && it.toIntOrNull() != revision }) return null
+    return HelmRevision(meta.text("namespace").orEmpty(), name, revision, labels.text("status").orEmpty(), null, storage)
+  }
+
+  /** The words of the link from a stored revision to its release: its number, and its status unless it is the deployed revision. */
+  fun storedLabel(revision: HelmRevision): Txt =
+    if (revision.status.isEmpty() || revision.status == DEPLOYED) txt(R.string.link_helm_stored, revision.revision) else txt(R.string.link_helm_stored_status, revision.revision, revision.status)
 
   /** The namespace and name of the release that manages an object, from the annotations Helm puts on what it installs. */
   fun managing(annotations: Map<String, String>): Pair<String, String>? {
