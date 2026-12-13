@@ -86,6 +86,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.ui.resources.Managed
+import casa.nerds.lookout.ui.resources.ManagedFilter
+import casa.nerds.lookout.ui.resources.ResourcesDesign
 
 /** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
 private const val UNFOLDED_RESOURCES = 30
@@ -106,7 +109,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * with the reason.
  */
 @Composable
-internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
+internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, managed: Managed? = null, openResources: (ManagedFilter) -> Unit = {}, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
   // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
   val projectName = a.spec.project
   val projects =
@@ -132,9 +135,14 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val block = project?.block
   // What is under way leads the page; the operation it tells is not told again lower down.
   val told = ArgoProgress.told(a, follow, now)
+  val design = ResourcesDesign.on
   return DesignedOverview(
-    items = {
+    items = items@{
       told?.let { item(key = "argo-progress") { ArgoProgressSection(it, navigate) } }
+      if (design) {
+        designItems(a, v, told, health, block, project?.let { p -> { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }, managed, openResources, navigate, now) { opened = it }
+        return@items
+      }
       // The block above tells an operation under way: the pill does not repeat it.
       val busy = a.busy && told?.sync?.stage?.running != true
       if (a.autoSync || busy || health != null || block != null) {
@@ -223,7 +231,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
 
 /** Why the project's sync windows keep the app from syncing now, in a sentence. */
 @Composable
-private fun WindowLine(block: SyncBlock) {
+internal fun WindowLine(block: SyncBlock) {
   val words =
     when {
       block.byDeny && block.manual -> R.string.argo_app_window_deny_manual
@@ -239,7 +247,7 @@ private fun WindowLine(block: SyncBlock) {
 
 /** The app's project by name; a tap opens its page. */
 @Composable
-private fun ProjectRow(name: String, onClick: () -> Unit) {
+internal fun ProjectRow(name: String, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.argo_app_project), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -251,13 +259,13 @@ private fun ProjectRow(name: String, onClick: () -> Unit) {
 
 /** A section's name, with a button that copies its rows. */
 @Composable
-private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> String) {
+internal fun CopySectionTitle(title: String, copyLabel: String, copy: () -> String) {
   SectionTitle(title) { CopyButton(copyLabel, text = copy) }
 }
 
 /** One source: where it is, what of it is deployed, and the revision last compared, which copies whole. */
 @Composable
-private fun SourceCard(line: ArgoSourceLine) {
+internal fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
   val context = LocalContext.current
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -383,7 +391,7 @@ private fun ObjectRow(health: Health, kind: String?, name: String, detail: Strin
 
 /** One sync of the history: its id, what it deployed and when; a tap opens its sheet. */
 @Composable
-private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: () -> Unit) {
+internal fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.argo_history_id, h.id), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

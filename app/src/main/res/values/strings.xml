@@ -4083,4 +4083,37 @@
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
     <string name="write_kopiur_no_capacity">The claim the snapshot was taken from tells no size.</string>
     <string name="delete_effect_kopiur_snapshot">Kopiur deletes the kopia snapshot from its repository too, unless the snapshot\'s deletion policy is Retain or Orphan. No restore can use it after.</string>
+    <!-- Managed resources (design/managed-resources) -->
+    <string name="managed_tab">Resources %1$d</string>
+    <string name="managed_tab_reading">Resources</string>
+    <string name="managed_design">Look</string>
+    <string name="managed_reading">Reading what this object manages…</string>
+    <string name="managed_filter_all">All %1$d</string>
+    <string name="managed_filter_look">Need a look %1$d</string>
+    <string name="managed_filter_out_of_sync">Out of sync %1$d</string>
+    <string name="managed_filter_sync_failed">Failed last sync %1$d</string>
+    <string name="managed_filter_orphaned">Orphaned %1$d</string>
+    <string name="managed_filter_kind">Kind</string>
+    <string name="managed_kind_any">Every kind</string>
+    <string name="managed_kind">%1$s %2$d</string>
+    <string name="managed_kind_troubled">%1$s %2$d · %3$d need a look</string>
+    <string name="managed_summary">%1$d shown · states from %2$s</string>
+    <string name="managed_none">No resource matches these filters.</string>
+    <string name="managed_clear">Clear filters</string>
+    <string name="managed_summary_title">%1$d resources</string>
+    <string name="managed_summary_look">%1$d need a look</string>
+    <string name="managed_summary_orphans">%1$d orphaned</string>
+    <string name="managed_digest_title">%1$d resources need a look</string>
+    <string name="managed_see_all">See all %1$d</string>
+    <string name="managed_prune">To prune</string>
+    <string name="managed_sync_failed">Failed last sync</string>
+    <string name="managed_orphaned">Orphaned</string>
+    <string name="managed_source_argo">Argo CD</string>
+    <string name="managed_source_flux">the Flux inventory</string>
+    <string name="managed_source_helm">the Helm manifest and Lookout\'s reads</string>
+    <string name="managed_source_owners">ownerReferences</string>
+    <string name="managed_orphans_open">%1$d orphaned resources</string>
+    <string name="managed_last_sync">Last sync</string>
+    <string name="managed_last_sync_failed">%1$d resources failed</string>
+    <string name="managed_source_title">Source</string>
 </resources>

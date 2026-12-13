@@ -82,6 +82,17 @@ import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.PageBody
 import casa.nerds.lookout.ui.objects.PageTab
+import casa.nerds.lookout.ui.objects.ResourcesTabSpec
+import casa.nerds.lookout.ui.resources.Look
+import casa.nerds.lookout.ui.resources.LookPicker
+import casa.nerds.lookout.ui.resources.ManagedFilter
+import casa.nerds.lookout.ui.resources.ManagedRows
+import casa.nerds.lookout.ui.resources.ResourcesDesign
+import casa.nerds.lookout.ui.resources.ResourcesPane
+import casa.nerds.lookout.ui.resources.ResourcesSummaryRow
+import casa.nerds.lookout.ui.resources.rememberManagedIndex
+import casa.nerds.lookout.ui.resources.rememberResourcesState
+import casa.nerds.lookout.ui.resources.resourcesDigest
 import casa.nerds.lookout.ui.objects.Stats
 import casa.nerds.lookout.ui.objects.rowList
 import casa.nerds.lookout.ui.theme.Corners
@@ -206,6 +217,16 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
   // Helm's words on a failed revision are told as a notice; a pending one that stopped says for how long in a line.
   val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
   val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }
+  // design/managed-resources: the manifest's objects on a Resources tab, hydrated from Lookout's index.
+  val look = ResourcesDesign.look
+  val index = if (look != Look.MAIN) rememberManagedIndex() else null
+  val resourcesState = rememberResourcesState()
+  val managed = if (look == Look.MAIN || payload == null) null else remember(payload, index, catalog) { ManagedRows.helm(payload.objects, { o -> helmObjectKey(o, release.namespace, catalog) }, index) }
+  val openResources = { filter: ManagedFilter ->
+    resourcesState.filter = filter
+    resourcesState.kind = null
+    onTab(PageTab.RESOURCES)
+  }
   val model =
     PageModel(
       title = release.name,
@@ -226,7 +247,9 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
     Modifier.fillMaxSize(),
     // No action bar: the tabs end above the navigation bar themselves.
     bottom = { Spacer(Modifier.navigationBarsPadding()) },
+    resources = managed?.let { m -> ResourcesTabSpec(m.owned.size) { ResourcesPane(m, resourcesState, release.namespace, navigate) } },
     links = {
+      LookPicker()
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         payload?.flux?.let { (namespace, name) ->
           val target = ObjectKey("HelmRelease", namespace, name, IntegrationPages.FLUX_HELM)
@@ -268,9 +291,14 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       }
 
       if (payload != null) {
-        item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
-        if (payload.objects.isEmpty()) item(key = "objects-none") { EmptyNote(stringResource(R.string.helm_objects_none)) }
-        rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
+        if (managed != null) {
+          if (look == Look.C) resourcesDigest(managed, release.namespace, navigate, openResources)
+          else item(key = "objects-title") { Column { SectionTitle(stringResource(R.string.managed_summary_title, managed.owned.size)); ResourcesSummaryRow(managed, openResources) } }
+        } else {
+          item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
+          if (payload.objects.isEmpty()) item(key = "objects-none") { EmptyNote(stringResource(R.string.helm_objects_none)) }
+          rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
+        }
         payload.notes?.let { notes ->
           item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
           item(key = "notes") {

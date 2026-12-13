@@ -39,6 +39,7 @@ class DemoApi(
   private val clock: () -> Instant = Instant::now,
   private val story: () -> DemoStory? = { null },
   private val down: () -> DemoDown? = { null },
+  private val busy: () -> Boolean = { false },
 ) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
@@ -103,7 +104,8 @@ class DemoApi(
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
     val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
-    return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+    val shown = if (busy() && story() == null && !quiet()) DemoBusy.list(key, listed, data) else listed
+    return if (groupVersion == "v1" && plural == "nodes") shown + fleet() else shown
   }
 
   /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */

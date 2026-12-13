@@ -112,6 +112,9 @@ class MainActivity : FragmentActivity() {
     // cluster never reads.
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
+    if (intent.hasExtra("demo_busy")) app.demoBusy = intent.getBooleanExtra("demo_busy", true)
+    // design/managed-resources: the look a walk opens on (main, a, b, c).
+    intent.getStringExtra("design_resources")?.let { l -> casa.nerds.lookout.ui.resources.Look.entries.firstOrNull { it.name.equals(l, ignoreCase = true) }?.let { casa.nerds.lookout.ui.resources.ResourcesDesign.look = it } }
     // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.
     if (intent.hasExtra(DEMO_STORY)) app.demoStory = casa.nerds.lookout.demo.DemoStory.of(intent.getStringExtra(DEMO_STORY))
     // The day the demo's Kubernetes API is down, from its start; false ends it.

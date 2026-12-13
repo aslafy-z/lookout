@@ -91,8 +91,10 @@ import java.time.Instant
  * stale content.
  */
 @Composable
-fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, () -> Unit> = emptyMap(), now: Instant = Instant.now()) {
+fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, () -> Unit> = emptyMap(), now: Instant = Instant.now(), folded: Boolean = false) {
   val shown = notice.fixes.filter { it in fixes }
+  // A folded notice (design/managed-resources) is the compact strip on its host's edge, whatever its scope.
+  if (folded && notice.presentation != Presentation.NOTE) return Compact(notice, shown, fixes, now, modifier, gutter = false)
   when (notice.presentation) {
     Presentation.EXPANDED -> Expanded(notice, shown, fixes, now, modifier)
     Presentation.COMPACT -> Compact(notice, shown, fixes, now, modifier)
@@ -296,13 +298,13 @@ private fun Expanded(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now
  * line, so they stay selectable.
  */
 @Composable
-private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier) {
+private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier, gutter: Boolean = true) {
   val tone = n.loudest
   var open by rememberSaveable { mutableStateOf(false) }
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   val first = shown.firstOrNull()
   val besides = !open && !stacked && first != null
-  Container(noticeColors(tone), modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).animateContentSize().announced(tone)) {
+  Container(noticeColors(tone), modifier.padding(start = if (gutter) 16.dp else 0.dp, end = if (gutter) 16.dp else 0.dp, top = 8.dp, bottom = 4.dp).animateContentSize().announced(tone)) {
     Column {
       Row(
         Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open }

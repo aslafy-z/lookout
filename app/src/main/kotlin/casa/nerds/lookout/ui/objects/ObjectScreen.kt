@@ -152,6 +152,19 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.ui.resources.Look
+import casa.nerds.lookout.ui.resources.LookPicker
+import casa.nerds.lookout.ui.resources.Managed
+import casa.nerds.lookout.ui.resources.ManagedFilter
+import casa.nerds.lookout.ui.resources.ManagedRows
+import casa.nerds.lookout.ui.resources.ResourcesDesign
+import casa.nerds.lookout.ui.resources.ResourcesPane
+import casa.nerds.lookout.ui.resources.ResourcesSummaryRow
+import casa.nerds.lookout.ui.resources.rememberArgoApps
+import casa.nerds.lookout.ui.resources.rememberManagedIndex
+import casa.nerds.lookout.ui.resources.rememberResourcesState
+import casa.nerds.lookout.ui.resources.resourcesDigest
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -252,7 +265,31 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shownObject = argoLive?.designed ?: d.designed
         val argoTold = (shownObject as? DesignedObject.Application)?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
         val argoLine = argoNotice(argoTold)
-        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow) { pending = it }
+        // design/managed-resources: what this object manages, for its Resources tab, in every look but Main.
+        val look = ResourcesDesign.look
+        val resourcesState = rememberResourcesState()
+        val index = if (look != Look.MAIN) rememberManagedIndex() else null
+        val argoApps = if (look != Look.MAIN && shownObject is DesignedObject.Application) rememberArgoApps() else null
+        val managedRes: Managed? =
+          when {
+            look == Look.MAIN -> null
+            shownObject is DesignedObject.Application ->
+              remember(shownObject, index, argoApps) {
+                val a = shownObject.app
+                val home = setOfNotNull(a.spec.destination?.namespace?.ifEmpty { null })
+                val orphans = if (index != null && argoApps != null) ManagedRows.orphans(home, argoApps, index) else emptyList()
+                ManagedRows.argo(a, shownObject.view, orphans)
+              }
+            key.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" -> remember(d, index) { d.edits?.obj?.let { ManagedRows.flux(it, index) } }
+            index != null -> remember(d.uid, index) { ManagedRows.owned(d.uid, index) }
+            else -> null
+          }
+        val openResources = { filter: ManagedFilter ->
+          resourcesState.filter = filter
+          resourcesState.kind = null
+          tab = PageTab.RESOURCES
+        }
+        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, managedRes, openResources) { pending = it }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -374,6 +411,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
+            if (managedRes != null || look == Look.MAIN && (shownObject is DesignedObject.Application || d.pods.isNotEmpty())) LookPicker()
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
             val alerts = rememberFiringAlerts(key)
@@ -398,11 +436,18 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               volumeUse = volumeUse,
               projectApps = projectApps,
               onRetry = viewModel::pull,
+              podsOnTab = managedRes != null && managedRes.rows.any { it.kind == "Pod" },
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
+            // Pages other than an Argo CD app's lead to their Resources tab from the end of their own block.
+            if (managedRes != null && shownObject !is DesignedObject.Application) {
+              if (look == Look.C) resourcesDigest(managedRes, key.namespace, navigate, openResources)
+              else item(key = "managed-summary") { Column { SectionTitle(stringResource(R.string.managed_summary_title, managedRes.owned.size)); ResourcesSummaryRow(managedRes, openResources) } }
+            }
             designed?.items?.invoke(this)
           },
+          resources = managedRes?.let { m -> ResourcesTabSpec(m.owned.size + (m.counts[ManagedFilter.ORPHANED] ?: 0)) { ResourcesPane(m, resourcesState, key.namespace, navigate) } },
           metrics =
             if (!metrics) null
             else {
@@ -547,6 +592,7 @@ private fun LazyListScope.kindOverview(
   volumeUse: Resource<VolumeUse>?,
   projectApps: List<ArgoApp>?,
   onRetry: () -> Unit,
+  podsOnTab: Boolean = false,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -635,7 +681,7 @@ private fun LazyListScope.kindOverview(
     item(key = "policy-stance") { Facts(rows) }
     rowList("policy-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
-  if (d.pods.isNotEmpty()) {
+  if (d.pods.isNotEmpty() && !podsOnTab) {
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.
     val more: (@Composable RowScope.() -> Unit)? = if (d.pods.size > cap) ({ SeeAll(d.pods.size, ObjectLists.podsQuery(d.key), open = false, counted = true, {}, navigate) }) else null
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
