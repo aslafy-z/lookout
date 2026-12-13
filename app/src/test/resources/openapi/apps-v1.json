@@ -1,0 +1,404 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "Kubernetes",
+  "version": "v1.33.1"
+ },
+ "paths": {
+  "/apis/apps/v1/deployments": {
+   "get": {
+    "description": "list or watch objects of kind Deployment",
+    "x-kubernetes-action": "list"
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "io.k8s.api.apps.v1.Deployment": {
+    "description": "Deployment enables declarative updates for Pods and ReplicaSets.",
+    "type": "object",
+    "required": [
+     "spec"
+    ],
+    "properties": {
+     "apiVersion": {
+      "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: http",
+      "type": "string"
+     },
+     "kind": {
+      "description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https",
+      "type": "string"
+     },
+     "metadata": {
+      "description": "Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"
+       }
+      ]
+     },
+     "spec": {
+      "description": "Specification of the desired behavior of the Deployment.",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.apps.v1.DeploymentSpec"
+       }
+      ]
+     },
+     "status": {
+      "description": "Most recently observed status of the Deployment.",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.apps.v1.DeploymentStatus"
+       }
+      ]
+     }
+    },
+    "x-kubernetes-group-version-kind": [
+     {
+      "group": "apps",
+      "kind": "Deployment",
+      "version": "v1"
+     }
+    ]
+   },
+   "io.k8s.api.apps.v1.DeploymentSpec": {
+    "description": "DeploymentSpec is the specification of the desired behavior of the Deployment.",
+    "type": "object",
+    "required": [
+     "selector",
+     "template"
+    ],
+    "properties": {
+     "replicas": {
+      "description": "Number of desired pods. This is a pointer to distinguish between explicit zero and not specified. Defaults to 1.",
+      "type": "integer",
+      "format": "int32"
+     },
+     "selector": {
+      "description": "Label selector for pods. Existing ReplicaSets whose pods are selected by this will be the ones affected by this deployment. It must match the pod template's labels.",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+       }
+      ]
+     },
+     "strategy": {
+      "description": "The deployment strategy to use to replace existing pods with new ones.",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.apps.v1.DeploymentStrategy"
+       }
+      ],
+      "x-kubernetes-patch-strategy": "retainKeys"
+     },
+     "template": {
+      "description": "Template describes the pods that will be created. The only allowed template.spec.restartPolicy value is \"Always\".",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.core.v1.PodTemplateSpec"
+       }
+      ]
+     }
+    }
+   },
+   "io.k8s.api.apps.v1.DeploymentStrategy": {
+    "description": "DeploymentStrategy describes how to replace existing pods with new ones.",
+    "type": "object",
+    "properties": {
+     "rollingUpdate": {
+      "description": "Rolling update config params. Present only if DeploymentStrategyType = RollingUpdate.",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.apps.v1.RollingUpdateDeployment"
+       }
+      ]
+     },
+     "type": {
+      "description": "Type of deployment. Can be \"Recreate\" or \"RollingUpdate\". Default is RollingUpdate.",
+      "type": "string",
+      "enum": [
+       "Recreate",
+       "RollingUpdate"
+      ]
+     }
+    }
+   },
+   "io.k8s.api.apps.v1.RollingUpdateDeployment": {
+    "description": "Spec to control the desired behavior of rolling update.",
+    "type": "object",
+    "properties": {
+     "maxSurge": {
+      "description": "The maximum number of pods that can be scheduled above the desired number of pods. Value can be an absolute number (ex: 5) or a percentage of desired pods (ex: 10%). This can not be 0 if MaxUnavailabl",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.util.intstr.IntOrString"
+       }
+      ]
+     },
+     "maxUnavailable": {
+      "description": "The maximum number of pods that can be unavailable during the update. Value can be an absolute number (ex: 5) or a percentage of desired pods (ex: 10%). Absolute number is calculated from percentage b",
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.util.intstr.IntOrString"
+       }
+      ]
+     }
+    }
+   },
+   "io.k8s.api.apps.v1.DeploymentStatus": {
+    "description": "DeploymentStatus is the most recently observed status of the Deployment.",
+    "type": "object",
+    "properties": {
+     "replicas": {
+      "description": "Total number of non-terminating pods targeted by this deployment (their labels match the selector).",
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "io.k8s.api.core.v1.PodTemplateSpec": {
+    "description": "PodTemplateSpec describes the data a pod should have when created from a template",
+    "type": "object",
+    "properties": {
+     "metadata": {
+      "description": "Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"
+       }
+      ]
+     },
+     "spec": {
+      "description": "Specification of the desired behavior of the pod. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.core.v1.PodSpec"
+       }
+      ]
+     }
+    }
+   },
+   "io.k8s.api.core.v1.PodSpec": {
+    "description": "PodSpec is a description of a pod.",
+    "type": "object",
+    "required": [
+     "containers"
+    ],
+    "properties": {
+     "containers": {
+      "description": "List of containers belonging to the pod. Containers cannot currently be added or removed. There must be at least one container in a Pod. Cannot be updated.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/io.k8s.api.core.v1.Container"
+      },
+      "x-kubernetes-list-map-keys": [
+       "name"
+      ],
+      "x-kubernetes-list-type": "map",
+      "x-kubernetes-patch-merge-key": "name",
+      "x-kubernetes-patch-strategy": "merge"
+     },
+     "nodeSelector": {
+      "description": "NodeSelector is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: https://kubernetes.io/docs/co",
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "x-kubernetes-map-type": "atomic"
+     }
+    }
+   },
+   "io.k8s.api.core.v1.Container": {
+    "description": "A single application container that you want to run within a pod.",
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "image": {
+      "description": "Container image name. More info: https://kubernetes.io/docs/concepts/containers/images This field is optional to allow higher level config management to default or override container images in workloa",
+      "type": "string"
+     },
+     "imagePullPolicy": {
+      "description": "Image pull policy. One of Always, Never, IfNotPresent. Defaults to Always if :latest tag is specified, or IfNotPresent otherwise. Cannot be updated. More info: https://kubernetes.io/docs/concepts/cont",
+      "type": "string",
+      "enum": [
+       "Always",
+       "IfNotPresent",
+       "Never"
+      ]
+     },
+     "name": {
+      "description": "Name of the container specified as a DNS_LABEL. Each container in a pod must have a unique name (DNS_LABEL). Cannot be updated.",
+      "type": "string",
+      "default": ""
+     },
+     "ports": {
+      "description": "List of ports to expose from the container. Not specifying a port here DOES NOT prevent that port from being exposed. Any port which is listening on the default \"0.0.0.0\" address inside a container wi",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/io.k8s.api.core.v1.ContainerPort"
+      },
+      "x-kubernetes-list-map-keys": [
+       "containerPort",
+       "protocol"
+      ],
+      "x-kubernetes-list-type": "map",
+      "x-kubernetes-patch-merge-key": "containerPort",
+      "x-kubernetes-patch-strategy": "merge"
+     },
+     "resources": {
+      "description": "Compute Resources required by this container. Cannot be updated. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+      "default": {},
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/io.k8s.api.core.v1.ResourceRequirements"
+       }
+      ]
+     }
+    }
+   },
+   "io.k8s.api.core.v1.ContainerPort": {
+    "description": "ContainerPort represents a network port in a single container.",
+    "type": "object",
+    "required": [
+     "containerPort"
+    ],
+    "properties": {
+     "containerPort": {
+      "description": "Number of port to expose on the pod's IP address. This must be a valid port number, 0 < x < 65536.",
+      "type": "integer",
+      "format": "int32",
+      "default": 0
+     },
+     "hostIP": {
+      "description": "What host IP to bind the external port to.",
+      "type": "string"
+     },
+     "hostPort": {
+      "description": "Number of port to expose on the host. If specified, this must be a valid port number, 0 < x < 65536. If HostNetwork is specified, this must match ContainerPort. Most containers do not need this.",
+      "type": "integer",
+      "format": "int32"
+     },
+     "name": {
+      "description": "If specified, this must be an IANA_SVC_NAME and unique within the pod. Each named port in a pod must have a unique name. Name for the port that can be referred to by services.",
+      "type": "string"
+     },
+     "protocol": {
+      "description": "Protocol for port. Must be UDP, TCP, or SCTP. Defaults to \"TCP\".",
+      "type": "string",
+      "default": "TCP",
+      "enum": [
+       "SCTP",
+       "TCP",
+       "UDP"
+      ]
+     }
+    }
+   },
+   "io.k8s.api.core.v1.ResourceRequirements": {
+    "description": "ResourceRequirements describes the compute resource requirements.",
+    "type": "object",
+    "properties": {
+     "limits": {
+      "description": "Limits describes the maximum amount of compute resources allowed. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.api.resource.Quantity"
+      }
+     },
+     "requests": {
+      "description": "Requests describes the minimum amount of compute resources required. If Requests is omitted for a container, it defaults to Limits if that is explicitly specified, otherwise to an implementation-defin",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.api.resource.Quantity"
+      }
+     }
+    }
+   },
+   "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta": {
+    "description": "ObjectMeta is metadata that all persisted resources must have, which includes all objects users must create.",
+    "type": "object",
+    "properties": {
+     "labels": {
+      "description": "Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: https://kubernetes.io/docs",
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "name": {
+      "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primaril",
+      "type": "string"
+     }
+    }
+   },
+   "io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector": {
+    "description": "A label selector is a label query over a set of resources. The result of matchLabels and matchExpressions are ANDed. An empty label selector matches all objects. A null label selector matches no objec",
+    "type": "object",
+    "properties": {
+     "matchLabels": {
+      "description": "matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels map is equivalent to an element of matchExpressions, whose key field is \"key\", the operator is \"In\", and the values a",
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "x-kubernetes-map-type": "atomic"
+   },
+   "io.k8s.apimachinery.pkg.util.intstr.IntOrString": {
+    "description": "IntOrString is a type that can hold an int32 or a string.  When used in JSON or YAML marshalling and unmarshalling, it produces or consumes the inner type.  This allows you to have, for example, a JSO",
+    "format": "int-or-string",
+    "oneOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "type": "string"
+     }
+    ]
+   },
+   "io.k8s.apimachinery.pkg.api.resource.Quantity": {
+    "description": "Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.",
+    "oneOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "number"
+     }
+    ]
+   },
+   "io.k8s.api.apps.v1.StatefulSet": {
+    "description": "StatefulSet represents a set of pods with consistent identities. Identities are defined as:",
+    "type": "object",
+    "properties": {
+     "apiVersion": {
+      "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: http",
+      "type": "string"
+     },
+     "kind": {
+      "description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https",
+      "type": "string"
+     }
+    },
+    "x-kubernetes-group-version-kind": [
+     {
+      "group": "apps",
+      "kind": "StatefulSet",
+      "version": "v1"
+     }
+    ]
+   }
+  }
+ }
+}

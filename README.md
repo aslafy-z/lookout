@@ -363,7 +363,10 @@ Each line opens on its detail. The full description of every screen is in
   with counts.
 - Every kind the cluster serves can be opened, CRDs included.
 - A CRD's page lists its objects (Instances tab), with their health,
-  failing ones first.
+  failing ones first, and explains its schema field by field (Schema tab,
+  per version).
+- Any kind's schema, built-in ones too, as `kubectl explain` tells it:
+  "Schema of this kind" on an object's page, or a `lookout://explain/` link.
 - Recent and pinned objects per cluster.
 
 </details>

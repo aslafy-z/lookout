@@ -69,6 +69,13 @@ data class ShellKey(
 /** Every object of the custom [kind] of [group], the list the Instances tab of its CustomResourceDefinition shows. */
 @Serializable data class KindKey(val kind: String, val group: String? = null) : NavKey
 
+/**
+ * The schema of the [kind] of [group] (null for a built-in kind, found by its name), field by
+ * field: at [version], else the version the cluster prefers; [field], a path, unfolded and
+ * brought into view.
+ */
+@Serializable data class ExplainKey(val kind: String, val group: String? = null, val version: String? = null, val field: String? = null) : NavKey
+
 @Serializable data object AlertsKey : NavKey
 
 /** One alert of the Alertmanager in use, named by its fingerprint. */

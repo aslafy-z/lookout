@@ -443,6 +443,22 @@ package `casa.nerds.lookout`).
   of the kind (`KindKey`, `ui/objects/Instances.kt`) opens, and polled while
   one of them stays composed; `instanceCount` reads a list of one for the
   tab's count while the definition's page shows.
+- `kube/KindSchema.kt`: a kind's schema field by field, as `kubectl explain`
+  tells it: the versions of a CustomResourceDefinition with their
+  `openAPIV3Schema`, or a built-in kind's schema cut out of its group's
+  OpenAPI v3 document, with the shared schemas its `$ref`s reach and no
+  other (`KindSchemas.fromOpenApi`). A field's type, bounds and the meaning
+  of its `x-kubernetes-*` extensions; its children, read one level at a
+  time as a row unfolds; and the fields a path names (`locate`). That
+  document weighs up to 1.6 MB (the core group): `kube/OpenApiIndex.kt`
+  steps over its text once to find where each schema starts and ends, and
+  parses only the ones asked for, off the main thread.
+  `ClusterData.kindSchema` reads it from the definition, else that
+  document, when the page of a kind opens (`ExplainKey`,
+  `ui/objects/Explain.kt`), and keeps it on the device
+  (`store/HeldSchemas.kt`, the last `SchemaShelf.KEPT` per cluster), so the
+  page opens on it offline. A definition's Schema tab reads nothing: it
+  draws the definition its page read.
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `page/`: `PageModel`, what the page of one object shows, whatever it was
