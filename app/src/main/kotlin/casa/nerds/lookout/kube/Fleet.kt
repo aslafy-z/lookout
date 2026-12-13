@@ -30,6 +30,8 @@ data class FleetMachine(
   val maxPods: Int?,
   val kubelet: String,
   val runsTalos: Boolean,
+  /** How it was installed, as its Node tells. */
+  val origin: NodeOrigin? = null,
   val pods: Int? = null,
   val failing: Int = 0,
   val pending: Int = 0,
@@ -217,7 +219,7 @@ object Fleet {
 
   const val ZONE = "topology.kubernetes.io/zone"
 
-  fun machine(n: KubeNode, now: Instant = Instant.now()): FleetMachine {
+  fun machine(n: KubeNode, now: Instant = Instant.now(), kubeadm: Boolean? = null): FleetMachine {
     val ready = n.isReady
     val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return FleetMachine(
@@ -237,13 +239,17 @@ object Fleet {
       maxPods = n.status.allocatable["pods"]?.toIntOrNull(),
       kubelet = n.status.nodeInfo.kubeletVersion,
       runsTalos = n.runsTalos,
+      origin = NodeOrigin.of(n, kubeadm),
     )
   }
 
-  /** Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person chose for the cluster. */
-  fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null): List<FleetMachine> {
+  /**
+   * Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person
+   * chose for the cluster, [kubeadm] whether it holds kubeadm's ConfigMap ([NodeOrigin.of]).
+   */
+  fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null, kubeadm: Boolean? = null): List<FleetMachine> {
     val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }, poolLabel)
-    return nodes.map { n -> machine(n, now).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
+    return nodes.map { n -> machine(n, now, kubeadm).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
   }
 
   /** The machines that run Talos and have an address the Talos API can forward to, by name. */

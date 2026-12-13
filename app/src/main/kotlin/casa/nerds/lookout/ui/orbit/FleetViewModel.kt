@@ -313,8 +313,10 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
-        val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
+      // Whether the cluster holds kubeadm's ConfigMap names how nodes that tell nothing else were installed.
+      val kubeadm = data.kubeadm().state.map { it.value }.distinctUntilChanged()
+      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.combine(kubeadm) { (nodes, label), k -> Triple(nodes, label, k) }.collect { (nodes, label, k) ->
+        val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label, k) }
         update { it.withRows(fresh) }
       }
     }

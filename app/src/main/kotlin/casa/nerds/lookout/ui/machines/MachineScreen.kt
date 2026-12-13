@@ -92,6 +92,7 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.kube.NodeOrigin
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.DrainSheet
@@ -267,6 +268,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
+                } else if (kubeNode != null) {
+                  // Any other node: how it was installed, the version it runs, its system and its cloud, told here and
+                  // left out of its details.
+                  val kubeadm = data?.let { remember(it) { it.kubeadm() } }?.state?.collectAsStateWithLifecycle()?.value?.value
+                  Text(NodeOrigin.of(kubeNode, kubeadm).line.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
               }
             }

@@ -1083,7 +1083,23 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   as `kubectl` does (with "cordoned" when it is, and under it the reason and
   message of the kubelet when it is not ready), and a machine that runs
   Talos has its Talos version under the headline, from the machine when a
-  talosconfig is paired, else from the image its Node names. Tabs, each
+  talosconfig is paired, else from the image its Node names. Any other
+  node says there how it was installed: the distribution and the kubelet's
+  version, its system and its cloud ("EKS v1.36.0-eks-1a2b3c4 ·
+  Bottlerocket 1.32.0", "k3s v1.33.4+k3s1 · Ubuntu 24.04.1 · Hetzner
+  Cloud", "kind v1.37.0 · Debian 13"). The distribution comes from the
+  Node: the kubelet's version (`+k3s`, `+rke2`, `-eks-`, `-gke.`), its
+  labels and annotations (EKS, GKE, AKS, OpenShift, RKE2, k3s, DOKS, LKE,
+  Kapsule, minikube, MicroK8s), its provider ID (`kind://`; the cloud from
+  `aws://`, `gce://`, `azure://`, `digitalocean://`, `hcloud://`,
+  `linode://`, `oci://`, `scaleway://`, `openstack://`, `vsphere://`, left
+  out where a managed distribution already says it), its image
+  (Bottlerocket on AWS, Container-Optimized OS on Google Cloud, Red Hat
+  CoreOS), then kubeadm (its node annotation, or its `kubeadm-config`
+  ConfigMap in kube-system, read by its metadata every 5 minutes). Where
+  nothing tells, the line says "Distribution unknown" with the version and
+  the system. The card of Machines opens its last line with the same
+  distribution and version. Tabs, each
   shown only when it has something:
   - **Overview**: "Right now": CPU and memory from the metrics store where
     it read the machine, so they agree with the Metrics tab, from the read
@@ -1093,8 +1109,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     first until the store answers. CPU and
     memory are against what the node can allocate, or for Talos against the
     machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
-    addresses the header does not carry, kubelet, runtime, OS (left out for
-    Talos, told above), kernel, architecture, and CPU, memory, ephemeral
+    addresses the header does not carry, kubelet (only for Talos: any other
+    node tells it above), runtime, kernel, architecture, and CPU, memory, ephemeral
     storage and pods as what the machine has and what is left for pods;
     the conditions other than Ready; taints; labels and annotations.
   - **Pods**, with their count: the pods on the machine, those not running

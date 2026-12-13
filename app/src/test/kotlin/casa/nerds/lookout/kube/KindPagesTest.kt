@@ -165,9 +165,15 @@ class KindPagesTest {
   }
 
   @Test
-  fun aNodeWithoutTalosNamesItsImage() {
-    val page = KindPages.node(json("""{"metadata":{"name":"kind-1"},"status":{"nodeInfo":{"osImage":"Debian GNU/Linux 12 (bookworm)"}}}""")).en()
-    assertEquals(listOf("Roles" to "worker", "OS" to "Debian GNU/Linux 12 (bookworm)"), page.rows)
+  fun aNodeWithoutTalosLeavesItsImageAndKubeletToTheLineUnderItsHeadline() {
+    val page =
+      KindPages.node(
+        json(
+          """{"metadata":{"name":"kind-1"},"spec":{"providerID":"kind://docker/lab/kind-1"},
+          "status":{"nodeInfo":{"osImage":"Debian GNU/Linux 12 (bookworm)","kubeletVersion":"v1.37.0","kernelVersion":"6.18.0"}}}"""
+        )
+      ).en()
+    assertEquals(listOf("Roles" to "worker", "Kernel" to "6.18.0"), page.rows)
     assertTrue(page.entries.isEmpty())
   }
 
