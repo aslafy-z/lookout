@@ -7,7 +7,10 @@ import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.saidFailure
+import casa.nerds.lookout.kube.ConditionReading
+import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.Verdict
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -35,6 +38,18 @@ object ArgoConditions {
     else if (error) Notice(Cause.FAILED, title, body, tone = Tone.CRITICAL, recovery = Recovery.PERSON)
     else Notice(Cause.INFO, title, body, tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.SECTION)
   }
+
+  /** [condition] in the look every other kind's conditions take: an error breaks the app, a warning asks for a look. */
+  fun reading(condition: ArgoCondition): ConditionReading =
+    ConditionReading(
+      condition.type,
+      "True",
+      if (Argo.isError(condition)) Verdict.BROKEN else Verdict.LOOK,
+      TITLES[condition.type]?.let(::txt) ?: raw(ConditionReadings.humanize(condition.type)),
+      condition.type,
+      condition.message.ifBlank { null },
+      condition.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() },
+    )
 
   /** The condition types of Argo CD, in Lookout's words. */
   private val TITLES =

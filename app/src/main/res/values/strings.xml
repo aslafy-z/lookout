@@ -415,6 +415,27 @@
     <string name="details_fold">Fold the details</string>
     <string name="details_unfold">Unfold the details</string>
     <string name="object_conditions">Conditions</string>
+    <string name="design_conditions_main">Main</string>
+    <string name="design_conditions_a">A</string>
+    <string name="design_conditions_b">B</string>
+    <string name="design_conditions_c">C</string>
+    <string name="condition_unknown">%1$s: unknown</string>
+    <string name="condition_in_use">In use</string>
+    <string name="condition_rolled_out">Rolled out</string>
+    <string name="condition_no">No %1$s</string>
+    <string name="condition_answer_no">%1$s: no</string>
+    <string name="conditions_see_above">see above</string>
+    <string name="conditions_since">for %1$s</string>
+    <string name="conditions_unchanged">unchanged for %1$s</string>
+    <string name="conditions_time_unknown">Time not given</string>
+    <plurals name="conditions_more_fine">
+        <item quantity="one">%d more fine</item>
+        <item quantity="other">%d more fine</item>
+    </plurals>
+    <plurals name="conditions_all_fine">
+        <item quantity="one">%d condition, fine</item>
+        <item quantity="other">All %d fine</item>
+    </plurals>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>

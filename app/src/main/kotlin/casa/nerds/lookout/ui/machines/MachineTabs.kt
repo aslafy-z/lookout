@@ -70,7 +70,8 @@ import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
-import casa.nerds.lookout.ui.objects.ConditionRow
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.objects.conditionsSection
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
 import casa.nerds.lookout.ui.objects.ValueRows
@@ -117,8 +118,7 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
     val page = detail?.page
     val conditions = detail?.conditions.orEmpty().filter { it.type != READY }
     if (conditions.isNotEmpty()) {
-      item(key = "conditions-title") { SectionTitle(stringResource(R.string.object_conditions)) }
-      items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail?.problem) }
+      conditionsSection("conditions", txt(R.string.object_conditions), conditions, emptySet(), detail?.problem)
     }
     val taints = page?.entries.orEmpty()
     if (taints.isNotEmpty()) {
