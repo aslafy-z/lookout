@@ -75,4 +75,13 @@ class NodeLinesTest {
     assertEquals(OptionalCard.HIDE, optionalCard(known = false, answered = true, empty = true, failed = false))
     assertTrue(optionalCard(known = false, answered = true, empty = false, failed = false) == OptionalCard.SHOW)
   }
+
+  @Test
+  fun theFullestFourFilesystemsComeFirst() {
+    fun fs(mount: String, vararg fill: Double) = casa.nerds.lookout.integrations.Series(mapOf("mountpoint" to mount), fill.mapIndexed { i, v -> Point(point.time.plusSeconds(60L * i), v) })
+    val series = listOf(fs("/a", 10.0, 20.0), fs("/b", 90.0, 50.0), fs("/c", 30.0, Double.NaN), fs("/d", 70.0), fs("/e", 5.0), fs("/f", Double.NaN))
+    // By the latest fill read: /b's 50 % before /c's 30 %, a NaN at the end left out; a mount with no number at all is no chart.
+    assertEquals(listOf("/d", "/b", "/c", "/a"), fullestMounts(series).map { it.first })
+    assertEquals(listOf(10.0, 20.0), fullestMounts(series).last().second.map { it.value })
+  }
 }

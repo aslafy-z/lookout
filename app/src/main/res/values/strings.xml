@@ -2255,6 +2255,7 @@
     <string name="metrics_read">read</string>
     <string name="metrics_written">written</string>
     <string name="metrics_filesystem">Filesystem %1$s</string>
+    <string name="metrics_filesystems">Filesystems</string>
     <string name="metrics_pods">Pods</string>
     <string name="metrics_max_pods">max %1$d pods</string>
     <string name="metrics_temperature">Temperature</string>

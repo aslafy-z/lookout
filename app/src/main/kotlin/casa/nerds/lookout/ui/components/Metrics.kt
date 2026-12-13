@@ -45,6 +45,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.integrations.Series
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -150,26 +151,48 @@ internal suspend fun readLines(reads: List<suspend () -> List<Point>>): List<Lis
 
 /**
  * How full each filesystem of the machine that holds data is over [window], as a percent, a card
- * per mount point, fullest first, flagged from [USAGE_WARN]. None where node-exporter does not
- * answer: the System tab tells the mounts of a Talos machine now.
+ * per mount point, fullest first ([fullestMounts]), flagged from [USAGE_WARN]. A chart a store
+ * may not have the series of, as [NodeLines]; drawn, its cards follow the panel's rules as
+ * [MetricRead] does: they stay as last read while the panel tells a failure, and the first one
+ * says why a refresh failed.
  */
 @Composable
 private fun FilesystemCharts(node: String, window: MetricWindow) {
   val query = Prom.NodeExporter.filesystems(node)
+  val seen = seriesKey(rememberMetricsStore(), "fs|$node")
+  val known = seriesMemory.state(seen)
   val key = "fs|$node|${window.key}"
-  val read = rememberMetric(key) { prom -> prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).map { it.labels["mountpoint"].orEmpty() to it.points.filter { p -> !p.value.isNaN() } }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.last().value }.take(MAX_FILESYSTEMS) }
+  val read = rememberMetric(if (known == false) "$key|absent" else key, slow = known == false) { prom -> fullestMounts(prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end)) }
   val covered = toldByPanel(key, read.notice)
-  val mounts = read.answer ?: return
-  if (covered) return
+  val mounts = read.answer
+  val none = mounts?.isEmpty()
+  LaunchedEffect(seen, none) { if (none != null) seriesMemory.saw(seen, present = !none) }
+  if (optionalCard(known, mounts != null, none == true, read.failed) == OptionalCard.HIDE) return
+  if (mounts == null) {
+    // Nothing drawn yet: why, unless the panel tells it.
+    if (!read.hidden && !covered) ChartCard(stringResource(R.string.metrics_filesystems)) { read.Status() }
+    return
+  }
   val at = panelCursor()
-  mounts.forEach { (mount, points) ->
+  mounts.forEachIndexed { i, (mount, points) ->
     val title = stringResource(R.string.metrics_filesystem, mount)
     val shown = if (at != null) points.nearest(at, window.reach())?.value?.let(::percent) ?: "–" else percent(points.last().value)
-    ChartCard(title, shown, warn = points.last().value >= USAGE_WARN * 100) {
-      LineChart(title, listOf(ChartLine(points, if (points.last().value >= USAGE_WARN * 100) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+    val full = points.last().value >= USAGE_WARN * 100
+    ChartCard(title, shown, warn = full) {
+      LineChart(title, listOf(ChartLine(points, if (full) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+      // One read for every mount: its notice is told once, under the first.
+      read.Status(covered || i > 0)
     }
   }
 }
+
+/** The [MAX_FILESYSTEMS] fullest of [series] by the latest fill each read, by mount point; a mount with no number read is left out. */
+internal fun fullestMounts(series: List<Series>): List<Pair<String, List<Point>>> =
+  series
+    .map { it.labels["mountpoint"].orEmpty() to it.points.filter { p -> !p.value.isNaN() } }
+    .filter { it.second.isNotEmpty() }
+    .sortedByDescending { it.second.last().value }
+    .take(MAX_FILESYSTEMS)
 
 /** The filesystems a machine's Metrics tab draws at most: the fullest ones. */
 private const val MAX_FILESYSTEMS = 4
