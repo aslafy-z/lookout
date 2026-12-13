@@ -418,13 +418,13 @@
     <string name="config_talos">Talosconfig</string>
     <string name="config_optional">Optional</string>
     <string name="onboarding_open">Open Lookout</string>
-    <string name="copy_value">Copy value</string>
-    <string name="copy_key">Copy key</string>
-    <string name="copy_pair">Copy key=value</string>
-    <string name="copy_id">Copy id</string>
-    <string name="copy_type">Copy type</string>
-    <string name="copy_values">Copy values</string>
-    <string name="copy_yaml">Copy YAML</string>
+    <string name="copy_value">value</string>
+    <string name="copy_key">key</string>
+    <string name="copy_pair">key=value</string>
+    <string name="copy_id">id</string>
+    <string name="copy_type">type</string>
+    <string name="copy_values">values</string>
+    <string name="copy_yaml">YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_value_packed">%1$s compressed · %2$s</string>
@@ -788,6 +788,24 @@
     <string name="tail_pod_deleted_short">%1$s deleted</string>
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
+    <string name="copied_what">Copied %1$s</string>
+    <string name="copy_yaml_pair">key: value</string>
+    <string name="copy_image_name">image name</string>
+    <string name="copy_image_tagged">image with tag</string>
+    <string name="copy_image_pinned">image with digest</string>
+    <string name="copy_digest">digest</string>
+    <string name="copy_pod_name">pod name</string>
+    <string name="copy_pod_ref">pod namespace/name</string>
+    <string name="copy_node_name">node name</string>
+    <string name="copy_machine_name">machine name</string>
+    <string name="copy_target_name">target name</string>
+    <string name="copy_file_content">file content</string>
+    <string name="copy_request">request</string>
+    <string name="copy_requests">requests</string>
+    <string name="argo_operation_copy">operation message</string>
+    <string name="argo_target_revision_copy">target revision</string>
+    <string name="helm_notes_copy">release notes</string>
+    <string name="helm_values_copy">release values</string>
     <string name="logs_structured">Structured</string>
     <string name="logs_line_whole">Show the whole line</string>
     <string name="logs_line_fold">Fold the line</string>
@@ -1619,6 +1637,7 @@
     <string name="forwards_open_browser">Open in browser</string>
     <string name="host_open_browser">Open %1$s in the browser</string>
     <string name="forwards_copy_url">Copy URL</string>
+    <string name="forwards_copy_address">Copy address</string>
     <string name="forwards_stop">Stop</string>
     <string name="forwards_notify_title">%1$s → %2$s</string>
     <string name="shell_hint">Each line runs on its own: cd and variables do not carry over.</string>
@@ -1925,6 +1944,31 @@
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_resources">Resources</string>
     <string name="machine_talos_unknown">Talos</string>
+    <string name="node_distribution">%1$s %2$s</string>
+    <string name="node_distribution_unknown">Distribution unknown</string>
+    <string name="distribution_k3s">k3s</string>
+    <string name="distribution_rke2">RKE2</string>
+    <string name="distribution_eks">EKS</string>
+    <string name="distribution_gke">GKE</string>
+    <string name="distribution_aks">AKS</string>
+    <string name="distribution_openshift">OpenShift</string>
+    <string name="distribution_doks">DOKS</string>
+    <string name="distribution_lke">LKE</string>
+    <string name="distribution_kapsule">Kapsule</string>
+    <string name="distribution_minikube">minikube</string>
+    <string name="distribution_microk8s">MicroK8s</string>
+    <string name="distribution_kind">kind</string>
+    <string name="distribution_kubeadm">kubeadm</string>
+    <string name="cloud_name_aws">AWS</string>
+    <string name="cloud_name_google">Google Cloud</string>
+    <string name="cloud_name_azure">Azure</string>
+    <string name="cloud_name_digitalocean">DigitalOcean</string>
+    <string name="cloud_name_hetzner">Hetzner Cloud</string>
+    <string name="cloud_name_linode">Linode</string>
+    <string name="cloud_name_oracle">Oracle Cloud</string>
+    <string name="cloud_name_scaleway">Scaleway</string>
+    <string name="cloud_name_openstack">OpenStack</string>
+    <string name="cloud_name_vsphere">vSphere</string>
     <string name="machine_no_node">Not a Kubernetes node</string>
     <string name="machine_node_not_read">Kubernetes node not read</string>
     <string name="machine_kubernetes">Kubernetes</string>
@@ -2030,8 +2074,8 @@
         <item quantity="one">%1$d of %2$d machine matches</item>
         <item quantity="other">%1$d of %2$d machines match</item>
     </plurals>
-    <string name="copy_name">Copy name</string>
-    <string name="copy_link">Copy link</string>
+    <string name="copy_name">name</string>
+    <string name="copy_link">link</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
     <string name="link_no_cluster">The link names the cluster %1$s, which is not on this device.</string>
     <string name="link_dismiss">Dismiss</string>
@@ -2045,7 +2089,7 @@
     <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
-    <string name="copy_address">Copy address</string>
+    <string name="copy_address">address</string>
     <string name="talos_live">Live</string>
     <string name="talos_polled">Every %1$d s</string>
     <string name="talos_resource_none">This machine has no %1$s under this id.</string>
@@ -2327,7 +2371,6 @@
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
-    <string name="label_os">OS</string>
     <string name="label_kernel">Kernel</string>
     <string name="label_kubelet">Kubelet</string>
     <string name="label_runtime">Runtime</string>
@@ -2466,10 +2509,25 @@
     </plurals>
     <string name="page_binary_bytes">binary · %1$d B</string>
     <string name="page_packed_bytes">%1$s compressed · %2$d B</string>
-    <string name="page_request">request %1$s</string>
-    <string name="page_no_request">no request</string>
-    <string name="page_limit">limit %1$s</string>
-    <string name="page_no_limit">no limit</string>
+    <string name="res_none">No requests or limits</string>
+    <string name="res_cpu">CPU</string>
+    <string name="res_memory">memory</string>
+    <string name="res_ephemeral">ephemeral storage</string>
+    <string name="res_not_set">%1$s not set</string>
+    <string name="res_no_limit">%1$s %2$s, no limit</string>
+    <string name="res_one">%1$s %2$s</string>
+    <string name="res_range">%1$s %2$s–%3$s</string>
+    <string name="label_res_per_pod">Resources per pod</string>
+    <plurals name="res_all_pods">
+        <item quantity="one">Resources for %d pod</item>
+        <item quantity="other">Resources for all %d pods</item>
+    </plurals>
+    <plurals name="res_at_once">
+        <item quantity="one">Resources for %d pod at once</item>
+        <item quantity="other">Resources for %d pods at once</item>
+    </plurals>
+    <string name="label_res_init">Init containers</string>
+    <string name="res_init_counted">Counted by the largest, not added, as Kubernetes does</string>
     <plurals name="page_cores">
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>
@@ -3904,7 +3962,7 @@
     <string name="velero_results_cluster">Cluster</string>
     <string name="velero_command_title">Read it with velero</string>
     <string name="velero_command_read_only">This cluster is read-only: Lookout asks Velero for nothing on it. On a computer, the velero command line reads the same file.</string>
-    <string name="velero_command_copy">Copy the command</string>
+    <string name="velero_command_copy">command</string>
     <!-- Kopiur: Now -->
     <string name="now_kopiur_detail">Kopiur %1$s · %2$s · %3$s</string>
     <string name="now_kopiur_cluster">cluster</string>

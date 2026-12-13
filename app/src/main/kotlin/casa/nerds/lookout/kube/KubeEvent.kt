@@ -109,7 +109,7 @@ data class NodeMeta(
   @SerialName("managedFields") @Serializable(with = UnschedulableSince::class) val unschedulableSince: String = "",
 )
 
-@Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList())
+@Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")
 
 @Serializable data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null)
 

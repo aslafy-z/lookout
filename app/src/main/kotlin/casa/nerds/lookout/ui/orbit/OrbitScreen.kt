@@ -244,7 +244,8 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       // What the kubelet says it runs short of, in its words: it is why the machine needs a look.
       if (m.pressures.isNotEmpty()) Text(m.pressures.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
       Text(
-        listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
+        // How it was installed opens the line as it opens the line under the machine page's headline.
+        listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.origin?.title?.text() ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = LookoutTheme.colors.textTertiary,
         maxLines = 1,

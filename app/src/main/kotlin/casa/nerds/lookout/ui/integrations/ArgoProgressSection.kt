@@ -174,7 +174,7 @@ private fun SyncBlock(sync: ArgoSyncProgress, now: Instant, navigate: (NavKey) -
     if (sync.stage == ArgoOpStage.FAILED || sync.stage == ArgoOpStage.ERROR) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Line(message, failing = true, data = true, modifier = Modifier.weight(1f))
-        CopyButton(stringResource(R.string.argo_last_op)) { message }
+        CopyButton(stringResource(R.string.argo_operation_copy)) { message }
       }
     } else {
       Line(message, data = true)

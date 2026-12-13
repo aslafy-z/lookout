@@ -37,6 +37,8 @@ data class EntryEn(
   val url: String? = null,
   val search: String? = null,
   val look: Boolean = false,
+  val image: String? = null,
+  val resources: String? = null,
 )
 
 /** A key and its value as a test expects them, in English. */
@@ -66,7 +68,7 @@ fun EntryList.en() = SectionEn(title.en(), entries.map { it.en() }, search, empt
 
 fun Stat.en() = StatEn(value.en(), label.en(), warn)
 
-fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url, search, look)
+fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url, search, look, image, resources?.en())
 
 fun KeyValue.en() = KeyValueEn(key, shown?.en() ?: value, detail?.en(), hidden)
 

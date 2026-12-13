@@ -85,8 +85,8 @@ sealed interface PageSection {
   data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection
 }
 
-/** One of the copies the header offers: the name, the id, a link. */
-data class PageCopy(val label: Txt, val text: String)
+/** One copy of a thing, named by [what] it copies ("name", "image with digest"): its menu says "Copy name", its confirmation "Copied name". */
+data class PageCopy(val what: Txt, val text: String)
 
 /**
  * What the page of one object shows, whether the object is a Kubernetes object or a resource of

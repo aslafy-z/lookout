@@ -755,7 +755,9 @@ Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
 the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
 flat rows, the key over its value, both data and selected as one block,
-copy in a menu at the end of the row (value, key, `key=value`). A value of
+copy in a menu at the end of the row (value, key, `key=value`, and
+`key: value` as YAML reads it back: quoted where it must be, a block for
+several lines). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
 size and lines, how many fields it holds) until the row is tapped. A row
 lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
@@ -881,7 +883,7 @@ it (the log's "Colors from the log" and "Wrap long lines").
 what is under it, folded until tapped, its chevron pointing down, up once
 open (`FoldChevron`, the chevron of everything that unfolds in place). It holds what is true but seldom
 needed: the long explanation of a sheet. A row with more to tell (the
-requests, limits and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
+full image and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 
 ### YAML
 
@@ -1581,8 +1583,13 @@ place and its "0", in `textDisabled` unless it is the one shown, a tap
 does nothing, and a screen reader says "disabled" (`PageTab.enabled`).
 It takes the room of its label, as any tab. While they are read, and
 when the read failed (the tab then says "Events" and tells the failure),
-it takes a tap. A reader already on the tab when it empties stays there
-and reads its note; a swipe still reaches it.
+it takes a tap. A swipe passes over a disabled tab: the pages swiped
+through are the tabs that take a tap (`TabPager`, `TabPages`), so on an
+object with no events Overview swipes straight to YAML. A tab that fills
+again ("Events 0" once events arrive) comes back among them and the page
+shown stays the same. A reader already on the tab when it empties stays
+there and reads its note, and leaves it for good with the next swipe. A
+page reopened on a tab kept that is disabled opens on the Overview.
 
 **Fit, then scroll** (`TabFit`, `ui/components/TabFit.kt`). No tab is
 hidden or moved to fit:
@@ -1866,7 +1873,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
-| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version under the headline (the OS row leaves a Talos image out), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
@@ -1913,6 +1920,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
+| What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |
 | The images an Argo CD app runs, each with the digest the pods of its workloads on the cluster run it at | The app's page (Images), each copied pinned to its digest when one is known | A workload's page shows the images of its own containers |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
@@ -2040,10 +2048,27 @@ turns selection on; there is no app-wide selection.
 - **Copy buttons stay** next to what they copy: they take the whole value,
   the selection takes a part of it.
 - **A copy button is for what a person pastes elsewhere**: a name, a
-  revision, an address, an image pinned to the digest its pods run
-  (`repo/name:tag@sha256:…`), the text of an error. Status prose and
+  revision, an address, an image, the text of an error. Status prose and
   warnings ("successfully synced", a SharedResourceWarning) take none; a
   long press still selects them.
+- **A copy says what it copies.** One value per copy button, next to that
+  value. The button is named for it in a few words ("Copy pod name", never
+  "Copy web-0" nor a label that starts with "Copy"). From Android 13 the
+  system confirms a copy itself, so a plain copy says nothing more; a form
+  picked in a menu is confirmed by a toast in its words ("Copied image
+  name"), since Android's notice shows the text at most, never which form
+  it is. Before Android 13 every copy is confirmed by such a toast.
+  Several forms of one thing are one menu (`CopyMenu`,
+  `ui/components/Copy.kt`), an item per form ("Copy key: value"), its
+  confirmation in the item's words; the forms are worked out in
+  `page/Copies.kt`.
+- **An image copies in its forms** wherever it shows (the Images of an
+  Argo CD app, the Image of a container on a workload or a pod): a menu of
+  its name (`ghcr.io/org/app`, registry and port kept, Docker Hub's never
+  added), with its tag (`name:tag`), with its digest (`name@sha256:…`), and
+  the digest alone, each shown under its item on one line, as far as the
+  image has them. The digest is the one the reference pins, else the one
+  its pods run (`kube/ImageRef.kt`); a workload's spec tells no digest.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
 

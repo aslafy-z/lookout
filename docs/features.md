@@ -440,7 +440,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
   a pod that never restarts its containers counts only when it ended within
   a minute of the deletion),
-  a tap unfolding the full image, requests, limits and ports, Logs on any
+  what it asks for and may use under its image ("CPU 100m–500m · memory
+  128Mi, no limit", "No requests or limits" when nothing is set),
+  a tap unfolding the full image and ports, Logs on any
   container that ran (the run that ended when it waits to start again),
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
@@ -686,8 +688,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   per policy, opening its page. Nothing goes to Now: a policy that selects
   no pod is no fault. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
-  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-  unfolds the full image, requests, limits and ports. Then its pods under
+  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
+  for and may use: CPU and memory as request–limit, "no limit" or "not
+  set" where one is missing, ephemeral storage and extended resources
+  (`nvidia.com/gpu`) when set; a tap on a row unfolds the full image and
+  ports. Its rows say what one pod asks for and may use and, for more than
+  one, all of them (a DaemonSet: one per scheduled node; a Job or a
+  CronJob: the pods it runs at once), counted as Kubernetes does: sidecars
+  add to the app containers, and the largest init container counts when
+  it is more, which an "Init containers" row notes. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
   more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
@@ -1083,7 +1092,24 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   as `kubectl` does (with "cordoned" when it is, and under it the reason and
   message of the kubelet when it is not ready), and a machine that runs
   Talos has its Talos version under the headline, from the machine when a
-  talosconfig is paired, else from the image its Node names. Tabs, each
+  talosconfig is paired, else from the image its Node names. Any other
+  node says there how it was installed: the distribution and the kubelet's
+  version, its system and its cloud ("EKS v1.36.0-eks-1a2b3c4 ·
+  Bottlerocket 1.32.0", "k3s v1.33.4+k3s1 · Ubuntu 24.04.1 · Hetzner
+  Cloud", "kind v1.37.0 · Debian 13"). The distribution comes from the
+  Node: the kubelet's version (`+k3s`, `+rke2`, `-eks-`, `-gke.`), its
+  labels and annotations (EKS, GKE, AKS, OpenShift, RKE2, k3s, DOKS, LKE,
+  Kapsule, minikube, MicroK8s), its provider ID (`kind://`; the cloud from
+  `aws://`, `gce://`, `azure://`, `digitalocean://`, `hcloud://`,
+  `linode://`, `oci://`, `scaleway://`, `openstack://`, `vsphere://`, left
+  out where a managed distribution already says it), its image
+  (Bottlerocket on AWS, Container-Optimized OS on Google Cloud, Red Hat
+  CoreOS), then kubeadm (its node annotation, or its `kubeadm-config`
+  ConfigMap in kube-system, read by its metadata every 5 minutes while
+  Machines or a machine page shows). Where
+  nothing tells, the line says "Distribution unknown" with the version and
+  the system. The card of Machines opens its last line with the same
+  distribution and version. Tabs, each
   shown only when it has something:
   - **Overview**: "Right now": CPU and memory from the metrics store where
     it read the machine, so they agree with the Metrics tab, from the read
@@ -1093,8 +1119,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     first until the store answers. CPU and
     memory are against what the node can allocate, or for Talos against the
     machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
-    addresses the header does not carry, kubelet, runtime, OS (left out for
-    Talos, told above), kernel, architecture, and CPU, memory, ephemeral
+    addresses the header does not carry, kubelet (only for Talos: any other
+    node tells it above), runtime, kernel, architecture, and CPU, memory, ephemeral
     storage and pods as what the machine has and what is left for pods;
     the conditions other than Ready; taints; labels and annotations.
   - **Pods**, with their count: the pods on the machine, those not running
@@ -1200,7 +1226,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   address of one is known, the repository on any other forge; a Helm chart
   and an OCI source have none.
   Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines. The app's page links its project by name, and
+  as tab-separated lines. An image copies from a menu: its name, with its
+  tag, with its digest, or the digest alone, as on a container's Image row
+  of a workload or a pod. The app's page links its project by name, and
   says in a sentence when the project's sync windows keep it from syncing
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:

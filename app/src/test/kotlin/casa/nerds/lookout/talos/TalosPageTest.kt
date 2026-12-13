@@ -40,7 +40,7 @@ class TalosPageTest {
     val page = TalosPage.of(ethernet, eth0, "worker-1", now)
     assertEquals("eth0", page.title)
     assertEquals("worker-1 · EthernetStatuses", page.subtitle)
-    assertEquals(listOf("Copy id" to "eth0", "Copy type" to "EthernetStatuses.net.talos.dev"), page.copies.map { it.label.en() to it.text })
+    assertEquals(listOf("id" to "eth0", "type" to "EthernetStatuses.net.talos.dev"), page.copies.map { it.what.en() to it.text })
     assertEquals(
       listOf(
         "Type" to "EthernetStatuses.net.talos.dev",
@@ -104,7 +104,7 @@ class TalosPageTest {
     val page = TalosPage.of(peers, CosiResource(key, "label: wasabi\nstate: up\n", namespace = "kubespan"), "cp-1", now)
     assertEquals("wasabi", page.title)
     assertEquals("ID" to key, page.sections.facts().en().first { it.first == "ID" })
-    assertEquals(listOf("Copy id" to key, "Copy name" to "wasabi", "Copy type" to "KubeSpanPeerStatuses.kubespan.talos.dev"), page.copies.map { it.label.en() to it.text })
+    assertEquals(listOf("id" to key, "name" to "wasabi", "type" to "KubeSpanPeerStatuses.kubespan.talos.dev"), page.copies.map { it.what.en() to it.text })
   }
 
   @Test

@@ -3,12 +3,17 @@ package casa.nerds.lookout.ui.components
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
 import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,29 +29,41 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * Copies [text] (read when tapped) to the clipboard; Android shows that it was copied. A
- * [sensitive] copy (a Secret value) is flagged so Android does not preview its content.
+ * Copies [text] (read when tapped) to the clipboard. [what] names what it copies, in a few words
+ * ("image name", "revision"): the button is read as "Copy image name" and the copy is confirmed
+ * as "Copied image name". A [sensitive] copy (a Secret value) is flagged so Android does not
+ * preview its content.
  */
 @Composable
-fun CopyButton(label: String, modifier: Modifier = Modifier, sensitive: Boolean = false, text: () -> String) {
+fun CopyButton(what: String, modifier: Modifier = Modifier, sensitive: Boolean = false, text: () -> String) {
   val context = LocalContext.current
   val flagged = LocalSensitiveCopies.current
   IconButton(
-    onClick = { copyToClipboard(context, label, text(), sensitive || flagged) },
+    onClick = { copyToClipboard(context, what, text(), sensitive || flagged) },
     modifier = modifier,
   ) {
-    Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.copy_what, label))
+    Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.copy_what, what))
   }
 }
 
-/** Puts [text] on the clipboard; a [sensitive] copy (a Secret value) is not previewed by Android. */
-fun copyToClipboard(context: android.content.Context, label: String, text: String, sensitive: Boolean = false) {
-  val clip = ClipData.newPlainText(label, text)
+/**
+ * Puts [text] on the clipboard and says "Copied [what]" in a toast where Android does not: before
+ * Android 13, or for a [form] picked in a menu, which Android's own notice cannot name. A
+ * [sensitive] copy (a Secret value) is not previewed by Android.
+ */
+fun copyToClipboard(context: Context, what: String, text: String, sensitive: Boolean = false, form: Boolean = false) {
+  val clip = ClipData.newPlainText(what, text)
   if (sensitive) flagSensitive(clip)
   context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+  // From Android 13 the system confirms a copy itself; it cannot say which [form] of a value was
+  // picked in a menu, so only that copy is said again ("Copied image name").
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || form) Toast.makeText(context, context.getString(R.string.copied_what, what), Toast.LENGTH_SHORT).show()
 }
 
 private fun flagSensitive(clip: ClipData) {
@@ -71,21 +88,31 @@ fun SensitiveCopies(content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalSensitiveCopies provides true, LocalClipboard provides flagging, content = content)
 }
 
-/** A copy button offering several copies of one thing (value, key, key=value). */
+/**
+ * A copy button offering several forms of one thing, [label] (a key, "image"), each named by what
+ * it copies: an item reads "Copy key=value" and its copy is confirmed as "Copied key=value".
+ * With [preview], each item shows under its name the text it copies, on one line: for forms that
+ * differ by a few characters (an image with its tag or its digest).
+ */
 @Composable
-fun CopyMenu(label: String, choices: List<Pair<String, () -> String>>, sensitive: Boolean = false) {
+fun CopyMenu(label: String, choices: List<Pair<String, () -> String>>, sensitive: Boolean = false, preview: Boolean = false) {
   val context = LocalContext.current
   val flagged = LocalSensitiveCopies.current
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.copy_what, label)) }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      choices.forEach { (name, text) ->
+      choices.forEach { (what, text) ->
         DropdownMenuItem(
-          text = { Text(name) },
+          text = {
+            Column {
+              Text(stringResource(R.string.copy_what, what))
+              if (preview) Text(text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+            }
+          },
           onClick = {
             open = false
-            copyToClipboard(context, label, text(), sensitive || flagged)
+            copyToClipboard(context, what, text(), sensitive || flagged, form = choices.size > 1)
           },
         )
       }
@@ -93,3 +120,8 @@ fun CopyMenu(label: String, choices: List<Pair<String, () -> String>>, sensitive
   }
 }
 
+/** [copies] in a [CopyMenu]. */
+@Composable
+@JvmName("CopyMenuOf")
+fun CopyMenu(label: String, copies: List<PageCopy>, sensitive: Boolean = false, preview: Boolean = false) =
+  CopyMenu(label, copies.map { c -> c.what.text() to { c.text } }, sensitive, preview)

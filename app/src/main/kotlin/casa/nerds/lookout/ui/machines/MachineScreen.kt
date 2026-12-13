@@ -4,7 +4,7 @@ import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PageTabItem
-import casa.nerds.lookout.ui.components.PageTabRow
+import casa.nerds.lookout.ui.components.TabPager
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,6 +92,7 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.kube.NodeOrigin
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.DrainSheet
@@ -112,7 +110,6 @@ import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import casa.nerds.lookout.ui.components.clusterFixes
@@ -271,6 +268,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
+                } else if (kubeNode != null) {
+                  // Any other node: how it was installed, the version it runs, its system and its cloud, told here and
+                  // left out of its details.
+                  val kubeadm = data?.let { remember(it) { it.kubeadm() } }?.state?.collectAsStateWithLifecycle()?.value?.value
+                  Text(NodeOrigin.of(kubeNode, kubeadm).line.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
               }
             }
@@ -300,21 +302,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.YAML.takeIf { detail != null },
             )
           var tab by rememberSaveable { mutableStateOf(MachineTab.OVERVIEW) }
-          // Tabs follow a swipe, and a tap on a tab slides to it.
-          val pager = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
-          val tabScope = rememberCoroutineScope()
-          // Back on the page, the tab left may come later (System once Talos answers): until it is there,
-          // or until the person picks another, the page position does not replace it.
-          var restoring by remember { mutableStateOf(true) }
-          LaunchedEffect(tabs) {
-            val i = tabs.indexOf(tab)
-            if (i >= 0) {
-              if (i != pager.currentPage) pager.scrollToPage(i)
-              restoring = false
-            }
-          }
-          LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-          LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
           // Events not read say so on their tab, which then counts nothing.
           val eventCount = detail?.takeIf { it.eventsFailure == null }?.events?.size
           // Pods kept from before a failed read count nothing: the tab tells the failure.
@@ -330,25 +317,18 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 MachineTab.YAML -> PageTabItem(stringResource(R.string.object_yaml))
               }
             }
-          // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
-          if (items.size > 1) {
-            PageTabRow(items, pager.currentPage) { i ->
-              restoring = false
-              tabScope.launch { pager.animateScrollToPage(i) }
-            }
-          }
-          // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+          // Metrics are read once their tab is shown.
           var metricsSeen by rememberSaveable { mutableStateOf(false) }
           LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
-          HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-            when (tabs.getOrNull(page)) {
+          // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
+          TabPager(tabs, items, tab, { tab = it }) { t ->
+            when (t) {
               MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem)
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
-              null -> Unit
             }
           }
         }

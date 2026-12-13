@@ -314,6 +314,9 @@ Each line opens on its detail. The full description of every screen is in
 - Machines grouped by zone, or by a node label chosen per cluster, a machine that is down first, with pod counts and
   capacity, CPU and memory in use, and links to etcd, Ceph and the Talos
   resources.
+- How each node was installed: its distribution and version (k3s, RKE2,
+  EKS, GKE, AKS, OpenShift, kind, kubeadm and more), system and cloud,
+  from what its Node tells.
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
@@ -407,7 +410,8 @@ Each line opens on its detail. The full description of every screen is in
   text, a sync under way told live on its row: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source, which opens in the browser), the images it runs, each copied
-  pinned to the digest its pods run when they run on the cluster, its
+  by name, with its tag or with the digest its pods run (when they run on
+  the cluster), or as the digest alone, its
   resources by kind, each opening its object, and its history,
   with a refresh or a sync under way followed live (hooks, waves, what
   waits or fails, how it ended), on its object page with Events and YAML, as a CephCluster and a Ceph
