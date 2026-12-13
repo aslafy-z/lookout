@@ -306,6 +306,10 @@ sealed interface ObjectUiState {
  */
 internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
 
+/** Whether the page of this object is held for a page opened again ([ClusterData.pages]): never a Secret's, which shows its values. */
+internal val ObjectKey.holdable: Boolean
+  get() = !(kind == "Secret" && group.isNullOrEmpty())
+
 /** The page before its first read, opened on [held], the page its cluster held from an earlier visit, dated by that read; else unchanged. */
 internal fun ObjectUiState.openedOn(held: Held.Value<Any>?): ObjectUiState {
   if (this !is ObjectUiState.Loading || held == null) return this
@@ -518,7 +522,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               gitOpsDrift = argoApp?.drift,
               owner = owner,
             )
-          data.pages.keep(key.toString(), shown, startedAt)
+          if (key.holdable) data.pages.keep(key.toString(), shown, startedAt)
           ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e

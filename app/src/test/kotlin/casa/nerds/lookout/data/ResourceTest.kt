@@ -473,4 +473,28 @@ class ResourceTest {
     shown.cancel()
     shownToo.cancel()
   }
+
+  @Test
+  fun anUnchangedValueIsWrittenAgainOnlySeldom() = runTest {
+    val disk = Disk<String>()
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 30_000, clock = { START + testScheduler.currentTime }, saved = disk) { "same" }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, disk.writes.size)
+    advanceTimeBy(Resource.SAVE_SAME_EVERY - 30_000)
+    runCurrent()
+    assertEquals(1, disk.writes.size)
+    advanceTimeBy(60_000)
+    runCurrent()
+    assertEquals(2, disk.writes.size)
+    shown.cancel()
+  }
+
+  @Test
+  fun aHeldListIsUnreadUntilThisRunReadsIt() {
+    assertTrue(Loaded(listOf("node-a"), fetchedAt = 1L, error = offline, held = true).unread)
+    assertFalse(Loaded(listOf("node-a"), fetchedAt = 1L, error = offline).unread)
+    assertTrue(Loaded<List<String>>(error = offline).unread)
+    assertFalse(Loaded(listOf("node-a"), fetchedAt = 1L, held = true).unread)
+  }
 }

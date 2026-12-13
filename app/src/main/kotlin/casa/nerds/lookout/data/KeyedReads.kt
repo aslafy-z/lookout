@@ -4,10 +4,10 @@ package casa.nerds.lookout.data
  * The reads kept under a key. Asking for one drops every other that no screen has collected or
  * asked for in [idleMs]; a dropped read asked for again is made anew, on the last value it read
  * ([Resource.hold]) while that is among the [held] last ones, so a page opened again later still
- * shows what it had when the read fails (offline, say). A screen still holding a dropped read
- * keeps a working one.
+ * shows what it had when the read fails (offline, say). A key [holds] refuses is not kept (what
+ * holds secrets). A screen still holding a dropped read keeps a working one.
  */
-internal class KeyedReads(private val idleMs: Long = IDLE, private val clock: () -> Long = System::currentTimeMillis, held: Int = HELD) {
+internal class KeyedReads(private val idleMs: Long = IDLE, private val clock: () -> Long = System::currentTimeMillis, held: Int = HELD, private val holds: (String) -> Boolean = { true }) {
   private class Entry(val resource: Resource<*>, var askedAt: Long)
 
   private val entries = HashMap<String, Entry>()
@@ -27,7 +27,7 @@ internal class KeyedReads(private val idleMs: Long = IDLE, private val clock: ()
       while (each.hasNext()) {
         val (k, entry) = each.next()
         if (k == key || entry.resource.idleSince.let { it == null || now - maxOf(it, entry.askedAt) < idleMs }) continue
-        entry.resource.last.value.takeIf { it.value != null }?.let { kept.keep(k, it, it.fetchedAt) }
+        entry.resource.last.value.takeIf { it.value != null && holds(k) }?.let { kept.keep(k, it, it.fetchedAt) }
         each.remove()
       }
       val entry = entries.getOrPut(key) { Entry(create().also { read -> kept.take(key)?.let { read.hold(it.value as Loaded<T>) } }, now) }

@@ -18,15 +18,22 @@ package `casa.nerds.lookout`).
   keeps its last value. A keyed read dropped after `KeyedReads.IDLE` keeps
   its last value among the last `KeyedReads.HELD`, and opens on it when it
   is made again (`Resource.hold`). A page that reads outside a `Resource`
-  (an object's or a machine's page, a live log) leaves its last read in
-  `ClusterData.pages` (`data/Held.kt`, the last `ClusterData.PAGES`), and
-  opens on it, dated by that read, while it reads again. A read that the
+  (an object's or a machine's page, never a Secret's) leaves its last read
+  in `ClusterData.pages` (`data/Held.kt`, the last `ClusterData.PAGES`),
+  and opens on it, dated by that read, while it reads again; a live log
+  leaves its newest `HELD_LOG_LINES` in `ClusterData.logs` (the last
+  `ClusterData.HELD_LOGS`), shown when it cannot be opened again. A Helm
+  release's payload is never held. In the background the process drops
+  the held logs and keyed reads (`onTrimMemory`), and the pages too when
+  low on memory. A read that the
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
   reads again soon after the network is back. Clearing the cache forgets
   all of it. Three shared lists are also kept on disk, encrypted as every
   snapshot is (`store/HeldLists.kt`, `Resource.saved`): the nodes, the
-  pods and Search's index, written at most every `Resource.SAVE_EVERY`, so
+  pods and Search's index, written whole (a file moved over the last) at
+  most every `Resource.SAVE_EVERY`, and every `Resource.SAVE_SAME_EVERY`
+  when unchanged, so
   Machines and Search open on them after a cold start, dated by their read
   (`Loaded.held` until a read of this run answers). Now opens on its own
   snapshot and takes those lists only once this run read them.

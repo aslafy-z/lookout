@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.Flow
 import android.net.Network
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -320,6 +321,21 @@ class LookoutApplication : Application() {
     }
   }
 
+  /**
+   * The system asks for memory back: a process gone to the background drops the held logs and
+   * keyed reads, the heaviest of what is held for pages opened again; low on memory, it drops
+   * the held pages too.
+   */
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) clusterData.values.forEach { it.forgetHeld(all = false) }
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    clusterData.values.forEach { it.forgetHeld() }
+  }
+
   override fun onCreate() {
     super.onCreate()
     appScope.launch {
@@ -416,10 +432,11 @@ class LookoutApplication : Application() {
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
-    heldLists.forget(one)
     integrations.forgetFound(cluster.key)
     val data = data(cluster)
     data.clearCache()
+    // After the reads forgot their values: a list written by a read on its way is forgotten too.
+    heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
       val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
     }

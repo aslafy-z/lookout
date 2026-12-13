@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.ui.components.pageScope
 import androidx.lifecycle.ViewModel
@@ -280,7 +281,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
             // Nodes already unread or refused turn the list to the Talos API alone: it reads its roster from the start.
-            val aloneNow = talos && (data.nodes.state.value.let { it.value == null && it.error != null } || data.access.state.value.value?.nodes == false)
+            val aloneNow = talos && (data.nodes.state.value.unread || data.access.state.value.value?.nodes == false)
             update { it.copy(talos = talos, talosKnown = true, aloneReading = aloneNow || (talos && it.aloneReading), alone = it.alone.takeIf { talos }) }
             if (talos) {
               followTalos(data, followed, ::update)
@@ -340,7 +341,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
    */
   private fun CoroutineScope.followAlone(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state.map { it.value == null && it.error != null }, data.access.state.map { it.value?.nodes == false }) { unread, refused -> unread || refused }
+      combine(data.nodes.state.map { it.unread }, data.access.state.map { it.value?.nodes == false }) { unread, refused -> unread || refused }
         .distinctUntilChanged()
         .collectLatest { alone ->
           if (!alone) return@collectLatest update { it.copy(alone = null, aloneReading = false) }
