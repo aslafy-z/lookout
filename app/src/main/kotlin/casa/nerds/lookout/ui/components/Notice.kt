@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -71,6 +77,9 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.NoticeColors
+import casa.nerds.lookout.ui.theme.NoticeLook
+import casa.nerds.lookout.ui.theme.NoticeLookColors
+import casa.nerds.lookout.ui.theme.noticeLookColors
 import java.time.Duration
 import java.time.Instant
 
@@ -93,6 +102,15 @@ import java.time.Instant
 @Composable
 fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, () -> Unit> = emptyMap(), now: Instant = Instant.now()) {
   val shown = notice.fixes.filter { it in fixes }
+  val look = NoticeLooks.look
+  if (look != NoticeLook.MAIN && notice.presentation != Presentation.NOTE && notice.scope != Scope.ROW) {
+    when (notice.presentation) {
+      Presentation.COMPACT -> LookNotice(notice, shown, fixes, now, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), look, LookFrame.STRIP)
+      Presentation.INLINE -> LookNotice(notice, shown, fixes, now, modifier, look, LookFrame.INLINE)
+      else -> LookNotice(notice, shown, fixes, now, modifier.readableWidth(), look, LookFrame.CARD)
+    }
+    return
+  }
   when (notice.presentation) {
     Presentation.EXPANDED -> Expanded(notice, shown, fixes, now, modifier)
     Presentation.COMPACT -> Compact(notice, shown, fixes, now, modifier)
@@ -454,3 +472,139 @@ internal fun NoteCard(text: AnnotatedString, target: Modifier?, modifier: Modifi
     }
   }
 }
+
+/** Design branch only (issue #164): the look every notice takes, picked in Settings or with the `design_notice` extra. */
+object NoticeLooks {
+  var look by mutableStateOf(NoticeLook.MAIN)
+}
+
+/** Where a design-look notice stands: a card of its own, a strip that folds, or in its host's container. */
+private enum class LookFrame { CARD, STRIP, INLINE }
+
+/**
+ * One notice in a design look, one anatomy for the card, the strip and the inline part: the mark
+ * and the title on one line with the age at its end, the reason under it (one line in a folded
+ * strip, the excerpt in a card), then Technical details folded with the first fix at the end of
+ * its row; the other fixes show once the details are open. A strip is the card folded to its
+ * first two lines: a tap unfolds the rest in place.
+ */
+@Composable
+private fun LookNotice(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier, look: NoticeLook, frame: LookFrame) {
+  val tone = n.loudest
+  val boxed = frame != LookFrame.INLINE
+  // Inline stays in its host: no fill and the neutral words, only the mark (and the bar) keep the look.
+  val c = noticeLookColors(if (boxed) look else NoticeLook.GRAY, tone)
+  val bar = noticeLookColors(look, tone).bar
+  var open by rememberSaveable { mutableStateOf(frame != LookFrame.STRIP) }
+  val stacked = LocalDensity.current.fontScale >= STACKED_FONT
+  val first = shown.firstOrNull()
+  val besides = frame == LookFrame.STRIP && !open && !stacked && first != null
+  val barWidth = with(LocalDensity.current) { LOOK_BAR.toPx() }
+  val footer = n.detail != null || shown.isNotEmpty() || n.parts.isNotEmpty()
+  val start = if (!boxed && bar.alpha == 0f) 0.dp else if (bar.alpha > 0f) 16.dp else 12.dp
+  val content: @Composable () -> Unit = {
+    Column(Modifier.drawBehind { if (bar.alpha > 0f) drawRect(bar, size = Size(barWidth, size.height)) }) {
+      val toggle = if (frame == LookFrame.STRIP) Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open } else Modifier
+      Row(
+        toggle.fillMaxWidth().heightIn(min = if (boxed) 48.dp else 0.dp).padding(start = start, end = if (besides) 4.dp else if (boxed) 12.dp else 0.dp, top = if (boxed) 12.dp else 0.dp, bottom = if (open && footer) 4.dp else if (boxed) 12.dp else 0.dp),
+        verticalAlignment = if (open) Alignment.Top else Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        LookMark(n, look, tone, c)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          LookHeadline(n, now, c, folded = !open)
+          if (open) n.reason()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
+          else LookFoldedReason(n, now, c)
+        }
+        if (frame == LookFrame.STRIP) LookChevron(open, c)
+        first?.takeIf { besides }?.let { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } }
+      }
+      if (!open && stacked && first != null) Box(Modifier.padding(start = start + LOOK_MARK + 8.dp, end = 12.dp, bottom = 4.dp)) { Fixes(n, listOf(first), run, buttons = false) }
+      if (open && footer) {
+        val most = if (frame == LookFrame.STRIP) with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * UNFOLDED_SHARE).toDp() } else Dp.Infinity
+        Column(
+          Modifier.heightIn(max = most).then(if (frame == LookFrame.STRIP) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = start + LOOK_MARK + 8.dp, end = if (boxed) 4.dp else 0.dp, bottom = if (boxed) 4.dp else 0.dp),
+        ) {
+          if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 4.dp, bottom = 4.dp)) { Parts(n) }
+          LookFooter(n, shown, run, c)
+        }
+      }
+    }
+  }
+  if (boxed) Surface(shape = Corners.card, color = c.fill, modifier = modifier.fillMaxWidth().animateContentSize().announced(tone), content = content)
+  else Box(modifier.fillMaxWidth().announced(tone)) { content() }
+}
+
+/** The tone of a design-look notice: the health shape where the look takes it (a diamond, a triangle), else the icon of its cause. */
+@Composable
+private fun LookMark(n: Notice, look: NoticeLook, tone: Tone, c: NoticeLookColors) {
+  val line = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+  Box(Modifier.height(line).width(LOOK_MARK), contentAlignment = Alignment.Center) {
+    val shape = look != NoticeLook.BAR && (tone == Tone.CRITICAL || tone == Tone.CAUTION)
+    if (shape) HealthGlyph(if (tone == Tone.CRITICAL) Health.FAIL else Health.WARN, describe = false)
+    else Icon(painterResource(n.glyph.icon()), contentDescription = null, tint = c.mark, modifier = Modifier.size(16.dp))
+  }
+}
+
+@Composable
+private fun LookHeadline(n: Notice, now: Instant, c: NoticeLookColors, folded: Boolean) {
+  val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { !folded }?.let { ageOf(it, now).text() }
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
+    Text(n.headline(now), style = MaterialTheme.typography.titleSmall, color = c.title, maxLines = if (folded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    if (age != null) Text(age, style = MaterialTheme.typography.labelSmall, color = c.body, modifier = Modifier.clearAndSetSemantics {})
+  }
+}
+
+/** A folded strip's second line in a design look: the age, then the reason, cut to the line. */
+@Composable
+private fun LookFoldedReason(n: Notice, now: Instant, c: NoticeLookColors) {
+  val reason = n.reason()
+  val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { Duration.between(it, now) >= Duration.ofMinutes(1) }?.let { ageOf(it, now).text() }
+  val line = listOfNotNull(age, reason).joinToString(" · ").ifEmpty { return }
+  Text(line, style = MaterialTheme.typography.bodySmall, color = c.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { contentDescription = reason.orEmpty() })
+}
+
+@Composable
+private fun LookChevron(open: Boolean, c: NoticeLookColors) {
+  Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = c.body, modifier = Modifier.size(16.dp).rotate(if (open) 270f else 90f))
+}
+
+/**
+ * Technical details, folded, with the first fix at the end of their row; the other fixes under
+ * the details once open. With no details, every fix on the row.
+ */
+@Composable
+private fun LookFooter(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, c: NoticeLookColors) {
+  val detail = n.detail?.text()
+  var open by rememberSaveable { mutableStateOf(false) }
+  val label = stringResource(R.string.notice_details)
+  if (detail == null && shown.isEmpty()) return
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    if (detail != null) {
+      Row(
+        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = c.body)
+        LookChevron(open, c)
+      }
+    }
+    Spacer(Modifier.weight(1f))
+    val onRow = if (detail != null) shown.take(1) else shown
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) { onRow.forEach { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } } }
+  }
+  if (detail != null && open) {
+    Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp)) {
+      Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
+        Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) { Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
+        CopyButton(label) { detail }
+      }
+    }
+    if (shown.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { shown.drop(1).forEach { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } } }
+  }
+}
+
+/** The room of a design-look notice's mark, and the width of its leading bar. */
+private val LOOK_MARK = 16.dp
+private val LOOK_BAR = 4.dp

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -103,7 +104,32 @@ class DemoApi(
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
     val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    if (key == DemoStory.APPS && !calm()) return listed.map(::withConditions)
     return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+  }
+
+  /**
+   * Design branch only (#164): the Argo CD app `media` with an error and a warning on the
+   * capture's day, so a notice of each tone shows on a real page.
+   */
+  private fun withConditions(app: JsonObject): JsonObject {
+    if ((app["metadata"] as? JsonObject)?.get("name")?.jsonPrimitive?.content != "media") return app
+    val status = app["status"] as? JsonObject ?: return app
+    val at = data.capturedAt.minus(Duration.ofMinutes(5)).toString()
+    val conditions =
+      buildJsonArray {
+        add(buildJsonObject {
+          put("type", "ComparisonError")
+          put("message", "Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = Manifest generation error (cached): kustomize build failed: accumulating resources: accumulation err='accumulating resources from 'apps/media': evalsymlink failure on '/tmp/_argocd-repo/apps/media' : lstat /tmp/_argocd-repo/apps/media: no such file or directory'")
+          put("lastTransitionTime", at)
+        })
+        add(buildJsonObject {
+          put("type", "SharedResourceWarning")
+          put("message", "ConfigMap media/jellyfin-config is part of applications argocd/media and home")
+          put("lastTransitionTime", at)
+        })
+      }
+    return JsonObject(app + ("status" to JsonObject(status + ("conditions" to conditions))))
   }
 
   /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */

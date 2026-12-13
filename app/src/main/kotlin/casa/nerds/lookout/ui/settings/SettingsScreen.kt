@@ -118,6 +118,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       }
       notice?.let { item { ImportNotice(it) } }
 
+      item { Section(stringResource(R.string.design_notice_section)) }
+      item { NoticeLookPicker() }
+
       item { Section(stringResource(R.string.theme_section)) }
       item { ThemeSettings() }
 
@@ -128,6 +131,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         item { Section(stringResource(R.string.updates_section)) }
         item { UpdatesSettings() }
       }
+
+      item { Section(stringResource(R.string.design_notice_section)) }
+      noticeGallery()
 
       about(navigate)
     }

@@ -4207,4 +4207,15 @@
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
     <string name="write_kopiur_no_capacity">The claim the snapshot was taken from tells no size.</string>
     <string name="delete_effect_kopiur_snapshot">Kopiur deletes the kopia snapshot from its repository too, unless the snapshot\'s deletion policy is Retain or Orphan. No restore can use it after.</string>
+    <!-- Design branch only (#164): the notice looks and their gallery. -->
+    <string name="design_notice_section">Notice look (design)</string>
+    <string name="design_notice_main">Main</string>
+    <string name="design_notice_a">A Filled</string>
+    <string name="design_notice_b">B Bar</string>
+    <string name="design_notice_c">C Gray</string>
+    <string name="design_notice_gallery">Every notice of the app, in the look picked above, with made-up failures.</string>
+    <string name="design_notice_sample_sheet">The change was refused</string>
+    <string name="design_notice_sample_sheet_body">The server turned the dry run down: the Deployment is not valid.</string>
+    <string name="design_notice_sample_done">Restarted web</string>
+    <string name="design_notice_sample_chart">CPU</string>
 </resources>

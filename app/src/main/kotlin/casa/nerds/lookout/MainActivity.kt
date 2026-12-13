@@ -118,6 +118,8 @@ class MainActivity : FragmentActivity() {
     // The day the demo's Kubernetes API is down, from its start; false ends it.
     if (intent.hasExtra(DEMO_DOWN)) app.demoDown = if (intent.getBooleanExtra(DEMO_DOWN, false)) casa.nerds.lookout.demo.DemoDown() else null
     // A large demo cluster, to look at Machines and to measure it: so many made-up nodes after the demo's own, and no more than [DEMO_MACHINES_MOST].
+    // Design branch only: the look of every notice (#164), `main`, `a`, `b` or `c`.
+    intent.getStringExtra(DESIGN_NOTICE)?.let { v -> casa.nerds.lookout.ui.components.NoticeLooks.look = when (v) { "a" -> casa.nerds.lookout.ui.theme.NoticeLook.FILLED; "b" -> casa.nerds.lookout.ui.theme.NoticeLook.BAR; "c" -> casa.nerds.lookout.ui.theme.NoticeLook.GRAY; else -> casa.nerds.lookout.ui.theme.NoticeLook.MAIN } }
     intent.getIntExtra(DEMO_MACHINES, -1).takeIf { it >= 0 }?.let { app.demoMachines = it.coerceAtMost(DEMO_MACHINES_MOST) }
   }
 
@@ -187,6 +189,9 @@ class MainActivity : FragmentActivity() {
 
     /** How many made-up nodes the demo cluster lists after its six machines. */
     const val DEMO_MACHINES = "demo_machines"
+
+    /** Design branch only: the look of every notice. */
+    const val DESIGN_NOTICE = "design_notice"
 
     /** The most of them: any app may send the extra, and each is a node to list and to draw. */
     const val DEMO_MACHINES_MOST = 2000
