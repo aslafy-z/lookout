@@ -4112,7 +4112,7 @@
     <string name="managed_source_flux">the Flux inventory</string>
     <string name="managed_source_helm">the Helm manifest and Lookout\'s reads</string>
     <string name="managed_source_owners">ownerReferences</string>
-    <string name="managed_orphans_open">%1$d orphaned resources</string>
+    <string name="managed_orphans_open">%1$d orphans</string>
     <string name="managed_last_sync">Last sync</string>
     <string name="managed_last_sync_failed">%1$d resources failed</string>
     <string name="managed_source_title">Source</string>

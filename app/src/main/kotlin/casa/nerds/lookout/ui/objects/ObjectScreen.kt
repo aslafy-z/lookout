@@ -447,7 +447,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
             designed?.items?.invoke(this)
           },
-          resources = managedRes?.let { m -> ResourcesTabSpec(m.owned.size + (m.counts[ManagedFilter.ORPHANED] ?: 0)) { ResourcesPane(m, resourcesState, key.namespace, navigate) } },
+          resources = managedRes?.let { m -> ResourcesTabSpec(m.owned.size) { ResourcesPane(m, resourcesState, key.namespace, navigate) } },
           metrics =
             if (!metrics) null
             else {
