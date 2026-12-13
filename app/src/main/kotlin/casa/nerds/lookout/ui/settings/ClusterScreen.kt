@@ -213,7 +213,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val needsSignIn = signIn?.needsSignIn() == true
     ActionBar(
       listOfNotNull(
-        // Signed out, nothing is read: the card says so and Rescan waits in the menu.
+        // Signed out, nothing is read: the card says so and Rescan is the first to go in the menu.
         if (inUse)
           PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut, busy = rescanning) {
             rescanning = true
@@ -231,7 +231,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
         signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session.signOut() } } } },
-        // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
+        // Refused credentials stay stored until replaced or deleted: the card signs in again, this deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
         PageAction(stringResource(R.string.cluster_rename), ActionRole.CHANGE, menu = true) { renaming = true },

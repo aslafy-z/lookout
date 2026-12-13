@@ -344,7 +344,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
         }
-        // What is used day to day keeps a button; the rest is in the menu.
+        // What is used day to day keeps a button longest; the rest goes in the menu first when the row is short.
         val actions =
           listOfNotNull(
             if (talos) PageAction(stringResource(R.string.machine_kernel_log), ActionRole.READ) { navigate(TalosLogKey(address, key.name, null)) } else null,
