@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
@@ -52,15 +53,17 @@ fun CopyButton(what: String, modifier: Modifier = Modifier, sensitive: Boolean =
 }
 
 /**
- * Puts [text] on the clipboard and says "Copied [what]" in a toast: Android's own notice shows
- * the text at most, never which of several forms it is. A [sensitive] copy (a Secret value) is
- * not previewed by Android.
+ * Puts [text] on the clipboard and says "Copied [what]" in a toast where Android does not: before
+ * Android 13, or for a [form] picked in a menu, which Android's own notice cannot name. A
+ * [sensitive] copy (a Secret value) is not previewed by Android.
  */
-fun copyToClipboard(context: Context, what: String, text: String, sensitive: Boolean = false) {
+fun copyToClipboard(context: Context, what: String, text: String, sensitive: Boolean = false, form: Boolean = false) {
   val clip = ClipData.newPlainText(what, text)
   if (sensitive) flagSensitive(clip)
   context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-  Toast.makeText(context, context.getString(R.string.copied_what, what), Toast.LENGTH_SHORT).show()
+  // From Android 13 the system confirms a copy itself; it cannot say which [form] of a value was
+  // picked in a menu, so only that copy is said again ("Copied image name").
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || form) Toast.makeText(context, context.getString(R.string.copied_what, what), Toast.LENGTH_SHORT).show()
 }
 
 private fun flagSensitive(clip: ClipData) {
@@ -109,7 +112,7 @@ fun CopyMenu(label: String, choices: List<Pair<String, () -> String>>, sensitive
           },
           onClick = {
             open = false
-            copyToClipboard(context, what, text(), sensitive || flagged)
+            copyToClipboard(context, what, text(), sensitive || flagged, form = choices.size > 1)
           },
         )
       }

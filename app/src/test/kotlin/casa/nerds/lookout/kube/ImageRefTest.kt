@@ -17,6 +17,9 @@ class ImageRefTest {
   fun aRegistryPortIsNotATag() {
     assertEquals(ImageRef("localhost:5000/app", null, null), ImageRef.parse("localhost:5000/app"))
     assertEquals(ImageRef("registry.example.com:5000/team/app", "v2", null), ImageRef.parse("registry.example.com:5000/team/app:v2"))
+    // An IPv6 registry: its address and port hold colons, none of them a tag.
+    assertEquals(ImageRef("[::1]:5000/a", null, null), ImageRef.parse("[::1]:5000/a"))
+    assertEquals(ImageRef("[::1]:5000/a", "t", null), ImageRef.parse("[::1]:5000/a:t"))
   }
 
   @Test

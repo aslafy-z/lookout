@@ -2051,9 +2051,11 @@ turns selection on; there is no app-wide selection.
   long press still selects them.
 - **A copy says what it copies.** One value per copy button, next to that
   value. The button is named for it in a few words ("Copy pod name", never
-  "Copy web-0" nor a label that starts with "Copy"), and the copy is
-  confirmed by a toast in the same words ("Copied pod name"): Android's own
-  notice shows the text at most, never which of several forms it is.
+  "Copy web-0" nor a label that starts with "Copy"). From Android 13 the
+  system confirms a copy itself, so a plain copy says nothing more; a form
+  picked in a menu is confirmed by a toast in its words ("Copied image
+  name"), since Android's notice shows the text at most, never which form
+  it is. Before Android 13 every copy is confirmed by such a toast.
   Several forms of one thing are one menu (`CopyMenu`,
   `ui/components/Copy.kt`), an item per form ("Copy key: value"), its
   confirmation in the item's words; the forms are worked out in
