@@ -1686,6 +1686,20 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   each unlock. The cluster page keeps the context name in a line
   under its title. Links still name the context, which is what other
   devices know. Removing the kubeconfig forgets the names of its contexts.
+  Act as, right after the sign-in, sets who every call to the cluster acts
+  as (`kubectl --as`): a user and its groups, a UID and extra fields under
+  Details, from the kubeconfig's `as` fields until changed, kept on the
+  device and never written into the kubeconfig. Change opens a sheet with
+  those fields; saving forgets what was read as the identity before, as
+  Clear cache does, and reads anew; "Back to the kubeconfig's" returns to
+  the file's `as`. The user acted as shows wherever the cluster is named for
+  a change or a switch: "as alice" on Now's pill (before the server), its
+  compact line, the rail, the rows of the cluster sheet and Settings, after
+  "On ● name" on each change sheet, and in the subtitle of the unlock. The
+  access reviews run as that user too, so Access lists what it may read. A
+  role that may not impersonate is one failure of the cluster, told as
+  refused credentials are ("Act as refused", what to allow, the API
+  server's words under Details), never a list refused on each page.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
@@ -1848,7 +1862,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     waits in the menu. Signed in, one row reads "Signed in to AWS as" the
     identity (the ARN STS gave, the account's email or username), with when
     the token renews and the kind of credentials kept (never their values),
-    then the cluster's own name there (its ARN on EKS); only those two copy.
+    then the cluster's own name there (its ARN on EKS), and on EKS the role
+    the token is made with (`--role-arn`, or the one entered in the sheet)
+    on a row of its own, "Role assumed", whose Change opens the sheet where
+    an access key's role is entered (IAM Identity Center assumes the
+    kubeconfig's); only those three copy.
     The row's menu has **Sign in again** and **Sign out**, which deletes the
     credentials from the device; refused credentials are deleted from the
     page's menu. EKS, GKE, AKS and DigitalOcean clusters have no Talos row:

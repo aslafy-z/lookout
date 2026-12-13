@@ -193,6 +193,9 @@ certificates or a token. The exceptions are [kubelogin](https://github.com/int12
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
 given once on the device, see [OIDC sign-in and Cloud sign-in](docs/features.md).
+A cluster can act as another user and its groups, as `kubectl --as` does,
+from the kubeconfig's `as` fields or its page's Act as setting, see
+[Acting as another user](docs/reaching-a-cluster.md#acting-as-another-user).
 [Reaching a cluster from a device](docs/reaching-a-cluster.md) has the ways
 to give the device that path, and a read-only identity to hand it.
 

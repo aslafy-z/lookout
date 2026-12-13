@@ -104,6 +104,18 @@ package `casa.nerds.lookout`).
   the cluster page and Machines what is missing. The events feed lists and
   watches per namespace the same way. Reads of one object, writes and
   shells name their namespace already and are not narrowed.
+- Who a cluster acts as (`kube/Impersonation.kt`) is the kubeconfig user's
+  `as` fields, or the Act as setting the person gave the cluster in their
+  place (`ClusterStore.actAs`, `LookoutApplication.setActAs`, which clears
+  what was read as the identity before). The cluster's Kubernetes client
+  (`KubeTls.client`) adds the `Impersonate-*` headers to every call to its
+  API server, the one place, so reads, writes, streams, WebSockets and the
+  access reviews of `Access` all run as that user; a network interceptor
+  takes them off a hop to any other host. A 403 whose Status says the
+  credentials "cannot impersonate" is turned there into
+  `ImpersonationRefusedException`, `FailureKind.IMPERSONATION`: a failure
+  of the connection, as refused credentials are, told once per page, and
+  never learned by `Access` as a list refused.
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
