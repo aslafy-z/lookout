@@ -123,7 +123,8 @@ fun UpdatesSettings() {
           is UpdateState.Available -> stringResource(R.string.updates_available, s.release.versionName)
           is UpdateState.Downloading -> stringResource(R.string.updates_downloading, s.release.versionName, (s.progress * 100).toInt())
           is UpdateState.Ready ->
-            stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
+            // A blocked install says why below: no promise of Android's question.
+            stringResource(if (error?.blocked != null || app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
           is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
         }
       status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
