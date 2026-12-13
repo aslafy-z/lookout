@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -244,7 +243,7 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
           else FoldedReason(n, now, ink.body)
         }
         // What unfolds is there to see: the chevron says the strip opens.
-        if (frame == Frame.STRIP) Chevron(open, ink.body)
+        if (frame == Frame.STRIP) FoldChevron(open, describe = false, tint = ink.body)
         first?.takeIf { besides }?.let { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } }
       }
       if (!open && stacked && first != null) Box(Modifier.padding(start = inset + WORDS, end = inset, bottom = 4.dp)) { FixRow(n, listOf(first), run) }
@@ -295,11 +294,6 @@ private fun FoldedReason(n: Notice, now: Instant, color: Color) {
   Text(line, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { contentDescription = reason.orEmpty() })
 }
 
-@Composable
-private fun Chevron(open: Boolean, tint: Color) {
-  Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = tint, modifier = Modifier.size(16.dp).rotate(if (open) 270f else 90f))
-}
-
 /** Fixes as text buttons in the one accent, their words lined up with the text above them. */
 @Composable
 private fun FixRow(n: Notice, fixes: List<Fix>, run: Map<Fix, () -> Unit>, modifier: Modifier = Modifier) {
@@ -346,7 +340,7 @@ private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink:
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = ink.body)
-        Chevron(open, ink.body)
+        FoldChevron(open, describe = false, tint = ink.body)
       }
     }
     if (places.row.isNotEmpty()) FixRow(n, places.row, run)

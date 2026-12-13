@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -61,14 +62,15 @@ fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
 /**
  * The chevron of what unfolds in place: pointing down, up once open, so it is not taken for the
  * chevron pointing right of a row that opens a page. [describe] names it for a screen reader
- * where the row it ends has no label of its own.
+ * where the row it ends has no label of its own; [tint] is the second text color of what it
+ * sits on (a notice's container).
  */
 @Composable
-fun FoldChevron(open: Boolean, modifier: Modifier = Modifier, describe: Boolean = true) {
+fun FoldChevron(open: Boolean, modifier: Modifier = Modifier, describe: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
   Icon(
     painterResource(R.drawable.ic_chevron),
     contentDescription = if (describe) stringResource(if (open) R.string.details_fold else R.string.details_unfold) else null,
-    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint = tint,
     modifier = modifier.size(20.dp).rotate(if (open) 270f else 90f),
   )
 }
