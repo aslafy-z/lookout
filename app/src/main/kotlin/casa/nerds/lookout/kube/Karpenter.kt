@@ -150,7 +150,8 @@ object Karpenter {
       txt(R.string.list_node_claims),
       claims.sortedBy { it.at("metadata", "name")?.text() }.map { claimEntry(it, now) },
       headline = headline,
-      problem = blocked ?: full.takeIf { it.isNotEmpty() }?.let { txt(R.string.kp_at_limit, it.joinToString { q -> "${q.resource} ${q.used}/${q.hard}" }) },
+      // At its limits, the bars of the limits say which and that no node launches past them: no line repeats it.
+      problem = blocked,
       links = listOfNotNull(classRef?.let { txt(R.string.link_node_class) to it }),
       limits = limits,
       health = PageHealth.WARN.takeIf { blocked == null && full.isNotEmpty() },

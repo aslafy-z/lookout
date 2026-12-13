@@ -358,7 +358,15 @@ From top to bottom, each part only when the page has it:
    color, in the cluster's own words, when it is a short sentence. Under
    the ring of a page under way it says what it waits for, in the second
    text color. A
-   longer failure in the cluster's words is a notice in its place (rule 6).
+   longer failure in the cluster's words is a notice in its place (rule 6):
+   past 80 characters of the cluster's words or on a second line, the page
+   of an object and the page of a machine draw it as a notice titled "What
+   the cluster says", red under a broken headline and amber under one that
+   asks for a look, and the headline keeps no glyph (`PageProblem`,
+   `page/PageProblem.kt`). What a page under way waits for stays a gray
+   line. The line names what is wrong, never the data the page shows
+   elsewhere: a monitor that selects nothing says "Selects no Service" and
+   its selector stays in its row, once.
 5. **Links row**: chips that open the objects around this one, by name.
    The owner is not among them: its banner is the link.
 6. **Tabs**, when the page has more than one view (Overview, Metrics,

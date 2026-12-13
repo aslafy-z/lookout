@@ -79,12 +79,18 @@ class MonitoringPagesTest {
   }
 
   @Test
-  fun aMonitorThatSelectsNothingSaysWhereItLooked() {
+  fun aMonitorThatSelectsNothingSaysItShortAndItsSelectorOnce() {
     val page = page("servicemonitor-billing")
-    assertEquals("Selects nothing", page.headline)
-    assertEquals("No Service in any namespace has app=billing.", page.problem)
+    assertEquals("Scrapes nothing", page.headline)
+    // A short line under the headline; the selector and the namespaces are told once, in their rows.
+    assertEquals("Selects no Service", page.problem)
+    assertEquals("app=billing", page.rows.first { it.first == "Selector" }.second)
+    assertEquals("any namespace", page.rows.first { it.first == "Namespaces" }.second)
     assertEquals(Stat("0", "selected", warn = true), page.stats.first())
-    assertEquals("kind:svc app=billing ", page.section("Services it selects").search)
+    val services = page.section("Services it selects")
+    assertEquals("None.", services.empty)
+    assertEquals("kind:svc app=billing ", services.search)
+    assertTrue(listOf(page.headline, page.problem, services.empty).none { it.orEmpty().contains("app=billing") })
   }
 
   @Test

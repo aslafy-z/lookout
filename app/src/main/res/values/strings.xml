@@ -2304,6 +2304,7 @@
     <string name="claim_use_failed">Not read: %1$s</string>
     <string name="entries_not_read">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
+    <string name="page_problem_said">What the cluster says</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <string name="object_not_condition">Not %1$s</string>
@@ -3376,7 +3377,11 @@
     <string name="mon_no_vmagent">No vmagent found to ask for its targets.</string>
     <string name="mon_no_target_in">No target of it in %1$s.</string>
     <string name="mon_targets_up">%1$d of %2$d targets up</string>
-    <string name="mon_selects_nothing">Selects nothing</string>
+    <string name="mon_scrapes_nothing">Scrapes nothing</string>
+    <string name="mon_selects_no_service">Selects no Service</string>
+    <string name="mon_selects_no_pod">Selects no Pod</string>
+    <string name="mon_selects_no_node">Selects no Node</string>
+    <string name="mon_selects_none">None.</string>
     <string name="mon_target_problem">%1$s: %2$s</string>
     <string name="mon_target_up">up · %1$s</string>
     <string name="mon_target_pending">not scraped yet · %1$s</string>
@@ -3854,7 +3859,6 @@
     <string name="kp_budget_active">active now</string>
     <string name="kp_budget_inactive">not active now</string>
     <string name="kp_state_at_limit">At its limits</string>
-    <string name="kp_at_limit">At its limits, it launches no node: %1$s</string>
     <string name="kp_limit_full">At its limit: no node launches past it</string>
     <string name="kp_pool_invalid">Its spec is not valid: %1$s</string>
     <string name="kp_pool_class_not_ready">Its NodeClass is not ready: %1$s</string>

@@ -161,4 +161,21 @@ class ObjectPageModelTest {
     // A VMUser's password, a licensed kind's key: the page keeps an unredacted YAML for its edits.
     assertFalse(page.copy(maskedYaml = "spec:\n  password: hunter2\n").holdable)
   }
+
+  @Test
+  fun aLongFailureInTheClustersWordsIsANoticeInPlaceOfTheLine() {
+    val key = ObjectKey("HorizontalPodAutoscaler", "shop", "web")
+    val said = "FailedGetResourceMetric: the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu"
+    val page = detail(key, "{}").copy(problem = raw(said), health = PageHealth.FAIL).model(null)
+    assertNull(page.problem)
+    assertEquals("What the cluster says", page.failure!!.title.en())
+    assertEquals(said, page.failure!!.detail!!.en())
+    // The notice tells the failure: the headline keeps no glyph.
+    assertNull(page.glyph)
+    // A short one stays the red line under the glyph.
+    val short = detail(key, "{}").copy(problem = raw("CrashLoopBackOff"), health = PageHealth.FAIL).model(null)
+    assertEquals("CrashLoopBackOff", short.problem!!.en())
+    assertNull(short.failure)
+    assertEquals(PageHealth.FAIL, short.glyph)
+  }
 }
