@@ -26,6 +26,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -283,25 +285,28 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
   /** The top of the back stack when the finger went down: what the gesture shows leaving. */
   internal var gestureTop: NavKey? = null
 
+  /** A gesture that started while the panes settled: it counts as one more Back, drawn as nothing. */
+  internal var late by mutableStateOf(false)
+
   /** Back was asked again while the panes settled: it runs once they did. */
   internal var again = false
   internal var job: Job? = null
 
   /** Whether the finger is down or the panes settle from a gesture: the page under shows. */
   val active: Boolean
-    get() = settling || gesture.event != null || gesture.ending != null
+    get() = settling || (!late && gesture.event != null) || gesture.ending != null
 
   /** The page in the right pane, [leaving] or the one under it, in a [size] px pane. */
   fun look(looks: BackLooks, density: Density, size: Size, leaving: Boolean): BackLook? {
     val box = looks.box(density, size)
-    if (!settling) gesture.event?.let { return looks.during(box, leaving, it.progress, it.swipeEdge == NavigationEvent.EDGE_RIGHT, gesture.dy(it)) }
+    if (!settling && !late) gesture.event?.let { return looks.during(box, leaving, it.progress, it.swipeEdge == NavigationEvent.EDGE_RIGHT, gesture.dy(it)) }
     val ending = gesture.ending ?: return null
     return if (ending.committed) looks.settling(box, leaving, ending, settle.value) else looks.cancelling(box, leaving, ending, settle.value)
   }
 
   /** The dock in a [size] px box: its scales across and down, toward its bottom edge. */
   fun sheet(density: Density, size: Size): Pair<Float, Float>? {
-    val progress = gesture.event?.progress?.takeIf { !settling } ?: gesture.ending?.let { if (it.committed) it.progress else it.progress * (1f - settle.value) } ?: return null
+    val progress = gesture.event?.progress?.takeIf { !settling && !late } ?: gesture.ending?.let { if (it.committed) it.progress else it.progress * (1f - settle.value) } ?: return null
     return with(density) { BackFrames.sheet(BackMotion.Gesture.transform(progress), size.width, size.height, BackMotion.SHEET_X.toPx(), BackMotion.SHEET_Y.toPx()) }
   }
 
@@ -313,8 +318,9 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
  * The back gesture of the right pane or the dock, while [enabled]: it comes before NavDisplay's,
  * which would turn the whole page. Let go, the panes settle, then [pop] takes [top], the screen
  * Back leaves, off the back stack if it is still on top: a row tapped, a link or a switch in the
- * meantime wins, and the settling stops. A Back asked while they settle runs once they did
- * ([back]); a button or a key goes back at once.
+ * meantime wins, and the settling stops. A Back asked while they settle (a key, or a swipe started
+ * then, drawn as nothing) cuts the settling short and goes to the screen under through the
+ * activity's dispatcher, so its own handler answers; a button or a key goes back at once ([back]).
  */
 @Composable
 internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Unit, back: () -> Unit): PaneBack {
@@ -326,8 +332,24 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
   val topNow by rememberUpdatedState(top)
   val popNow by rememberUpdatedState(pop)
   val backNow by rememberUpdatedState(back)
+  val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+  // One more Back, once the panes show the screen under: through the activity's dispatcher, so that
+  // screen's own handler gets it (a shell asks before it closes), as a key would.
+  val againLater: () -> Unit = {
+    scope.launch {
+      withFrameNanos {}
+      withFrameNanos {}
+      dispatcher?.onBackPressed() ?: backNow()
+    }
+  }
   // What the gesture leaves is decided when the finger goes down: a row tapped before the release reaches the app is not it.
-  LaunchedEffect(pane) { snapshotFlow { gesture.event != null }.collect { down -> if (down && !pane.settling) pane.gestureTop = topNow } }
+  LaunchedEffect(pane) {
+    snapshotFlow { gesture.event != null }.collect { down ->
+      if (down) {
+        if (pane.settling) pane.late = true else pane.gestureTop = topNow
+      }
+    }
+  }
   // Another screen on top while the panes settle: Back no longer leaves the one it was let go on.
   LaunchedEffect(top) {
     if (pane.settling && top != pane.leaving) {
@@ -340,20 +362,24 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
     // Kept while the panes settle, so a second Back comes here and runs after the first, never beside it.
     isBackEnabled = enabled || pane.settling,
     onBackCancelled = {
-      if (!pane.settling) {
+      if (pane.late) pane.late = false
+      else if (!pane.settling) {
         gesture.cancelled()
         scope.end(pane, BackMotion.CANCEL_MS)
       }
     },
     onBackCompleted = {
       when {
-        pane.settling -> {
-          pane.again = true
-          pane.job?.cancel()
+        pane.late || pane.settling -> {
+          pane.late = false
+          if (pane.settling) {
+            pane.again = true
+            pane.job?.cancel()
+          } else againLater()
         }
         !gesture.moved || gesture.startY == null -> backNow()
         // Another screen came on top under the finger: the gesture showed a page that is gone; nothing pops.
-        pane.gestureTop != topNow -> {
+        pane.gestureTop.let { it != null && it != topNow } -> {
           gesture.cancelled()
           scope.end(pane, BackMotion.CANCEL_MS)
         }
@@ -365,7 +391,7 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
           pane.job =
             scope.end(pane, BackMotion.SETTLE_MS) {
               pane.leaving?.let(popNow)
-              if (pane.again) backNow()
+              if (pane.again) againLater()
             }
         }
       }
@@ -386,6 +412,7 @@ private fun CoroutineScope.end(pane: PaneBack, millis: Int, then: () -> Unit = {
     } finally {
       then()
       pane.leaving = null
+      pane.gestureTop = null
       pane.again = false
       pane.gesture.holding = false
       pane.gesture.ending = null
