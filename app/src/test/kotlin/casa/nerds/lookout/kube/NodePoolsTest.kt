@@ -160,9 +160,9 @@ class NodePoolsTest {
     val nodes = listOf(node("a", "team" to "payments", "cloud.google.com/gke-nodepool" to "default-pool"), node("b", "cloud.google.com/gke-nodepool" to "default-pool"))
     val pools = NodePools.of(nodes, "team")
     assertEquals(NodePool("payments", PoolSource.CHOSEN, "team"), pools["a"])
-    // A node without the chosen label keeps what the table finds.
-    assertEquals(NodePool("default-pool", PoolSource.LABEL, "cloud.google.com/gke-nodepool"), pools["b"])
-    // An empty value names nothing.
+    // Once a node carries the chosen label, a node without it is of no pool: the label alone groups.
+    assertEquals(null, pools["b"])
+    // An empty value names nothing; carried by no node, the label leaves the pools to the table.
     assertEquals("default-pool", names(listOf(node("a", "team" to "", "cloud.google.com/gke-nodepool" to "default-pool")), "team")["a"])
   }
 
@@ -261,5 +261,20 @@ class NodePoolsTest {
       )
     // The known label first; a hostname, a label of one node and one that is the same on every node group nothing.
     assertEquals(listOf("cloud.google.com/gke-nodepool", "team"), NodePools.candidates(nodes))
+  }
+
+  @Test
+  fun aLabelOnlyTheControlPlanesCarryIsNotOffered() {
+    val role = "node-role.kubernetes.io/controlplane"
+    val nodes =
+      listOf(
+        PoolSubject("cp-1", mapOf(role to "true", "team" to "infra"), controlPlane = true),
+        PoolSubject("cp-2", mapOf(role to "true", "team" to "infra"), controlPlane = true),
+        PoolSubject("w-1", mapOf("team" to "payments")),
+        PoolSubject("w-2", mapOf("team" to "payments")),
+        PoolSubject("w-3", mapOf("team" to "search")),
+      )
+    // Picking the control planes' own label would group nothing: Machines only follows a label a worker carries.
+    assertEquals(listOf("team"), NodePools.candidates(nodes))
   }
 }

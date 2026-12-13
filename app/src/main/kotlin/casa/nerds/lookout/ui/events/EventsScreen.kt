@@ -51,6 +51,9 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.node.Ref
+import casa.nerds.lookout.ui.components.holdPlace
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +123,9 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
+  // The row last pressed, by key: beside its page it stays the marked one. Another cluster starts afresh.
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  var tapped by rememberSaveable(cluster) { mutableStateOf<String?>(null) }
   val clear = {
     text = ""
     viewModel.clearQuery()
@@ -164,7 +170,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
         PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
-            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate)
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, tapped, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate) { tapped = it }
             !filters.query.isEmpty -> Empty(stringResource(R.string.events_none_match), stringResource(R.string.clear_filters), clear)
             // Warnings only hide the events the cluster holds: the note shows them all.
             filters.warningsOnly && s.total > 0 -> Empty(stringResource(R.string.events_none_warning), stringResource(R.string.events_show_all), viewModel::toggleWarnings)
@@ -296,15 +302,26 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, fixes: Map<Fix, () -> Unit>, navigate: (NavKey) -> Unit) {
-  // Of the events about the page beside the list, the newest is marked: one row reads as one selection.
-  val marked = LocalPane.current.selected.takeIf { it.isNotEmpty() }?.let { shown -> state.rows.firstOrNull { target(it)?.toString() in shown }?.key }
+private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () -> Unit, fixes: Map<Fix, () -> Unit>, navigate: (NavKey) -> Unit, onTap: (String) -> Unit) {
+  // One row of the page beside the list is marked: one row reads as one selection.
+  val marked = markedRow(state.rows, LocalPane.current.selected, tapped)
   val now = Instant.now()
   val list = rememberLazyListState()
   // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
   // on the way back from an object, when they are the rows that were left.
   val narrowedBy by rememberUpdatedState(state.query)
   LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
+  // An event seen again goes back to the top: the list keeps what it showed rather than follow it there.
+  val keys = remember(state.talos != null, state.query.isEmpty, state.rows) { listOfNotNull("talos-state".takeIf { state.talos != null }, "narrowed".takeIf { !state.query.isEmpty }) + state.rows.map { "row|" + it.key } }
+  val placed = remember { Ref<List<String>>() }
+  SideEffect {
+    val before = placed.value
+    placed.value = keys
+    // A scroll the person is making wins: holding the place would stop a fling or a drag.
+    if (before == null || list.isScrollInProgress) return@SideEffect
+    val visible = list.layoutInfo.visibleItemsInfo.filter { it.index >= list.firstVisibleItemIndex }.map { it.key to it.offset }
+    holdPlace(before, keys, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, visible)?.let { (index, scroll) -> list.requestScrollToItem(index, scroll) }
+  }
   // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
   var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
   LazyColumn(
@@ -325,9 +342,23 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, fixes: Map
       }
     }
     itemsIndexed(state.rows, key = { _, it -> "row|" + it.key }) { i, row ->
-      EventCard(row, now, selected = row.key == marked, first = i == 0, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+      EventCard(row, now, selected = row.key == marked, first = i == 0, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }) { target ->
+        onTap(row.key)
+        navigate(target)
+      }
     }
   }
+}
+
+/**
+ * The row marked beside the page [shown] ([casa.nerds.lookout.navigation.PaneInfo.selected]): the
+ * row the person [tapped] while it is still about that page, else the newest about it. Several
+ * rows can open one object: the one pressed stays marked, not the newest.
+ */
+internal fun markedRow(rows: List<EventRow>, shown: List<String>, tapped: String?): String? {
+  if (shown.isEmpty()) return null
+  val about = { row: EventRow -> target(row)?.toString() in shown }
+  return (rows.firstOrNull { it.key == tapped && about(it) } ?: rows.firstOrNull(about))?.key
 }
 
 /** The page an event opens: the object it is about, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */

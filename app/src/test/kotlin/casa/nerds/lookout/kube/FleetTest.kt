@@ -91,7 +91,7 @@ class FleetTest {
   fun troubledSitesAndMachinesComeFirst() {
     val ms = listOf(Fleet.machine(node("polaris", "amsterdam", cp = true), now), Fleet.machine(node("jupiter", "space"), now), Fleet.machine(node("wasabi", "space", ready = false), now), Fleet.machine(node("loose", null), now))
     val sites = Fleet.sites(ms)
-    assertEquals(listOf("space", "amsterdam", null), sites.map { it.zone })
+    assertEquals(listOf("space", "amsterdam", null), sites.map { it.name })
     assertEquals(listOf("wasabi", "jupiter"), sites[0].machines.map { it.name })
     assertEquals(FleetSummary(ready = 3, machines = 4, sites = 2), Fleet.summary(ms))
   }
@@ -143,7 +143,7 @@ class FleetTest {
     // The summary counts what Kubernetes calls ready: a silent Talos API does not take a machine out of it.
     assertEquals(FleetSummary(ready = 3, machines = 4, sites = 1), Fleet.summary(listOf(fine, loaded, gone, silent)))
     val far = Fleet.machine(node("zulu", "zebra", ready = false), now)
-    assertEquals(listOf("zebra", "amsterdam"), Fleet.sites(listOf(loaded.copy(zone = "amsterdam"), far)).map { it.zone })
+    assertEquals(listOf("zebra", "amsterdam"), Fleet.sites(listOf(loaded.copy(zone = "amsterdam"), far)).map { it.name })
   }
 
   @Test

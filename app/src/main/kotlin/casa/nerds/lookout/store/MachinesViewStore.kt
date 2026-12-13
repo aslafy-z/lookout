@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * ones.
  */
 data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean = false, val poolLabel: String? = null) {
+  /** This view with [key] as the label of the pools: a new label hands the grouping back to the tab, which then groups by it. */
+  fun withPoolLabel(key: String?): MachinesView = if (key == poolLabel) this else copy(poolLabel = key, grouping = null)
+
   internal val stored: String
     get() = listOf(grouping?.name.orEmpty(), if (grid) "grid" else "", poolLabel.orEmpty()).joinToString(SEPARATOR)
 

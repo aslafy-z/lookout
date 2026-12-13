@@ -56,6 +56,15 @@ class EventFoldTest {
   }
 
   @Test
+  fun aFoldedRowKeepsItsKeyWhenARepeatArrives() {
+    // The list keeps its place, its marked row and its opened messages by key: a repeat of an event is the same row.
+    fun rows(vararg events: KubeEvent) = EventFold.rows(events.toList(), warningsOnly = false, foldRepeats = true)
+    val alone = rows(event("a", "BackOff", last = "2026-12-04T13:00:00Z"))
+    val repeated = rows(event("a", "BackOff", last = "2026-12-04T13:00:00Z"), event("b", "BackOff", last = "2026-12-04T14:06:00Z"))
+    assertEquals(alone.single().key, repeated.single().key)
+  }
+
+  @Test
   fun keepsRowsApartWhenNotFolding() {
     val rows =
       EventFold.rows(

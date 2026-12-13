@@ -27,8 +27,11 @@ enum class PoolSource {
 /** The pool of a node: its [name], and the label [key] that gave it when a label did. */
 data class NodePool(val name: String, val source: PoolSource, val key: String? = null)
 
-/** What tells the pool of a node: its name, its labels and its annotations. */
-data class PoolSubject(val name: String, val labels: Map<String, String>, val annotations: Map<String, String> = emptyMap())
+/**
+ * What tells the pool of a node: its name, its labels and its annotations. [controlPlane] when it
+ * is one, by a label or a taint ([KubeNode.isControlPlane]).
+ */
+data class PoolSubject(val name: String, val labels: Map<String, String>, val annotations: Map<String, String> = emptyMap(), val controlPlane: Boolean = NodePools.controlPlane(labels))
 
 /**
  * The pool of each node of a cluster. Kubernetes has no label for it: every provider writes its
@@ -95,6 +98,16 @@ object NodePools {
       PoolLabel("nodepool", "OVHcloud"),
     )
 
+  /**
+   * Whether the label [key] is carried among [nodes], with a value: by a worker, or by any node
+   * of a cluster that has no worker (kind, a single Talos node). A label only the control planes
+   * carry (RKE's `node-role.kubernetes.io/controlplane`) would leave every worker without a pool.
+   */
+  fun carried(nodes: List<PoolSubject>, key: String): Boolean {
+    val workers = nodes.filter { !it.controlPlane }
+    return workers.ifEmpty { nodes }.any { !it.labels[key].isNullOrEmpty() }
+  }
+
   /** Whether [labels] mark a control plane; a node may also say it by a taint ([CONTROL_PLANE_KEYS]). */
   fun controlPlane(labels: Map<String, String>): Boolean = CONTROL_PLANE_KEYS.any { it in labels }
 
@@ -103,18 +116,22 @@ object NodePools {
     labels.keys.filter { it.startsWith(ROLE_PREFIX) && it !in CONTROL_PLANE_KEYS }.map { it.removePrefix(ROLE_PREFIX) }.filter { it.isNotEmpty() }.sorted()
 
   /**
-   * The pool of each of [nodes] that has one, by its name. Tried in order for each node: the
-   * label [chosen] for the cluster, the labels of [LABELS], the owner Cluster API names
-   * ([owner]), the start of its name when another node shares it ([prefixes]), its role, its
-   * instance type. A name comes before a role: a role
-   * is often the same on every worker, and a name that follows a pattern is the pool the
-   * provisioner drew it from.
+   * The pool of each of [nodes] that has one, by its name. When the label [chosen] for the
+   * cluster is [carried], it alone names the pools: a node without it, or with an empty value,
+   * is of none. Otherwise, tried in order for each node: the labels of [LABELS], the owner
+   * Cluster API names ([owner]), the start of its name when another node shares it
+   * ([prefixes]), its role, its instance type. A name comes before a role: a role is often the
+   * same on every worker, and a name that follows a pattern is the pool the provisioner drew it
+   * from.
    */
   fun of(nodes: List<PoolSubject>, chosen: String? = null): Map<String, NodePool> {
+    if (chosen != null && carried(nodes, chosen)) {
+      val own = nodes.mapNotNull { n -> n.labels[chosen]?.takeIf(String::isNotEmpty)?.let { n.name to NodePool(it, PoolSource.CHOSEN, chosen) } }.toMap()
+      return own
+    }
     val byLabel = HashMap<String, NodePool>()
     for (n in nodes) {
-      val own = chosen?.let { key -> n.labels[key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.CHOSEN, key) } }
-      val pool = own ?: LABELS.firstNotNullOfOrNull { l -> n.labels[l.key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.LABEL, l.key) } } ?: owner(n.annotations)?.let { NodePool(it, PoolSource.OWNER, OWNER_NAME) }
+      val pool = LABELS.firstNotNullOfOrNull { l -> n.labels[l.key]?.takeIf(String::isNotEmpty)?.let { NodePool(it, PoolSource.LABEL, l.key) } } ?: owner(n.annotations)?.let { NodePool(it, PoolSource.OWNER, OWNER_NAME) }
       if (pool != null) byLabel[n.name] = pool
     }
     val named = prefixes(nodes.filter { it.name !in byLabel }.map { it.name })
@@ -227,12 +244,13 @@ object NodePools {
    * The label keys of [nodes] that could group them, for the person to pick one: those of
    * [LABELS] first, in their order, then the others by name. A key groups nothing, and is left
    * out, when its value differs on every node (a hostname), when only one node of several
-   * carries it, or when every node carries it with the same value (the operating system).
+   * carries it, when every node carries it with the same value (the operating system), or when
+   * no worker carries it (a label of the control planes alone, see [carried]).
    */
   fun candidates(nodes: List<PoolSubject>): List<String> {
     val values = HashMap<String, MutableList<String>>()
     nodes.forEach { n -> n.labels.forEach { (k, v) -> values.getOrPut(k) { ArrayList() } += v } }
-    val grouping = values.filter { (_, vs) -> nodes.size == 1 || (vs.size >= 2 && vs.distinct().size.let { kinds -> kinds < vs.size && !(kinds == 1 && vs.size == nodes.size) }) }.keys
+    val grouping = values.filter { (_, vs) -> nodes.size == 1 || (vs.size >= 2 && vs.distinct().size.let { kinds -> kinds < vs.size && !(kinds == 1 && vs.size == nodes.size) }) }.keys.filter { carried(nodes, it) }
     val known = LABELS.map { it.key }.filter { it in grouping }
     return known + (grouping - known.toSet()).sorted()
   }

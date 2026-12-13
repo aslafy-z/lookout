@@ -177,7 +177,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         // And their pools, as Machines groups them, with the label chosen for this cluster.
         val nodePools =
           combine(data.nodes.state.map { it.value }.distinctUntilChanged { a, b -> a === b }, app.machinesViews.views.map { it[data.key]?.poolLabel }.distinctUntilChanged()) { nodes, label ->
-              NodePools.of(nodes.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations) }, label).mapValues { it.value.name }
+              NodePools.of(nodes.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }, label).mapValues { it.value.name }
             }
             .distinctUntilChanged()
         // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
