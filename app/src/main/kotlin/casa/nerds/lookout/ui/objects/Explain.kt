@@ -226,7 +226,8 @@ fun ExplainScreen(key: ExplainKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val found by produceState<Explained?>(null, data, key, asked) { value = data?.let { Explained.of(it, key) } }
   val f = found
   var chosen by rememberSaveable(key) { mutableStateOf(key.version) }
-  val version = chosen ?: f?.versions?.firstOrNull()
+  // A version from a link counts only when the kind serves it: it becomes a segment of a request path.
+  val version = chosen?.takeIf { f != null && it in f.versions } ?: f?.versions?.firstOrNull()
   val read = remember(data, f, version) { if (f?.kind != null && version != null) data?.kindSchema(f.group, version, f.kind, f.plural) else null }
   val loaded: Loaded<KindSchema?> = read?.collectOnPage()?.value ?: Loaded()
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
