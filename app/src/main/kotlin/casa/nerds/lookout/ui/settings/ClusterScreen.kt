@@ -86,7 +86,6 @@ import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ClusterColorRow
-import casa.nerds.lookout.ui.components.ProductionRow
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.SwitchRow
@@ -205,7 +204,6 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.SAFETY -> {
             item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
             item { ClusterColorRow(cluster.key) }
-            item { ProductionRow(cluster.key) }
             item { ReadOnlyRow(app, cluster.key) }
           }
           ClusterPart.NODE_SHELLS -> item { NodeShellPods(app, cluster) }
@@ -513,7 +511,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     }
   }
   deleting?.let { pod ->
-    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), null, data::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), null, data::write, cluster) { done ->
       deleting = null
       if (done != null) scope.launch { val _ = runCatching { data.refresh(data.nodeShellPods()) } }
     }

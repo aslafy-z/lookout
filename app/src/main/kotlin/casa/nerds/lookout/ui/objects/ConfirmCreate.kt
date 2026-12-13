@@ -55,8 +55,7 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -90,14 +89,15 @@ fun ConfirmCreate(
   // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
   val pinned by rememberUpdatedState(busy || batch.started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  val production = rememberProductionCheck()
-  Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet, changes = true) {
+  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
+  val target = rememberSheetCluster(null) { onBack() }
+  Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          OnCluster(production)
+          OnCluster(target)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))
           objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let(onOpen) } }
@@ -118,15 +118,14 @@ fun ConfirmCreate(
       }
       error?.let { NoticeView(it) }
       if (!batch.started) {
-        ProductionField(production, enabled = !busy)
         Button(
-          enabled = !busy && batch.accepted && production.passes,
+          enabled = !busy && batch.accepted,
           onClick = {
             busy = true
             error = null
             scope.launch {
               try {
-                confirm(requireUnlock(context, title, "", production.cluster)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
+                confirm(requireUnlock(context, title, "", target)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
               } catch (e: Exception) {
                 error = changeNotice(app, e, dryRun = false, recheck = false)
               } finally {

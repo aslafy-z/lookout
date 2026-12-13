@@ -75,8 +75,7 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
@@ -246,11 +245,12 @@ private fun AlertWriteSheet(
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
-  val production = rememberProductionCheck()
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), changes = true) {
+  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
+  val target = rememberSheetCluster(null) { onDone(null) }
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
-      OnCluster(production)
+      OnCluster(target)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Selectable { Text(alertmanager, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -273,17 +273,16 @@ private fun AlertWriteSheet(
       }
       Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      ProductionField(production, enabled = !busy)
       error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && !unconfirmed && action != null && shown != null && production.passes,
+        enabled = !busy && !unconfirmed && action != null && shown != null,
         onClick = {
           val confirmed = action ?: return@Button
           busy = true
           error = null
           scope.launch {
             try {
-              val _ = write(confirmed, true, requireUnlock(context, title, alertmanager, production.cluster))
+              val _ = write(confirmed, true, requireUnlock(context, title, alertmanager, target))
               onDone(done)
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.

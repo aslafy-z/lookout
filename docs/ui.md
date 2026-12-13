@@ -151,12 +151,13 @@ Not colors of the interface:
   no status bar (the lower window of a split screen) the line still shows.
   Where the cluster is named it is a dot or a fill beside the name: the
   circle of Now's pill and of the rail, the rows that pick a cluster, the
-  line "On ● name" of a change sheet, and the handle of that sheet. A
-  cluster with no color picked shows none of it, as before. One fill serves
-  both themes, so a cluster looks the same in either: each holds white text
-  at 4.5:1 and stands 3:1 from the light and the dark page, a line included
-  (`ContrastTest`). Red is one of them and means nothing broken there; it
-  is what turning Production on suggests.
+  line "On ● name" of a change sheet, and the handle of that sheet. The
+  YAML editor, which covers the tabs and the status bar, fills the status
+  bar and draws the line along its foot. A cluster with no color picked
+  shows none of it, as before. One fill serves both themes, so a cluster
+  looks the same in either: each holds white text at 4.5:1 and stands 3:1
+  from the light and the dark page, a line included (`ContrastTest`). Red
+  is one of them and means nothing broken there.
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
   It shows only as the magenta a log line or the shell asks for.
@@ -808,18 +809,17 @@ it (the log's "Colors from the log" and "Wrap long lines").
   reach without scrolling.
 - Its action is one 56 dp full-width button at the bottom, Cancel under
   it. "Where actions go" says which sheets keep their buttons in view.
-- A sheet that changes the cluster (a write, a delete, a creation, a
+- A sheet that changes a cluster (a write, a delete, a creation, a
   silence, a drain, a Talos operation, a node or debug shell it creates)
-  names it under its title: "On ● homelab", the cluster's color first, a
-  gray Production pill after it on a production cluster (`OnCluster`,
-  `ui/components/ClusterMark.kt`), and its handle takes the color. The
-  target card under it names the object and its namespace, not the
-  cluster again. On a production cluster its button waits for the
-  cluster's name typed in a field above it (`ProductionField`,
-  `data/Production.kt`); opening a shell or a forward, which change
-  nothing, does not ask. The device unlock that follows names the cluster
-  in its title, "On homelab (production)", what is done and to what under
-  it (`requireUnlock`).
+  names it under its title: "On ● homelab", the cluster's color first
+  (`OnCluster`, `ui/components/ClusterMark.kt`), and its handle takes the
+  color. It names the cluster its change goes to: the one it was given,
+  or the one in use when it opened, and then it closes when another
+  cluster is put in use, since its change would go there
+  (`rememberSheetCluster`). The target card under it names the object
+  and its namespace, not the cluster again. The device unlock that
+  follows names the same cluster in its title, "On homelab", what is done
+  and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
   passed is a green note; a change the API server turned down (a 4xx but

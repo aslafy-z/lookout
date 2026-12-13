@@ -48,8 +48,6 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -66,7 +64,6 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
-  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   val debug = data.debug
   // A name serves once: a container that was added keeps it, whether or not it then starts.
@@ -104,14 +101,14 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet, changes = true) {
+  Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet, marked = cluster) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       val title = stringResource(if (reuse != null) R.string.debug_title_running else R.string.debug_title)
       Text(title, style = MaterialTheme.typography.headlineSmall)
-      OnCluster(production)
+      OnCluster(cluster)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -160,11 +157,9 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
       status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      // Opening the debug container that is there adds nothing: only a new one waits for the name.
-      if (reuse == null) ProductionField(production, enabled = !busy)
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(
-        enabled = !busy && (reuse != null || (check != null && !checkFailed && production.passes)),
+        enabled = !busy && (reuse != null || (check != null && !checkFailed)),
         onClick = {
           busy = true
           error = null

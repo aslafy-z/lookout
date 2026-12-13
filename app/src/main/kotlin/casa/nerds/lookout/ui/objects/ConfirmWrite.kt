@@ -73,8 +73,8 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.KubeApiException
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -87,7 +87,7 @@ import casa.nerds.lookout.ui.components.OnCluster
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -102,8 +102,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   var error by remember(action) { mutableStateOf<Notice?>(null) }
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
-  val production = rememberProductionCheck()
-  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", production.cluster) }
+  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
+  val target = rememberSheetCluster(cluster) { onDone(null) }
+  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
 
   LaunchedEffect(action, checks) {
     passed = null
@@ -129,12 +130,12 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), changes = true) {
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
-        OnCluster(production)
+        OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -219,10 +220,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
         }
       }
-      if (!recheck) ProductionField(production, enabled = !busy)
       CheckLine(passed, error ?: checkNotice)
       Button(
-        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy) && production.passes),
+        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
           if (recheck) {
             // Reads the live state again with a new dry run; the request is sent only from a check that passed.

@@ -65,8 +65,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -86,7 +84,6 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
-  val production = rememberProductionCheck(cluster)
   val data = remember { app.data(cluster) }
   var verdict by remember { mutableStateOf<QuorumVerdict?>(null) }
   var allDown by remember { mutableStateOf(false) }
@@ -121,9 +118,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
   // turned down leaves them, and how the last attempt ended, as they were.
-  // Every run waits for the name on a production cluster, a retry or a continue included.
-  val go = go@{ again: List<String> ->
-    if (!production.passes) return@go
+  val go = { again: List<String> ->
     job =
       scope.launch {
         try {
@@ -181,13 +176,13 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   // Once a drain started or the machine answered, the sheet closes with its button only.
   val pinned by rememberUpdatedState(running || drainStarted || result != null)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet, changes = true) {
+  Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet, marked = cluster) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
-          OnCluster(production)
+          OnCluster(cluster)
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
@@ -260,8 +255,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
         }
         else -> {
-          ProductionField(production, enabled = !running)
-          Button(enabled = !running && quorumOk && drainOk && production.passes, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+          Button(enabled = !running && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(if (drainStarted) R.string.drain_continue else unlockOf(op)))
           }
           TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }

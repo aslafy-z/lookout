@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.store.StoredCluster
 
 /** The handle of a sheet in the cluster's color: twice Material's width, so the color reads. */
 private val MARKED_HANDLE = 64.dp
@@ -47,14 +48,14 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
  * Every modal sheet of the app. On a phone it is Material's sheet as it is. In a window with two
  * panes it is 560 dp wide at most and opens over the pane that asked for it, so it stays by the
  * control that opened it. On a vertical fold it keeps to the half of that pane, at most as wide.
- * A sheet that changes the cluster in use ([changes]) takes the cluster's color on its handle.
+ * A sheet that changes a cluster takes that cluster's color on its handle ([marked]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), changes: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
   val pane = LocalPane.current
   val span = pane.span
-  val fill = if (changes) inUseFill() else null
+  val fill = fillOf(marked)
   val handle: @Composable () -> Unit = { if (fill != null) BottomSheetDefaults.DragHandle(width = MARKED_HANDLE, color = fill) else BottomSheetDefaults.DragHandle() }
   if (span == null) {
     ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content)

@@ -65,7 +65,7 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
  * Asks for a fingerprint or the screen lock before a write, and gives the proof every change,
  * shell window and forward is opened with. A phone without a screen lock cannot write at all:
  * anyone holding it would otherwise hold the cluster. The prompt's title is [cluster], the one
- * acted on ("On homelab (production)"), the last thing read before it leaves; [title], what is
+ * acted on ("On homelab"), the last thing read before it leaves; [title], what is
  * done, and [target], what it is done to, are its subtitle.
  */
 suspend fun requireUnlock(context: Context, title: String, target: String, cluster: StoredCluster?): Unlocked {
@@ -76,12 +76,12 @@ suspend fun requireUnlock(context: Context, title: String, target: String, clust
   return Unlocked(Unlocked.now())
 }
 
-/** "On homelab", "(production)" after it on a production cluster; null with no cluster. */
+/** "On homelab"; null with no cluster. */
 private fun unlockTitle(context: Context, cluster: StoredCluster?): String? {
   val clusters = (context.applicationContext as? LookoutApplication)?.clusters ?: return null
   cluster ?: return null
   val name = clusters.nameOf(cluster)
-  return context.getString(if (cluster.key in clusters.production.value) R.string.unlock_on_production else R.string.unlock_on, name)
+  return context.getString(R.string.unlock_on, name)
 }
 
 /** What is done and what to: "Restart this workload? · shop/web". */

@@ -78,8 +78,8 @@ data class UnreadableFile(
 
 /**
  * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
- * [dir], sealed by [box]; the selection, the read-only and production sets, the added namespaces,
- * the names and the colors given in [prefs].
+ * [dir], sealed by [box]; the selection, the read-only set, the added namespaces, the names and
+ * the colors given in [prefs].
  */
 class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
@@ -150,18 +150,6 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     _colors.value = if (color == null) _colors.value - clusterKey else _colors.value + (clusterKey to color)
   }
 
-  private val _production = MutableStateFlow<Set<String>>(prefs.getStringSet(KEY_PRODUCTION, null).orEmpty().toSet())
-
-  /** Keys of the clusters marked production: each change to one waits for its name typed (`Production`). */
-  val production: StateFlow<Set<String>> = _production.asStateFlow()
-
-  fun setProduction(clusterKey: String, production: Boolean) = keepProduction(if (production) _production.value + clusterKey else _production.value - clusterKey)
-
-  private fun keepProduction(keys: Set<String>) {
-    prefs.edit().putStringSet(KEY_PRODUCTION, keys).apply()
-    _production.value = keys
-  }
-
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
@@ -225,13 +213,12 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _production.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())
-      keepProduction(_production.value - gone.toSet())
       gone.forEach {
         setNamespaces(it, emptyList())
         setName(it, null)
@@ -301,7 +288,5 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** The color of a cluster, by key after the bar: its [ClusterColor.id]. */
     private const val KEY_COLOR = "color|"
-
-    private const val KEY_PRODUCTION = "production"
   }
 }

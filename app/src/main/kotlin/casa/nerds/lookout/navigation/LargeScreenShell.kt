@@ -4,16 +4,10 @@ import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.core.view.WindowCompat
+import casa.nerds.lookout.ui.components.Edge
+import casa.nerds.lookout.ui.components.StatusBarFill
+import casa.nerds.lookout.ui.components.edgeLine
 import casa.nerds.lookout.ui.components.inUseFill
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import androidx.compose.foundation.text.BasicText
@@ -54,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -187,48 +180,8 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
         }
       Box(Modifier.consumeWindowInsets(taken)) { content() }
     }
-    fill?.let { StatusBarFill(it) }
+    fill?.let { StatusBarFill(it, LocalActivity.current?.window, LocalView.current) }
     }
-  }
-}
-
-/** The thickness of the cluster's line on the tabs' edge: drawn in the bar's own room, so nothing moves. */
-private val EDGE_LINE = 3.dp
-
-private enum class Edge { TOP, END }
-
-/**
- * The cluster's [color] as a line on one edge of the tabs: the top of the bar, by the action bar
- * where every change starts, or the side of the rail along the panes. It stays where the window
- * has no status bar (a split screen, the lower window).
- */
-private fun Modifier.edgeLine(color: Color, edge: Edge): Modifier =
-  drawWithContent {
-    drawContent()
-    val thick = EDGE_LINE.toPx()
-    when (edge) {
-      Edge.TOP -> drawRect(color, size = Size(size.width, thick))
-      Edge.END -> drawRect(color, topLeft = Offset(if (layoutDirection == LayoutDirection.Ltr) size.width - thick else 0f, 0f), size = Size(thick, size.height))
-    }
-  }
-
-/**
- * The room of the status bar in the cluster's [fill], across the whole window, with white icons
- * on it; the theme's icons come back when the cluster has no color. Nothing where the window has
- * no status bar.
- */
-@Composable
-private fun StatusBarFill(fill: Color) {
-  Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(fill))
-  val window = LocalActivity.current?.window ?: return
-  val view = LocalView.current
-  val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-  // The activity styles its bars again on a theme change and on a new configuration (a turn, a
-  // fold): keyed on both, the fill's white icons are set again after it.
-  val configuration = LocalConfiguration.current
-  DisposableEffect(window, light, configuration) {
-    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-    onDispose { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = light }
   }
 }
 

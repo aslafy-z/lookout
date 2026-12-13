@@ -97,6 +97,10 @@ import casa.nerds.lookout.kube.YamlTyping
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.highlightYaml
+import casa.nerds.lookout.ui.components.Edge
+import casa.nerds.lookout.ui.components.StatusBarFill
+import casa.nerds.lookout.ui.components.edgeLine
+import casa.nerds.lookout.ui.components.inUseFill
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlin.math.ceil
@@ -274,17 +278,20 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
       close()
     }
+    // The editor covers the tabs and the status bar: it carries the cluster's color on both itself.
+    val fill = inUseFill()
+    val dialogWindow = (view.parent as? DialogWindowProvider)?.window
     SideEffect {
       // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
-      (view.parent as? DialogWindowProvider)?.window?.let { window ->
+      dialogWindow?.let { window ->
         @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         WindowCompat.getInsetsController(window, view).apply {
-          isAppearanceLightStatusBars = background.luminance() > 0.5f
+          isAppearanceLightStatusBars = fill == null && background.luminance() > 0.5f
           isAppearanceLightNavigationBars = background.luminance() > 0.5f
         }
       }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
       if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
       Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().imePadding()) {
@@ -346,6 +353,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           }
         }
       }
+      fill?.let { StatusBarFill(it, dialogWindow, view) }
     }
     if (leaving && (keyboardDown || keyboardWaited)) {
       PaneDialog(

@@ -44,9 +44,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   per-cluster read-only gate refuses writes and shells. Alertmanager silences
   go through `ClusterData.alertWrite` and `ui/integrations/SilenceSheet.kt`,
   behind the same gate and unlock, without a dry run: Alertmanager has none.
-  On a cluster marked Production, every sheet that changes it waits for the
-  cluster's name typed (`data/Production.kt`, `ProductionField` in
-  `ui/components/ClusterMark.kt`), and the unlock's title names the cluster.
+  Each sheet that changes a cluster names it ("On ● name", `OnCluster`) and
+  passes it to `requireUnlock`, whose title names it: the cluster its write
+  goes to, never another (`rememberSheetCluster`, `ui/components/ClusterMark.kt`).
 - Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:
   types marked sensitive, the `secrets` namespace, the machine
   configuration, the control plane's manifests and the machine token hold

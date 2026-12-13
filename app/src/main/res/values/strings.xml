@@ -475,17 +475,8 @@
     <string name="cluster_color_blue">Blue</string>
     <string name="cluster_color_violet">Violet</string>
     <string name="cluster_color_magenta">Magenta</string>
-    <string name="cluster_production">Production</string>
-    <string name="cluster_production_text">Every change waits for the cluster\'s name typed on its sheet. Opening a shell or a forward that changes nothing does not ask.</string>
-    <string name="cluster_production_title">Mark as production?</string>
-    <string name="cluster_production_ask">Every change to this cluster will wait for its name typed before it is sent.</string>
-    <string name="cluster_production_read_only">Make it read-only too</string>
-    <string name="cluster_production_red">Mark it red</string>
-    <string name="cluster_production_confirm">Mark as production</string>
-    <string name="production_type_name">Type %1$s to send this change</string>
     <string name="write_on">On</string>
     <string name="unlock_on">On %1$s</string>
-    <string name="unlock_on_production">On %1$s (production)</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_integration_open">Open %1$s</string>

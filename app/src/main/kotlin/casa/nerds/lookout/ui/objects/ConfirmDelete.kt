@@ -64,8 +64,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
-import casa.nerds.lookout.ui.components.rememberProductionCheck
-import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -124,13 +123,14 @@ fun ConfirmDelete(
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  val production = rememberProductionCheck()
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, changes = true) {
+  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
+  val target = rememberSheetCluster(null) { onDone(null) }
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
-        OnCluster(production)
+        OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -174,10 +174,9 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      if (!recheck) ProductionField(production, enabled = !busy)
       error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name) && production.passes)),
+        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
           if (recheck) {
@@ -190,7 +189,7 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", production.cluster)
+              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", target)
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
