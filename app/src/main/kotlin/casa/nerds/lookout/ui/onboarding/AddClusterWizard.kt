@@ -112,6 +112,7 @@ fun FullScreenWizard(mode: WizardMode, flow: String, onDemo: (() -> Unit)?, onCl
   val state = remember { WizardState() }
   val scope = rememberCoroutineScope()
   val steps = stepsOf(flow)
+  CoversApp()
   TakeConfig(state, if (flow == "B") Step.LOOK else Step.SETUP)
   val back: () -> Unit = {
     when (state.step) {

@@ -16,6 +16,9 @@ object OnboardingDesign {
   /** The add-cluster wizard, opened from the switcher's "Add a cluster". */
   val wizard = MutableStateFlow(false)
 
+  /** How many first-run screens or wizards cover the app now, status bar included. */
+  val covering = MutableStateFlow(0)
+
   /** True while a wizard waits for a kubeconfig: it takes the one picked, pasted, scanned or shared, in place of the import sheet. */
   val taking = MutableStateFlow(false)
 }

@@ -52,6 +52,7 @@ import casa.nerds.lookout.ui.theme.Mono
 /** The column of a first-run screen: the window's width on a phone, a sheet's in the middle of a larger one. */
 @Composable
 private fun FirstRunFrame(content: @Composable () -> Unit) {
+  CoversApp()
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { LargeScreen.of(it.width.toDp(), it.height.toDp()) } }
   val width = if (window.nav == NavPlace.PHONE) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp)
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {

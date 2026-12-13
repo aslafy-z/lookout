@@ -155,6 +155,15 @@ class WizardState {
   }
 }
 
+/** Marks the app as covered while this is shown: the status bar then takes the page's color, not a cluster's. */
+@Composable
+fun CoversApp() {
+  androidx.compose.runtime.DisposableEffect(Unit) {
+    OnboardingDesign.covering.value++
+    onDispose { OnboardingDesign.covering.value-- }
+  }
+}
+
 /** A way in of the source step: an icon on a tonal disc, what it is and where it comes from, on a large tile. */
 @Composable
 fun SourceTile(icon: Int, title: String, text: String, onClick: () -> Unit) {
@@ -182,11 +191,11 @@ fun Swatch(color: ClusterColor?, modifier: Modifier = Modifier) {
 @Composable
 fun ColorChoice(picked: ClusterColor?, onPick: (ClusterColor?) -> Unit, large: Boolean = false) {
   val size = if (large) FirstRun.swatch else 32.dp
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 0.dp)) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(if (large) 4.dp else 0.dp)) {
     (listOf<ClusterColor?>(null) + ClusterColor.entries).forEach { option ->
       val label = stringResource(option?.let(::colorName) ?: R.string.cluster_color_none)
       Box(
-        Modifier.size(if (large) 56.dp else 48.dp).clip(Corners.pill).semantics {
+        Modifier.size(48.dp).clip(Corners.pill).semantics {
           contentDescription = label
           selected = option == picked
         }.clickable(role = Role.RadioButton) { onPick(option) },
