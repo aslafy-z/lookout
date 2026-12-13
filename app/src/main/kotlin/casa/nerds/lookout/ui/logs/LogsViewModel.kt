@@ -613,6 +613,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         if (network != null && order.isEmpty() && !_state.value.history && _state.value.error != null) open()
       }
     }
+    // The cluster's cache was cleared (another identity, say): the streams open again on the new connection.
+    viewModelScope.launch {
+      val generation = app.currentData()?.generation ?: return@launch
+      generation.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) }
+    }
     open()
   }
 

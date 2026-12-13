@@ -483,10 +483,13 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * Sets who [cluster] acts as (null: the kubeconfig's `as` fields). What was read as the identity
-   * before is forgotten, as by a cleared cache, and every read is made anew as the new one.
+   * Sets who [cluster] acts as (null: the kubeconfig's `as` fields). Its shells and port-forwards,
+   * which hold the identity before, close without asking: the sheet says so. What was read as
+   * that identity is forgotten, as by a cleared cache, and screens read anew as the new one.
    */
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
+    forwards.stopClusters(listOf(cluster.key))
+    if (shell.open.value?.cluster == cluster.key) shell.close()
     clusters.setActAs(cluster.key, impersonation)
     clearCache(cluster)
   }

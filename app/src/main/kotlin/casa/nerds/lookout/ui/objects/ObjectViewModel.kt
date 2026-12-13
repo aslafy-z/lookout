@@ -470,6 +470,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val reach = app.currentData()?.reach ?: return@launch
       reach.state.drop(1).filter { it is ReachState.Reachable }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() }
     }
+    // The cluster's cache was cleared (another identity, say): what the page holds goes, and it reads anew.
+    viewModelScope.launch {
+      val generation = app.currentData()?.generation ?: return@launch
+      generation.drop(1).collect {
+        _state.value = ObjectUiState.Loading
+        refresh()
+      }
+    }
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */
