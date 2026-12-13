@@ -11,7 +11,8 @@ data class Packing(val format: String, val base64: Boolean) {
   companion object {
     private val MAGIC =
       listOf(
-        "gzip" to byteArrayOf(0x1f, 0x8b.toByte()),
+        // With its method, deflate, the only one gzip writes: a random value rarely starts so.
+        "gzip" to byteArrayOf(0x1f, 0x8b.toByte(), 0x08),
         "zstd" to byteArrayOf(0x28, 0xb5.toByte(), 0x2f, 0xfd.toByte()),
         "bzip2" to byteArrayOf(0x42, 0x5a, 0x68),
         "xz" to byteArrayOf(0xfd.toByte(), 0x37, 0x7a, 0x58, 0x5a, 0x00),

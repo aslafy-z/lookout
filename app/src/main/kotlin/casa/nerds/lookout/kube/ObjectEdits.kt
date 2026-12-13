@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -141,6 +143,22 @@ object ObjectEdits {
     }
   }
 
+  /**
+   * Too long for a field, or compressed: such a value is not put in a field to edit (a Helm
+   * release in a Secret runs to hundreds of kilobytes on one line and stalls its layout). It can
+   * still be removed, or replaced by a file applied another way.
+   */
+  fun tooLong(text: String): Boolean = text.length > KeyValue.SHOW_CHARS || Packing.ofBase64(text) != null
+
+  /** Whether the object holds a string too long to edit as YAML ([tooLong] by its length). */
+  fun tooLongForYaml(obj: JsonElement): Boolean =
+    when (obj) {
+      is JsonObject -> obj.values.any(::tooLongForYaml)
+      is JsonArray -> obj.any(::tooLongForYaml)
+      is JsonPrimitive -> obj.isString && obj.content.lineSequence().any { it.length > KeyValue.SHOW_CHARS }
+      else -> false
+    }
+
   /** [text] as a Secret holds it: its UTF-8 bytes in base64. */
   fun encoded(text: String): String = Base64.getEncoder().encodeToString(text.toByteArray())
 
@@ -211,6 +229,7 @@ object ObjectEdits {
           !NAME.matches(name) || name.length > NAME_MAX || ('/' in edit.key && !DNS.matches(prefix)) -> txt(R.string.edit_refused_key_invalid, edit.key)
           edit.value == null && now == null -> txt(if (edit.annotation) R.string.edit_refused_annotation_absent else R.string.edit_refused_label_absent, edit.key)
           edit.value != null && now == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
+          edit.value != null && now?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.key)
           edit.value != null && !edit.annotation && edit.value.isNotEmpty() && (!NAME.matches(edit.value) || edit.value.length > NAME_MAX) -> txt(R.string.edit_refused_label_value)
           else -> null
         }
@@ -222,6 +241,7 @@ object ObjectEdits {
           edit.key.isBlank() -> txt(R.string.edit_refused_data_key_blank)
           !DATA_KEY.matches(edit.key) || edit.key.length > DATA_KEY_MAX -> txt(R.string.edit_refused_data_key_invalid, edit.key)
           edit.key in (obj.at("binaryData") as? JsonObject).orEmpty() || (edit.key in now && now[edit.key] == null && edit.value != null) -> txt(R.string.edit_refused_data_binary, edit.key)
+          edit.value != null && now[edit.key]?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.key)
           edit.value == null && edit.key !in now -> txt(R.string.edit_refused_data_absent, edit.key)
           edit.value != null && now[edit.key] == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
           else -> null

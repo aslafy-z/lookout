@@ -130,7 +130,8 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               kind = k
             }
           }
-          Choice(stringResource(R.string.edit_yaml), enabled = yaml, reason = if (yaml) null else stringResource(R.string.edit_yaml_secret), onClick = onYaml)
+          val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(source.obj) }
+          Choice(stringResource(R.string.edit_yaml), enabled = yaml && !yamlLong, reason = if (!yaml) stringResource(R.string.edit_yaml_secret) else if (yamlLong) stringResource(R.string.edit_yaml_long) else null, onClick = onYaml)
         }
       } else {
         val field = offered.firstOrNull { it.name == name }
@@ -196,8 +197,10 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
                   name = chosen
-                  put(now.getValue(chosen))
-                  touched = ObjectEdits.systemOwned(chosen)
+                  // A value too long for a field is not put in one: it says so, and can still be removed.
+                  val long = ObjectEdits.tooLong(now.getValue(chosen))
+                  put(if (long) "" else now.getValue(chosen))
+                  touched = ObjectEdits.systemOwned(chosen) || long
                 }
               }
               NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
@@ -211,10 +214,11 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
                   name = chosen
-                  put(now[chosen].orEmpty())
+                  val long = now[chosen]?.let(ObjectEdits::tooLong) == true
+                  put(if (long) "" else now[chosen].orEmpty())
                   revealed = false
-                  // Picking a key changes nothing yet; one whose value is not text says so at once.
-                  touched = now[chosen] == null
+                  // Picking a key changes nothing yet; one whose value is not text, or too long for a field, says so at once.
+                  touched = now[chosen] == null || long
                 }
               }
               NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }

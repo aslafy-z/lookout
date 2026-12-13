@@ -42,7 +42,7 @@ data class KeyValue(
 
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
-    get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
+    get() = text?.let { it.length > FOLD_CHARS || it.count { c -> c == '\n' } >= FOLD_LINES } ?: false
 
   companion object {
     /** The most lines a value shows under its key without being folded. */

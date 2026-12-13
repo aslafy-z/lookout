@@ -55,6 +55,7 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.helmObjectKey
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.text.raw
@@ -272,7 +273,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
         payload.notes?.let { notes ->
           item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
-          item(key = "notes") { Block { Text(notes, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+          item(key = "notes") { Block { Text(notes.take(KeyValue.SHOW_CHARS), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
         }
         item(key = "values") { Values(payload) }
       }
@@ -326,7 +327,8 @@ private fun Values(payload: HelmPayload) {
     )
     when {
       values.isEmpty() -> EmptyNote(stringResource(R.string.helm_values_none))
-      shown -> Block { Text(highlightedYaml(values.trimEnd()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+      // A values file can run long (dashboards kept inline): its start is drawn, the copy takes it whole.
+      shown -> Block { Text(highlightedYaml(values.trimEnd().take(KeyValue.SHOW_CHARS)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       else -> Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { Text(MASK, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp)) }
     }
   }

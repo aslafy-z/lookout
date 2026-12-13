@@ -91,6 +91,19 @@ class ObjectEditsTest {
   }
 
   @Test
+  fun aValueTooLongForAFieldIsNotEditedButCanBeRemoved() {
+    // A Helm release: base64 of gzip, hundreds of kilobytes on one line, base64 again in the Secret.
+    val release = java.util.Base64.getEncoder().encodeToString(java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write("x".repeat(20_000).toByteArray()) } }.toByteArray()) + "A".repeat(9_000)
+    val helm = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"sh.helm.release.v1.cilium.v2","namespace":"kube-system","resourceVersion":"7","annotations":{"note":"${"n".repeat(9_000)}"}},"type":"helm.sh/release.v1","data":{"release":"${ObjectEdits.encoded(release)}"}}""")
+    assertTrue(ObjectEdits.tooLong(ObjectEdits.data(helm).getValue("release")!!))
+    assertEquals("release is too long or compressed to edit here. It can still be removed.", refusal(helm, ObjectEdit.Data("release", "x")))
+    assertNull(refusal(helm, ObjectEdit.Data("release", null)))
+    assertEquals("note is too long or compressed to edit here. It can still be removed.", refusal(helm, ObjectEdit.Meta(annotation = true, key = "note", value = "short")))
+    assertTrue(ObjectEdits.tooLongForYaml(helm))
+    assertFalse(ObjectEdits.tooLongForYaml(configMap))
+  }
+
+  @Test
   fun aSecretValueGoesThroughBase64BothWays() {
     assertEquals(mapOf("user" to "admin", "pass" to "s3cr3t\n", "blob" to null), ObjectEdits.data(secret))
     for (text in listOf("", "plain", "two\nlines\n", "tab\tand spaces  ", "accents: é ü ñ", "emoji \uD83D\uDD11 key", "{\"json\": true}")) {
