@@ -374,7 +374,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
-  keyboard. An empty search browses: every indexed kind and every
+  keyboard. Otherwise the bar offers the filters, the ones the word being
+  typed starts first (`n` puts `ns:` first). What is picked takes the place
+  of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
+  `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
+  goes after it. A finished `key:value` is followed by a space, a bare
+  `kind:` is not. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. A row of
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
