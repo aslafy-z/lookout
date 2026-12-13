@@ -554,6 +554,9 @@ class LookoutApplication : Application() {
   /** Whether the demo cluster is on a day when nothing needs a person: set by the `demo_quiet` extra, for the pictures of a quiet Now. Only the demo cluster reads it. */
   @Volatile var demoQuiet: Boolean = false
 
+  /** Whether the demo's Argo CD app `monitoring` is the busy one of `DemoBusy`: set by the `demo_busy` extra, for the pictures of an app's page. Only the demo cluster reads it. */
+  @Volatile var demoBusy: Boolean = false
+
   /**
    * The story the demo cluster is on the day of, if any: set by the `demo_story` extra, for the
    * film of a journey, whose one change the demo then plays. Only the demo cluster reads it.
@@ -561,7 +564,7 @@ class LookoutApplication : Application() {
   @Volatile var demoStory: DemoStory? = null
 
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }) { demoDown } } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }, { demoDown }) { demoBusy } } }
 
   /**
    * The day the demo's Kubernetes API is down, if it is that day: set by the `demo_down` extra,

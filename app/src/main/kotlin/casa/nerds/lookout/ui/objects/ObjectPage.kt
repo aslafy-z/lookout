@@ -124,6 +124,7 @@ fun PageBody(
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
   objects: ObjectsTab? = null,
+  resources: ObjectsTab? = null,
   schema: (@Composable () -> Unit)? = null,
   browse: (String) -> Unit = {},
   seeAccess: (() -> Unit)? = null,
@@ -152,7 +153,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, schema, browse, onPull, seeAccess, admission)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission)
         }
         bottom()
       }
@@ -187,6 +188,7 @@ private fun ColumnScope.PageTabs(
   top: LazyListScope.() -> Unit,
   metrics: (@Composable () -> Unit)?,
   objects: ObjectsTab?,
+  resources: ObjectsTab?,
   schema: (@Composable () -> Unit)?,
   browse: (String) -> Unit,
   onPull: (() -> Unit)?,
@@ -194,7 +196,7 @@ private fun ColumnScope.PageTabs(
   admission: AdmissionTab?,
 ) {
   val events = model.events
-  val keys = PageTab.keys(instances = objects != null, schema = schema != null, metrics = metrics != null, events = events != null, admission = admission != null)
+  val keys = PageTab.keys(resources = resources != null, instances = objects != null, schema = schema != null, metrics = metrics != null, events = events != null, admission = admission != null)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val items =
@@ -203,6 +205,7 @@ private fun ColumnScope.PageTabs(
         PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
         PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
         PageTab.INSTANCES -> PageTabItem(objects?.label.orEmpty(), objects?.enabled ?: true)
+        PageTab.RESOURCES -> PageTabItem(resources?.label.orEmpty(), resources?.enabled ?: true)
         PageTab.SCHEMA -> PageTabItem(stringResource(R.string.object_schema))
         PageTab.ADMISSION -> admission?.item ?: PageTabItem("")
         PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
@@ -218,6 +221,7 @@ private fun ColumnScope.PageTabs(
   TabPager(keys, items, tab, onTab) { key ->
     when (key) {
       PageTab.INSTANCES -> if (objectsSeen) objects?.content?.invoke()
+      PageTab.RESOURCES -> resources?.content?.invoke()
       PageTab.SCHEMA -> schema?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
@@ -405,12 +409,13 @@ object PageTab {
   const val EVENTS = "events"
   const val YAML = "yaml"
   const val INSTANCES = "instances"
+  const val RESOURCES = "resources"
   const val SCHEMA = "schema"
   const val ADMISSION = "admission"
 
   /** The tabs of a page in their order: Admission comes last, after YAML, and only when a check applies (docs/ui.md "Tabs"). */
-  fun keys(instances: Boolean, schema: Boolean, metrics: Boolean, events: Boolean, admission: Boolean): List<String> =
-    listOfNotNull(OVERVIEW, INSTANCES.takeIf { instances }, SCHEMA.takeIf { schema }, METRICS.takeIf { metrics }, EVENTS.takeIf { events }, YAML, ADMISSION.takeIf { admission })
+  fun keys(resources: Boolean, instances: Boolean, schema: Boolean, metrics: Boolean, events: Boolean, admission: Boolean): List<String> =
+    listOfNotNull(OVERVIEW, RESOURCES.takeIf { resources }, INSTANCES.takeIf { instances }, SCHEMA.takeIf { schema }, METRICS.takeIf { metrics }, EVENTS.takeIf { events }, YAML, ADMISSION.takeIf { admission })
 
   /**
    * Whether a tab that counts its rows ("Events 0") takes a tap: not once they are read and

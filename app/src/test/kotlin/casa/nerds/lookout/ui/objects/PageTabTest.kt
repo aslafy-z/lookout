@@ -26,11 +26,16 @@ class PageTabTest {
 
   @Test
   fun admissionIsTheLastTabAndOnlyWhenACheckApplies() {
-    val all = PageTab.keys(instances = false, schema = false, metrics = true, events = true, admission = true)
+    val all = PageTab.keys(resources = false, instances = false, schema = false, metrics = true, events = true, admission = true)
     assertEquals(listOf(PageTab.OVERVIEW, PageTab.METRICS, PageTab.EVENTS, PageTab.YAML, PageTab.ADMISSION), all)
-    assertEquals(listOf(PageTab.OVERVIEW, PageTab.EVENTS, PageTab.YAML), PageTab.keys(instances = false, schema = false, metrics = false, events = true, admission = false))
+    assertEquals(listOf(PageTab.OVERVIEW, PageTab.EVENTS, PageTab.YAML), PageTab.keys(resources = false, instances = false, schema = false, metrics = false, events = true, admission = false))
     // A CustomResourceDefinition: its Instances and Schema still come before YAML.
-    assertEquals(PageTab.ADMISSION, PageTab.keys(instances = true, schema = true, metrics = false, events = true, admission = true).last())
+    assertEquals(PageTab.ADMISSION, PageTab.keys(resources = false, instances = true, schema = true, metrics = false, events = true, admission = true).last())
+    // An Argo CD Application: its Resources right after the Overview, Admission still last.
+    assertEquals(
+      listOf(PageTab.OVERVIEW, PageTab.RESOURCES, PageTab.EVENTS, PageTab.YAML, PageTab.ADMISSION),
+      PageTab.keys(resources = true, instances = false, schema = false, metrics = false, events = true, admission = true),
+    )
   }
 
   @Test

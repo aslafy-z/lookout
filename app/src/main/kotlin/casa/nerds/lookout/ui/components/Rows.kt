@@ -89,14 +89,15 @@ fun Modifier.rowLine(edge: Dp, target: Modifier): Modifier = widen(edge).then(ta
  * 48 dp high, its whole line pressed when tapped ([rowLine]), [edge] being how far the list's
  * edges are past the row's own bounds. [leading] is a [KindColumn] or a health glyph, [content]
  * the name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A
- * row that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
+ * row that names nothing to open passes [enabled] false and takes no tap; a line that is no
+ * control at all passes a null [onClick], and a screen reader reads it as text. A row whose lines can
  * unfold passes [Alignment.Top], so its glyph stays by its name. The row whose page shows in the
  * pane beside the list is [selected]: its whole line is marked, as it is pressed. [gap] parts
  * the leading column, the content and the trailing one; [inset] keeps them from the row's ends.
  */
 @Composable
 fun ListRow(
-  onClick: () -> Unit,
+  onClick: (() -> Unit)?,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
   selected: Boolean = false,
@@ -112,7 +113,7 @@ fun ListRow(
   val color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current
   CompositionLocalProvider(LocalContentColor provides color) {
     Row(
-      modifier.fillMaxWidth().rowLine(edge, mark.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = inset, end = if (trailing != null) 0.dp else inset, top = 8.dp, bottom = 8.dp),
+      modifier.fillMaxWidth().rowLine(edge, if (onClick == null) mark else mark.clickable(enabled = enabled, onClick = onClick)).heightIn(min = 48.dp).padding(start = inset, end = if (trailing != null) 0.dp else inset, top = 8.dp, bottom = 8.dp),
       verticalAlignment = verticalAlignment,
       horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
