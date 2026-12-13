@@ -233,7 +233,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         is PageSection.Conditions ->
           if (section.conditions.isNotEmpty()) {
             item(key = "s$i") { SectionTitle(section.title.text()) }
-            items(section.conditions, key = { "s$i-" + it.type }) { c -> ConditionRow(c, model.problem) }
+            items(section.conditions, key = { "s$i-" + it.type }) { c -> ConditionRow(c, model.problem ?: model.failure?.detail) }
           }
         is PageSection.Values ->
           if (section.values.isNotEmpty() || section.empty != null) {
