@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -413,8 +414,11 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
 
 @Composable
 private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
+  // A row keeps its first chip in view by key: a new list starts at its own first chip.
+  val row = rememberLazyListState()
+  LaunchedEffect(tokens) { row.scrollToItem(0) }
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(state = row, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       items(tokens, key = { it }) { token -> AssistChip(onClick = { onPick(token) }, label = { Text(token, fontFamily = Mono) }) }
     }
   }
