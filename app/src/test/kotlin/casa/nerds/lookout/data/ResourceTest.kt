@@ -104,6 +104,45 @@ class ResourceTest {
   }
 
   @Test
+  fun aWindowWithAnEndIsReadOnceWhileShown() = runTest {
+    var reads = 0
+    // A wall clock of today: the first read is due because the time since the epoch passes any poll.
+    val today = java.time.Instant.parse("2026-12-13T12:00:00Z")
+    val fixed = casa.nerds.lookout.integrations.MetricWindow.between(today.minusSeconds(7200), today.minusSeconds(3600), today)
+    val resource = Resource(backgroundScope, FetchQueue(), poll = fixed.poll(today), clock = { today.toEpochMilli() + testScheduler.currentTime }) { ++reads }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(24 * 3600_000L)
+    runCurrent()
+    assertEquals(1, reads)
+    shown.cancel()
+    assertEquals(Resource.POLL, casa.nerds.lookout.integrations.MetricWindow.HOUR.poll())
+  }
+
+  @Test
+  fun aPollThatChangesWhileShownTakesOverAtTheNextRead() = runTest {
+    var reads = 0
+    var every = 1_000L
+    val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, pollOf = { every }) { ++reads }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(1_001)
+    runCurrent()
+    assertEquals(2, reads)
+    // Slowed down: the same read waits the longer poll, without a read of its own for the change.
+    every = 10_000L
+    advanceTimeBy(9_000)
+    runCurrent()
+    assertEquals(2, reads)
+    advanceTimeBy(1_100)
+    runCurrent()
+    assertEquals(3, reads)
+    shown.cancel()
+  }
+
+  @Test
   fun collectingAgainResumesTheReads() = runTest {
     var reads = 0
     val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }

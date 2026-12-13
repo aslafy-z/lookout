@@ -809,15 +809,30 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   opens on a page of its own with each of these and its id to copy, the
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
-- **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
+- **Metrics**: CPU and memory over a window for
   pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
   series): the first of the three that is found and on, in that order. A
   machine is its node's root cgroup in cAdvisor, or node-exporter's
   counts where the scrape drops that cgroup (kube-prometheus-stack does),
   joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
+  The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
+  and 7 d one tap away (as many as the width holds), the rest (5 and 30
+  min, and the ones the width left out) in a menu beside them with "Pick a
+  window…": a day and two clock times, a "to" before "from" ending the
+  next day (a night that would start later today is last night). A
+  picked window that runs past now keeps its start and ends now; one that
+  starts later cannot be shown yet. Sliding a finger along a chart reads
+  the value at each instant on every chart of the panel (the value beside
+  each title follows it, "–" where a series has no point near that
+  instant); a long press, then a drag across a chart, shows every chart
+  of the panel over that span, with "Back to last 6 h" under the chips. A window with an
+  end is read once, after the store had two minutes to take in its last
+  scrapes; a window up to now is read again with the charts.
   On windows past an hour each point's CPU rate covers its whole
-  step, so a peak shows as its average over that step.
+  step, so a peak shows as its average over that step; on windows of
+  30 min and less it covers 2 minutes, so a short window is not one
+  smoothed line.
   Each chart is read on its own and says on one line why it has nothing to
   show. A store that does not answer (no answer in 8 s, no pod behind its
   Service, queries refused as overloaded) is told once for the panel, on
@@ -831,6 +846,22 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   limit) is drawn only within twice the peak; above, the axis keeps to the
   data so small values do not lie flat on the floor, and the legend says
   "off scale".
+  For machines, besides CPU (with the time waiting on disks as a softer
+  line) and memory (with the page cache): the 1 minute load against the
+  CPU count, pressure stall (percent of time tasks waited on memory and on
+  IO), disk throughput read and written, how full each filesystem that
+  holds data is (the 4 fullest, flagged from 85 %; pod volumes under the
+  kubelet's directory and network filesystems are the volume's, not the
+  machine's, and left out), network throughput of the machine's own
+  interfaces, pending and running pods placed on it against its max pods
+  (kube-state-metrics) and the hottest temperature sensor. All of them
+  come from node-exporter, joined to the Node by its host name. Such a
+  chart takes no room until it has something to draw; one whose series
+  the store does not have stays out, and the app remembers that for the
+  cluster for the session (until a Retry, after which only a new answer
+  counts), asking again every 5 min rather than with the charts, so a store with cAdvisor alone shows CPU and memory as before.
+  A softer second line that fails to read (a query the store refuses)
+  leaves the chart drawn with its first line.
   For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
@@ -861,7 +892,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count; a tap shows the error lines alone), the clock (live,
-  previous run, or the store's history over 1 h to 7 d, with a dot when a
+  previous run, or the store's history over 5 min to 7 d or a window
+  picked, with a dot when a
   container ran before), the Log options menu (Copy the lines shown,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
@@ -952,7 +984,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   then.
   - **History**: with a log store (VictoriaLogs or Loki), the History chip
     next to the live chips reads what the store kept instead of what the
-    kubelet still has: over the last hour, 6 hours, day (at first) or week,
+    kubelet still has: over a window of the same choices as the charts
+    (the last 24 h at first), or a day and two clock times picked,
     the newest 500 lines first and older ones 500 at a time as the reader
     scrolls up, to 5000 lines. Same filter, same errors chip, same structured
     reading; fields a collector already read apart (vlagent does for JSON)
@@ -1015,7 +1048,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
-  twice the count, each with its shape. A machine flagged for its load
+  twice the count, each with its shape. Where the store has node-exporter,
+  a line says when tasks wait on memory 10 % of the time or more, and when
+  a filesystem is 85 % full or more (two more queries in the usage read,
+  for every machine at once), and the machine takes the amber triangle and
+  sorts as one under kubelet pressure does, ahead of a load or failing
+  pods; the machine's Metrics tab has both over time.
+  A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
   version, every 5 minutes while the tab shows and on a pull. Fleet health,
   one line per finding. Under the summary, for the fleet: Talos versions
@@ -1050,8 +1089,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   thing to know of it when there is one, the worst first (NotReady and for
   how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
   services, a KubeSpan link down, a finding of the fleet's health, a load
-  above its CPUs, pods failing, degraded or pending, CPU or memory from
-  85 %); a machine as expected is its name alone, and its page has the
+  above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
+  pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
   rest. The rows are grouped, and the tab picks by what: by pool when a
   label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by

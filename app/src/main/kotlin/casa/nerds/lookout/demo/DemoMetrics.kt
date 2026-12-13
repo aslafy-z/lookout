@@ -25,7 +25,8 @@ import okhttp3.HttpUrl
  * while the CPU of one ending 12 h away reads a quarter under it, some noise, a burst every day
  * at 14:05 to 14:20 (UTC) that is loud on `worker-1` and the `media` pods, and a short backup
  * bump at 02:14. The same time always gives the same value, so a zoom finds what the wide view
- * showed.
+ * showed. Its node-exporter series give `worker-2` some memory pressure all day and fill
+ * `worker-3`'s `/var` to 88 %, so the Machines rows have something to warn of.
  */
 class DemoMetrics(private val data: DemoData) {
 
@@ -93,7 +94,24 @@ class DemoMetrics(private val data: DemoData) {
     val namespace = NAMESPACE_IS.find(q)?.groupValues?.get(1)
     val pods = POD_IS.find(q)?.groupValues?.get(1)?.split("|")?.map { it.replace("\\\\.", ".").replace("\\.", ".") }.orEmpty()
     val node = NODE_IS.find(q)?.groupValues?.get(1)
+    val machine = NODENAME_IS.find(q)?.groupValues?.get(1)
+    val exporter = machine?.let { nodeUsage()[it] }
     return when {
+      // node-exporter, for every machine at once (the Machines row) or one machine (its Metrics tab).
+      "label_replace" in q && "node_pressure_memory" in q -> nodeUsage().keys.map { n -> of(mapOf("node" to n)) { t -> memoryPressure(n, t) } }
+      "label_replace" in q && "node_filesystem_avail_bytes" in q -> nodeUsage().keys.map { n -> of(mapOf("node" to n)) { t -> fill(n, "/var", t) } }
+      machine != null && "node_pressure_memory" in q -> listOf(one { t -> memoryPressure(machine, t) })
+      machine != null && "node_pressure_io" in q -> listOf(one { t -> 0.6 + 0.2 * noise("$machine|io", t) + 14 * backup(t) })
+      exporter != null && "mode=\"iowait\"" in q -> listOf(one { t -> exporter.first * 0.06 * cpuShape("$machine|iowait", t, 0.3) * (1 + 5 * backup(t)) })
+      exporter != null && "node_load1" in q -> listOf(one { t -> exporter.first * 1.4 * cpuShape("$machine|load", t, loudness(machine)) })
+      exporter != null && "node_memory_Cached_bytes" in q -> listOf(one { t -> exporter.second * 1.8 * memoryShape("$machine|cache", t, 0.2) })
+      machine != null && "node_disk_read_bytes_total" in q -> listOf(one { t -> 120_000.0 * cpuShape("$machine|read", t, loudness(machine)) })
+      machine != null && "node_disk_written_bytes_total" in q -> listOf(one { t -> 450_000.0 * cpuShape("$machine|write", t, 0.3) * (1 + 6 * backup(t)) })
+      machine != null && "node_network_receive_bytes_total" in q -> listOf(one { t -> 220_000.0 * cpuShape("$machine|nrx", t, loudness(machine)) })
+      machine != null && "node_network_transmit_bytes_total" in q -> listOf(one { t -> 140_000.0 * cpuShape("$machine|ntx", t, loudness(machine)) })
+      machine != null && "node_filesystem_avail_bytes" in q -> MOUNTS.map { m -> of(mapOf("mountpoint" to m)) { t -> fill(machine, m, t) } }
+      exporter != null && "node_hwmon_temp_celsius" in q -> listOf(one { t -> 41 + 9 * (cpuShape("$machine|temp", t, loudness(machine)) - 1).coerceAtLeast(-0.5) })
+      "kube_pod_info" in q && node != null -> data.list("v1/pods").orEmpty().count { ((it["spec"] as? JsonObject)?.text("nodeName")) == node }.toDouble().let { pods -> listOf(one { _ -> pods }) }
       "kube_pod_container_status_restarts_total" in q && q.startsWith("count(") -> listOf(one { _ -> 120.0 })
       "kube_pod_container_status_restarts_total" in q && namespace != null -> {
         // A pod in a crash loop restarts about every 5 minutes, its back-off's ceiling.
@@ -137,6 +155,26 @@ class DemoMetrics(private val data: DemoData) {
   private fun of(labels: Map<String, String>, value: (Long) -> Double): Pair<Map<String, String>, (Long) -> Double> = labels to value
 
   private fun one(value: (Long) -> Double) = of(emptyMap(), value)
+
+  private fun loudness(machine: String) = if (machine == LOUD_NODE) 3.0 else 0.4
+
+  /** The percent of time tasks waited on memory: one machine short of it all day, the loud one during its burst. */
+  private fun memoryPressure(machine: String, t: Long): Double =
+    when (machine) {
+      SHORT_NODE -> 12.0 + 2 * noise("$machine|psi", t)
+      LOUD_NODE -> 0.8 + 0.3 * noise("$machine|psi", t) + 24 * burst(t)
+      else -> 0.3 + 0.1 * noise("$machine|psi", t)
+    }
+
+  /** How full [mount] of [machine] is, in percent: one machine's data nearly full, the others some way from it. */
+  private fun fill(machine: String, mount: String, t: Long): Double {
+    val grown = 0.5 * (t - data.capturedAt.epochSecond) / DAY.toDouble()
+    return when {
+      mount != "/var" -> 3.5
+      machine == FULL_NODE -> 88.0 + grown
+      else -> 24.0 + abs(machine.hashCode() % 30) + grown
+    }
+  }
 
   /** CPU in cores and memory in bytes of each machine, as metrics-server read them at the capture. */
   private val nodes: Map<String, Pair<Double, Double>> by lazy {
@@ -197,6 +235,10 @@ class DemoMetrics(private val data: DemoData) {
     private const val LOOPING = 5
     private const val LOUD_NODE = "worker-1"
     private const val LOUD_NAMESPACE = "media"
+    private const val SHORT_NODE = "worker-2"
+    private const val FULL_NODE = "worker-3"
+    private val MOUNTS = listOf("/var", "/system/state")
+    private val NODENAME_IS = Regex("""nodename="([^"]+)"""")
 
     private val NAMESPACE_IS = Regex("""namespace="([^"]+)"""")
     private val POD_IS = Regex("""pod=~"([^"]+)"""")
