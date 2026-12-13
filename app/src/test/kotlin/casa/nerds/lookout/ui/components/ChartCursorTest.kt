@@ -48,7 +48,7 @@ class ChartCursorTest {
   fun aGestureCancelledMidScrubTakesItsCursorBack() = runTest {
     var cursor: Float? = null
     var selected: Pair<Float?, Float?>? = null
-    val touch = ChartTouch(scrub = { cursor = it }, select = { a, b -> selected = a to b })
+    val touch = ChartTouch(onScrub = { cursor = it }, onSelect = { a, b -> selected = a to b })
     val started = CompletableDeferred<Unit>()
     val gesture = launch {
       touch.during {
@@ -71,7 +71,7 @@ class ChartCursorTest {
   fun aGestureCancelledMidSelectionTakesItsBandBack() = runTest {
     var selected: Pair<Float?, Float?>? = null
     var scrubbed = false
-    val touch = ChartTouch(scrub = { scrubbed = true }, select = { a, b -> selected = a to b })
+    val touch = ChartTouch(onScrub = { scrubbed = true }, onSelect = { a, b -> selected = a to b })
     val gesture = launch { touch.during { touch.select(10f, 30f); awaitCancellation() } }
     testScheduler.advanceUntilIdle()
     assertEquals(10f to 30f, selected)
@@ -84,7 +84,7 @@ class ChartCursorTest {
   @Test
   fun aGestureThatShowedNothingClearsNothing() {
     var calls = 0
-    val touch = ChartTouch(scrub = { calls++ }, select = { _, _ -> calls++ })
+    val touch = ChartTouch(onScrub = { calls++ }, onSelect = { _, _ -> calls++ })
     touch.during {}
     assertEquals(0, calls)
   }

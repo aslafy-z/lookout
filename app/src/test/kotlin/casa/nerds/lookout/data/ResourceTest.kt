@@ -109,7 +109,7 @@ class ResourceTest {
     // A wall clock of today: the first read is due because the time since the epoch passes any poll.
     val today = java.time.Instant.parse("2026-12-13T12:00:00Z")
     val fixed = casa.nerds.lookout.integrations.MetricWindow.between(today.minusSeconds(7200), today.minusSeconds(3600), today)
-    val resource = Resource(backgroundScope, FetchQueue(), poll = fixed.poll, clock = { today.toEpochMilli() + testScheduler.currentTime }) { ++reads }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = fixed.poll(today), clock = { today.toEpochMilli() + testScheduler.currentTime }) { ++reads }
     val shown = launch { resource.state.collect {} }
     runCurrent()
     assertEquals(1, reads)
@@ -117,7 +117,7 @@ class ResourceTest {
     runCurrent()
     assertEquals(1, reads)
     shown.cancel()
-    assertEquals(Resource.POLL, casa.nerds.lookout.integrations.MetricWindow.HOUR.poll)
+    assertEquals(Resource.POLL, casa.nerds.lookout.integrations.MetricWindow.HOUR.poll())
   }
 
   @Test
