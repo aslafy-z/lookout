@@ -38,7 +38,7 @@ class UpdateClientTest {
   fun edgeReadsTheManifestOfTheEdgeReleaseWithoutTheApi() = runTest {
     server.enqueue(MockResponse(body = manifest("edge-140-abc1234", "edge")))
     assertEquals("edge-140-abc1234", client().latest(Channel.EDGE)!!.versionName)
-    assertEquals("/dl/edge/version.json", server.takeRequest().target)
+    assertEquals("/dl/edge/lookout-edge.json", server.takeRequest().target)
     assertEquals(1, server.requestCount)
   }
 
@@ -76,7 +76,7 @@ class UpdateClientTest {
   @Test
   fun saysWhenTheReleaseHasNoManifestOrGithubRefuses() {
     repeat(UpdateClient.EDGE_RETRIES.size + 1) { server.enqueue(MockResponse(code = 404)) }
-    assertEquals("Release edge has no version.json", fails { client().latest(Channel.EDGE) })
+    assertEquals("Release edge has no lookout-edge.json", fails { client().latest(Channel.EDGE) })
     assertEquals(UpdateClient.EDGE_RETRIES, waited)
     waited.clear()
     server.enqueue(MockResponse(code = 403))

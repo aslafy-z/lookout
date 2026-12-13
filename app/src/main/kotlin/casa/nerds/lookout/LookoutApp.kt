@@ -27,6 +27,7 @@ import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.settings.MovedToast
 import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -498,7 +499,10 @@ fun LookoutApp() {
         )
         // Above the tab bar, so it covers no header and no action. Settings says the same in its
         // Updates section, so the toast leaves it alone there.
-        if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        if (backStack.lastOrNull() != SettingsKey) {
+          UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+          MovedToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        }
         BackHandler(enabled = dockTookWindow) { panes.dockExpanded = false }
       }
       }

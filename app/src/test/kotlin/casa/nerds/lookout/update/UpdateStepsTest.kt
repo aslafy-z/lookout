@@ -78,7 +78,7 @@ class UpdateStepsTest {
     s.download(release(140))
     assertEquals(UpdateState.Ready(release(140)), s.state.value)
     assertEquals(UpdateState.Ready(release(140)), steps().apply { restore() }.state.value)
-    assertEquals(listOf("/dl/edge/version.json", "/dl/edge/lookout-edge-140-abc1234.apk"), List(2) { server.takeRequest().target })
+    assertEquals(listOf("/dl/edge/lookout-edge.json", "/dl/edge/lookout-edge-140-abc1234.apk"), List(2) { server.takeRequest().target })
   }
 
   @Test

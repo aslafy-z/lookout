@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Serves an APK as a newer edge release to Lookout on the emulator named by ANDROID_SERIAL.
 
-Writes the URL of this server to the app's test source of updates
-(/sdcard/Android/data/casa.nerds.lookout/files/update-source), reaches it from the emulator with
-`adb reverse`, and serves `edge/version.json` (a versionCode above any build's, the APK's size and
-SHA-256) and `edge/lookout-edge.apk` until stopped, then removes both. Lookout reads the source
+Writes the URL of this server to the test source of updates of the app the APK is
+(/sdcard/Android/data/<application id>/files/update-source), reaches it from the emulator with
+`adb reverse`, and serves `edge/lookout-edge.json` (a versionCode above any build's, the APK's
+size and SHA-256) and `edge/lookout-edge.apk` until stopped, then removes both. Lookout reads the source
 when it starts: restart it after this one starts and after it stops.
 
 --rate slows the download down to see its progress; --cut ends it at that share of the APK, a
@@ -19,8 +19,6 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PACKAGE = "casa.nerds.lookout"
-SOURCE = f"/sdcard/Android/data/{PACKAGE}/files/update-source"
 ROOT = Path(__file__).resolve().parents[2]
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -35,6 +33,10 @@ if not os.environ.get("ANDROID_SERIAL"):
     raise SystemExit("Set ANDROID_SERIAL to the emulator's serial")
 
 apk = Path(args.apk).read_bytes()
+# The app the APK is (Lookout, Lookout Edge or Lookout Dev): the one installed whose source is set.
+aapt2 = max(Path(os.environ.get("ANDROID_HOME", "/opt/android-sdk"), "build-tools").glob("*/aapt2"))
+package = subprocess.run([str(aapt2), "dump", "packagename", args.apk], check=True, capture_output=True, text=True).stdout.strip()
+SOURCE = f"/sdcard/Android/data/{package}/files/update-source"
 manifest = json.dumps({
     "versionCode": args.version_code,
     "versionName": f"edge-{args.version_code}-test",
@@ -42,12 +44,13 @@ manifest = json.dumps({
     "apk": "lookout-edge.apk",
     "sha256": hashlib.sha256(apk).hexdigest(),
     "size": len(apk),
+    "id": package,
 }).encode()
 
 
 class Release(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/edge/version.json":
+        if self.path == "/edge/lookout-edge.json":
             self.send(manifest, "application/json")
         elif self.path == "/edge/lookout-edge.apk":
             self.send(apk, "application/vnd.android.package-archive")

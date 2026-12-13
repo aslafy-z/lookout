@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 
 /**
- * Takes `casa.nerds.lookout:/oidc`, where the browser is sent once a sign-in's redirect is in.
+ * Takes `<application id>:/oidc` ([LookoutApplication.oidcReturn]), where the browser is sent once a sign-in's redirect is in.
  * It carries nothing: the code arrived on the loopback port. It only brings the app back to the
  * front, closing the browser tab opened over it.
  */

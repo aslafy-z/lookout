@@ -290,7 +290,7 @@ class LookoutApplication : Application() {
   private val oidcTokens by lazy { OidcTokenStore(this) }
 
   /** The OpenID Connect sessions of the clusters that sign in that way, and the sign-in that runs. */
-  val signIns by lazy { SignIns(appScope, oidcTokens::of, { KubeTls.issuerClient(it, baseHttp) }, OIDC_RETURN, ::signedIn) }
+  val signIns by lazy { SignIns(appScope, oidcTokens::of, { KubeTls.issuerClient(it, baseHttp) }, oidcReturn(packageName), ::signedIn) }
 
   /** How [cluster] signs in with OpenID Connect, or null when it does not. */
   suspend fun oidcConfig(cluster: StoredCluster): OidcConfig? = if (cluster.oidcIssuer == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Oidc)?.config
@@ -309,7 +309,7 @@ class LookoutApplication : Application() {
   val awsProfiles by lazy { AwsProfileStore(this) }
 
   /** The cloud sessions of the clusters whose exec plugin Lookout stands in for, and the cloud sign-in that runs. */
-  val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), OIDC_RETURN, ::signedIn) }
+  val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), oidcReturn(packageName), ::signedIn) }
 
   /** The cloud plugin [cluster] signs in with, or null when it signs in another way. */
   suspend fun cloudPlugin(cluster: StoredCluster): CloudPlugin? = if (cluster.cloud == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Cloud)?.plugin
@@ -413,7 +413,7 @@ class LookoutApplication : Application() {
     onboarding = Onboarding.of(this)
     val testSource = UpdateTestSource.read(this)
     updates = UpdateSettings(this, testSource)
-    updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online))
+    updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online, appId = packageName) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online, appId = packageName))
     updater.start()
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
@@ -589,8 +589,12 @@ class LookoutApplication : Application() {
   }
 
   companion object {
-    /** Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app back. */
-    const val OIDC_RETURN = "casa.nerds.lookout:/oidc"
+    /**
+     * Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app
+     * back: a scheme of the app's id ([appId]), so the dev app and the regular one never take each
+     * other's.
+     */
+    fun oidcReturn(appId: String) = "$appId:/oidc"
 
     /** The demo cluster's data set, written by `dev/demo/capture.py`. */
     private const val DEMO_DATA = "demo/cluster.json"

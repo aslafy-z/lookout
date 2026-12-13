@@ -541,6 +541,11 @@
     <string name="updates_follow_edge">the edge release</string>
     <string name="updates_follow_stable">tagged releases</string>
     <string name="updates_local">Local build: no release channel, no self-update.</string>
+    <string name="updates_dev">Lookout Dev, a test build: no release channel, no self-update.</string>
+    <string name="updates_moved">Edge now installs as its own app, Lookout Edge. Install it, add your clusters there, then uninstall this one. Clusters do not move: Android keeps them sealed to this app.</string>
+    <string name="updates_moved_download">Download Lookout Edge</string>
+    <string name="updates_moved_toast_download">Download</string>
+    <string name="updates_moved_toast_dismiss">Dismiss the notice of Lookout Edge</string>
     <string name="updates_installed">Installed</string>
     <string name="updates_installed_on">%1$s · %2$s channel</string>
     <string name="updates_never">Never checked.</string>
@@ -3148,8 +3153,8 @@
     <string name="update_manifest_invalid">The release\'s version.json is not a valid %1$s release</string>
     <string name="update_list_unreadable">GitHub\'s release list cannot be read</string>
     <string name="update_what_list">GitHub\'s release list</string>
-    <string name="update_what_manifest">version.json of release %1$s</string>
-    <string name="update_no_manifest">Release %1$s has no version.json</string>
+    <string name="update_what_manifest">%2$s of release %1$s</string>
+    <string name="update_no_manifest">Release %1$s has no %2$s</string>
     <string name="update_apk_gone">%1$s is no longer on GitHub</string>
     <string name="update_apk_too_large">%1$s is larger than its release says</string>
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>

@@ -21,6 +21,19 @@ val commit =
       ?.ifEmpty { null }
     ?: "dev"
 
+// Which app a release build is: `-Plookout.channel=` release (the default: casa.nerds.lookout,
+// "Lookout"), edge (casa.nerds.lookout.edge, "Lookout Edge", the edge releases) or dev
+// (casa.nerds.lookout.dev, "Lookout Dev", pull request builds). A debug build is always dev. Each
+// installs next to the others; edge and dev take their name and launcher tile color from
+// src/<channel>/res, and only release and edge update themselves (update/UpdateSettings.kt).
+val releaseChannel = providers.gradleProperty("lookout.channel").getOrElse("release")
+require(releaseChannel in listOf("release", "edge", "dev")) { "lookout.channel is release, edge or dev, not $releaseChannel" }
+
+fun com.android.build.api.dsl.ApplicationBuildType.channel(name: String) {
+  if (name != "release") applicationIdSuffix = ".$name"
+  buildConfigField("String", "CHANNEL", "\"$name\"")
+}
+
 android {
   namespace = "casa.nerds.lookout"
   compileSdk {
@@ -39,8 +52,8 @@ android {
   // Release signing comes from the environment (CI secrets); without it the release APK is unsigned.
   val keystore = providers.environmentVariable("LOOKOUT_KEYSTORE").orNull
   signingConfigs {
-    // A debug key kept in the repo (its password is the public "android"), so local and edge
-    // builds share one signature and each installs over the other.
+    // A debug key kept in the repo (its password is the public "android"), so local and CI builds
+    // share one signature.
     getByName("debug") {
       storeFile = rootProject.file("dev/debug.keystore")
       storePassword = "android"
@@ -58,13 +71,15 @@ android {
   }
 
   buildTypes {
+    debug { channel("dev") }
     release {
-      // Without a release key the repo's debug key signs it, so it installs over edge builds.
+      // Without a release key the repo's debug key signs it.
       signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
       // R8 and the baseline profiles are what make Compose smooth; debug builds stutter.
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      channel(releaseChannel)
     }
     // The release build with readable names, open to simpleperf and Perfetto from adb: it shows
     // where the release build spends its time. Never shipped.
@@ -73,6 +88,10 @@ android {
       matchingFallbacks += "release"
       proguardFiles("proguard-profile.pro")
     }
+  }
+  sourceSets {
+    getByName("debug").res.srcDir("src/dev/res")
+    if (releaseChannel != "release") listOf("release", "profile").forEach { getByName(it).res.srcDir("src/$releaseChannel/res") }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17

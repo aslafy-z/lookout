@@ -1,9 +1,10 @@
 # Checks a pull request the way release.yml checks main: unit tests, then the
 # release build (R8, baseline profiles). It needs no secret: without a release
-# key the APK is signed with dev/debug.keystore. The APK is kept as an artifact
-# of the run, to install on an emulator without building it locally; it honours
-# the demo's intent extras and the test source of updates, so no debug build is
-# needed for a check.
+# key the APK is signed with dev/debug.keystore. The APK is Lookout Dev
+# (casa.nerds.lookout.dev), which installs next to Lookout and Lookout Edge. It
+# is kept as an artifact of the run, to install on an emulator without building
+# it locally; it honours the demo's intent extras and the test source of
+# updates, so no debug build is needed for a check.
 name: CI
 
 on:
@@ -35,7 +36,7 @@ jobs:
         run: ./gradlew testDebugUnitTest
 
       - name: Release build
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease -Plookout.channel=dev
 
       - uses: actions/upload-artifact@v7
         with:

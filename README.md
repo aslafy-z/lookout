@@ -150,7 +150,8 @@ Lookout is not on an app store. It needs Android 10 or later.
 1. On the device, download
    [`lookout-edge.apk`](https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk)
    from the [edge release](https://github.com/aslafy-z/lookout/releases/tag/edge).
-   It is rebuilt on every push to `main`.
+   It is rebuilt on every push to `main` and installs as **Lookout Edge**,
+   an app of its own (`casa.nerds.lookout.edge`, teal launcher tile).
 2. Open the file and allow your browser or file manager to install apps when
    Android asks.
 3. Optional: turn on automatic updates in the introduction or in Settings.
@@ -161,9 +162,14 @@ Lookout is not on an app store. It needs Android 10 or later.
 The APK is signed with the project's release key, certificate SHA-256
 `6119c2139f54e6dd007c9cfefc1ecd2d0bd6c4d62ad87170589090621c7b3b03`, also
 given in each release's notes. A build signed with the earlier debug key
-updates to it in place. See
-[docs/development.md](docs/development.md#signing) for the release channels,
-signing and how updates work.
+updates to it in place.
+
+An edge build installed before edge became Lookout Edge runs under the id of
+the regular app (`casa.nerds.lookout`) and updates no more: it says so once,
+with a link to Lookout Edge. Install Lookout Edge, add your clusters there
+(they do not move: Android keeps them sealed to each app), then uninstall the
+old one. See [docs/development.md](docs/development.md#releases) for the
+release channels, signing and how updates work.
 
 ### First steps
 
