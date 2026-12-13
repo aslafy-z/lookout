@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,10 +74,10 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
  * this machine, so they agree with its charts; the load is only Talos's.
  */
 @Composable
-fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = null, store: String? = null) {
+fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = null, store: String? = null, retry: (() -> Unit)? = null) {
   val s = stats.value
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
+    if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live), fixes = talosFixes(retry))
     if (s != null) {
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -184,6 +185,7 @@ fun LazyListScope.processes(
   onSort: (ProcessSort) -> Unit,
   all: Boolean,
   onAll: () -> Unit,
+  retry: (() -> Unit)? = null,
 ) {
   val sorted = state.value
   item(key = "processes") {
@@ -196,7 +198,7 @@ fun LazyListScope.processes(
       Choice(sort == ProcessSort.CPU, stringResource(R.string.machine_sort_cpu)) { onSort(ProcessSort.CPU) }
     }
   }
-  if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes)) }
+  if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes), fixes = talosFixes(retry)) }
   val shown = if (all) sorted.orEmpty() else sorted.orEmpty().take(TOP_PROCESSES)
   items(shown, key = { "proc-" + it.pid }) { p ->
     Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Column {
@@ -224,7 +226,7 @@ private fun memory(p: TalosProcess): String = bytes(p.residentBytes.toDouble())
 private fun processLine(p: TalosProcess): String = listOf(p.pid, p.name, p.state, TalosMachine.cpuTime(p.cpuSeconds), memory(p), p.args).joinToString("\t")
 
 /** The sockets of the machine: the listening ones, or every one when [all]. */
-fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: (Boolean) -> Unit) {
+fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: (Boolean) -> Unit, retry: (() -> Unit)? = null) {
   val list = state.value
   item(key = "sockets") {
     FoldHeader(stringResource(R.string.machine_network), open, onToggle, list?.size.takeIf { open }, list.takeIf { open }?.let { l -> { l.joinToString("\n") { socketLine(it) } } })
@@ -236,7 +238,7 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
       Choice(all, stringResource(R.string.machine_sockets_all)) { onAll(true) }
     }
   }
-  if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets)) }
+  if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets), fixes = talosFixes(retry)) }
   if (list?.isEmpty() == true) item(key = "sockets-none") { EmptyNote(stringResource(R.string.machine_no_sockets)) }
   // A socket has no id of its own, and two can share every field shown.
   items(list.orEmpty()) { s ->
@@ -263,7 +265,7 @@ private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remo
  * A volume of Kubernetes is named by its claim, from [claims] (by volume name), else by its
  * volume: its kubelet path holds a pod UID and tells less.
  */
-fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, onOpen: (TalosMount) -> Unit) {
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, retry: (() -> Unit)? = null, onOpen: (TalosMount) -> Unit) {
   val list = state.value
   item(key = "mounts") {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +277,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
       }
     }
   }
-  if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
+  if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts), fixes = talosFixes(retry)) }
   if (list?.isEmpty() == true) item(key = "mounts-none") { EmptyNote(stringResource(R.string.machine_no_mounts)) }
   items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
     Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

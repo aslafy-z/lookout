@@ -170,6 +170,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           else -> stringResource(R.string.shell_checking) to false
         }
       val unread = loaded.error.takeIf { running && loaded.value == null }
+      // No See access: on a phone the cluster page replaces this page and drops the sheet with what was typed in it; beside it, the sheet would cover it.
       if (unread != null) ReadFailed(check, tone = unread.kind.tone())
       else Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(stringResource(R.string.shell_warning), style = MaterialTheme.typography.bodyMedium)

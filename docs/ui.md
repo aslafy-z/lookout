@@ -998,7 +998,9 @@ editor names them for the person to set.
   `FailureKind.toNotice()`, so the two never disagree): amber when the way
   or the server fails, red when the credentials are refused or not
   trusted, and gray, with the gray icon of its notice and See access, when
-  a role may not read it (a fact of the credentials, not a fault). A row
+  a role may not read it (a fact of the credentials, not a fault). A read
+  of the Talos API offers Retry only (`talosFixes`): the cluster's access
+  says nothing of a Talos role. A row
   of a list keeps its one plain sentence (rule 6), red only when a person
   must act. The answer of a write, a field
   that does not validate and a refusal of a gate are not failed reads and
