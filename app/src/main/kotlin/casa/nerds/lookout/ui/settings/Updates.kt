@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.settings
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.LocalActivity
@@ -50,7 +52,11 @@ import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.update.Channel
+import casa.nerds.lookout.update.InstallBlock
 import casa.nerds.lookout.update.UpdateState
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -121,7 +127,15 @@ fun UpdatesSettings() {
           is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
         }
       status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-      error?.let { Text(it.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      error?.let { e ->
+        val blocked = e.blocked
+        if (blocked == null) {
+          Text(e.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else {
+          val release = (state as? UpdateState.Ready)?.release ?: (state as? UpdateState.Available)?.release
+          NoticeView(blocked.notice(), fixes = blockedFixes(activity, release?.tag))
+        }
+      }
       (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
 
       when (state) {
@@ -141,6 +155,21 @@ fun UpdatesSettings() {
         is UpdateState.Downloading, is UpdateState.Installing -> Unit
       }
     }
+  }
+}
+
+/** What the notice of a blocked install can open: the "Install unknown apps" page, the security settings, the release page of [tag]. */
+@Composable
+private fun blockedFixes(activity: MainActivity?, tag: String?): Map<Fix, () -> Unit> {
+  val context = LocalContext.current
+  return buildMap {
+    activity?.let { put(Fix.ALLOW_INSTALLS) { it.allowInstalls() } }
+    put(Fix.SECURITY_SETTINGS) {
+      // A trip of the app's own: coming back from Settings must not lock the app.
+      (context.applicationContext as LookoutApplication).lock.ownTrip()
+      val _ = runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+    }
+    put(Fix.RELEASE_PAGE) { val _ = openBrowser(context, InstallBlock.releasePage(tag)) }
   }
 }
 

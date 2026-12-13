@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Bundle
+import android.os.UserManager
 import androidx.core.content.IntentCompat
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
@@ -168,6 +170,30 @@ class Updater(
   /** Downloads the release found, on any network. */
   suspend fun download() = mutex.withLock { (_state.value as? UpdateState.Available)?.let { steps.download(it.release) } }
 
+  /** What the phone says about installs by Lookout now. */
+  fun gate(): InstallGate =
+    InstallGate(
+      restriction = context.getSystemService(UserManager::class.java).let { users -> InstallBlock.RESTRICTIONS.firstOrNull(users::hasUserRestriction) },
+      canRequestInstalls = context.packageManager.canRequestPackageInstalls(),
+      samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+    )
+
+  /**
+   * Says why the install cannot start, before any session: a restriction, or the "Install
+   * unknown apps" switch left off once the person was [asked]. True when it is blocked.
+   */
+  fun refuseIfBlocked(asked: Boolean): Boolean {
+    val gate = gate()
+    val block = InstallBlock.before(gate, asked) ?: return false
+    blocked(BlockedInstall(block, gate.samsung, said = null))
+    return true
+  }
+
+  private fun blocked(blocked: BlockedInstall) {
+    val short = if (blocked.block == InstallBlock.STOPPED) R.string.update_stopped_short else R.string.update_blocked_short
+    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(short), blocked)
+  }
+
   /** Hands the downloaded release to Android, which asks to confirm it. */
   fun install() {
     scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release) } } }
@@ -242,7 +268,7 @@ class Updater(
     if (result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return
     val release = (_state.value as? UpdateState.Installing)?.release ?: return
     confirming = false
-    when (result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+    when (val status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
       PackageInstaller.STATUS_SUCCESS -> Unit
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         val confirm = IntentCompat.getParcelableExtra(result, Intent.EXTRA_INTENT, Intent::class.java)
@@ -256,8 +282,19 @@ class Updater(
           notifyReady(release, again = true)
         }
       }
-      PackageInstaller.STATUS_FAILURE_ABORTED -> steps.settle(release)
-      else -> installFailed(release, result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+      else -> {
+        val said = result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        val gate = gate()
+        val block = InstallBlock.after(status, gate)
+        when {
+          block != null -> {
+            blocked(BlockedInstall(block, gate.samsung, said))
+            steps.settle(release)
+          }
+          status == PackageInstaller.STATUS_FAILURE_ABORTED -> steps.settle(release)
+          else -> installFailed(release, said)
+        }
+      }
     }
   }
 

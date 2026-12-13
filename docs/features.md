@@ -1973,7 +1973,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   With the switch on, a release downloaded in the background waits for
   Lookout to be on screen: the next start of Lookout begins its install
   (once per release and start), or Install on its notification does.
-  Android asks to confirm every install. Android then closes Lookout; from
+  Android asks to confirm every install. When the phone blocks installs
+  (a device policy, the "Install unknown apps" switch, Samsung's Auto
+  Blocker), the card says which and opens the closest setting, with the
+  release page as the other way. Android then closes Lookout; from
   Android 17 it opens it again by itself. Before, it leaves the person where
   they were before Lookout, so a heads-up notification, "Lookout updated to
   <version>", opens it again on a tap; it goes once Lookout is opened.

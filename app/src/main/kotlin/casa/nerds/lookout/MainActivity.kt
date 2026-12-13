@@ -35,8 +35,8 @@ class MainActivity : FragmentActivity() {
   private val app
     get() = application as LookoutApplication
 
-  private val allowInstalls =
-    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (packageManager.canRequestPackageInstalls()) app.updater.install() }
+  private val unknownAppsPage =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (!app.updater.refuseIfBlocked(asked = true)) app.updater.install() }
 
   /** The notification's Install action opened this activity, which acts on it once started. */
   private var installTapped = false
@@ -129,9 +129,16 @@ class MainActivity : FragmentActivity() {
    */
   fun installUpdate() {
     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return app.updater.leaveToTap()
+    // A restriction also turns the switch gray: the page would only show it locked.
+    if (app.updater.refuseIfBlocked(asked = false)) return
     if (packageManager.canRequestPackageInstalls()) return app.updater.install()
+    allowInstalls()
+  }
+
+  /** Opens Android's "Install unknown apps" page for Lookout; the install starts on return when it was turned on. */
+  fun allowInstalls() {
     app.lock.ownTrip()
-    allowInstalls.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+    unknownAppsPage.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
   }
 
   override fun onStart() {

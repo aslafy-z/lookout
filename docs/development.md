@@ -1251,6 +1251,25 @@ that release keeps only a dot on the Settings gear of Now, while it is
 found, downloads (or failed to), is downloaded or installs, and the Settings
 card installs it. The first install also asks to allow Lookout to install
 apps.
+
+When the phone refuses installs from Lookout, the toast says so in one line
+and the Updates card of Settings tells why and the way out
+(`InstallBlock`, `BlockedInstall`). Before a session, a user restriction
+(`no_install_apps`, `no_install_unknown_sources`,
+`no_install_unknown_sources_globally`, which Android's package installer
+checks) stops the install at once, and the "Install unknown apps" switch
+still off when the person comes back from it is told with Allow installs.
+After a session, `STATUS_FAILURE_BLOCKED` is told as a refusal, and an abort
+is read with the restriction and the switch again; an abort with neither is
+the person's cancel and stays silent, except on a Samsung phone. Samsung's
+Auto Blocker (One UI 6 and later, on by default from One UI 6.1.1) lets only
+Google Play and the Galaxy Store install apps and has no public API or
+intent, so on a Samsung phone every refusal, an abort and a plain failure
+name Settings > Security and privacy > Auto Blocker, and Security settings
+opens the page that holds it. Every such notice also names the release page
+and says that updaters such as Obtainium meet the same rule. Checked on an
+emulator with the restriction set and with the switch denied; Auto Blocker
+itself was not reproduced.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 
