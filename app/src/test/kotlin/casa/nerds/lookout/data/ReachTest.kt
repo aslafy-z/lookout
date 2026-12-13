@@ -127,6 +127,14 @@ class ReachTest {
   }
 
   @Test
+  fun aTalosReadIsOffOnlyOffline() {
+    val cut = ReachState.Unreachable(failure(FailureKind.NO_ANSWER))
+    assertNull(talosReadOff(ReachState.Reachable))
+    assertNull(talosReadOff(cut))
+    assertEquals(ActionsOff.OFFLINE, talosReadOff(ReachState.DeviceOffline))
+  }
+
+  @Test
   fun anUnansweringServerIsAskedOnlyWhileAScreenShowsItLessOftenAsItGoesOn() = runTest {
     val reach = Reach(MutableStateFlow(true), backgroundScope)
     val shown = MutableStateFlow(true)

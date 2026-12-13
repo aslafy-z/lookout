@@ -76,6 +76,12 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.store.savedSchema
+import casa.nerds.lookout.store.SchemaShelf
+import casa.nerds.lookout.kube.OpenApiIndex
+import casa.nerds.lookout.kube.KindSchemas
+import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
@@ -220,8 +226,8 @@ class ClusterData(
   private val makeTalos: (ResolvedTalosContext) -> TalosClient = { TalosClient(it) },
   /** The client of the links Velero signs to its storage location, which are no API server's: the phone's own trust, short waits. */
   objectStoreHttp: OkHttpClient = OkHttpClient(),
-  /** Where the nodes, the pods and Search's index are kept for a cold start; none keeps them in memory only. */
-  heldLists: HeldLists? = null,
+  /** Where the nodes, the pods, Search's index and the schemas explained are kept for a cold start; none keeps them in memory only. */
+  private val heldLists: HeldLists? = null,
   /** Whether the API server can be reached now: the phone's network and the last calls of [connect]'s client ([Reach.interceptor]). */
   val reach: Reach = Reach(MutableStateFlow(true), scope),
   /** Whether a started screen of the app shows this cluster: an API server that does not answer is asked again only then. */
@@ -1138,6 +1144,40 @@ class ClusterData(
     return built
   }
 
+  /**
+   * The schema of [kind] of [group] at [version], for the page that explains it: from its
+   * CustomResourceDefinition (named by [plural]) for a custom kind, else, or when the definition
+   * cannot be read, from the OpenAPI document of its group and version, of which only the
+   * schemas the kind reaches are parsed and kept ([OpenApiIndex]). Null when neither describes
+   * it. Read when the page opens, again at most every [CATALOG_POLL] while it shows, and kept on
+   * the device ([SchemaShelf]), so the page opens on it offline.
+   */
+  fun kindSchema(group: String, version: String, kind: String, plural: String?): Resource<KindSchema?> {
+    val key = SchemaShelf.key(group, version, kind)
+    return reads.get("schema|$key") {
+      Resource(scope, queue, poll = CATALOG_POLL, saved = heldLists?.schemas?.savedSchema(this.key, key)) {
+        val kube = kube()
+        val definition =
+          plural?.takeIf { group.isNotEmpty() && ResourceTypes.forKind(kind)?.group != group }?.let {
+            try {
+              kube.raw("/apis/${Deletes.CRD_GROUP}/v1/customresourcedefinitions/$it.$group")
+            } catch (e: KubeApiException) {
+              null
+            }
+          }
+        definition?.let { crd -> withContext(Dispatchers.Default) { KindSchemas.fromCrd(crd).firstOrNull { it.name == version }?.schema } }
+          ?: run {
+            val text = kube.text(SchemaFields.openApiPath(group, version))
+            withContext(Dispatchers.Default) { OpenApiIndex.of(text)?.let { KindSchemas.fromOpenApi(it, group, version, kind) } }
+          }
+      }
+    }
+  }
+
+  /** The group and version of each schema of [kind] kept on the device, of [group] when given, read last first: what the page that explains it offers offline. */
+  suspend fun heldSchemaVersions(group: String?, kind: String): List<Pair<String, String>> =
+    heldLists?.schemas?.read(key)?.versions(group, kind).orEmpty()
+
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {
     // A built-in kind of an integration (HTTPRoute) is served at versions only the catalog knows.
@@ -1340,6 +1380,24 @@ class ClusterData(
    * of the cluster does not concern it.
    */
   suspend fun talosDownload(node: String?, path: String): TalosDownload = talosCall { talos().download(node, path) }.let { TalosDownload(it.path, it.size, it.credentials, it.chunks.talosWorded()) }
+
+  /**
+   * An etcd snapshot from the member on the machine at [node], streamed for as long as it is
+   * collected (`talosctl etcd snapshot`). A read: the read-only switch of the cluster does not
+   * concern it. It holds every Secret of the cluster: the caller takes the device unlock first
+   * and writes it only where the person picked ([casa.nerds.lookout.talos.EtcdSnapshots.save]).
+   */
+  fun etcdSnapshot(node: String?): Flow<ByteArray> = flow { emitAll(talosCall { talos() }.etcdSnapshot(node)) }.talosWorded()
+
+  /** The size of the etcd database on the machine at [node], what a snapshot of it weighs; null when it does not say. */
+  suspend fun etcdDbSize(node: String?): Long? =
+    try {
+      talosCall { talos().etcdStatus(node) }.dbSize.takeIf { it > 0 }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
 
   /**
    * The file at [path] on the machine at [node], credentials and all, for the one page that

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberTalosReadOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.talos.talosCall
@@ -78,6 +79,11 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   var forfeit by remember { mutableStateOf<TalosOp.ForfeitLeadership?>(null) }
   var forfeitFrom by remember { mutableStateOf("") }
   var notice by remember { mutableStateOf<Notice?>(null) }
+  // A snapshot changes nothing: only a phone offline turns it off, the read-only switch does not.
+  val snapshotOff = rememberTalosReadOff()
+  // Members that answered can stream their database; the leader's comes first.
+  val sources = reading?.members.orEmpty().filter { it.status != null && !it.member.isLearner }.sortedByDescending { it.member.hostname == reading?.leader }.map { SnapshotSource(it.member.hostname, it.member.address ?: key.node, it.status?.dbSize?.takeIf { size -> size > 0 }) }
+  var snapshot by remember { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("etcd", selected?.let { clusterName(it) }, onBack, subtitleIsData = true)
@@ -114,6 +120,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     ActionBar(
       listOf(
         PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, onClick = pull),
+        PageAction(stringResource(R.string.etcd_snapshot_action), ActionRole.READ, enabled = snapshotOff == null && sources.isNotEmpty()) { snapshot = true },
         // Sent to the leader's own machine: only the leader can give the leadership away.
         PageAction(stringResource(R.string.talos_forfeit), ActionRole.CHANGE, enabled = !readOnly && leader != null && voters > 1) {
           leader?.let {
@@ -124,6 +131,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       ),
       reason =
         when {
+          // Offline outranks read-only: it turns off the snapshot too, which read-only leaves on.
+          snapshotOff != null -> snapshotOff.reason()
           off != null -> off.reason()
           reading == null -> null
           voters <= 1 -> stringResource(R.string.talos_forfeit_alone)
@@ -132,6 +141,12 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         },
       notice = notice,
     )
+  }
+  if (snapshot && sources.isNotEmpty()) {
+    EtcdSnapshotSheet(remember { sources }, 0) { told ->
+      snapshot = false
+      told?.let { notice = it }
+    }
   }
   forfeit?.let { op ->
     TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer, _ ->

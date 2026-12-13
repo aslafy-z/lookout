@@ -17,6 +17,7 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.ui.logs.holdsLog
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.talosReadOff
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -54,6 +55,17 @@ fun rememberLogsOff(): (NavKey) -> ActionsOff? {
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val reach = rememberReach(selected)
   return { key -> logsOff(reach) { ((key as? OwnedLog)?.log ?: key).let { it is LogsKey && app.holdsLog(it) } } }
+}
+
+/**
+ * Why a read through the Talos API that changes nothing ([talosReadOff]: a machine's kernel log
+ * and files, an etcd snapshot) is off now: only while the phone is offline.
+ */
+@Composable
+fun rememberTalosReadOff(cluster: StoredCluster? = null): ActionsOff? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  return talosReadOff(rememberReach(cluster ?: selected))
 }
 
 /** The line an action bar puts over the actions this turned off, as the read-only switch words its own. */

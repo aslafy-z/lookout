@@ -57,6 +57,8 @@ class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? 
     val address = nodeHeader?.let { addresses[it] ?: it } ?: endpoint
     val day = down()
     if (day != null && day.plays(method, address, request)) return Answer(listOf(day.played()))
+    // A read, but of a database the demo does not hold: it says so rather than that nothing was changed.
+    if (method == ETCD_SNAPSHOT) return Answer(emptyList(), FAILED_PRECONDITION, Words.say(txt(R.string.demo_talos_no_etcd_snapshot)))
     if (method !in READS) return Answer(emptyList(), PERMISSION_DENIED, Words.say(DemoApi.READ_ONLY))
     return day?.answer(method, address, request) { captured(method, address, request).messages } ?: captured(method, address, request)
   }
@@ -158,6 +160,7 @@ class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? 
         "machine.MachineService/Dmesg", "machine.MachineService/Events",
       )
     private const val NETSTAT = "machine.MachineService/Netstat"
+    private const val ETCD_SNAPSHOT = "machine.MachineService/EtcdSnapshot"
     private const val SYSTEM_STAT = "machine.MachineService/SystemStat"
 
     private const val OK = 0

@@ -65,6 +65,20 @@ class LinksTest {
   }
 
   @Test
+  fun theSchemaOfAKind() {
+    assertEquals(LinkTarget.Explain("Deployment"), target("lookout://explain/deployments"))
+    assertEquals(LinkTarget.Explain("Deployment", null, "v1"), target("lookout://explain/Deployment.apps/v1"))
+    assertEquals(LinkTarget.Explain("Certificate", "cert-manager.io", "v1", "spec.secretTemplate.labels"), target("lookout://explain/Certificate.cert-manager.io/v1?field=spec.secretTemplate.labels"))
+    assertNull(target("lookout://explain"))
+    assertNull(target("lookout://explain/Pod/v1/extra"))
+    val deep = LinkTarget.Explain("Deployment", null, "v1", "spec.template.spec.containers[].image")
+    val text = Links.text(deep, "lab")
+    assertEquals("lookout://explain/Deployment/v1?field=spec.template.spec.containers%5B%5D.image&cluster=lab", text)
+    assertEquals(DeepLink(deep, "lab"), Links.parse(text))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ExplainKey("Widget", "example.com", null, null))), Links.route(LinkTarget.Explain("Widget", "example.com")))
+  }
+
+  @Test
   fun theClusterIsAQueryOfAnyLink() {
     assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?cluster=lab"))
     assertEquals(DeepLink(LinkTarget.Alert("ab"), "admin@prod"), Links.parse("lookout://alert/ab?cluster=admin%40prod"))

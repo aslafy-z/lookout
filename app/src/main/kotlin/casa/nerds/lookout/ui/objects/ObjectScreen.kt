@@ -316,6 +316,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
+            // What the fields of the kind mean is seldom what a page is opened for: it waits in the menu.
+            d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
@@ -411,6 +413,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             designed?.items?.invoke(this)
           },
           objects = instances,
+          schema = d.schemas?.let { versions -> { CrdSchema(versions) } },
           metrics =
             if (!metrics) null
             else {
@@ -678,15 +681,16 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
+/** One condition of an object. Its message is left out when the page already gives it in [problem] (under its headline, or in its notice as `reason: message`). */
 @Composable
 internal fun ConditionRow(c: Condition, problem: Txt?) {
+  val said = problem?.text()
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
     HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
     Selectable(Modifier.weight(1f)) {
       Column {
         Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-        c.message?.takeIf { raw(it) != problem }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        c.message?.takeIf { m -> said == null || m.trim().let { it.isEmpty() || it !in said } }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
   }

@@ -358,7 +358,15 @@ From top to bottom, each part only when the page has it:
    color, in the cluster's own words, when it is a short sentence. Under
    the ring of a page under way it says what it waits for, in the second
    text color. A
-   longer failure in the cluster's words is a notice in its place (rule 6).
+   longer failure in the cluster's words is a notice in its place (rule 6):
+   past 80 characters of the cluster's words or on a second line, the page
+   of an object and the page of a machine draw it as a notice titled "What
+   the cluster says", red under a broken headline and amber under one that
+   asks for a look, and the headline keeps no glyph (`PageProblem`,
+   `page/PageProblem.kt`). What a page under way waits for stays a gray
+   line. The line names what is wrong, never the data the page shows
+   elsewhere: a monitor that selects nothing says "Selects no Service" and
+   its selector stays in its row, once.
 5. **Links row**: chips that open the objects around this one, by name.
    The owner is not among them: its banner is the link.
 6. **Tabs**, when the page has more than one view (Overview, Metrics,
@@ -1635,11 +1643,41 @@ falls under its edge.
 A CustomResourceDefinition's page has one more tab after the Overview,
 "Instances N", which counts the objects of its kind and is disabled at 0
 like Events. Its list is read once the tab is first shown, not when the
-pager draws it beside the Overview.
+pager draws it beside the Overview. Then comes "Schema", the fields of the
+kind it defines (below, "A kind's schema").
 
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
 list of tabs changed meanwhile.
+
+### A kind's schema
+
+The fields of a kind are told as `kubectl explain` tells them, in one list
+(`SchemaFields`, `ui/objects/Explain.kt`) shown by two pages: the Schema tab
+of a CustomResourceDefinition, from the definition already read, and the
+page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any other
+object's page, or a `lookout://explain/` link), from the cluster.
+
+- **One row per field**, flat, a hairline between two: its name in Mono,
+  its type as kubectl writes it (`string`, `[]Container`,
+  `map[string]string`, `int-or-string`) in the secondary color, "required"
+  in the accent when it is, and the first paragraph of its description on
+  two lines at most. A field under another is indented 12 dp per level, to
+  six levels; deeper ones stay at six.
+- **A tap unfolds a row in place**, with the chevron of what unfolds: the
+  whole description (selectable), then a label column with its path
+  (`spec.template.spec.containers[].image`, `[]` an item of a list, `*` a
+  value of a map) and Copy next to it, its default, values, pattern,
+  format, bounds and CEL rules, each value selectable, then what its
+  `x-kubernetes-*` extensions mean in words ("A list keyed by name: an
+  apply merges its items by key."). Its own fields follow under it. Every
+  row unfolds, a field without fields of its own too: its path is there.
+- **Versions are chips** over the list when there are several, the stored
+  one (a CRD) or the preferred one (the cluster's catalog) first selected;
+  on a definition's tab a version not served or deprecated says so on its
+  chip. What is unfolded is kept per version while the list shows.
+- A schema read once is kept on the device, so the page opens on it
+  offline, under the strip that says how old it is.
 
 ### Where actions go
 
@@ -1725,7 +1763,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   first read that fails to connect, and comes back with its first answer.
   A change through the Talos API (Reboot, Debug shell, a service restart,
   etcd's leadership) goes off only offline or read-only, and the Talos
-  reads of a machine's page (Kernel log, Files) only offline: the machines
+  reads (Kernel log, Files, an etcd snapshot) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
   then says the Talos actions stay on. Logs is decided by the reach alone,
   read-only or not (`logsOff`, through `rememberLogsOff`): off offline or
@@ -1774,17 +1812,18 @@ What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
-  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
+  `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
   the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
-  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
+  `ConfirmDelete` and `SilenceSheet` while their request is out, and
+  `EtcdSnapshotSheet` while its snapshot is written. The confirmation of a
   removal (`ConfirmDelete`) is filled in the error color, and for a
   Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has

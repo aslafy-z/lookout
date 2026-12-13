@@ -318,6 +318,18 @@ class TalosClient(private val grpc: Grpc) {
     throw TxtException(txt(R.string.talos_file_too_many_links, path))
   }
 
+  /**
+   * The etcd database of the member on [node] as it streams it, its SHA-256 appended, as
+   * `talosctl etcd snapshot` takes it: nothing is asked before the flow is collected, and
+   * dropping the collection drops the call.
+   */
+  fun etcdSnapshot(node: String?): Flow<ByteArray> =
+    grpc.follow("machine.MachineService/EtcdSnapshot", Machine.EtcdSnapshotRequest.getDefaultInstance().toByteArray(), headersFor(node)).map {
+      val data = dev.talos.api.common.Common.Data.parseFrom(it)
+      if (data.metadata.error.isNotEmpty()) throw IllegalStateException(data.metadata.error)
+      data.bytes.toByteArray()
+    }
+
   /** The bytes of the file at [path], in the pieces the machine sends. */
   private fun chunks(node: String?, path: String): Flow<ByteArray> =
     grpc

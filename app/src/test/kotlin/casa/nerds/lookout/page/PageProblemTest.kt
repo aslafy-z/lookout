@@ -1,0 +1,52 @@
+package casa.nerds.lookout.page
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Recovery
+import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PageProblemTest {
+  private val hpa =
+    "FailedGetResourceMetric: the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API"
+
+  @Test
+  fun aShortSentenceStaysALine() {
+    assertNull(PageProblem.notice(raw("CrashLoopBackOff"), PageHealth.FAIL))
+    assertNull(PageProblem.notice(txt(R.string.mon_selects_no_service), PageHealth.FAIL))
+    assertNull(PageProblem.notice(raw("x".repeat(PageProblem.SHORT)), PageHealth.FAIL))
+    assertNull(PageProblem.notice(null, PageHealth.FAIL))
+  }
+
+  @Test
+  fun aLongFailureInTheClustersWordsIsANotice() {
+    val notice = PageProblem.notice(raw(hpa), PageHealth.FAIL)!!
+    assertEquals("What the cluster says", notice.title.en())
+    assertEquals(hpa, notice.detail!!.en())
+    assertEquals(Tone.CRITICAL, notice.tone)
+    assertEquals(Recovery.PERSON, notice.recovery)
+    assertTrue(notice.excerpt)
+  }
+
+  @Test
+  fun theClustersWordsCountInsideLookoutsSentence() {
+    // Lookout's words around a long message of the cluster: the message makes it long.
+    assertTrue(PageProblem.long(txt(R.string.mon_target_problem, "10.0.0.1:8080", raw(hpa))))
+    assertTrue(PageProblem.long(txt(R.string.kp_launch_failed, hpa)))
+    // A second line is never a line.
+    assertTrue(PageProblem.long(raw("Insufficient cpu\nno node group can take it")))
+    assertFalse(PageProblem.long(raw("Insufficient cpu\n")))
+  }
+
+  @Test
+  fun aLookIsAmberAndWhatAPageWaitsForStaysGray() {
+    assertEquals(Tone.CAUTION, PageProblem.notice(raw(hpa), PageHealth.WARN)!!.tone)
+    assertNull(PageProblem.notice(raw(hpa), PageHealth.PENDING))
+  }
+}
