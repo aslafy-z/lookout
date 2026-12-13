@@ -282,7 +282,7 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
       }
 
     /** The kinds of a read whose credentials the cluster refused or never got, a client certificate refused at the handshake too. */
-    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.IMPERSONATION)
+    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
   }
 }
 

@@ -70,6 +70,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   /** The API server refused to let the credentials act as the cluster's Act as user or groups: every call fails the same. */
   IMPERSONATION(R.string.read_impersonation),
 
+  /** Act as holds a value no request can carry: nothing was sent, the setting is mended on the cluster's page. */
+  ACT_AS_INVALID(R.string.read_act_as_invalid),
+
   /** The API server answered 5xx. */
   SERVER(R.string.read_server),
 
@@ -126,7 +129,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
       // Its words say what to allow; the API server's are kept as said.
       chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
-      chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, it.txt) }
+      chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.ACT_AS_INVALID, it.txt, it.txt) }
       val said = e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE

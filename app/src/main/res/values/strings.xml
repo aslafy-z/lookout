@@ -255,6 +255,7 @@
     <string name="notice_talos_credentials">Talosconfig refused</string>
     <string name="notice_forbidden">Access denied</string>
     <string name="notice_impersonation">Act as refused</string>
+    <string name="notice_act_as_invalid">Act as cannot be used</string>
     <string name="notice_server">Server error</string>
     <string name="notice_failed">Read failed</string>
     <string name="notice_stale">Data from %1$s</string>
@@ -352,6 +353,7 @@
     <string name="act_as_not_ascii">%1$s holds a character a request header cannot carry: use plain ASCII letters, digits and signs.</string>
     <string name="act_as_needs_user">Groups, a UID and extra fields need a user to act as.</string>
     <string name="read_impersonation">These credentials may not act as the user set under Act as.</string>
+    <string name="read_act_as_invalid">A value under Act as cannot be sent: change it on the cluster page.</string>
     <string name="read_impersonation_invalid">Act as cannot be sent: %1$s</string>
     <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
     <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>

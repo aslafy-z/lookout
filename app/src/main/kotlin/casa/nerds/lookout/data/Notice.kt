@@ -218,6 +218,8 @@ fun FailureKind.toNotice(): Notice {
       FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, Recovery.PERSON)
       FailureKind.IMPERSONATION -> Triple(Cause.DENIED, Tone.CRITICAL, Recovery.PERSON)
+      // Turned down by Lookout before it left: a setting to change, not a refusal of the server.
+      FailureKind.ACT_AS_INVALID -> Triple(Cause.REJECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.UNTRUSTED,
       FailureKind.WRONG_NAME,
       FailureKind.SERVER_EXPIRED,
@@ -266,6 +268,7 @@ private val FailureKind.title: Int
       FailureKind.TALOS_CREDENTIALS -> R.string.notice_talos_credentials
       FailureKind.FORBIDDEN -> R.string.notice_forbidden
       FailureKind.IMPERSONATION -> R.string.notice_impersonation
+      FailureKind.ACT_AS_INVALID -> R.string.notice_act_as_invalid
       FailureKind.SERVER -> R.string.notice_server
       FailureKind.OTHER -> R.string.notice_failed
     }

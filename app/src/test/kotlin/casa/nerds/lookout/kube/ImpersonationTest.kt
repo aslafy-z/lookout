@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -224,7 +225,13 @@ class ImpersonationTest {
     val josé = Impersonation("josé")
     val e = assertThrows(ImpersonationInvalidException::class.java) { get(josé) }
     val failure = ReadFailure.of(e)
-    assertEquals(FailureKind.IMPERSONATION, failure.kind)
+    // Not a refusal of the API server: nothing was sent, the setting is mended on the cluster's page.
+    assertEquals(FailureKind.ACT_AS_INVALID, failure.kind)
+    assertTrue(failure.kind.connection)
+    val notice = failure.toNotice()
+    assertEquals("Act as cannot be used", notice.title.en())
+    assertEquals(casa.nerds.lookout.data.Cause.REJECTED, notice.cause)
+    assertEquals(listOf(casa.nerds.lookout.data.Fix.CLUSTER_SETTINGS), notice.fixes)
     assertEquals("Act as cannot be sent: josé holds a character a request header cannot carry: use plain ASCII letters, digits and signs.", failure.sentence.en())
     assertEquals(0, server.requestCount)
     // Asynchronous calls (WebSockets, enqueued reads) get an IOException in their callback, never an exception on the dispatcher thread.
