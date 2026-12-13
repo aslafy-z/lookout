@@ -298,6 +298,7 @@ private fun ReadyStep(state: WizardState, mode: WizardMode) {
  * the config comes from, then its clusters on cards, then Add. The sign-ins ask after, in the
  * sheets that already ask after an import. Hidden while a scan is open, which it gives way to.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SheetWizard(onClose: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication

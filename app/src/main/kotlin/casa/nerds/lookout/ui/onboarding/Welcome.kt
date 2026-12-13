@@ -160,6 +160,7 @@ fun WelcomeB(onAdd: () -> Unit, onDemo: () -> Unit) {
  * Flow C's welcome, a sheet over the demo already open behind it: what the person looks at, and
  * the two ways on, their own cluster or a look around first.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WelcomeSheetC(onAdd: () -> Unit, onLook: () -> Unit) {
   Sheet(onDismissRequest = onLook, sheetState = rememberSheetState()) {
