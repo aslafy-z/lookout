@@ -112,14 +112,16 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos, s.talosKnown, s.talosWaited, s.podsByMachine != null, s.podsFailed, s.nodesUnread) { s.restRows() }
     val side = if (pane.compact) 4.dp else 16.dp
     val fixes = clusterFixes(navigate, vm::refresh)
+    // The live Talos roster stands over rows held from an earlier run: they are neither dated nor counted.
+    val overHeld = alone != null && s.nodesHeld
     // Machines read before stay, dated by the list that failed, while it cannot be read again.
-    val staleSince = s.problemSince?.takeIf { machines != null }
+    val staleSince = s.problemSince?.takeIf { machines != null && !overHeld }
     StaleStrip(staleSince?.let { since -> s.problem?.toNotice()?.stale(Instant.ofEpochMilli(since)) }, fixes)
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess && !pane.compact) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
+          if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           // Nothing read of that list: a page of nothing tells it whole, one that shows machines (Talos alone, nodes without
           // pods) tells it as a part.
