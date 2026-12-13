@@ -529,6 +529,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val seen = writes
       readAt = System.currentTimeMillis()
       val startedAt = readAt
+      var follow: (() -> Unit)? = null
       _state.value =
         try {
           app.clusters.awaitLoaded()
@@ -549,8 +550,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
-          // So do the admission checks of the cluster, shared by every object's page.
-          val admission = async { runCatching { data.admission.current(priority) }.getOrNull() }
+          // So do the admission checks of the cluster, shared by every object's page. An admission object's own page waits
+          // for them; any other page shows those held and takes a newer read once it comes, without waiting for it.
+          val ownAdmission = AdmissionPages.designs(at.type.group, key.kind)
+          val admission = if (ownAdmission) async { runCatching { data.admission.current(priority) }.getOrNull() } else null
+          val heldAdmission = data.admission.last.value.value
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
           val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } } }
@@ -558,7 +562,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission.await(), at.type, data.catalog.last.value.value)
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -582,6 +586,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               schemaEpoch = schemaEpoch,
             )
           if (shown.holdable) data.pages.keep(key.toString(), shown, startedAt)
+          if (!ownAdmission) follow = { followAdmission(data, heldAdmission, at.type) }
           ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -590,7 +595,35 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }
+      follow?.invoke()
       readWrites = maxOf(readWrites, seen)
+    }
+
+  /** The read of [followAdmission] on its way. */
+  private var admissionFollow: Job? = null
+
+  /**
+   * Once [data]'s admission checks are newer than [held], those the page showed (read again
+   * when older than their poll), the page shown takes them: the page's own read never waits for
+   * that read, which lists six kinds and the endpoints of every webhook.
+   */
+  private fun followAdmission(data: ClusterData, held: AdmissionRead?, type: ResourceType) {
+    admissionFollow?.cancel()
+    admissionFollow =
+      viewModelScope.launch {
+        val fresh =
+          try {
+            data.admission.current(priority)
+          } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            null
+          }
+        if (fresh == null || fresh === held) return@launch
+        val shown = _state.value as? ObjectUiState.Ready ?: return@launch
+        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value) }
+        if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
+      }
     }
 
   /**
@@ -609,11 +642,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    read ?: return detail
+    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog) })
+  }
+
+  /** The checks of [read] that apply to this object, with its [labels]; null when none does. */
+  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?): AdmissionView? {
     val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
-    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, detail.labels, served = served)
-    val view = read.view(target)
-    return if (view.rows.isEmpty()) detail else detail.copy(admission = view)
+    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, labels, served = served)
+    return read.view(target).takeIf { it.rows.isNotEmpty() }
   }
 
   /**

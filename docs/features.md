@@ -711,7 +711,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   its rules and selectors as written and the namespaces it picks, then
   what it catches, each kind opening Search; a policy's page lists its
   bindings, a binding's links its policy. The checks and the endpoints of
-  their Services are one shared read, every 2 min. A workload, a Job or a CronJob lists its containers, init containers and
+  their Services are one shared read, every 2 min; a page shows the
+  checks held and takes a newer read when it comes, its own read never
+  waits for it (an admission object's page does). A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
   for and may use: CPU and memory as request–limit, "no limit" or "not
