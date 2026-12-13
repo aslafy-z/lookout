@@ -133,9 +133,12 @@ object NowRefresh {
     if (session?.status?.value?.needsSignIn() == true) return FailureKind.SIGN_IN
     return try {
       withTimeout(READ_TIMEOUT) {
+        val data = app.data(cluster)
+        val generation = data.generation.value
         val previous = app.nowSnapshots.read(cluster.key)
-        val reads = reads(app.data(cluster), app.integrations.knownFor(cluster.key))
-        app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()))
+        val reads = reads(data, app.integrations.knownFor(cluster.key))
+        // The cache was cleared meanwhile (another Act as identity): these reads are not saved over the forget.
+        if (data.generation.value == generation) app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()))
       }
       null
     } catch (e: TimeoutCancellationException) {

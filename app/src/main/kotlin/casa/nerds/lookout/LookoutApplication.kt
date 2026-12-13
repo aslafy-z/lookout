@@ -469,12 +469,13 @@ class LookoutApplication : Application() {
    */
   suspend fun clearCache(cluster: StoredCluster) {
     val one = listOf(cluster.key)
+    val data = data(cluster)
+    // The reads and the connection first: the generation they bump keeps a write on its way from landing after the forget below.
+    data.clearCache()
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
     integrations.forgetFound(cluster.key)
-    val data = data(cluster)
-    data.clearCache()
     // After the reads forgot their values: a list written by a read on its way is forgotten too.
     heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
@@ -488,10 +489,10 @@ class LookoutApplication : Application() {
    * that identity is forgotten, as by a cleared cache, and screens read anew as the new one.
    */
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
-    forwards.stopClusters(listOf(cluster.key))
-    if (shell.open.value?.cluster == cluster.key) shell.close()
     clusters.setActAs(cluster.key, impersonation)
     clearCache(cluster)
+    forwards.stopClusters(listOf(cluster.key))
+    if (shell.open.value?.cluster == cluster.key) shell.close()
   }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */

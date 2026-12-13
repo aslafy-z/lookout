@@ -20,6 +20,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.store.MachinesView
 import casa.nerds.lookout.ui.now.NowRefusals
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
@@ -221,7 +222,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
-  /** What the screen last showed, under its cluster's key, for the moment it is shown again. */
+  /** What the screen last showed, under its cluster's key and [ClusterData.generation], for the moment it is shown again: never after a cleared cache (another Act as identity). */
   private var last: Pair<String, FleetUiState.Ready>? = null
 
   /** The cluster shown, for what the person changes about its view. */
@@ -253,12 +254,14 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
 
   val state: StateFlow<FleetUiState> =
     app.clusters.selected
-      .flatMapLatest { cluster ->
+      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).generation.map { cluster to it } }
+      .flatMapLatest { (cluster, generation) ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
             // The talosconfig may have been paired or removed since: it is looked up again before a page is named beside the list.
-            var current = last?.takeIf { it.first == cluster.key }?.second?.copy(talosKnown = false) ?: FleetUiState.Ready(cluster.context, cluster.key)
+            val held = "${cluster.key}#$generation"
+            var current = last?.takeIf { it.first == held }?.second?.copy(talosKnown = false) ?: FleetUiState.Ready(cluster.context, cluster.key)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
@@ -268,7 +271,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
                 val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
                 s.copy(machines = rows, findings = fleet)
               }
-              last = cluster.key to current
+              last = held to current
               trySend(current)
             }
             send(current)

@@ -287,6 +287,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               saving =
                 launch {
                   delay(SAVE_DELAY)
+                  // Read before a cleared cache (another Act as identity): not saved after the forget.
+                  if (app.data(cluster).generation.value != generation) return@launch
                   app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
