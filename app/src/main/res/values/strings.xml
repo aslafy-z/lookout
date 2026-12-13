@@ -1221,15 +1221,24 @@
     <string name="argo_resources_none">This app lists no resource.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
-    <string name="managed_count">%1$d resources</string>
-    <string name="managed_look">%1$d need a look</string>
+    <plurals name="managed_count">
+        <item quantity="one">%1$d resource</item>
+        <item quantity="other">%1$d resources</item>
+    </plurals>
+    <plurals name="managed_look">
+        <item quantity="one">%1$d needs a look</item>
+        <item quantity="other">%1$d need a look</item>
+    </plurals>
     <string name="managed_filter_all">All %1$d</string>
     <string name="managed_filter_look">Need a look %1$d</string>
     <string name="managed_filter_out_of_sync">Out of sync %1$d</string>
     <string name="managed_filter_sync_failed">Failed last sync %1$d</string>
+    <string name="managed_filter_hooks">Hooks %1$d</string>
     <string name="managed_filter_kind">Kind</string>
     <string name="managed_kind_every">Every kind</string>
     <string name="managed_kind_count">%1$s · %2$d</string>
+    <string name="managed_kind_group">%1$s (%2$s)</string>
+    <string name="managed_kind_core">core</string>
     <string name="managed_summary">%1$d shown · states from %2$s</string>
     <string name="managed_copy">resources</string>
     <string name="managed_none">No resource matches these filters.</string>
