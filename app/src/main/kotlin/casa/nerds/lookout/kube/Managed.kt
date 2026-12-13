@@ -18,16 +18,24 @@ enum class RowHealth {
   OK,
 }
 
-/** What a filter of the Resources tab keeps; [ALL] keeps every row the owner manages, [ORPHANED] those it does not. */
+/** What a filter of the Resources tab keeps; [ALL] keeps every row of what the owner manages, [HOOKS] and [ORPHANED] rows beside it. */
 enum class ManagedFilter {
   ALL,
   LOOK,
   OUT_OF_SYNC,
+
+  /** What the last sync failed on, its hooks too. */
   SYNC_FAILED,
+
+  /** The hooks the owner's syncs run, which it does not manage: never in [ALL] nor counted. */
+  HOOKS,
 
   /** Objects beside what the owner manages that nothing manages: Argo CD's orphans. Never in [ALL]. */
   ORPHANED,
 }
+
+/** A kind of the rows, with its API group (empty for the core group): two groups may name a kind alike. */
+data class ManagedKind(val group: String, val kind: String)
 
 /**
  * One resource an owner manages, as one row of its Resources tab: what it is, the glyph of its
@@ -45,7 +53,14 @@ data class ManagedRow(
   val message: Txt? = null,
   val tags: Set<ManagedFilter> = emptySet(),
   val target: ObjectKey? = null,
-)
+) {
+  /** What the row is, unique in its list: the key of its line. */
+  val id: String
+    get() = "$group|$kind|${namespace.orEmpty()}|$name"
+
+  val type: ManagedKind
+    get() = ManagedKind(group, kind)
+}
 
 /**
  * The resources one owner manages, worst first, and where their states come from ([source],
@@ -53,10 +68,10 @@ data class ManagedRow(
  * many the owner itself counts). Built off the main thread, once per read of the owner.
  */
 data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrphans: Int? = null) {
-  /** The rows of what the owner manages: every row but the orphans. */
-  val owned: List<ManagedRow> = rows.filter { ManagedFilter.ORPHANED !in it.tags }
+  /** The rows of what the owner manages: every row but the hooks and the orphans. What "Resources N" counts. */
+  val owned: List<ManagedRow> = rows.filter { ManagedFilter.HOOKS !in it.tags && ManagedFilter.ORPHANED !in it.tags }
 
-  /** How many rows each filter keeps. */
+  /** How many rows each filter keeps, of every kind. */
   val counts: Map<ManagedFilter, Int> = ManagedFilter.entries.associateWith { f -> shown(f).size }
 
   /** Whether Lookout found as many orphans as the owner counts, or the owner gave no count. */
@@ -71,10 +86,13 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrph
   val look: Int
     get() = counts[ManagedFilter.LOOK] ?: 0
 
-  fun shown(filter: ManagedFilter, kind: String? = null): List<ManagedRow> = (if (filter == ManagedFilter.ALL) owned else rows.filter { filter in it.tags }).filter { kind == null || it.kind == kind }
+  fun shown(filter: ManagedFilter, kind: ManagedKind? = null): List<ManagedRow> = (if (filter == ManagedFilter.ALL) owned else rows.filter { filter in it.tags }).filter { kind == null || it.type == kind }
 
-  /** The kinds of the rows [filter] keeps, each with its count, by name. */
-  fun kinds(filter: ManagedFilter): List<Pair<String, Int>> = shown(filter).groupingBy { it.kind }.eachCount().toSortedMap().toList()
+  /** How many rows [filter] keeps of [kind], or of every kind: the count of its chip. */
+  fun count(filter: ManagedFilter, kind: ManagedKind?): Int = if (kind == null) counts[filter] ?: 0 else shown(filter, kind).size
+
+  /** The kinds of the rows [filter] keeps, each with its count, by name, then group. */
+  fun kinds(filter: ManagedFilter): List<Pair<ManagedKind, Int>> = shown(filter).groupingBy { it.type }.eachCount().toList().sortedWith(compareBy({ it.first.kind }, { it.first.group }))
 
   companion object {
     private val ORDER = compareBy<ManagedRow> { it.health.ordinal }.thenBy { it.kind }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }

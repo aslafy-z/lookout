@@ -1252,18 +1252,23 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   resources it manages and those that need a look, opening its Resources
   tab, how the last sync ended under "Last sync" (its phase, when, the
   start of Argo CD's message, Copy on the title when it failed, and "2
-  resources failed", which opens the tab on them), every source with the
+  objects failed" (resources and hooks), which opens the tab on them), every source with the
   revision last compared under "Source" (an app with several sources has
   one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
   with what Argo CD knows of it merged on its row: its sync and health state
   (where Argo CD keeps resource health out of the Application, the
   resources its health message names, "Caused by apps/Deployment:shop/web",
   take the health of the app), "To prune", and what the last sync did to it
-  ("Failed last sync" with the sync's own words); a hook the last sync ran
-  gets its own row. Rows come worst first (failing, out of sync, under way,
-  the rest), each with its kind, and chips filter them, each with its count
+  ("Failed last sync" with the sync's own words). "Resources N" and the
+  Overview's row count only what Argo CD manages, as Argo CD does: a hook
+  is not one, and a resource the last sync pruned is gone. Each hook the
+  last sync ran gets one row under Hooks, its phases joined ("PreSync,
+  PostSync hook"), and under Failed last sync when it failed. Rows come
+  worst first (failing, out of sync, under way, the rest), each with its
+  kind, and chips filter them, each with its count within the kind picked
   and shown only when it keeps a row: All, Need a look, Out of sync, Failed
-  last sync, Orphaned, and a Kind chip for one kind. Every row opens its
+  last sync, Hooks, Orphaned, and a Kind chip for one kind (with its group
+  when two groups name it). Every row opens its
   object. Where Argo CD warns of orphans (the project's
   `orphanedResources.warn`), Lookout lists them from its own reads: the
   objects of the app's destination namespace that no app manages and

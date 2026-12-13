@@ -39,6 +39,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.ManagedKind
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.text.resolve
@@ -55,7 +56,7 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Mono
 
 /** What the Resources tab of a page keeps: its filter and its kind, which the Overview may set when it opens the tab. */
-class ResourcesFilter(filter: ManagedFilter = ManagedFilter.ALL, kind: String? = null) {
+class ResourcesFilter(filter: ManagedFilter = ManagedFilter.ALL, kind: ManagedKind? = null) {
   var filter by mutableStateOf(filter)
   var kind by mutableStateOf(kind)
 }
@@ -63,7 +64,15 @@ class ResourcesFilter(filter: ManagedFilter = ManagedFilter.ALL, kind: String? =
 /** The filter of a page's Resources tab, kept across a rotation and a return to the page. */
 @Composable
 fun rememberResourcesFilter(): ResourcesFilter =
-  rememberSaveable(saver = listSaver(save = { listOf(it.filter.name, it.kind.orEmpty()) }, restore = { ResourcesFilter(ManagedFilter.valueOf(it[0]), it[1].ifEmpty { null }) })) { ResourcesFilter() }
+  rememberSaveable(
+    saver =
+      listSaver(
+        save = { listOf(it.filter.name, it.kind?.group.orEmpty(), it.kind?.kind.orEmpty()) },
+        restore = { ResourcesFilter(ManagedFilter.valueOf(it[0]), it[2].ifEmpty { null }?.let { k -> ManagedKind(it[1], k) }) },
+      )
+  ) {
+    ResourcesFilter()
+  }
 
 @Composable
 private fun ManagedFilter.label(count: Int): String =
@@ -72,6 +81,7 @@ private fun ManagedFilter.label(count: Int): String =
     ManagedFilter.LOOK -> stringResource(R.string.managed_filter_look, count)
     ManagedFilter.OUT_OF_SYNC -> stringResource(R.string.managed_filter_out_of_sync, count)
     ManagedFilter.SYNC_FAILED -> stringResource(R.string.managed_filter_sync_failed, count)
+    ManagedFilter.HOOKS -> stringResource(R.string.managed_filter_hooks, count)
     ManagedFilter.ORPHANED -> stringResource(R.string.managed_filter_orphaned, count)
   }
 
@@ -85,7 +95,8 @@ private fun RowHealth.glyph(): Health =
 
 /**
  * The Resources tab of a page: a chip per filter that keeps a row, each with its count, and the
- * Kind chip; a line that says how many are shown and where their states come from, with Copy;
+ * Kind chip, the counts within the kind it picks; a line that says how many are shown and where
+ * their states come from, with Copy;
  * then the rows, worst first, each starting with its kind. [owner] is the namespace of the page's
  * object: a row in it does not say it again.
  */
@@ -99,7 +110,7 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
   LazyColumn(Modifier.readableWidth().fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
     item(key = "filters") {
       LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(managed.filters, key = { it.name }) { f -> FilterChip(selected = filter == f, onClick = { state.filter = f }, label = { Text(f.label(managed.counts[f] ?: 0)) }) }
+        items(managed.filters, key = { it.name }) { f -> FilterChip(selected = filter == f, onClick = { state.filter = f }, label = { Text(f.label(managed.count(f, kind))) }) }
         item(key = "kind") { KindChip(managed.kinds(filter), kind) { state.kind = it } }
       }
     }
@@ -124,7 +135,7 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
         }
       }
     }
-    itemsIndexed(shown, key = { _, r -> "${r.group}|${r.kind}|${r.namespace}|${r.name}" }) { i, r ->
+    itemsIndexed(shown, key = { _, r -> r.id }) { i, r ->
       Column(Modifier.fillMaxWidth()) {
         if (i > 0) Hairline()
         ManagedRowView(r, owner) { r.target?.let(navigate) }
@@ -133,15 +144,21 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
   }
 }
 
-/** The chip that narrows the rows to one kind: a menu of the kinds [kinds] holds, each with its count, and every kind. */
+/**
+ * The chip that narrows the rows to one kind: a menu of the kinds [kinds] holds, each with its
+ * count, and every kind. A kind two groups name says its group.
+ */
 @Composable
-private fun KindChip(kinds: List<Pair<String, Int>>, kind: String?, onKind: (String?) -> Unit) {
+private fun KindChip(kinds: List<Pair<ManagedKind, Int>>, kind: ManagedKind?, onKind: (ManagedKind?) -> Unit) {
   var open by remember { mutableStateOf(false) }
+  val shared = kinds.groupingBy { it.first.kind }.eachCount().filterValues { it > 1 }.keys
+  @Composable
+  fun name(k: ManagedKind) = if (k.kind in shared) stringResource(R.string.managed_kind_group, k.kind, k.group.ifEmpty { stringResource(R.string.managed_kind_core) }) else k.kind
   Box {
     FilterChip(
       selected = kind != null,
       onClick = { open = true },
-      label = { Text(kind ?: stringResource(R.string.managed_filter_kind)) },
+      label = { Text(kind?.let { name(it) } ?: stringResource(R.string.managed_filter_kind)) },
       trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp).rotate(90f)) },
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -154,7 +171,7 @@ private fun KindChip(kinds: List<Pair<String, Int>>, kind: String?, onKind: (Str
       )
       kinds.forEach { (k, n) ->
         DropdownMenuItem(
-          text = { Text(stringResource(R.string.managed_kind_count, k, n)) },
+          text = { Text(stringResource(R.string.managed_kind_count, name(k), n)) },
           onClick = {
             onKind(k)
             open = false
@@ -216,17 +233,19 @@ fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit
       leading = { HealthGlyph(managed.owned.firstOrNull()?.health?.glyph() ?: Health.OK) },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
     ) {
-      Text(stringResource(R.string.managed_count, managed.owned.size), style = MaterialTheme.typography.bodyMedium)
+      Text(pluralStringResource(R.plurals.managed_count, managed.owned.size, managed.owned.size), style = MaterialTheme.typography.bodyMedium)
       // A list that is as expected says nothing more than its count.
-      if (look > 0) Text(stringResource(R.string.managed_look, look), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (look > 0) Text(pluralStringResource(R.plurals.managed_look, look, look), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
 
-/** The Resources tab of a page that manages [managed], counted, disabled when it manages nothing; null while they are read. */
+/**
+ * The Resources tab of a page that manages [managed], counted by what it manages, disabled when it
+ * has no row at all (open with hooks or orphans alone); null while they are read.
+ */
 @Composable
 fun resourcesTab(managed: Managed?, filter: ResourcesFilter, owner: String?, navigate: (NavKey) -> Unit): ObjectsTab? {
   val m = managed ?: return null
-  // Counted by what the owner manages; open while it has orphans alone too.
   return ObjectsTab(stringResource(R.string.managed_tab, m.owned.size), PageTab.enabled(m.rows.size), refresh = {}) { ResourcesPane(m, filter, owner, navigate) }
 }

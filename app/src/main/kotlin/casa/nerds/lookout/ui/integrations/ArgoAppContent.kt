@@ -233,8 +233,8 @@ private fun SourceCard(line: ArgoSourceLine) {
 @Composable
 private fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
   Column(Modifier.fillMaxWidth()) {
-    // A row of the section like the one under it, glyph first; it opens nothing.
-    ListRow(onClick = {}, enabled = false, leading = { HealthGlyph(healthOf(op.phase)) }) {
+    // A row of the section like the one under it, glyph first; it is no control.
+    ListRow(onClick = null, leading = { HealthGlyph(healthOf(op.phase)) }) {
       Text(listOf(op.phase ?: stringResource(R.string.argo_unknown), agoPhrase(instant(op.finishedAt ?: op.startedAt), now)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
       op.message?.takeIf { it.isNotBlank() }?.let {
         Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
