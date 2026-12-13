@@ -2246,7 +2246,10 @@
     <string name="metrics_used">in use</string>
     <string name="metrics_iowait">waiting on disks</string>
     <string name="metrics_load">Load</string>
-    <string name="metrics_load_cpus">%1$d CPUs</string>
+    <plurals name="metrics_load_cpus">
+        <item quantity="one">%1$d CPU</item>
+        <item quantity="other">%1$d CPUs</item>
+    </plurals>
     <string name="metrics_cache">cache</string>
     <string name="metrics_pressure">Pressure stall</string>
     <string name="metrics_pressure_memory">memory</string>

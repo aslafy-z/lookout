@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +85,7 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
   val pods = has("pods")?.toDoubleOrNull()?.let { listOf(ChartLevel(stringResource(R.string.metrics_max_pods, it.toLong()), it, dashed = false, reference = true)) }.orEmpty()
   val count = has("cpu")?.let(NodeUsageParse::cores)
-  val loadLevels = count?.let { listOf(ChartLevel(stringResource(R.string.metrics_load_cpus, it.toLong()), it, dashed = true, reference = true)) }.orEmpty()
+  val loadLevels = count?.let { listOf(ChartLevel(pluralStringResource(R.plurals.metrics_load_cpus, it.toInt(), it.toInt()), it, dashed = true, reference = true)) }.orEmpty()
   val ne = Prom.NodeExporter
   val used = stringResource(R.string.metrics_used)
   MetricsPanel(navigate) { window ->
