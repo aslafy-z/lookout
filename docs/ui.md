@@ -256,8 +256,9 @@ A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
 button beside it makes taller sits in the middle of that height, never at
 its top; a row whose lines can wrap or unfold keeps its glyph on the first
-line. A button is 48 dp high in the action bar and 56 dp at the bottom of
-a sheet.
+line. A button is 48 dp high in the action bar, at any font scale (a
+larger label makes it wider, never taller), and 56 dp at the bottom of a
+sheet.
 
 ### Corners
 
@@ -1020,8 +1021,10 @@ editor names them for the person to set.
   a section as its last read. When that read fails, the page keeps it
   under the same strip, never a failure in its place. A live log that
   cannot be opened again shows the newest 500 lines it had when it was
-  left (the last six logs are held), under the strip; Search keeps its index searchable under it,
-  dated by the older list it holds. Only a page that holds nothing
+  left (the last six logs are held), under the strip; Search keeps its
+  index searchable under it, dated by the older list it holds. After a
+  cold start Machines and Search open on the nodes, pods and index kept
+  on disk. Only a page that holds nothing
   tells the failure in the room of its content.
 - **Updating**: while content already shown is being brought up to date,
   a line runs along the top of the page (`LoadLine`). See "Updating".
@@ -1668,22 +1671,19 @@ it a list of `PageAction` and never lays out action buttons itself.
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster), then removals (Delete pod or Force delete, Delete,
-  Remove kubeconfig). Delete pod keeps its button on a pod's page and
-  becomes Force delete once the pod is being deleted; Delete, on the page
-  of any other object, is seldom needed and stays in the menu
-  (`PageAction.menu`), last and in the error color.
+  Remove kubeconfig). Delete pod is a pod's removal and becomes Force
+  delete once the pod is being deleted; Delete, on the page of any other
+  object, is seldom needed (`PageAction.menu`), last and in the error color.
   Forward port is a read, like Shell: it changes no object. On a pod or a
-  workload it is seldom needed, so it stays in the menu (`PageAction.menu`)
-  and leaves its button to Edit. On a Service's page it is the read the page
-  is opened for and keeps a button before Edit; a Service that selects no
-  pods or declares no TCP port keeps it dimmed, with why above the buttons.
-  On an object's page Edit is the first change, so it keeps a button where
-  the row is short and the other changes go to the menu. Roll back and
-  Pause or Resume rollout are seldom needed and stay in the menu
-  (`PageAction.menu`); Restart keeps its button.
-  Create in this namespace (on a Namespace) and Duplicate as new (on any
-  other object but a Secret) are changes, seldom needed: they stay in the
-  menu (`PageAction.menu`). Search has no action bar: it starts a creation
+  workload it is seldom needed (`PageAction.menu`), so it leaves its button
+  to Edit first. On a Service's page it is the read the page is opened for,
+  before Edit; a Service that selects no pods or declares no TCP port keeps
+  it dimmed, with why above the buttons. On an object's page Edit is the
+  first change, so it keeps its button longest. Roll back and Pause or
+  Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  Create in this namespace (on a Namespace) and Duplicate (on any other
+  object but a Secret) are changes, seldom needed (`PageAction.menu`).
+  Search has no action bar: it starts a creation
   from a row, at the end of its browse page and over a list of one kind or
   one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
   read-only reason on a read-only cluster.
@@ -1692,9 +1692,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   container. Reboot is a change, not a removal: the machine comes back. The
   bar sorts by `ActionRole`, so a page cannot get it wrong.
   A machine's page has up to eight actions: Kernel log, Cordon and Drain
-  keep a button, and Files, Node shell, Debug shell, Reboot and Edit stay
-  in the menu (`PageAction.menu`). Without Talos, Node shell has a button
-  too.
+  keep a button longest, and Files, Node shell, Debug shell, Reboot and
+  Edit are seldom needed (`PageAction.menu`). Without Talos, Node shell is
+  not.
 - **One Edit.** The quick edits (image, environment variable, requests
   and limits, data key, spec field, size of a claim, label, annotation) and Edit YAML share
   one action, Edit, the first change of an object's page. Its sheet (`EditSheet`) lists the ones
@@ -1706,8 +1706,12 @@ it a list of `PageAction` and never lays out action buttons itself.
     this cluster). At most one per page, and a page may have none.
   - Tonal: every other read and change.
   - Outlined in the error color, apart at the end of the row: removals.
-- **Overflow.** Each action has a button as long as the row has room, in
-  order. The others go in the "More actions" menu at the end of the row,
+- **Overflow.** Every action has a button while they all fit at their
+  own width, never squeezed. When they do not, actions go in the "More
+  actions" menu at the end of the row, one at a time until the rest fit
+  next to it: the seldom needed ones first (`PageAction.menu`), then the
+  others, each from the end of the row, so Logs and Shell keep their
+  first places longest. The row keeps its order; the menu lists them,
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 
 /** Whether every one of [reads] answered its last read, or was refused: one never read has not answered. */
-fun answering(vararg reads: Loaded<*>): Boolean = reads.all { it.refused || (it.error == null && it.fetchedAt > 0) }
+fun answering(vararg reads: Loaded<*>): Boolean = reads.all { it.refused || (it.error == null && it.fetchedAt > 0 && !it.held) }
 
 /**
  * One unit each time [this], whether the reads of a cluster fail, turns from failing to not: the

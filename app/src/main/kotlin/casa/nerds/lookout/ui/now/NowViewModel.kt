@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
@@ -420,7 +421,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // Nodes the credentials may not list are none for the items, and their tile says so instead of a count.
-      data.nodes.state.mapNotNull { l -> NowRefusals.listed(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
+      // Now opens on its own snapshot: lists held on disk for Machines and Search are not read until this run read them.
+      data.nodes.state.filter { !it.held }.mapNotNull { l -> NowRefusals.listed(l)?.let { it to NowRefusals.refused(l) } }.distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }.collect { (n, refused) ->
         nodes = n
         update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }.takeUnless { refused }, nodes = n.size.takeUnless { refused }).refusing(NowTile.NODES, refused)) }
         reassess()
@@ -450,7 +452,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // Pods the credentials may not list in any namespace are none: the other lists are still looked at, and the tile says so.
-      data.pods.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
+      data.pods.state.filter { !it.held }.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
         update { it.copy(summary = it.summary.withPods(light)) }
@@ -705,7 +707,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followTalosAnswers(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(talosAnswers = false) }
     data.nodes.state
-      .map { it.value == null && it.error != null }
+      .map { it.unread }
       .distinctUntilChanged()
       .collectLatest { unread ->
         if (!unread) return@collectLatest update { it.copy(talosAnswers = false) }
