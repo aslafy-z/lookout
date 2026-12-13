@@ -203,9 +203,11 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val scale = chartScale(max, levels, ceiling)
     val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
     val reference = levels.firstOrNull { it.reference && (it.value ?: 0.0) > 0 }
+    // A share of the reference is the first line's: what is used, not a line drawn beside it (a cache).
+    val used = drawn.first().second.maxOfOrNull { it.value } ?: max
     val peak =
       summary
-        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(max), percent(max * 100 / it), reference.label, window.label) }
+        ?: reference?.value?.let { stringResource(R.string.metrics_peak_of, format(used), percent(used * 100 / it), reference.label, window.label) }
         ?: stringResource(R.string.metrics_max, format(max), window.label)
     // The time the plot spans: the window's end, or its newest point while it follows the clock.
     val to = window.end ?: drawn.flatMap { it.second }.maxOf { it.time }
