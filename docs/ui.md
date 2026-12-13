@@ -120,12 +120,18 @@ The grammar, in the order a screen is checked against it:
    (see "Notices"). A cause is told once a page: when the cluster cannot
    be read for the way or the credentials, only that place says it, and
    the other sections keep what they had or say "Not read" in gray.
-7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip or a pill. A
-   notice takes a wash of its tone instead (`NoticeColors`): a quarter of
-   the strength of a status fill, under words in the neutral text colors,
-   so it says the status without being the loudest thing on the page. A
-   condition of an Argo CD app is such a notice, like every other problem
+7. **A fill is the loudest thing on a screen.** A status fill is for what
+   Now puts first, for a banner and for a notice; never for a chip or a
+   pill. A notice that stands apart (a card, a strip) is filled with the
+   container of its tone (`NoticeColors`): `errorContainer` for what is
+   blocked, the warn container for a caution (calmer in dark, where the
+   palette's reads as olive brown: 14 % of the warn glyph over the raised
+   gray), the OK container for a result, the raised container gray for a
+   fact; its title, reason and icon take the container's own color. A
+   failure is the loudest thing on its page on purpose: the person has to
+   read it before the content. A notice inside a part of a page (inline)
+   takes no fill, so a failure never draws a box in a card. A condition of
+   an Argo CD app is such a notice, like every other problem
    (`ArgoConditions`): red for an error, amber for a warning.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
@@ -286,15 +292,25 @@ of the navigation bar stay as Material draws them.
   fill except a dot or the mark's square: one weight, so no icon weighs
   more than its neighbour.
 - Shown at 24 dp in a header, the navigation bar and an icon button, at
-  20 dp inside a row, a chip or a button with words. A notice's icon is 24 dp expanded, 20 dp compact
-  or inline, and 16 dp on a row, a note (its chevron too), a part of a
+  20 dp inside a row, a chip or a button with words. A notice's icon is 20 dp in a card, a strip
+  or inline, on the title's first line, and 16 dp on a row, a note (its chevron too), a part of a
   partial result or a gray `ReadFailed`.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
-  names the nature of the problem (stale, disconnected, denied, rejected,
-  failed, partial, managed, info, success, `ic_notice_*`) and takes the
-  glyph color of its tone; on a row it stays gray, the row's glyph carrying
-  its health.
+  names the cause of the problem, one icon per cause (`ic_notice_*`, Material
+  Icons, filled: a clock for stale content, a cloud crossed out for a way
+  that fails, a lock for credentials or a role refused, a no-entry sign for
+  a change turned down, an exclamation in a circle for a failure, a
+  triangle for a partial result and for a fact that asks for a look (an Argo
+  CD warning), a tree for what another tool manages, an
+  "i" for a fact, a tick for a result). The tone is the fill's, so the icon
+  says the cause, which the color cannot. It is filled where the rest of
+  the app is drawn with a stroke: on a fill a solid shape reads at 20 dp, a
+  2 dp line does not. In a card or a strip it takes the container's color;
+  inline, the glyph color of its tone; on a row it stays gray, the row's
+  glyph carrying its health. A list keeps its `HealthGlyph`: a shape for
+  the state of a thing, beside its name; a notice's icon tells why a read
+  or a change did not go as it should.
 - Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
   icon is added when a screen needs it.
 
@@ -1073,10 +1089,14 @@ put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to three lines when it is the start of a failure the
 technical details hold whole (`Notice.excerpt`); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
-Mono, selectable, with Copy; the fixes, verbs in the one accent, the first
-a tonal button when expanded and text buttons elsewhere. Titles and
-reasons stay in the neutral text colors: the color lives in the icon, the
-wash and the edge.
+Mono, selectable, with Copy, and on the same row, at its end, the one fix,
+a text button in the one accent; the other fixes show under the details
+once they are open (a notice without details shows every fix on that
+row). The icon and the title share the first line, the age of stale
+content at its end, the reason under them: `titleSmall` and `bodySmall`,
+12 dp inside the card. In a card or a strip the words and the icon take
+the container's color; inline, the neutral text colors and the tone's
+glyph color.
 
 **The footprint** follows from the scope and the freshness, never from the
 caller (`Notice.presentation`), so no screen puts a full card in a chart:
@@ -1084,24 +1104,22 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
 - **Expanded**, a page with nothing to show, a change in a sheet, and a
   failure the cluster tells about the whole page (a failed Helm revision
   under its headline, an error of an Argo CD app): a
-  container with the corners of a card, a wash of the tone (8 % of its
-  glyph color over the container gray in light, 12 % in dark,
-  `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
-  `titleMedium` and `bodyMedium`; on a large screen it keeps the readable
+  card filled with the container of its tone (`NoticeColors.container`, see
+  Color, rule 7), with no edge; on a large screen it keeps the readable
   width of a page.
-- **Compact**, a page that keeps its last content: the same container on
-  the 16 dp gutter, folded to the headline (for stale content, when it was
-  read: "Data from 14:02", `clockOf`, on up to two lines) and one line
-  with the age ("12 min ago", `ageOf`, left out under a minute) and the
-  reason, a chevron, and the first fix at its end, or under the words from
-  a font scale of 1.5. A tap on the strip unfolds the whole reason, the
-  details and every fix under it, in a part that scrolls past 40 % of the
+- **Compact**, a page that keeps its last content: the same card on the
+  16 dp gutter, folded to its first two lines: the headline (for stale
+  content, when it was read: "Data from 14:02", `clockOf`, on up to two
+  lines) and one line with the age ("12 min ago", `ageOf`, left out under
+  a minute) and the reason, a chevron, and the fix at its end, or under
+  the words from a font scale of 1.5. A tap on the strip unfolds it into
+  the card: the whole reason, the details and the fixes, in a part that scrolls past 40 % of the
   window's height so the content keeps room; the details are outside the
   tapped line, so they stay selectable. Stale content is told from the
   first failed refresh and keeps what it shows. The strip slides in and
   out, so the rows under it do not jump when a read fails or passes again.
-- **Inline**, a part of a page (a chart, a section, a tab): the same slots
-  on the host's content edge, with no container of its own, so a failure
+- **Inline**, a part of a page (a chart, a section, a tab): the same
+  anatomy on the host's content edge, with no container of its own, so a failure
   never draws a box in a card. A row keeps its one line, with a gray icon:
   the row's `HealthGlyph` carries its health (rule 5).
 - **Note**, a fact or a result the person expects that asks nothing (tone

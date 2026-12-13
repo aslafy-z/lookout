@@ -7,19 +7,20 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -76,15 +77,16 @@ import java.time.Instant
 
 /**
  * The one way Lookout tells a person what went wrong, what is old, what is missing or what a
- * change answered. Every footprint draws the same slots in the same order (icon, title with the
- * age of stale content, reason, parts, technical details, fixes) and only the container
- * changes, chosen by [Notice.presentation]:
+ * change answered. Every footprint draws one anatomy (the icon and the title with the age of
+ * stale content on one line, the reason under it, the parts, then Technical details folded with
+ * the one fix at the end of its row) and only the container changes, chosen by
+ * [Notice.presentation]:
  *
- * - expanded, a page with nothing to show or a change in a sheet: a rounded container, a faint
- *   wash and an edge of the tone, the first fix as a tonal button;
- * - compact, a page that keeps its last content: the same container, one line high, the first
- *   fix at its end, the rest unfolding in place;
- * - inline, a part of a page or a row: no container of its own, in its host's;
+ * - expanded, a page with nothing to show or a change in a sheet: a card filled with the tone's
+ *   container, its words and icon in the container's own color;
+ * - compact, a page that keeps its last content: the same card folded to its first two lines,
+ *   the fix at its end, the rest unfolding in place;
+ * - inline, a part of a page: the same anatomy in its host's container, with no fill of its own;
  * - note, a fact or an expected result: one gray line.
  *
  * [fixes] are what the screen can do: a fix of the notice without one is not shown. [now] dates
@@ -94,9 +96,9 @@ import java.time.Instant
 fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, () -> Unit> = emptyMap(), now: Instant = Instant.now()) {
   val shown = notice.fixes.filter { it in fixes }
   when (notice.presentation) {
-    Presentation.EXPANDED -> Expanded(notice, shown, fixes, now, modifier)
-    Presentation.COMPACT -> Compact(notice, shown, fixes, now, modifier)
-    Presentation.INLINE -> if (notice.scope == Scope.ROW) RowNotice(notice, modifier) else Inline(notice, shown, fixes, now, modifier)
+    Presentation.EXPANDED -> Anatomy(notice, shown, fixes, now, modifier.readableWidth(), Frame.CARD)
+    Presentation.COMPACT -> Anatomy(notice, shown, fixes, now, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), Frame.STRIP)
+    Presentation.INLINE -> if (notice.scope == Scope.ROW) RowNotice(notice, modifier) else Anatomy(notice, shown, fixes, now, modifier, Frame.INLINE)
     Presentation.NOTE -> Note(notice, shown.firstOrNull()?.let { it to fixes.getValue(it) }, modifier)
   }
 }
@@ -149,6 +151,10 @@ fun noticeColors(tone: Tone): NoticeColors =
     Tone.CRITICAL -> LookoutTheme.colors.noticeCritical
   }
 
+/** The icon of this cause; a fact that asks for a look (an Argo CD warning) takes the triangle, not the "i" of a fact. */
+@DrawableRes
+private fun Glyph.icon(tone: Tone): Int = if (this == Glyph.INFO && tone >= Tone.CAUTION) R.drawable.ic_notice_partial else icon()
+
 @DrawableRes
 private fun Glyph.icon(): Int =
   when (this) {
@@ -195,152 +201,84 @@ private fun Notice.reason(): String? =
 /** The live region a notice announces itself in: at once when something is blocked, else when the reader is idle. */
 private fun Modifier.announced(tone: Tone): Modifier = semantics { liveRegion = if (tone == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite }
 
-@Composable
-private fun Headline(n: Notice, now: Instant, large: Boolean) {
-  val style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
-  val age = (n.freshness as? Freshness.Stale)?.let { ageOf(it.since, now).text() }
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
-    Text(n.headline(now), style = style, color = MaterialTheme.colorScheme.onSurface)
-    // The age counts up every minute: kept out of what a screen reader hears, so the live region is not read again for it.
-    if (age != null) Text(age, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.clearAndSetSemantics {})
-  }
-}
+/** Where a notice stands: a card of its own, a strip that folds, or in its host's container. */
+private enum class Frame { CARD, STRIP, INLINE }
 
-@Composable
-private fun Body(text: String, large: Boolean, maxLines: Int = Int.MAX_VALUE) {
-  Text(text, style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-}
-
-/** What the server or the client said, folded under "Technical details": Mono, selectable, with Copy. */
-@Composable
-private fun TechnicalDetails(detail: String) {
-  var open by rememberSaveable { mutableStateOf(false) }
-  val label = stringResource(R.string.notice_details)
-  Column {
-    Row(
-      Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp).padding(end = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      FoldChevron(open, describe = false)
-    }
-    if (open) {
-      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
-          Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) { Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
-          CopyButton(label) { detail }
-        }
-      }
-    }
-  }
-}
-
-/** The fixes shown: the first as a tonal button when [buttons], the rest as text buttons, all in the one accent. */
-@Composable
-private fun Fixes(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, buttons: Boolean) {
-  if (shown.isEmpty()) return
-  // Text buttons line their words up with the text above them.
-  FlowRow(if (buttons) Modifier else Modifier.offset(x = (-12).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    shown.forEachIndexed { i, fix ->
-      val onClick = run.getValue(fix)
-      if (buttons && i == 0) FilledTonalButton(onClick) { Text(fix.label(n)) } else TextButton(onClick) { Text(fix.label(n)) }
-    }
-  }
-}
-
-/** The parts of a partial result, each with its own icon and words. */
-@Composable
-private fun Parts(n: Notice) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    n.parts.forEach { p ->
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NoticeIcon(p.glyph, p.tone, 16.dp, Modifier.padding(top = 2.dp))
-        Column {
-          Text(p.title.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-          p.body?.let { Body(it.text(), large = false) }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ColumnScope.Slots(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, large: Boolean) {
-  Headline(n, now, large)
-  n.reason()?.let { Body(it, large, if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE) }
-  if (n.parts.isNotEmpty()) Parts(n)
-  n.detail?.let { TechnicalDetails(it.text()) }
-  Fixes(n, shown, run, buttons = large)
-}
-
-@Composable
-private fun Container(colors: NoticeColors, modifier: Modifier, content: @Composable () -> Unit) {
-  Surface(shape = Corners.card, color = colors.wash, border = BorderStroke(1.dp, colors.edge), modifier = modifier.fillMaxWidth(), content = content)
-}
-
-@Composable
-private fun Expanded(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier) {
-  val tone = n.loudest
-  Container(noticeColors(tone), modifier.readableWidth().announced(tone)) {
-    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      NoticeIcon(n.glyph, tone, 24.dp)
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Slots(n, shown, run, now, large = true) }
-    }
-  }
-}
+/** The colors a notice draws with: its container's words and icon in a card or a strip, the neutral words and the tone's glyph inline. */
+private data class Ink(val title: Color, val body: Color, val icon: Color)
 
 /**
- * A strip under the header. Folded: the icon, the headline (for old content, when it was read)
- * on up to two lines, then the age and the reason on one line, the first fix at the end, or
- * under the words when large fonts leave no room beside them. A tap on the strip unfolds the
- * whole reason, the parts, the details and every fix under it, in a part that scrolls past a
- * share of the screen so the content under it keeps room; the details are outside the tapped
- * line, so they stay selectable.
+ * One notice, one anatomy for the card, the strip and the inline part: the icon and the title on
+ * one line with the age of stale content at its end, the reason under it (one line in a folded
+ * strip, the start of the cluster's words in a card), the parts, then Technical details folded
+ * with the one fix at the end of its row; the other fixes show once the details are open. A
+ * strip is the card folded to its first two lines, its fix beside them: a tap unfolds the rest
+ * in place, in a part that scrolls past a share of the window so the content keeps room; the
+ * details are outside the tapped line, so they stay selectable.
  */
 @Composable
-private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier) {
+private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier, frame: Frame) {
   val tone = n.loudest
-  var open by rememberSaveable { mutableStateOf(false) }
+  val colors = noticeColors(tone)
+  val boxed = frame != Frame.INLINE
+  val ink = if (boxed) Ink(colors.content, colors.secondary, colors.content) else Ink(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, colors.glyph)
+  var open by rememberSaveable { mutableStateOf(frame != Frame.STRIP) }
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   val first = shown.firstOrNull()
-  val besides = !open && !stacked && first != null
-  Container(noticeColors(tone), modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).animateContentSize().announced(tone)) {
+  val besides = frame == Frame.STRIP && !open && !stacked && first != null
+  val footer = n.detail != null || shown.isNotEmpty() || n.parts.isNotEmpty()
+  val inset = if (boxed) 12.dp else 0.dp
+  val content: @Composable () -> Unit = {
     Column {
+      val toggle = if (frame == Frame.STRIP) Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open } else Modifier
       Row(
-        Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open }
-          .heightIn(min = 48.dp)
-          // A text button brings its own inset at the end; the words alone keep the container's.
-          .padding(start = 12.dp, end = if (besides) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+        // A text button brings its own inset at the end; the words alone keep the container's.
+        toggle.fillMaxWidth().heightIn(min = if (boxed) 48.dp else 0.dp).padding(start = inset, end = if (besides) 4.dp else inset, top = inset, bottom = if (open && footer) 0.dp else inset),
         verticalAlignment = if (open) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        NoticeIcon(n.glyph, tone, 20.dp, if (open) Modifier.padding(top = 2.dp) else Modifier)
-        Column(Modifier.weight(1f)) {
-          if (open) {
-            Headline(n, now, large = false)
-            n.reason()?.let { Body(it, large = false) }
-          } else {
-            Text(n.headline(now), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            FoldedReason(n, now)
-          }
+        LeadingIcon(n.glyph, tone, ink.icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Headline(n, now, ink, folded = !open)
+          if (open) n.reason()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
+          else FoldedReason(n, now, ink.body)
         }
         // What unfolds is there to see: the chevron says the strip opens.
-        FoldChevron(open, describe = false)
+        if (frame == Frame.STRIP) Chevron(open, ink.body)
         first?.takeIf { besides }?.let { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } }
       }
-      if (!open && stacked && first != null) {
-        Box(Modifier.padding(start = COMPACT_WORDS, end = 12.dp, bottom = 4.dp)) { Fixes(n, listOf(first), run, buttons = false) }
-      }
-      if (open && (n.parts.isNotEmpty() || n.detail != null || shown.isNotEmpty())) {
-        val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * UNFOLDED_SHARE).toDp() }
-        Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(start = COMPACT_WORDS, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (n.parts.isNotEmpty()) Parts(n)
-          n.detail?.let { TechnicalDetails(it.text()) }
-          Fixes(n, shown, run, buttons = false)
+      if (!open && stacked && first != null) Box(Modifier.padding(start = inset + WORDS, end = inset, bottom = 4.dp)) { FixRow(n, listOf(first), run) }
+      if (open && footer) {
+        val most = if (frame == Frame.STRIP) with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * UNFOLDED_SHARE).toDp() } else Dp.Infinity
+        Column(
+          Modifier.heightIn(max = most).then(if (frame == Frame.STRIP) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = inset + WORDS, end = if (boxed) 4.dp else 0.dp, bottom = if (boxed) 4.dp else 0.dp),
+        ) {
+          if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Parts(n, if (boxed) ink.icon else null) }
+          Footer(n, shown, run, ink)
         }
       }
     }
+  }
+  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(tone), content = content)
+  else Box(modifier.fillMaxWidth().announced(tone)) { content() }
+}
+
+/** The icon of the cause, on the title's first line. */
+@Composable
+private fun LeadingIcon(glyph: Glyph, tone: Tone, tint: Color) {
+  val line = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+  Box(Modifier.height(line.coerceAtLeast(ICON)).width(ICON), contentAlignment = Alignment.Center) {
+    Icon(painterResource(glyph.icon(tone)), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+  }
+}
+
+@Composable
+private fun Headline(n: Notice, now: Instant, ink: Ink, folded: Boolean) {
+  val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { !folded }?.let { ageOf(it, now).text() }
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
+    Text(n.headline(now), style = MaterialTheme.typography.titleSmall, color = ink.title, maxLines = if (folded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    // The age counts up every minute: kept out of what a screen reader hears, so the live region is not read again for it.
+    if (age != null) Text(age, style = MaterialTheme.typography.labelSmall, color = ink.body, modifier = Modifier.clearAndSetSemantics {})
   }
 }
 
@@ -350,41 +288,90 @@ private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
  * every minute and would read the live region again.
  */
 @Composable
-private fun FoldedReason(n: Notice, now: Instant) {
+private fun FoldedReason(n: Notice, now: Instant, color: Color) {
   val reason = n.reason()
   val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { Duration.between(it, now) >= Duration.ofMinutes(1) }?.let { ageOf(it, now).text() }
   val line = listOfNotNull(age, reason).joinToString(" · ").ifEmpty { return }
-  Text(
-    line,
-    style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.clearAndSetSemantics { contentDescription = reason.orEmpty() },
-  )
+  Text(line, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { contentDescription = reason.orEmpty() })
+}
+
+@Composable
+private fun Chevron(open: Boolean, tint: Color) {
+  Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = tint, modifier = Modifier.size(16.dp).rotate(if (open) 270f else 90f))
+}
+
+/** Fixes as text buttons in the one accent, their words lined up with the text above them. */
+@Composable
+private fun FixRow(n: Notice, fixes: List<Fix>, run: Map<Fix, () -> Unit>, modifier: Modifier = Modifier) {
+  FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) { fixes.forEach { fix -> TextButton(run.getValue(fix)) { Text(fix.label(n)) } } }
+}
+
+/**
+ * Technical details, folded, with the one fix at the end of their row; the other fixes under
+ * the details once they are open. With no details, every fix on the row. What the server or the
+ * client said is in Mono, selectable, with Copy.
+ */
+@Composable
+private fun Footer(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, ink: Ink) {
+  val detail = n.detail?.text()
+  var open by rememberSaveable { mutableStateOf(false) }
+  val label = stringResource(R.string.notice_details)
+  if (detail == null && shown.isEmpty()) return
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    if (detail != null) {
+      Row(
+        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = ink.body)
+        Chevron(open, ink.body)
+      }
+    }
+    Spacer(Modifier.weight(1f))
+    FixRow(n, if (detail != null) shown.take(1) else shown, run)
+  }
+  if (detail != null && open) {
+    Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp)) {
+      Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
+        Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) { Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
+        CopyButton(label) { detail }
+      }
+    }
+    if (shown.size > 1) FixRow(n, shown.drop(1), run)
+  }
+}
+
+/** The parts of a partial result, each with its own icon and words: the icon in [tint] on a filled card, in the part's own tone elsewhere. */
+@Composable
+private fun Parts(n: Notice, tint: Color?) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    n.parts.forEach { p ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(painterResource(p.glyph.icon()), contentDescription = null, tint = tint ?: noticeColors(p.tone).glyph, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+        Column {
+          Text(p.title.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+          p.body?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+      }
+    }
+  }
 }
 
 /** The lines an excerpt of the cluster's words shows before it is cut: the whole is under Technical details. */
 private const val EXCERPT_LINES = 3
 
-/** From this font scale the first fix of a folded strip goes under its words: beside them it would leave the time no room. */
+/** From this font scale the fix of a folded strip goes under its words: beside them it would leave the time no room. */
 private const val STACKED_FONT = 1.5f
 
 /** The share of the window's height the unfolded part of a strip takes at most before it scrolls. */
 private const val UNFOLDED_SHARE = 0.4f
 
-/** Where the words of a strip start, so what unfolds under them lines up: its inset, its icon and the gap after it. */
-private val COMPACT_WORDS = 12.dp + 20.dp + 12.dp
+/** The room of a notice's icon. */
+private val ICON = 20.dp
 
-/** A part of a page, in its host's container: the same slots on the host's edge, no box of its own. */
-@Composable
-private fun Inline(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now: Instant, modifier: Modifier) {
-  val tone = n.loudest
-  Row(modifier.fillMaxWidth().announced(tone), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    NoticeIcon(n.glyph, tone, 20.dp, Modifier.padding(top = 2.dp))
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Slots(n, shown, run, now, large = false) }
-  }
-}
+/** Where the words of a notice start after its inset, so what unfolds under them lines up: its icon and the gap after it. */
+private val WORDS = 20.dp + 12.dp
 
 /** A row's own line: a gray icon and the title, the row's glyph carrying its health. */
 @Composable
