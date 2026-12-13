@@ -126,7 +126,8 @@ The grammar, in the order a screen is checked against it:
    the strength of a status fill, under words in the neutral text colors,
    so it says the status without being the loudest thing on the page. A
    condition of an Argo CD app is such a notice, like every other problem
-   (`ArgoConditions`): red for an error, amber for a warning.
+   (`ArgoConditions`): red for an error, amber for a warning, a strip of
+   one line in the Overview's flow (see "Notices").
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -790,7 +791,8 @@ chip whose menu narrows to one kind (by group too: a kind two groups name
 says its group); a line says how many are shown and where their states come
 from, with Copy for those rows. The Overview does not list them: one row
 under "Resources" counts them and those that need a look, and opens the
-tab, on those when there are some.
+tab, on those when there are some; under "Last sync" a row counts those the sync
+failed on (its hooks too) and opens the tab on them.
 
 The objects of one kind (the Instances tab of a CustomResourceDefinition,
 the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
@@ -1134,14 +1136,18 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
 
 - **Expanded**, a page with nothing to show, a change in a sheet, and a
   failure the cluster tells about the whole page (a failed Helm revision
-  under its headline, an error of an Argo CD app): a
+  under its headline): a
   container with the corners of a card, a wash of the tone (8 % of its
   glyph color over the container gray in light, 12 % in dark,
   `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
   `titleMedium` and `bodyMedium`; on a large screen it keeps the readable
   width of a page.
-- **Compact**, a page that keeps its last content: the same container on
-  the 16 dp gutter, folded to the headline (for stale content, when it was
+- **Compact**, a page that keeps its last content, and a condition the
+  owner of an object reports on it while its page shows the object (an
+  Argo CD app's errors and warnings, `Scope.CONDITION`, so a page of
+  several still shows its resources and its last sync without a scroll):
+  the same container, on the 16 dp gutter under the header, on the
+  content's edge in the Overview's flow, folded to the headline (for stale content, when it was
   read: "Data from 14:02", `clockOf`, on up to two lines) and one line
   with the age ("12 min ago", `ageOf`, left out under a minute) and the
   reason, a chevron, and the first fix at its end, or under the words from
@@ -2037,11 +2043,10 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
-| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
+| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
 | The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it | The Resources tab of the app's page, one row per resource | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |
-| The images an Argo CD app runs, each with the digest the pods of its workloads on the cluster run it at | The app's page (Images), each copied pinned to its digest when one is known | A workload's page shows the images of its own containers |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
 

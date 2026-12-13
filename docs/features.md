@@ -1289,15 +1289,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the apps span several; each chip carries the count it would show. An
   app opens on the object page: its sync state and health are the
   headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
-  its actions, and its Overview says why it is not synced or healthy: its
-  conditions as notices (ComparisonError, SyncError, InvalidSpecError,
-  OrphanedResourceWarning...), errors first, red with their first lines
-  and the whole message under Technical details, warnings amber and whole,
-  the health message, every
-  source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, and a row that counts the
+  its actions, and its Overview says why it is not synced or healthy, in
+  the order a person asks: the health message, its conditions
+  (ComparisonError, SyncError, InvalidSpecError,
+  OrphanedResourceWarning...), errors first, each a strip of one line, red
+  for an error and amber for a warning, that a tap unfolds to the whole
+  message (an error's under Technical details), a row that counts the
   resources it manages and those that need a look, opening its Resources
-  tab. That tab ("Resources N", after the Overview) lists every resource once
+  tab, how the last sync ended under "Last sync" (its phase, when, the
+  start of Argo CD's message, Copy on the title when it failed, and "2
+  objects failed" (resources and hooks), which opens the tab on them), every source with the
+  revision last compared under "Source" (an app with several sources has
+  one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
   with what Argo CD knows of it merged on its row: its sync and health state
   (where Argo CD keeps resource health out of the Application, the
   resources its health message names, "Caused by apps/Deployment:shop/web",
@@ -1319,9 +1322,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   address of one is known, the repository on any other forge; a Helm chart
   and an OCI source have none.
   Messages and revisions copy, and so do the rows the Resources tab shows,
-  as tab-separated lines. An image copies from a menu: its name, with its
-  tag, with its digest, or the digest alone, as on a container's Image row
-  of a workload or a pod. The app's page links its project by name, and
+  as tab-separated lines. The app's page links its project by name, and
   says in a sentence when the project's sync windows keep it from syncing
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:

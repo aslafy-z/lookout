@@ -20,7 +20,9 @@ object ArgoConditions {
    * means when its type is known and is the type otherwise; the body starts with the type and how
    * long ago it came, then Argo CD's message. An error's message goes into an issue or a search:
    * the body is cut to a few lines and the message stays whole, to copy, as the technical
-   * details. A warning is read where it shows, whole.
+   * details. A warning is read where it shows, whole. Both are strips in the flow of the
+   * Overview ([Scope.CONDITION]): one line each until tapped, so the app's resources and its
+   * last sync stay in sight under them.
    */
   fun notice(condition: ArgoCondition, now: Instant): Notice {
     val since = condition.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { ObjectFacts.ago(it, now) }
@@ -30,10 +32,9 @@ object ArgoConditions {
     val head = joined(", ", raw(condition.type).takeIf { known != null }, since)
     val body = if (condition.message.isBlank()) head else listOfNotNull(head, raw(condition.message)).joined(": ")
     val error = Argo.isError(condition)
-    // An error stands for the whole app, above its content; a warning stays in the Overview's flow, without a box.
-    return if (error && condition.message.isNotBlank()) saidFailure(title, raw(condition.message), body!!)
-    else if (error) Notice(Cause.FAILED, title, body, tone = Tone.CRITICAL, recovery = Recovery.PERSON)
-    else Notice(Cause.INFO, title, body, tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.SECTION)
+    return if (error && condition.message.isNotBlank()) saidFailure(title, raw(condition.message), body!!, scope = Scope.CONDITION)
+    else if (error) Notice(Cause.FAILED, title, body, tone = Tone.CRITICAL, recovery = Recovery.PERSON, scope = Scope.CONDITION)
+    else Notice(Cause.INFO, title, body, tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.CONDITION)
   }
 
   /** The condition types of Argo CD, in Lookout's words. */

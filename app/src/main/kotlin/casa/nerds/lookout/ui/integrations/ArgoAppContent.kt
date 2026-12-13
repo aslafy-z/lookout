@@ -48,7 +48,6 @@ import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
 import casa.nerds.lookout.integrations.ArgoHistory
-import casa.nerds.lookout.integrations.ArgoImage
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.SyncBlock
@@ -56,9 +55,6 @@ import casa.nerds.lookout.integrations.ArgoSourceLine
 import casa.nerds.lookout.navigation.ObjectKey
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.ui.components.CopyButton
-import casa.nerds.lookout.ui.components.CopyMenu
-import casa.nerds.lookout.kube.ImageRef
-import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.objects.OpenInBrowser
 import casa.nerds.lookout.ui.components.Health
@@ -73,31 +69,28 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.data.ClusterData
-import casa.nerds.lookout.ui.objects.WorkloadPods
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.ui.objects.ResourcesRow
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.ListRow
+import androidx.compose.ui.res.pluralStringResource
 
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /**
- * The Overview of an Argo CD app's page, above the sections every object has: the operation
- * under way and whether auto-sync is on, what its health check says, whether its project's sync
- * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, the
- * images it runs (each pinned to the digest its pods run, from the pods of its workloads), a row
- * to the Resources tab that counts what it manages and what needs a look ([managed], once worked
- * out; [openResources] opens the tab on a filter), and its history. Copy is offered for what a person pastes elsewhere (a
- * revision, an image, an error), never for a warning or a sync that went well. What is
- * under way ([follow]: a refresh asked from the page, an operation) leads it. Its two
- * states are the page's headline. The AppProjects of the app's project name are read here. A
- * history row opens a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it
- * with the reason.
+ * The Overview of an Argo CD app's page, above the sections every object has, in the order a
+ * person asks: what is under way ([follow]: a refresh asked from the page, an operation), the
+ * app's state line (auto-sync, an operation, what its health check says, whether its project's
+ * sync windows keep it from syncing now), what Argo CD says is wrong (a strip per condition), a
+ * row to the Resources tab that counts what it manages and what needs a look ([managed], once
+ * worked out; [openResources] opens the tab on a filter), how its last sync went, its sources,
+ * its project and its history. Copy is offered for what a person pastes elsewhere (a revision, a
+ * failed sync's message), never for a warning or a sync that went well. Its two states are the
+ * page's headline. The AppProjects of the app's project name are read here. A history row opens
+ * a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it with the reason.
  */
 @Composable
 internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, managed: Managed?, openResources: (ManagedFilter) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
@@ -106,16 +99,6 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val projects =
     rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
       ?.let { it.collectOnPage().value.value }
-  val podNamespaces = Argo.podNamespaces(a)
-  val pods =
-    if (podNamespaces.isEmpty()) null
-    else
-      rememberRead("argo-pods|${podNamespaces.joinToString(",")}", poll = ClusterData.WORKLOAD_POLL) {
-          // A namespace whose pods cannot be read leaves its images without digests; the others keep theirs.
-          coroutineScope { podNamespaces.map { ns -> async { WorkloadPods.readOrNone { kube().listPods(ns).items }.pods.orEmpty() } }.awaitAll().flatten() }
-        }
-        ?.let { it.collectOnPage().value.value }
-  val images = remember(a, pods) { Argo.images(a, pods.orEmpty()) }
   val now = Instant.now()
   val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
   var opened by remember { mutableStateOf<Long?>(null) }
@@ -143,17 +126,17 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
           }
         }
       }
-      project?.let { p -> item(key = "argo-project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
       itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> NoticeView(ArgoConditions.notice(c, now)) }
-      if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
-      itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
-      if (images.isNotEmpty()) {
-        item(key = "argo-images") { SectionTitle(stringResource(R.string.argo_images, images.size)) }
-        itemsIndexed(images, key = { _, i -> "argo-i-${i.image}|${i.digest}" }) { _, i -> ImageRow(i) }
-      }
-      a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
       managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
+      // While a sync runs, the block above tells it.
+      a.status.operationState?.takeIf { told?.sync == null }?.let { op ->
+        item(key = "argo-op-title") { SectionTitle(stringResource(R.string.argo_last_sync)) { Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } } } }
+        item(key = "argo-op") { LastSync(op, managed?.counts?.get(ManagedFilter.SYNC_FAILED) ?: 0, now) { openResources(ManagedFilter.SYNC_FAILED) } }
+      }
+      item(key = "argo-sources") { SectionTitle(if (v.sources.size > 1) stringResource(R.string.argo_sources, v.sources.size) else stringResource(R.string.argo_source)) }
+      itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
+      project?.let { p -> item(key = "argo-project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
       if (v.history.isNotEmpty()) {
         item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
         rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
@@ -230,39 +213,33 @@ private fun SourceCard(line: ArgoSourceLine) {
   }
 }
 
-/** How the last operation ended, when, and what Argo CD said of it. */
+/**
+ * How the last sync ended, as flat lines under its title: its phase and when, Argo CD's message
+ * cut to three lines (the title copies it whole when it failed), and, when it failed on [failed]
+ * resources, a row that opens them on the Resources tab.
+ */
 @Composable
-private fun OperationCard(op: ArgoOperation, now: Instant) {
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-      Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(stringResource(R.string.argo_last_op), style = MaterialTheme.typography.labelLarge)
-          StatusPill(op.phase ?: stringResource(R.string.argo_unknown), healthOf(op.phase))
-          Text(agoPhrase(instant(op.finishedAt ?: op.startedAt), now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        op.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+private fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
+  Column(Modifier.fillMaxWidth()) {
+    // A row of the section like the one under it, glyph first; it is no control.
+    ListRow(onClick = null, leading = { HealthGlyph(healthOf(op.phase)) }) {
+      Text(listOf(op.phase ?: stringResource(R.string.argo_unknown), agoPhrase(instant(op.finishedAt ?: op.startedAt), now)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+      op.message?.takeIf { it.isNotBlank() }?.let {
+        Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
       }
-      Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } }
+    }
+    if (failed > 0) {
+      Hairline()
+      ListRow(
+        onClick = onFailed,
+        leading = { HealthGlyph(Health.FAIL) },
+        trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
+      ) {
+        Text(pluralStringResource(R.plurals.argo_last_sync_failed, failed, failed), style = MaterialTheme.typography.bodyMedium)
+      }
     }
   }
 }
-
-/** One image the app runs, its digest under it cut short, and the copy menu of an image: its name, with its tag, with its digest, the digest. */
-@Composable
-private fun ImageRow(i: ArgoImage) {
-  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Selectable(Modifier.weight(1f).padding(vertical = 4.dp)) {
-      Column {
-        Text(i.image, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-        i.digest?.takeIf { '@' !in i.image }?.let { Text(Argo.short(it), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      }
-    }
-    CopyMenu(stringResource(R.string.argo_image), Copies.image(ImageRef.parse(i.image).at(i.digest)), preview = true)
-  }
-}
-
-
 
 /** One sync of the history: its id, what it deployed and when; a tap opens its sheet. */
 @Composable

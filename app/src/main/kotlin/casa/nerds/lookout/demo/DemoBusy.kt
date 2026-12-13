@@ -2,7 +2,6 @@ package casa.nerds.lookout.demo
 
 import java.time.Duration
 import java.time.Instant
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -31,7 +30,7 @@ internal object DemoBusy {
   fun list(key: String, objects: List<JsonObject>, data: DemoData): List<JsonObject> =
     if (key != "argoproj.io/v1alpha1/applications") objects else objects.map { if (name(it) == APP && namespace(it) == "argocd") busy(it, data) else it }
 
-  private data class Res(val group: String, val kind: String, val namespace: String, val name: String, val workload: JsonObject?)
+  private data class Res(val group: String, val kind: String, val namespace: String, val name: String)
 
   private fun managed(data: DemoData): List<Res> =
     data.listKeys
@@ -48,7 +47,7 @@ internal object DemoBusy {
           if (n == "kube-root-ca.crt" || n == "default" || n in LEFT) return@mapNotNull null
           // kube-system keeps only its roles, their bindings and its ConfigMaps.
           if (ns == "kube-system" && parts.last() !in setOf("roles", "rolebindings", "configmaps")) return@mapNotNull null
-          Res(group, o.str("kind") ?: return@mapNotNull null, ns, n, o.takeIf { parts.last() in setOf("deployments", "daemonsets", "statefulsets") })
+          Res(group, o.str("kind") ?: return@mapNotNull null, ns, n)
         }
       }
 
@@ -67,7 +66,7 @@ internal object DemoBusy {
   private fun busy(app: JsonObject, data: DemoData): JsonObject {
     val at = data.capturedAt
     // The metrics store's Service ([DemoMetrics]) is the app's too: it deploys VictoriaMetrics.
-    val res = managed(data) + Res("", "Service", DemoMetrics.NAMESPACE, DemoMetrics.NAME, null)
+    val res = managed(data) + Res("", "Service", DemoMetrics.NAMESPACE, DemoMetrics.NAME)
     val kept = res.mapTo(HashSet()) { Triple(it.kind, it.namespace, it.name) }
     val pruned = res.firstOrNull { it.namespace == "kube-system" && it.kind == "ConfigMap" }
     val resources = buildJsonArray {
@@ -142,10 +141,6 @@ internal object DemoBusy {
         }
       )
     }
-    val images =
-      res.mapNotNull { it.workload }.flatMap { w ->
-        (((w["spec"] as? JsonObject)?.get("template") as? JsonObject)?.get("spec") as? JsonObject)?.let { spec -> (spec["containers"] as? JsonArray).orEmpty() + (spec["initContainers"] as? JsonArray).orEmpty() }.orEmpty().mapNotNull { (it as? JsonObject)?.str("image") }
-      }.distinct().sorted()
     val status = (app["status"] as? JsonObject).orEmpty()
     val sources = (app["spec"] as? JsonObject)?.get("sources")
     val busyStatus =
@@ -154,7 +149,6 @@ internal object DemoBusy {
           "sync" to buildJsonObject { put("status", "Unknown"); sources?.let { put("revisions", buildJsonArray { add(JsonPrimitive("0.63.2")); add(JsonPrimitive("9c1e44d0b7aa21f3e8d6c0b2a4f1e3d5c7b9a0e2")) }) } },
           "health" to buildJsonObject { put("status", "Degraded") },
           "resources" to resources,
-          "summary" to buildJsonObject { put("images", JsonArray(images.map(::JsonPrimitive))) },
           "conditions" to
             buildJsonArray {
               add(condition("ComparisonError", COMPARISON, at.minus(Duration.ofMinutes(6))))

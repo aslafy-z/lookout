@@ -82,6 +82,12 @@ enum class Scope {
 
   /** A change asked from a sheet. */
   OPERATION,
+
+  /**
+   * A condition the owner of an object reports on it (an Argo CD app's), on a page that shows the
+   * object: a strip in the flow of its content, which stays readable under it.
+   */
+  CONDITION,
 }
 
 /** The footprints of one anatomy: three for what needs a look, [NOTE] for a fact or an expected result. */
@@ -173,7 +179,8 @@ data class Notice(
   /**
    * The footprint, which follows from what the notice stands for and never from the caller: a
    * page with nothing to show and a change in a sheet get the whole anatomy, a page that keeps
-   * its last content a strip, a part of a page or a row stays in its host. An informational
+   * its last content and a condition of the object it shows a strip, a part of a page or a row
+   * stays in its host. An informational
    * notice is one line at any scope but a row, whose own line already is one.
    */
   val presentation: Presentation
@@ -181,6 +188,7 @@ data class Notice(
       when {
         informational && scope != Scope.ROW -> Presentation.NOTE
         scope == Scope.OPERATION -> Presentation.EXPANDED
+        scope == Scope.CONDITION -> Presentation.COMPACT
         scope == Scope.PAGE -> if (freshness is Freshness.Stale) Presentation.COMPACT else Presentation.EXPANDED
         else -> Presentation.INLINE
       }

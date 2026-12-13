@@ -82,8 +82,8 @@ import java.time.Instant
  *
  * - expanded, a page with nothing to show or a change in a sheet: a rounded container, a faint
  *   wash and an edge of the tone, the first fix as a tonal button;
- * - compact, a page that keeps its last content: the same container, one line high, the first
- *   fix at its end, the rest unfolding in place;
+ * - compact, a page that keeps its last content, or a condition of the object a page shows: the
+ *   same container, one line high, the first fix at its end, the rest unfolding in place;
  * - inline, a part of a page or a row: no container of its own, in its host's;
  * - note, a fact or an expected result: one gray line.
  *
@@ -291,7 +291,7 @@ private fun Expanded(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now
 }
 
 /**
- * A strip under the header. Folded: the icon, the headline (for old content, when it was read)
+ * A strip under the header, or in the content for a condition. Folded: the icon, the headline (for old content, when it was read)
  * on up to two lines, then the age and the reason on one line, the first fix at the end, or
  * under the words when large fonts leave no room beside them. A tap on the strip unfolds the
  * whole reason, the parts, the details and every fix under it, in a part that scrolls past a
@@ -305,7 +305,9 @@ private fun Compact(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   val first = shown.firstOrNull()
   val besides = !open && !stacked && first != null
-  Container(noticeColors(tone), modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).animateContentSize().announced(tone)) {
+  // A strip under the header takes the page's gutter; a condition sits in content that already has it.
+  val gutter = if (n.scope == Scope.CONDITION) 0.dp else 16.dp
+  Container(noticeColors(tone), modifier.padding(start = gutter, end = gutter, top = 8.dp, bottom = 4.dp).animateContentSize().announced(tone)) {
     Column {
       Row(
         Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open }

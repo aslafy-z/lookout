@@ -414,9 +414,7 @@ Each line opens on its detail. The full description of every screen is in
 - Argo CD apps, filtered by state (In progress among them), project or
   text, a sync under way told live on its row: why one is not synced
   or healthy (conditions, the last sync, every
-  source, which opens in the browser), the images it runs, each copied
-  by name, with its tag or with the digest its pods run (when they run on
-  the cluster), or as the digest alone, its
+  source, which opens in the browser), its
   resources on their own tab, worst first, filtered by state or kind, each
   with its sync, health and last sync result and opening its object, and its history,
   with a refresh or a sync under way followed live (hooks, waves, what
