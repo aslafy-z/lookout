@@ -21,7 +21,7 @@ class ReplicaSetPageTest {
   fun aReplicaSetTellsWhatItHasAndNoRolloutStrategy() {
     val page = KindPages.replicaSet(replicaSet(replicas = 3, available = 3)).en()
     assertEquals(listOf(Stat("3", "available")), page.stats)
-    assertEquals(listOf("Revision" to "7"), page.rows)
+    assertEquals(listOf("Revision" to "7", "Resources per pod" to "No requests or limits"), page.rows)
     assertEquals(listOf("web"), page.entries.map { it.title })
   }
 

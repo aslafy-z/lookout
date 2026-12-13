@@ -30,10 +30,55 @@ class KindPagesTest {
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertEquals("nginx:1.27", page.entries.single().detail)
     assertEquals("nginx:1.27", page.entries.single().image)
-    assertEquals(
-      listOf("CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),
-      page.entries.single().more,
-    )
+    assertEquals("CPU 100m–1 · memory 70Mi, no limit", page.entries.single().resources)
+    assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
+    assertEquals("CPU 100m–1 · memory 70Mi, no limit", page.rows.first { it.first == "Resources per pod" }.second)
+    assertEquals("CPU 300m–3 · memory 210Mi, no limit", page.rows.first { it.first == "Resources for all 3 pods" }.second)
+    assertTrue(page.rows.none { it.first == "Init containers" })
+  }
+
+  @Test
+  fun aDaemonSetCountsAPodPerScheduledNodeAndNotesItsInitContainers() {
+    val page =
+      KindPages.workload(
+        json(
+          """{"spec":{"template":{"spec":{
+          "initContainers":[{"name":"setup","image":"busybox","resources":{"requests":{"cpu":"500m","memory":"16Mi"},"limits":{"cpu":"500m","memory":"16Mi"}}}],
+          "containers":[{"name":"agent","image":"agent:1","resources":{"requests":{"cpu":"50m","memory":"64Mi"},"limits":{"cpu":"200m","memory":"128Mi"}}}]}}},
+          "status":{"desiredNumberScheduled":4,"updatedNumberScheduled":4,"numberAvailable":4}}"""
+        ),
+        "DaemonSet",
+      ).en()
+    assertEquals("CPU 500m · memory 64Mi–128Mi", page.rows.first { it.first == "Resources per pod" }.second)
+    assertEquals("CPU 2 · memory 256Mi–512Mi", page.rows.first { it.first == "Resources for all 4 pods" }.second)
+    assertEquals("Counted by the largest, not added, as Kubernetes does", page.rows.first { it.first == "Init containers" }.second)
+  }
+
+  @Test
+  fun aWorkloadWithoutRequestsSaysSoOnce() {
+    val page =
+      KindPages.workload(json("""{"spec":{"replicas":5,"template":{"spec":{"containers":[{"name":"web","image":"nginx"}]}}}}"""), "Deployment").en()
+    assertEquals(listOf("Resources per pod" to "No requests or limits"), page.rows.filter { it.first.startsWith("Resources") })
+    assertEquals("No requests or limits", page.entries.single().resources)
+  }
+
+  @Test
+  fun aJobCountsThePodsItRunsAtOnce() {
+    val page =
+      KindPages.job(
+        json("""{"spec":{"parallelism":3,"completions":2,"template":{"spec":{"containers":[{"name":"work","image":"w","resources":{"requests":{"memory":"1Gi"},"limits":{"memory":"1Gi"}}}]}}}}""")
+      ).en()
+    assertEquals("CPU not set · memory 2Gi", page.rows.first { it.first == "Resources for 2 pods at once" }.second)
+  }
+
+  @Test
+  fun aCronJobTellsWhatEachRunAsksFor() {
+    val page =
+      KindPages.cronJob(
+        json("""{"spec":{"schedule":"0 2 * * *","jobTemplate":{"spec":{"template":{"spec":{"containers":[{"name":"backup","image":"b","resources":{"requests":{"cpu":"250m"}}}]}}}}}}"""),
+        emptyList(),
+      ).en()
+    assertEquals("CPU 250m, no limit · memory not set", page.rows.first { it.first == "Resources per pod" }.second)
   }
 
   @Test

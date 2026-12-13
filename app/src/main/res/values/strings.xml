@@ -2455,10 +2455,25 @@
     </plurals>
     <string name="page_binary_bytes">binary · %1$d B</string>
     <string name="page_packed_bytes">%1$s compressed · %2$d B</string>
-    <string name="page_request">request %1$s</string>
-    <string name="page_no_request">no request</string>
-    <string name="page_limit">limit %1$s</string>
-    <string name="page_no_limit">no limit</string>
+    <string name="res_none">No requests or limits</string>
+    <string name="res_cpu">CPU</string>
+    <string name="res_memory">memory</string>
+    <string name="res_ephemeral">ephemeral storage</string>
+    <string name="res_not_set">%1$s not set</string>
+    <string name="res_no_limit">%1$s %2$s, no limit</string>
+    <string name="res_one">%1$s %2$s</string>
+    <string name="res_range">%1$s %2$s–%3$s</string>
+    <string name="label_res_per_pod">Resources per pod</string>
+    <plurals name="res_all_pods">
+        <item quantity="one">Resources for %d pod</item>
+        <item quantity="other">Resources for all %d pods</item>
+    </plurals>
+    <plurals name="res_at_once">
+        <item quantity="one">Resources for %d pod at once</item>
+        <item quantity="other">Resources for %d pods at once</item>
+    </plurals>
+    <string name="label_res_init">Init containers</string>
+    <string name="res_init_counted">Counted by the largest, not added, as Kubernetes does</string>
     <plurals name="page_cores">
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>
