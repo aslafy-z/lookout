@@ -436,19 +436,18 @@ class HelmTest {
   }
 
   @Test
-  fun `a stored revision without labels goes by its name`() {
-    val r = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", emptyMap(), type = Helm.SECRET_TYPE), "Secret", "")!!
-    assertEquals("web" to 4, r.name to r.revision)
-    assertEquals("", r.status)
+  fun `a stored revision without its labels is in no release list, so it gets no link`() {
+    assertNull(Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", emptyMap(), type = Helm.SECRET_TYPE), "Secret", ""))
+    assertNull(Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", mapOf("name" to "web"), type = Helm.SECRET_TYPE), "Secret", ""))
   }
 
   @Test
   fun `the link to the release says the revision, and its status unless it is the deployed one`() {
     assertEquals("helm revision 3", Helm.storedLabel(Helm.storedRevision(secret, "Secret", "")!!).en())
     assertEquals("helm revision 12, superseded", Helm.storedLabel(Helm.storedRevision(storage("ConfigMap", "sh.helm.release.v1.web.front.v12", helmLabels), "ConfigMap", "")!!).en())
-    val failed = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v2", mapOf("status" to "failed"), type = Helm.SECRET_TYPE), "Secret", "")!!
+    val failed = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v2", mapOf("owner" to "helm", "name" to "web", "version" to "2", "status" to "failed"), type = Helm.SECRET_TYPE), "Secret", "")!!
     assertEquals("helm revision 2, failed", Helm.storedLabel(failed).en())
-    val unlabelled = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", emptyMap(), type = Helm.SECRET_TYPE), "Secret", "")!!
-    assertEquals("helm revision 4", Helm.storedLabel(unlabelled).en())
+    val noStatus = Helm.storedRevision(storage("Secret", "sh.helm.release.v1.web.v4", mapOf("owner" to "helm", "name" to "web", "version" to "4"), type = Helm.SECRET_TYPE), "Secret", "")!!
+    assertEquals("helm revision 4", Helm.storedLabel(noStatus).en())
   }
 }

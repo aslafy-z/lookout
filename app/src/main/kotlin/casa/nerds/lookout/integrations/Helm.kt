@@ -449,8 +449,9 @@ object Helm {
   /**
    * The revision the object [obj] of [kind] and [group] stores when Helm wrote it: a Secret of
    * Helm's type or a ConfigMap Helm labelled, under the name of a revision. The `name` and
-   * `version` labels, when set, have to agree with that name; the status is the label's, empty
-   * without one. Null for any other object.
+   * `version` labels have to be there and agree with that name, as the release list requires
+   * ([revisions]): an object without them is in no list the chip could open. The status is the
+   * label's, empty without one. Null for any other object.
    */
   fun storedRevision(obj: JsonObject, kind: String, group: String): HelmRevision? {
     if (group.isNotEmpty()) return null
@@ -458,14 +459,16 @@ object Helm {
     val labels = meta?.get("labels") as? JsonObject
     val storage =
       when {
+        // The release list reads both drivers by the `owner=helm` label ([SELECTOR]): an object without it is in none.
+        labels.text("owner") != "helm" -> return null
         kind == HelmStorage.SECRET.kind && obj.text("type") == SECRET_TYPE -> HelmStorage.SECRET
-        kind == HelmStorage.CONFIG_MAP.kind && labels.text("owner") == "helm" -> HelmStorage.CONFIG_MAP
+        kind == HelmStorage.CONFIG_MAP.kind -> HelmStorage.CONFIG_MAP
         else -> return null
       }
     val match = STORED_NAME.matchEntire(meta.text("name").orEmpty()) ?: return null
     val name = match.groupValues[1]
     val revision = match.groupValues[2].toIntOrNull() ?: return null
-    if (labels.text("name").let { it != null && it != name } || labels.text("version").let { it != null && it.toIntOrNull() != revision }) return null
+    if (labels.text("name") != name || labels.text("version")?.toIntOrNull() != revision) return null
     return HelmRevision(meta.text("namespace").orEmpty(), name, revision, labels.text("status").orEmpty(), null, storage)
   }
 
