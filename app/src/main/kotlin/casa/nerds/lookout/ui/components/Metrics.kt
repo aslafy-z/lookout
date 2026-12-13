@@ -42,7 +42,10 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
+import casa.nerds.lookout.integrations.Point
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
@@ -107,7 +110,7 @@ private fun NodeLines(key: String, title: String, lines: List<Pair<String, Strin
   MetricRead(
     "$key|${window.key}|${queries.first()}",
     title,
-    fetch = { prom -> coroutineScope { queries.map { q -> async { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }.map { it.await() } } },
+    fetch = { prom -> readLines(queries.map { q -> { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }) },
     value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
     valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
     empty = { all -> !always && all.all { it.isEmpty() } },
@@ -115,6 +118,32 @@ private fun NodeLines(key: String, title: String, lines: List<Pair<String, Strin
     LineChart(title, all.mapIndexed { i, points -> ChartLine(points, if (i == 0) LookoutTheme.colors.usage else LookoutTheme.colors.usageSoft, lines[i].second.takeIf { lines.size > 1 }) }, window, format, unit, levels)
   }
 }
+
+/**
+ * The lines of one chart, read at once. The first must answer, or the read fails; a later one
+ * (iowait beside CPU, the cache beside memory) that fails reads as no points, so a query the
+ * store refuses or a node-exporter that times out leaves the chart drawn with its first line.
+ */
+internal suspend fun readLines(reads: List<suspend () -> List<Point>>): List<List<Point>> =
+  coroutineScope {
+    reads
+      .mapIndexed { i, read ->
+        async {
+          if (i == 0) {
+            read()
+          } else {
+            try {
+              read()
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              emptyList()
+            }
+          }
+        }
+      }
+      .awaitAll()
+  }
 
 /**
  * How full each filesystem of the machine that holds data is over [window], as a percent, a card
