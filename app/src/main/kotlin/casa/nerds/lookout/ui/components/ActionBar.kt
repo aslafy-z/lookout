@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,7 +66,7 @@ class PageAction(val label: String, val role: ActionRole, val primary: Boolean =
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button while they all fit; otherwise the
  * ones that do not fit go in the menu at the end, [PageAction.menu] ones first, each from the end of
- * the row ([buttonsThatFit]). [reason] says why some are dimmed,
+ * the row ([buttonsThatFit]). Every control of the bar is [TARGET] high at any font scale. [reason] says why some are dimmed,
  * [notice] what the last one answered ([casa.nerds.lookout.data.ActionNotices]), with the [fixes] the page can do for it.
  * A page without actions has no bar.
  */
@@ -162,7 +162,8 @@ internal fun buttonsThatFit(widths: List<Int>, seldom: List<Boolean>, gap: Int, 
 
 @Composable
 private fun ActionButton(action: PageAction) {
-  val modifier = Modifier.heightIn(min = TARGET)
+  // One height at any font scale, as the log's bar: a larger label makes the button wider, never taller.
+  val modifier = Modifier.height(TARGET)
   val label =
     @Composable {
       if (action.busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(16.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
@@ -211,4 +212,4 @@ private val TARGET = 48.dp
 
 private val GAP = 8.dp
 
-private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+private val PADDING = PaddingValues(horizontal = 16.dp)

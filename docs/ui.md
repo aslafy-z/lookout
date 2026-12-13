@@ -239,8 +239,9 @@ A row is at least 48 dp high with one line and 56 dp with two, and so is
 anything that takes a tap. One line in a row its minimum height or a
 button beside it makes taller sits in the middle of that height, never at
 its top; a row whose lines can wrap or unfold keeps its glyph on the first
-line. A button is 48 dp high in the action bar and 56 dp at the bottom of
-a sheet.
+line. A button is 48 dp high in the action bar, at any font scale (a
+larger label makes it wider, never taller), and 56 dp at the bottom of a
+sheet.
 
 ### Corners
 
