@@ -82,7 +82,13 @@ internal fun rememberInstancesTab(kind: CustomKind?, navigate: (NavKey) -> Unit)
       else -> null
     }
   return ObjectsTab(
-    label = count?.let { stringResource(R.string.object_instances, it) } ?: stringResource(R.string.object_instances_unknown),
+    // A list stopped at its cap whose cluster did not say how many remain counts "2000+".
+    label =
+      when {
+        held != null && held.more && held.total == held.rows.size -> stringResource(R.string.object_instances_more, held.total)
+        count != null -> stringResource(R.string.object_instances, count)
+        else -> stringResource(R.string.object_instances_unknown)
+      },
     enabled = PageTab.enabled(count),
     // A pull reads the list again only where it shows: a tab never opened reads nothing.
     refresh = {
@@ -161,7 +167,7 @@ fun KindScreen(key: KindKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   var asked by remember { mutableIntStateOf(0) }
   val found by produceState<Found?>(null, data, key, asked) { value = data?.let { Found.of(it, key) } }
   // A built-in kind is Search's to list: this page lists custom kinds only, and so never reads a Secret.
-  val type = found?.kind?.takeIf { !it.builtIn }?.type
+  val type = found?.kind?.takeIf { !it.builtIn && it.type.group.isNotEmpty() }?.type
   val read = remember(data, type) { type?.let { data?.instances(it) } }
   val total = read?.last?.collectAsStateWithLifecycle()?.value?.value?.total
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -174,7 +180,7 @@ fun KindScreen(key: KindKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         data == null -> EmptyNote(stringResource(R.string.load_no_cluster), Modifier.padding(16.dp))
         f == null -> Reading(stringResource(R.string.instances_reading, key.kind), Modifier.padding(16.dp))
         f.failed != null -> ReadFailed(f.failed, Modifier.padding(16.dp)) { asked++ }
-        kind != null && kind.builtIn -> EmptyNote(stringResource(R.string.instances_built_in, kind.kind), Modifier.padding(16.dp))
+        kind != null && (kind.builtIn || kind.type.group.isEmpty()) -> EmptyNote(stringResource(R.string.instances_built_in, kind.kind), Modifier.padding(16.dp))
         else -> Instances(kind?.kind ?: key.kind, kind?.type?.group ?: key.group.orEmpty(), read, null, null, navigate)
       }
     }

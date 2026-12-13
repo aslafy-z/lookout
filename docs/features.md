@@ -746,7 +746,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   object read while the page shows, or from the list once read; with none
   the tab is disabled, "Instances 0". The list itself is read when the tab
   first shows, never in the background: a page of 50 objects at a time, at
-  most 2,000 (past that a line says how many were left out), at the
+  most 2,000 per list read (past that a line says how many were left out,
+  or that the cluster did not say, and the tab counts "2000+"), at the
   version discovery prefers, else the stored version when it is served,
   and per namespace under credentials that may not list the whole cluster.
   Each row is the object's name, opening its page, with a glyph from its

@@ -723,6 +723,7 @@
     <!-- The tab of a CustomResourceDefinition's page that lists the objects of its kind: "Instances 12". -->
     <string name="object_instances">Instances %1$d</string>
     <string name="object_instances_unknown">Instances</string>
+    <string name="object_instances_more">Instances %1$d+</string>
     <string name="instances_no_version">The cluster serves %1$s at no version: no object of it can be listed.</string>
     <!-- The kind, then the cluster's words for why its definition is not served: "Widget is not served yet: the initial names have not been accepted". -->
     <string name="instances_not_established">%1$s is not served yet: %2$s</string>

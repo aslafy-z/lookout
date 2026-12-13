@@ -113,7 +113,7 @@ object CustomKinds {
         "True" -> Instance(namespace, name, InstanceHealth.OK, null)
         // Not ready while it works (cert-manager issuing, a controller reconciling) is under way, not broken.
         "False" ->
-          if (conditions.any { it.type in WORKING && it.status == "True" }) Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
+          if (conditions.none { it.trouble && it.status == "True" } && conditions.any { it.type in WORKING && it.status == "True" && it.reason != RETRYING }) Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
           else Instance(namespace, name, InstanceHealth.FAIL, said(ready)?.let(::raw) ?: txt(R.string.instances_not_ready))
         else -> Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_ready_unknown))
       }
@@ -212,6 +212,9 @@ object CustomKinds {
 
   /** Conditions True while a controller works on an object that is not ready yet. */
   private val WORKING = setOf("Issuing", "Reconciling", "Progressing")
+
+  /** Flux's reason for Reconciling while it tries again after a failure: that is still failing. */
+  private const val RETRYING = "ProgressingWithRetry"
 
   /** Conditions that say the object serves, as Ready does on others. */
   private val AVAILABLE = setOf("Available", "Healthy")

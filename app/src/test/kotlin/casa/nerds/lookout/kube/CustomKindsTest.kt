@@ -111,6 +111,14 @@ class CustomKindsTest {
   }
 
   @Test
+  fun aControllerTryingAgainAfterAFailureIsStillFailing() {
+    val flux = """{"conditions":[{"type":"Ready","status":"False","reason":"GitOperationFailed","message":"failed to checkout"},{"type":"Reconciling","status":"True","reason":"ProgressingWithRetry"},{"type":"FetchFailed","status":"True"}]}"""
+    assertEquals(InstanceHealth.FAIL, CustomKinds.instance(item("a", status = flux)).health)
+    val retry = """{"conditions":[{"type":"Ready","status":"False","reason":"BuildFailed"},{"type":"Reconciling","status":"True","reason":"ProgressingWithRetry"}]}"""
+    assertEquals(InstanceHealth.FAIL, CustomKinds.instance(item("b", status = retry)).health)
+  }
+
+  @Test
   fun anArgoCdAppTellsItsHealthApart() {
     assertEquals(InstanceHealth.OK, CustomKinds.instance(item("a", status = """{"health":{"status":"Healthy"},"sync":{"status":"Synced"}}""")).health)
     CustomKinds.instance(item("b", status = """{"health":{"status":"Degraded","message":"Deployment web exceeded its progress deadline"},"conditions":[{"type":"SyncError","message":"x"}]}""")).let {
