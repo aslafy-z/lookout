@@ -56,6 +56,9 @@ import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.CustomKind
+import casa.nerds.lookout.kube.CustomKinds
+import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EndpointSlices
 import casa.nerds.lookout.kube.GatewayPages
@@ -245,6 +248,8 @@ data class ObjectDetail(
   val policies: PodPolicies? = null,
   /** Why a Service cannot be forwarded whatever its pods do (no selector, no TCP port); null when it can or for any other kind. */
   val forwardBlock: Txt? = null,
+  /** The kind a CustomResourceDefinition defines, whose objects its Instances tab lists; null on any other page. */
+  val customKind: CustomKind? = null,
 )
 
 /** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
@@ -1035,6 +1040,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
       urls = urls,
       forwardBlock = forwardBlock,
+      customKind = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) CustomKinds.of(raw) else null,
       rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,

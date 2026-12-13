@@ -66,6 +66,9 @@ data class ShellKey(
 
 @Serializable data class SearchKey(val query: String = "") : NavKey
 
+/** Every object of the custom [kind] of [group], the list the Instances tab of its CustomResourceDefinition shows. */
+@Serializable data class KindKey(val kind: String, val group: String? = null) : NavKey
+
 @Serializable data object AlertsKey : NavKey
 
 /** One alert of the Alertmanager in use, named by its fingerprint. */

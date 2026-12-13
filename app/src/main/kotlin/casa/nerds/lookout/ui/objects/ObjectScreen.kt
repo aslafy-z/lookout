@@ -339,6 +339,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val model = remember(d, context) { d.model(context) }
+        val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
         // runs on an Argo CD app is brought into view.
@@ -355,10 +356,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           { tab = it },
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
-          // A pull on a claim's page asks the kubelets again too.
+          // A pull on a claim's page asks the kubelets again too, on a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
             volumeUse?.refresh(Priority.USER)
+            instances?.refresh?.invoke()
           },
           overview = list,
           banners = {
@@ -403,6 +405,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
             designed?.items?.invoke(this)
           },
+          objects = instances,
           metrics =
             if (!metrics) null
             else {

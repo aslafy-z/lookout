@@ -15,6 +15,7 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
 | `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page, which the page of its workload replaces once the pod is read |
 | `lookout://machine/<node>` | The machine's page: its Node, and what Talos tells of it where a talosconfig is paired and the node runs Talos. `lookout://object/Node/<node>` opens the same page |
+| `lookout://kind/<kind>[.<group>]` | Every object of a custom kind, with its health: the list the Instances tab of its CustomResourceDefinition shows. A built-in kind is refused: Search lists those |
 
 One optional parameter, `?cluster=<context or server>`, on any link names
 the cluster: a kubeconfig context name, or the server address

@@ -101,18 +101,18 @@ internal fun SeeAll(total: Int, search: String?, open: Boolean, counted: Boolean
  */
 internal fun Modifier.bleed(): Modifier = widen(BLEED)
 
-private val BLEED = 8.dp
+internal val BLEED = 8.dp
 
 /** A health glyph in the height of the first line of a row, so it stays by the name when the row unfolds. */
 @Composable
-private fun RowGlyph(health: Health) {
+internal fun RowGlyph(health: Health) {
   val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
   Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(health, size = 10.dp) }
 }
 
 /** The color of a line that says why a row is not as expected: the first text color then, else the second. */
 @Composable
-private fun lineColor(health: Health?) = if (health == Health.FAIL || health == Health.WARN) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+internal fun lineColor(health: Health?) = if (health == Health.FAIL || health == Health.WARN) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
 
 /** A label and its value on one line of a row. */
 @Composable
@@ -138,13 +138,13 @@ private fun ImageFact(image: String, digest: String?) {
 
 /** The end of the name line of a row that opens the object it names: a chevron pointing right. */
 @Composable
-private fun OpensChevron(modifier: Modifier = Modifier) {
+internal fun OpensChevron(modifier: Modifier = Modifier) {
   Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.size(20.dp))
 }
 
 /** The name line of a row: the name, then the chevron that says what a tap does. */
 @Composable
-private fun NameLine(name: String, end: @Composable () -> Unit) {
+internal fun NameLine(name: String, end: @Composable () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
     end()

@@ -54,6 +54,17 @@ class LinksTest {
   }
 
   @Test
+  fun everyObjectOfAKind() {
+    assertEquals(LinkTarget.Kind("Certificate", "cert-manager.io"), target("lookout://kind/Certificate.cert-manager.io"))
+    // A built-in kind is Search's to list.
+    assertNull(target("lookout://kind/deployments"))
+    assertEquals(LinkTarget.Kind("Ingress", "example.com"), target("lookout://kind/Ingress.example.com"))
+    assertNull(target("lookout://kind/Certificate.cert-manager.io/media"))
+    assertEquals("lookout://kind/Certificate.cert-manager.io?cluster=lab", Links.text(LinkTarget.Kind("Certificate", "cert-manager.io"), "lab"))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(KindKey("Certificate", "cert-manager.io"))), Links.route(LinkTarget.Kind("Certificate", "cert-manager.io")))
+  }
+
+  @Test
   fun theClusterIsAQueryOfAnyLink() {
     assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?cluster=lab"))
     assertEquals(DeepLink(LinkTarget.Alert("ab"), "admin@prod"), Links.parse("lookout://alert/ab?cluster=admin%40prod"))

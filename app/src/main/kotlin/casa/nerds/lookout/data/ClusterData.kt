@@ -30,6 +30,8 @@ import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.InstanceList
+import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.CertificatesRead
 import casa.nerds.lookout.kube.QuietNow
@@ -1160,6 +1162,32 @@ class ClusterData(
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().let { kube -> kube.access.list(Listed(kind.type)) { kube.listMetadata(kind.type, it) } } }
+
+  /**
+   * Every object of the kind [type] (a custom one, most often), each with its health, worst first, for the Instances
+   * tab of its definition and the page of the kind: read a page at a time while one of them
+   * shows it, never in the background, and per namespace under credentials that may not list
+   * the whole cluster.
+   */
+  fun instances(type: ResourceType): Resource<InstanceList> =
+    read("instances|${type.group}/${type.version}/${type.plural}", WORKLOAD_POLL) {
+      val kube = kube()
+      val prefix = apiPrefix(type)
+      val budget = java.util.concurrent.atomic.AtomicInteger(CustomKinds.CAP)
+      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.readPages(KubeClient.collection(prefix, type.plural, ns), budget = budget) { kube.raw(it) }) }
+      InstanceList.join(each).let { it.copy(rows = CustomKinds.sorted(it.rows)) }
+    }
+
+  /** How many objects of the kind [type] the cluster holds, from a list of one: the count of the Instances tab, read while the page of its definition shows. */
+  fun instanceCount(type: ResourceType): Resource<Int?> =
+    read("instance-count|${type.group}/${type.version}/${type.plural}", SLOW_POLL) {
+      val kube = kube()
+      // Per namespace under credentials that may not list the whole cluster; one that does not say leaves the count unknown.
+      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.count(kube.raw(KubeClient.collection(apiPrefix(type), type.plural, ns) + "?limit=1"))) }
+      if (each.any { it == null }) null else each.sumOf { it ?: 0 }
+    }
+
+  private fun apiPrefix(type: ResourceType) = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
 
   /** Every resource type the machines define, asked of the endpoint; it changes with Talos upgrades. */
   val talosCatalog: Resource<TalosCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { readTalosCatalog() }

@@ -733,6 +733,12 @@ A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
 column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
 
+The objects of one kind (the Instances tab of a CustomResourceDefinition,
+the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
+the kind column: worst first, a line over them that says where they are
+and how many fail, the namespace under a name only when they are in several
+namespaces.
+
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
@@ -1625,6 +1631,11 @@ with about 15 dp, and its six (with Metrics) with about 8 dp, the gutter
 too; at font 2.0 those five and four scroll. At rest the machine's row
 then cuts its disabled "Events 0": with the gutter kept, no other word
 falls under its edge.
+
+A CustomResourceDefinition's page has one more tab after the Overview,
+"Instances N", which counts the objects of its kind and is disabled at 0
+like Events. Its list is read once the tab is first shown, not when the
+pager draws it beside the Overview.
 
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
