@@ -343,9 +343,9 @@ object Fleet {
 
   /**
    * How [machines] are grouped until the person chooses: by pool when a label is chosen for the
-   * cluster and it names the pools ([byChosenLabel]), or when the pools tell them apart, else by zone when the
-   * zones do, else by pool when there is one, else by role, which at least sets the control
-   * planes apart.
+   * cluster and it names the pools ([byChosenLabel]), or when the pools tell them apart, else by
+   * zone when the zones do, else by pool when there is one, else by role, which at least sets the
+   * control planes apart.
    */
   fun grouping(machines: List<FleetMachine>): FleetGrouping {
     val workers = machines.filter { !it.controlPlane }

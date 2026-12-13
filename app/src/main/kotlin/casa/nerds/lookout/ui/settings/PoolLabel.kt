@@ -74,7 +74,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
 private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, current: String?, onSave: (String?) -> Unit, onDone: () -> Unit) {
   var typed by rememberSaveable { mutableStateOf(current.orEmpty()) }
   val nodes by app.data(cluster).nodes.collectOnPage()
-  val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels) }) }
+  val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, controlPlane = it.isControlPlane) }) }
   val blank = typed.isBlank()
   val key = NodePools.labelKey(typed)
   fun save() {
