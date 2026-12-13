@@ -121,6 +121,28 @@ class ResourceTest {
   }
 
   @Test
+  fun aPollThatChangesWhileShownTakesOverAtTheNextRead() = runTest {
+    var reads = 0
+    var every = 1_000L
+    val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, pollOf = { every }) { ++reads }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(1_001)
+    runCurrent()
+    assertEquals(2, reads)
+    // Slowed down: the same read waits the longer poll, without a read of its own for the change.
+    every = 10_000L
+    advanceTimeBy(9_000)
+    runCurrent()
+    assertEquals(2, reads)
+    advanceTimeBy(1_100)
+    runCurrent()
+    assertEquals(3, reads)
+    shown.cancel()
+  }
+
+  @Test
   fun collectingAgainResumesTheReads() = runTest {
     var reads = 0
     val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }

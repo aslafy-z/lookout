@@ -1465,6 +1465,10 @@ class ClusterData(
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
     reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
 
+  /** [read] with a poll taken as of each use: [poll] must give the same answer for the same key and state. */
+  fun <T> read(key: String, poll: () -> Long, fetch: suspend Clients.() -> T): Resource<T> =
+    reads.get(key) { Resource(scope, queue, pollOf = poll) { fetch(this) } }
+
   /** Whether the cluster holds kubeadm's ConfigMap, which names how its nodes were installed ([NodeOrigin]). */
   fun kubeadm(): Resource<Boolean?> = read("kubeadm-config", SLOW_POLL) { kube().kubeadmConfigured() }
 

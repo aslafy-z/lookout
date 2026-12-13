@@ -8,6 +8,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -47,17 +48,44 @@ class NodeLinesTest {
   fun aSeriesFoundAbsentIsRememberedUntilARetry() {
     val memory = SeriesMemory()
     assertNull(memory.state("a"))
-    memory.saw("a", present = false)
+    memory.saw("a", present = false, readAt = 1)
     assertEquals(false, memory.state("a"))
     // Its slow read finds the series after all: shown from then on.
-    memory.saw("a", present = true)
+    memory.saw("a", present = true, readAt = 2)
     assertEquals(true, memory.state("a"))
-    memory.saw("b", present = true)
-    memory.saw("c", present = false)
+    memory.saw("b", present = true, readAt = 3)
+    memory.saw("c", present = false, readAt = 4)
     // A Retry asks again whatever was found absent, and keeps what was found.
-    memory.forgetAbsent()
+    memory.forgetAbsent(now = 10)
     assertNull(memory.state("c"))
     assertEquals(true, memory.state("b"))
+  }
+
+  @Test
+  fun onlyAnAnswerReadAfterARetryTellsPresence() {
+    val memory = SeriesMemory()
+    memory.saw("c", present = false, readAt = 4)
+    memory.forgetAbsent(now = 10)
+    // The empty answer the read still holds was read before the Retry: it says nothing new.
+    memory.saw("c", present = false, readAt = 4)
+    assertNull(memory.state("c"))
+    memory.saw("c", present = true, readAt = 11)
+    assertEquals(true, memory.state("c"))
+  }
+
+  @Test
+  fun aChartKnownAbsentKeepsItsReadPolledSlowly() {
+    assertEquals(30_000L, seriesPoll(known = null, poll = 30_000L))
+    assertEquals(30_000L, seriesPoll(known = true, poll = 30_000L))
+    assertEquals(casa.nerds.lookout.data.ClusterData.SLOW_POLL, seriesPoll(known = false, poll = 30_000L))
+    // A settled window is read once, never sooner because its series are absent.
+    assertEquals(Long.MAX_VALUE, seriesPoll(known = false, poll = Long.MAX_VALUE))
+  }
+
+  @Test
+  fun twoClustersNeverShareWhatWasLearnt() {
+    assertNotEquals(seriesKey("kind-a", null, "fs|worker-1"), seriesKey("kind-b", null, "fs|worker-1"))
+    assertEquals(seriesKey("kind-a", null, "fs|worker-1"), seriesKey("kind-a", null, "fs|worker-1"))
   }
 
   @Test

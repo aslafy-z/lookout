@@ -858,8 +858,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   come from node-exporter, joined to the Node by its host name. Such a
   chart takes no room until it has something to draw; one whose series
   the store does not have stays out, and the app remembers that for the
-  session (until a Retry), asking again every 5 min rather than with the
-  charts, so a store with cAdvisor alone shows CPU and memory as before.
+  cluster for the session (until a Retry, after which only a new answer
+  counts), asking again every 5 min rather than with the charts, so a store with cAdvisor alone shows CPU and memory as before.
   A softer second line that fails to read (a query the store refuses)
   leaves the chart drawn with its first line.
   For pods and workloads:

@@ -91,12 +91,14 @@ val Loaded<*>.unread: Boolean
 class Resource<T>(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
-  private val poll: Long = POLL,
+  poll: Long = POLL,
   private val clock: () -> Long = System::currentTimeMillis,
   private val live: Flow<T>? = null,
   private val retryLive: (Exception) -> Boolean = { true },
   /** Where the last value is kept across a restart of the app, read before the first poll and written at most every [SAVE_EVERY] ms. */
   private val saved: Saved<T>? = null,
+  /** The poll as of each use, for a read whose poll changes while it lives; [poll] by default. */
+  private val pollOf: () -> Long = { poll },
   private val fetch: suspend () -> T,
 ) : Awaited {
   private val _state = MutableStateFlow(Loaded<T>())
@@ -207,7 +209,7 @@ class Resource<T>(
   private fun overdue(now: Long): Wait? {
     val last = _state.value
     val current = maxOf(last.fetchedAt, liveAt)
-    return Wait.OVERDUE.takeIf { last.value != null && last.error == null && current > 0 && now - current >= poll + OVERDUE_SLACK }
+    return Wait.OVERDUE.takeIf { last.value != null && last.error == null && current > 0 && now - current >= pollOf() + OVERDUE_SLACK }
   }
 
   /** The read [read], started at [startedAt], is over; [told] when it answered or failed rather than being cancelled. */
@@ -276,7 +278,7 @@ class Resource<T>(
    */
   fun ask() {
     val last = _state.value
-    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < poll) return
+    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < pollOf()) return
     refresh(Priority.USER)
   }
 
@@ -315,7 +317,7 @@ class Resource<T>(
    */
   suspend fun current(priority: Priority = Priority.USER): T? {
     val last = _state.value
-    if (last.value != null && clock() - last.fetchedAt < poll) return last.value
+    if (last.value != null && clock() - last.fetchedAt < pollOf()) return last.value
     refresh(priority).await()
     return _state.value.value
   }
@@ -367,6 +369,7 @@ class Resource<T>(
    * network comes back, as its notice says.
    */
   private fun dueIn(): Long {
+    val poll = pollOf()
     val every = if (_state.value.error?.kind?.passes == true) minOf(poll, POLL) else poll
     return every - (clock() - triedAt)
   }

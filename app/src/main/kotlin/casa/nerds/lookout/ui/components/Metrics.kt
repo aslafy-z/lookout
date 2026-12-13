@@ -162,14 +162,14 @@ internal suspend fun readLines(reads: List<suspend () -> List<Point>>): List<Lis
 @Composable
 private fun FilesystemCharts(node: String, window: MetricWindow) {
   val query = Prom.NodeExporter.filesystems(node)
-  val seen = seriesKey(rememberMetricsStore(), "fs|$node")
+  val seen = rememberSeriesKey("fs|$node")
   val known = seriesMemory.state(seen)
   val key = "fs|$node|${window.key}"
-  val read = rememberMetric(if (known == false) "$key|absent" else key, slow = known == false) { prom -> fullestMounts(prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end)) }
+  val read = rememberMetric(key, seen) { prom -> fullestMounts(prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end)) }
   val covered = toldByPanel(key, read.notice)
   val mounts = read.answer
   val none = mounts?.isEmpty()
-  LaunchedEffect(seen, none) { if (none != null) seriesMemory.saw(seen, present = !none) }
+  LaunchedEffect(seen, none, read.readAt) { if (none != null) seriesMemory.saw(seen, present = !none, read.readAt) }
   if (optionalCard(known, mounts != null, none == true, read.failed) == OptionalCard.HIDE) return
   if (mounts == null) {
     // Nothing drawn yet: why, unless the panel tells it.
@@ -203,25 +203,44 @@ private const val MAX_FILESYSTEMS = 4
 /**
  * What the panels learnt this session of the series each store has, by chart (true when it has
  * them): a chart of a machine whose series the store does not have is read every
- * [ClusterData.SLOW_POLL] rather than with the charts, and takes no room ([optionalCard]). A Retry
- * asks again at once.
+ * [ClusterData.SLOW_POLL] rather than with the charts ([seriesPoll]), and takes no room
+ * ([optionalCard]). A Retry asks again at once, and only an answer read after it counts.
  */
 internal class SeriesMemory {
   private val known = mutableStateMapOf<String, Boolean>()
 
+  /** When the absent ones were last forgotten: an answer read before says nothing new. */
+  @Volatile private var forgotAt = 0L
+
   fun state(key: String): Boolean? = known[key]
 
-  fun saw(key: String, present: Boolean) {
+  /** What an answer read at [readAt] tells of the series under [key]. */
+  fun saw(key: String, present: Boolean, readAt: Long) {
+    if (readAt < forgotAt) return
     if (known[key] != present) known[key] = present
   }
 
-  fun forgetAbsent() = known.filterValues { !it }.keys.forEach { known.remove(it) }
+  fun forgetAbsent(now: Long = System.currentTimeMillis()) {
+    forgotAt = now
+    known.filterValues { !it }.keys.forEach { known.remove(it) }
+  }
 }
+
+/** How often a chart is read, as of what is [known] of its series: one the store does not have every [ClusterData.SLOW_POLL] at most. */
+internal fun seriesPoll(known: Boolean?, poll: Long): Long = if (known == false) maxOf(poll, ClusterData.SLOW_POLL) else poll
 
 private val seriesMemory = SeriesMemory()
 
-/** A chart of [store] under [key]: another store or tenant is another chart. */
-private fun seriesKey(store: Integration?, key: String) = "${store?.id}|${store?.headers?.values?.joinToString()}|$key"
+/** A chart of [store] under [key] on [cluster]: another cluster, store or tenant is another chart. */
+internal fun seriesKey(cluster: String?, store: Integration?, key: String) = "$cluster|${store?.id}|${store?.headers?.values?.joinToString()}|$key"
+
+/** [seriesKey] for the selected cluster and the metrics store in use. */
+@Composable
+private fun rememberSeriesKey(key: String): String {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
+  return seriesKey(cluster, rememberMetricsStore(), key)
+}
 
 /** Whether a chart a store may not have the series of takes room in its panel. */
 internal enum class OptionalCard {
@@ -574,7 +593,7 @@ internal fun chartNotice(line: MetricLine, error: ReadFailure?, readAt: Long, st
 private class MetricState<T : Any>(
   val answer: T?,
   private val error: ReadFailure?,
-  private val readAt: Long,
+  val readAt: Long,
   private val noCluster: Boolean,
   private val refreshing: Boolean,
   private val down: Boolean,
@@ -620,14 +639,15 @@ private class MetricState<T : Any>(
  * others their wait.
  */
 @Composable
-private fun <T : Any> rememberMetric(key: String, slow: Boolean = false, fetch: suspend (Prom) -> T): MetricState<T> {
+private fun <T : Any> rememberMetric(key: String, seen: String? = null, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val store = rememberMetricsStore()
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
   val poll = LocalWindowPoll.current
   val read =
-    rememberRead("metrics|${seriesKey(store, key)}|$poll", if (slow) maxOf(poll, ClusterData.SLOW_POLL) else poll) {
+    // A chart whose series the store was found not to have keeps its read, polled slowly ([seriesPoll]).
+    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key|$poll", { seriesPoll(seen?.let(seriesMemory::state), poll) }) {
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
@@ -666,14 +686,13 @@ private fun <T : Any> MetricRead(
   empty: (T) -> Boolean = { false },
   chart: @Composable ColumnScope.(T) -> Unit,
 ) {
-  // A chart whose series the store was found not to have is read slowly, under a key of its own.
-  val seen = optional?.let { seriesKey(rememberMetricsStore(), it) }
+  val seen = optional?.let { rememberSeriesKey(it) }
   val known = seen?.let(seriesMemory::state)
-  val read = rememberMetric(if (known == false) "$key|absent" else key, slow = known == false, fetch)
+  val read = rememberMetric(key, seen, fetch)
   val covered = toldByPanel(key, read.notice)
   if (seen != null) {
     val none = read.answer?.let(empty)
-    LaunchedEffect(seen, none) { if (none != null) seriesMemory.saw(seen, present = !none) }
+    LaunchedEffect(seen, none, read.readAt) { if (none != null) seriesMemory.saw(seen, present = !none, read.readAt) }
     if (optionalCard(known, read.answer != null, none == true, read.failed) == OptionalCard.HIDE) return
   }
   // Nothing to draw and the panel says why: the card leaves, as it does while the store is down.
