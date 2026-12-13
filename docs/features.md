@@ -440,7 +440,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
   a pod that never restarts its containers counts only when it ended within
   a minute of the deletion),
-  a tap unfolding the full image, requests, limits and ports, Logs on any
+  what it asks for and may use under its image ("CPU 100m–500m · memory
+  128Mi, no limit", "No requests or limits" when nothing is set),
+  a tap unfolding the full image and ports, Logs on any
   container that ran (the run that ended when it waits to start again),
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
@@ -686,8 +688,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   per policy, opening its page. Nothing goes to Now: a policy that selects
   no pod is no fault. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
-  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-  unfolds the full image, requests, limits and ports. Then its pods under
+  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
+  for and may use: CPU and memory as request–limit, "no limit" or "not
+  set" where one is missing, ephemeral storage and extended resources
+  (`nvidia.com/gpu`) when set; a tap on a row unfolds the full image and
+  ports. Its rows say what one pod asks for and may use and, for more than
+  one, all of them (a DaemonSet: one per scheduled node; a Job or a
+  CronJob: the pods it runs at once), counted as Kubernetes does: sidecars
+  add to the app containers, and the largest init container counts when
+  it is more, which an "Init containers" row notes. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
   more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
