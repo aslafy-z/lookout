@@ -3,12 +3,10 @@ package casa.nerds.lookout.ui.integrations
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
-import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.integrations.ArgoConditions
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.SectionTitle
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -32,18 +30,14 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.itemsIndexed
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.rowList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,10 +52,7 @@ import casa.nerds.lookout.integrations.ArgoImage
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.SyncBlock
-import casa.nerds.lookout.integrations.ArgoResource
-import casa.nerds.lookout.integrations.ArgoResourceGroup
 import casa.nerds.lookout.integrations.ArgoSourceLine
-import casa.nerds.lookout.integrations.ArgoSyncResource
 import casa.nerds.lookout.navigation.ObjectKey
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.ui.components.CopyButton
@@ -89,9 +80,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
-
-/** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
-private const val UNFOLDED_RESOURCES = 30
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.ui.objects.ResourcesRow
 
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -99,9 +90,9 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * The Overview of an Argo CD app's page, above the sections every object has: the operation
  * under way and whether auto-sync is on, what its health check says, whether its project's sync
  * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, the
- * images it runs (each pinned to the digest its pods run, from the pods of its workloads), the
- * resources it manages by kind and what the last sync did to each object (that one first when
- * it failed on some), and its history. Copy is offered for what a person pastes elsewhere (a
+ * images it runs (each pinned to the digest its pods run, from the pods of its workloads), a row
+ * to the Resources tab that counts what it manages and what needs a look ([managed], once worked
+ * out; [openResources] opens the tab on a filter), and its history. Copy is offered for what a person pastes elsewhere (a
  * revision, an image, an error), never for a warning or a sync that went well. What is
  * under way ([follow]: a refresh asked from the page, an operation) leads it. Its two
  * states are the page's headline. The AppProjects of the app's project name are read here. A
@@ -109,7 +100,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * with the reason.
  */
 @Composable
-internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
+internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, managed: Managed?, openResources: (ManagedFilter) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
   // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
   val projectName = a.spec.project
   val projects =
@@ -127,10 +118,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   val images = remember(a, pods) { Argo.images(a, pods.orEmpty()) }
   val now = Instant.now()
   val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
-  val allResults = rememberSaveable { mutableStateOf(false) }
-  val folded = remember { mutableStateMapOf<String, Boolean>() }
   var opened by remember { mutableStateOf<Long?>(null) }
-  val open: (String, String?, String, String) -> Unit = { kind, namespace, name, group -> navigate(ObjectKey(kind, namespace, name, group.ifEmpty { null })) }
   val health = a.status.health.message?.takeIf { it.isNotBlank() }
   val block = project?.block
   // What is under way leads the page; the operation it tells is not told again lower down.
@@ -164,41 +152,8 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         itemsIndexed(images, key = { _, i -> "argo-i-${i.image}|${i.digest}" }) { _, i -> ImageRow(i) }
       }
       a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
-      // While a sync runs its results so far are the block's; they are listed here once it ended.
-      val results = {
-        if (v.results.isNotEmpty() && told?.sync?.stage?.running != true) {
-          val quiet = v.results.size - v.failed
-          item(key = "argo-results") {
-            val title = if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size)
-            val copy = Argo.resultsCopy(v.results)
-            if (copy == null) SectionTitle(title) else CopySectionTitle(title, stringResource(R.string.argo_sync_results_copy)) { copy }
-          }
-          // The failed ones always show; the rest only say that they went well, so they wait behind a row.
-          val all = allResults.value
-          val shown = if (all || v.failed == 0) v.results else v.results.take(v.failed)
-          rowList("argo-sr", shown) { r -> SyncResultRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
-          if (v.failed > 0 && quiet > 0) {
-            item(key = "argo-results-more") { FoldRow(stringResource(if (all) R.string.argo_sync_results_hide else R.string.argo_sync_results_show, quiet), all) { allResults.value = !all } }
-          }
-        }
-      }
-      val resources = {
-        val total = v.groups.sumOf { it.resources.size }
-        item(key = "argo-resources") {
-          if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
-        }
-        if (total == 0) item(key = "argo-resources-none") { EmptyNote(stringResource(R.string.argo_resources_none)) }
-        v.groups.forEach { g ->
-          val id = "${g.group}/${g.kind}"
-          val unfolded = !(folded[id] ?: (g.troubled == 0 && total > UNFOLDED_RESOURCES))
-          item(key = "argo-g-$id") { GroupRow(g, unfolded) { folded[id] = unfolded } }
-          if (unfolded) rowList("argo-r-$id", g.resources) { r -> ResourceRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
-        }
-      }
-      // Trouble first: the resources that need a look lead, unless the last sync failed on some.
-      if (v.failed > 0) results()
-      resources()
-      if (v.failed == 0) results()
+      // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
+      managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       if (v.history.isNotEmpty()) {
         item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
         rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
@@ -250,12 +205,6 @@ private fun ProjectRow(name: String, onClick: () -> Unit) {
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
   }
-}
-
-/** A section's name, with a button that copies its rows. */
-@Composable
-private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> String) {
-  SectionTitle(title) { CopyButton(copyLabel, text = copy) }
 }
 
 /** One source: where it is, what of it is deployed, and the revision last compared, which copies whole. */
@@ -313,76 +262,7 @@ private fun ImageRow(i: ArgoImage) {
   }
 }
 
-/** What the last sync did to one object; a tap opens the object. */
-@Composable
-private fun SyncResultRow(r: ArgoSyncResource, onClick: () -> Unit) {
-  val failed = Argo.failed(r)
-  val hook = r.hookType?.takeIf { it.isNotEmpty() }?.let { listOfNotNull(stringResource(R.string.argo_hook, it), r.hookPhase).joinToString(" ") }
-  ObjectRow(
-    health = if (failed) Health.FAIL else if (r.status in setOf("Synced", "Pruned") || r.hookPhase == "Succeeded") Health.OK else Health.PENDING,
-    kind = r.kind,
-    name = r.name,
-    detail = listOfNotNull(r.namespace, hook ?: r.status, r.message?.takeIf { it.isNotBlank() }).joinToString(" · "),
-    detailLines = if (failed) 6 else 1,
-    bad = failed,
-    onClick = onClick,
-  )
-}
 
-/** A kind of the managed resources with its count; a tap folds or unfolds its rows. */
-@Composable
-private fun GroupRow(g: ArgoResourceGroup, unfolded: Boolean, onClick: () -> Unit) {
-  val label = if (g.troubled > 0) stringResource(R.string.argo_resources_kind_troubled, g.kind, g.resources.size, g.troubled) else stringResource(R.string.argo_resources_kind, g.kind, g.resources.size)
-  FoldRow(label, unfolded, onClick)
-}
-
-/** A row that folds what follows it: the chevron points down while it shows. */
-@Composable
-private fun FoldRow(label: String, unfolded: Boolean, onClick: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClickLabel = stringResource(if (unfolded) R.string.argo_fold else R.string.argo_unfold), onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (unfolded) 90f else 0f))
-  }
-}
-
-/** One managed resource with its sync and health states and what its health check said; a tap opens the object. */
-@Composable
-private fun ResourceRow(r: ArgoResource, onClick: () -> Unit) {
-  val health = r.health?.status
-  // Red for a resource that does not run as its source says, amber for one that only differs or is on its way.
-  val bad = health == "Degraded" || health == "Missing"
-  val look = Argo.rank(r) < Argo.FINE
-  ObjectRow(
-    health = if (bad) Health.FAIL else if (look) Health.WARN else Health.OK,
-    kind = null,
-    name = r.name,
-    detail = listOfNotNull(r.namespace, r.status?.takeIf { it != "Synced" }, health?.takeIf { it != "Healthy" }, r.health?.message?.takeIf { it.isNotBlank() }).joinToString(" · "),
-    detailLines = if (look) 4 else 1,
-    bad = bad,
-    onClick = onClick,
-  )
-}
-
-/** A tappable row for an object: its state, its [kind] when the section mixes kinds, its name, and a line of [detail]. */
-@Composable
-private fun ObjectRow(health: Health, kind: String?, name: String, detail: String, detailLines: Int, bad: Boolean, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      HealthGlyph(health)
-      Column(Modifier.weight(1f)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (kind != null) Text(kind, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-          Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        }
-        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
-      }
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-    }
-  }
-}
 
 /** One sync of the history: its id, what it deployed and when; a tap opens its sheet. */
 @Composable

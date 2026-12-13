@@ -1295,25 +1295,30 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and the whole message under Technical details, warnings amber and whole,
   the health message, every
   source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, the resources it manages,
-  and what the last sync did to each object, hooks included: the failed ones
-  first, the others behind a row. That last list comes before the resources
-  only when the sync failed on some; otherwise the resources lead, so an
-  out-of-sync app shows what differs before what was synced. The resources
-  are grouped by kind, the kinds holding one that needs a look first, and
-  within a kind out of sync, missing, degraded, progressing, then the rest,
-  each row with its sync and health
-  state and what its health check said (where Argo CD keeps resource health
-  out of the Application, the resources its health message names, "Caused
-  by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
-  without trouble start folded. Every row opens its object. The history
+  one per source), how the last operation ended, and a row that counts the
+  resources it manages and those that need a look, opening its Resources
+  tab. That tab ("Resources N", after the Overview) lists every resource once
+  with what Argo CD knows of it merged on its row: its sync and health state
+  (where Argo CD keeps resource health out of the Application, the
+  resources its health message names, "Caused by apps/Deployment:shop/web",
+  take the health of the app), "To prune", and what the last sync did to it
+  ("Failed last sync" with the sync's own words). "Resources N" and the
+  Overview's row count only what Argo CD manages, as Argo CD does: a hook
+  is not one, and a resource the last sync pruned is gone. Each hook the
+  last sync ran gets one row under Hooks, its phases joined ("PreSync,
+  PostSync hook"), and under Failed last sync when it failed. Rows come
+  worst first (failing, out of sync, under way, the rest), each with its
+  kind, and chips filter them, each with its count within the kind picked
+  and shown only when it keeps a row: All, Need a look, Out of sync, Failed
+  last sync, Hooks, and a Kind chip for one kind (with its group when two
+  groups name it). Every row opens its object. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back. A
   Git source has a button that opens it in the browser, on the app's page
   and in that sheet: the commit on GitHub, GitLab and Codeberg, where the
   address of one is known, the repository on any other forge; a Helm chart
   and an OCI source have none.
-  Messages and revisions copy, and so do the sync results and the resources
+  Messages and revisions copy, and so do the rows the Resources tab shows,
   as tab-separated lines. An image copies from a menu: its name, with its
   tag, with its digest, or the digest alone, as on a container's Image row
   of a workload or a pod. The app's page links its project by name, and

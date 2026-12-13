@@ -132,6 +132,12 @@ import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.VolumeUse
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.integrations.ArgoManaged
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -256,7 +262,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shownObject = argoLive?.designed ?: d.designed
         val argoTold = (shownObject as? DesignedObject.Application)?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
         val argoLine = argoNotice(argoTold)
-        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow) { pending = it }
+        // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
+        val argoApp = shownObject as? DesignedObject.Application
+        val argoManaged by produceState<Managed?>(null, argoApp) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view) } } }
+        val resourcesFilter = rememberResourcesFilter()
+        val openResources = { filter: ManagedFilter ->
+          resourcesFilter.filter = filter
+          resourcesFilter.kind = null
+          tab = PageTab.RESOURCES
+        }
+        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
+        val resources = argoManaged?.takeIf { designed != null }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -414,6 +430,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             designed?.items?.invoke(this)
           },
           objects = instances,
+          resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),
           schema =
             d.schemas?.let { versions ->
               {
