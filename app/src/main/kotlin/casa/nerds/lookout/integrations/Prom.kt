@@ -343,7 +343,12 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
     private const val MEMORY_PRESSURE = "node_pressure_memory_waiting_seconds_total"
     private const val OWN_DEVICES = "device!~\"lo|veth.*|cali.*|flannel.*|cni.*|cilium.*|lxc.*|docker.*|kube-ipvs.*|tunl.*|vxlan.*\""
-    private const val DATA_FS = "fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs|devtmpfs\""
+    /**
+     * The machine's own filesystems that hold data. Pod volumes (mounted under the kubelet's
+     * directory, Longhorn's or NFS's alike) and network filesystems are left out: their fill is
+     * the volume's, warned of on its claim, not the machine's.
+     */
+    private const val DATA_FS = "fstype!~\"tmpfs|overlay|squashfs|ramfs|nsfs|devtmpfs|nfs.*|cifs|smb.*|fuse.*|ceph\",mountpoint!~\"/var/lib/kubelet/.+|/run/.+\""
     private const val FILL = "(100 * (1 - node_filesystem_avail_bytes{$DATA_FS} / node_filesystem_size_bytes{$DATA_FS}))"
   }
 }

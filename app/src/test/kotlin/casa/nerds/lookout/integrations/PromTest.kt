@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KubeClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PromTest {
@@ -166,5 +167,13 @@ class PromTest {
       Prom.volumeUsed("media", matcher),
     )
     assertEquals(Prom.volumeUsed("media", matcher).replace("used", "capacity"), Prom.volumeCapacity("media", matcher))
+  }
+
+  @Test
+  fun aMachinesFilesystemsLeaveOutPodVolumesAndNetworkMounts() {
+    for (q in listOf(Prom.NodeExporter.filesystems("a"), Prom.NodeExporter.FULLEST_BY_NODE)) {
+      assertTrue(q, "mountpoint!~\"/var/lib/kubelet/.+|/run/.+\"" in q)
+      assertTrue(q, "nfs.*|cifs|smb.*|fuse.*|ceph" in q)
+    }
   }
 }
