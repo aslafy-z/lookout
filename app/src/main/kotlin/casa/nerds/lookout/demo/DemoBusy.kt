@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
  * The demo with a busy Argo CD app, for the pictures and walks of an app's page: what [DemoApi]
  * answers once the app is started with the `demo_busy` extra. The app [APP] manages the
  * top-level objects of the monitoring and logging namespaces and the roles, bindings and
- * ConfigMaps of kube-system (46 resources), Argo CD cannot compare it (a long ComparisonError),
+ * ConfigMaps of kube-system, and the metrics store's Service (47 resources), Argo CD cannot compare it (a long ComparisonError),
  * its last sync failed on a Deployment and on a PreSync hook, a few resources are out of sync,
  * missing or to prune, and the Helm-installed objects of its namespace are the orphans Argo CD
  * warns about. Everything else of the demo stays as captured.
@@ -65,7 +65,8 @@ internal object DemoBusy {
 
   private fun busy(app: JsonObject, data: DemoData): JsonObject {
     val at = data.capturedAt
-    val res = managed(data)
+    // The metrics store's Service ([DemoMetrics]) is the app's too: it deploys VictoriaMetrics.
+    val res = managed(data) + Res("", "Service", DemoMetrics.NAMESPACE, DemoMetrics.NAME)
     val kept = res.mapTo(HashSet()) { Triple(it.kind, it.namespace, it.name) }
     val pruned = res.firstOrNull { it.namespace == "kube-system" && it.kind == "ConfigMap" }
     val resources = buildJsonArray {

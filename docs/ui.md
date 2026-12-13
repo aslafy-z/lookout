@@ -138,7 +138,16 @@ The grammar, in the order a screen is checked against it:
    progress (a download, a rollout) is gray too. A chart reads against a
    value axis on its left (`ValueAxis.kt`): two or three gridlines at nice
    steps of the chart's unit, hairlines of `outlineVariant`, labelled in
-   `labelSmall` and `textTertiary`.
+   `labelSmall` and `textTertiary`. A ceiling of a chart (a machine's
+   capacity, a pod's request and limit) is a level across it: dashed for
+   what is asked for, thin and solid for a ceiling. It is drawn, and the
+   axis reaches it, only while it stands within twice the peak of the
+   window; higher, it would press the line to the floor, so the axis keeps
+   to the data and the legend names it "off scale" (`chartScale`,
+   `ui/components/MetricChart.kt`). A volume's 100 % is always reached. The
+   line over the chart tells the peak against one of them, the reference:
+   "peak 1.9 cores, 24 % of capacity 8 cores · 6 h" (a machine's capacity,
+   a pod's limit, else its request); without one, "max 195 m · 1 h".
 
 Not colors of the interface:
 
