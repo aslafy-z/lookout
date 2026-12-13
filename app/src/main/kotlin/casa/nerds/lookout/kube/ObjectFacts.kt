@@ -19,7 +19,11 @@ import kotlinx.serialization.json.contentOrNull
 data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false) {
   /** Good when True for most (Ready, Available), good when False for those named after a problem. */
   val healthy: Boolean
-    get() = if (TROUBLE.containsMatchIn(type)) status != "True" else status == "True"
+    get() = if (trouble) status != "True" else status == "True"
+
+  /** Named after a problem: True says something is wrong. */
+  val trouble: Boolean
+    get() = TROUBLE.containsMatchIn(type)
 
   private companion object {
     // Node problem detector, Talos and kubelet name problems this way: MemoryPressure, KernelDeadlock...

@@ -90,6 +90,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.data.SnapshotDocument
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -255,6 +257,18 @@ class LookoutApplication : Application() {
   /** The config another app shared or a scan read, which waits for its owner to confirm it, and the scan that runs. */
   val intake = ConfigIntake()
 
+  /** What the start found of an etcd snapshot the last process did not see the end of, told once ([SnapshotDocument.sweep]). */
+  val snapshotLeftover = MutableStateFlow<Txt?>(null)
+
+  /** The dialog about a snapshot cut short was closed: it is not said again. */
+  fun leftoverShown() {
+    snapshotLeftover.value = null
+    appScope.launch(Dispatchers.IO) { SnapshotDocument.leftovers(this@LookoutApplication).shown() }
+  }
+
+  /** The removal of that snapshot at the start; a new save waits for it. */
+  lateinit var snapshotSweep: Job
+
   lateinit var lock: AppLock
     private set
 
@@ -406,6 +420,8 @@ class LookoutApplication : Application() {
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
     // A copy of a machine file may remain from a download or a share the process did not see the end of.
     appScope.launch(Dispatchers.IO) { FileTransfers.clear(this@LookoutApplication) }
+    // An etcd snapshot the process died writing holds every Secret of its cluster: it goes now.
+    snapshotSweep = appScope.launch(Dispatchers.IO) { snapshotLeftover.value = SnapshotDocument.sweep(this@LookoutApplication) }
     appScope.launch {
       var discovery: Job? = null
       clusters.selected.collect { selected ->

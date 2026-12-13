@@ -33,7 +33,8 @@ class KarpenterTest {
   fun aNodePoolAtItsLimitsSaysSoAndListsItsClaims() {
     val page = Karpenter.nodePool(named(pools, "default"), claims, now).en()
     assertEquals("At its limits", page.headline)
-    assertEquals("At its limits, it launches no node: cpu 96/100, memory 384Gi/400Gi", page.problem)
+    // The limit bars say which limits are full: the headline carries no line that repeats them.
+    assertNull(page.problem)
     assertEquals(listOf(Stat("4", "nodes"), Stat("4", "NodeClaims")), page.stats)
     val rows = page.rows.toMap()
     assertEquals("c, m, r", rows["Instance categories"])

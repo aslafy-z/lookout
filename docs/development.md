@@ -210,11 +210,22 @@ what a homelab runs, healthy overall:
   lets one pod go and one over the single Home Assistant pod that lets none
   go, and a quota and a LimitRange in `media`, its memory requests 90 %
   used and its memory limits 96 %.
+- Pods of several containers, for the container chips of a log and the
+  Containers of a pod: Grafana as its chart runs it, two `k8s-sidecar`
+  containers next to it and `kubectl.kubernetes.io/default-container:
+  grafana`, whose first run ends on PostgreSQL not answering yet, so its
+  previous run has lines; `gateway/cloudflared`, whose second revision adds
+  a Fluent Bit native sidecar (an init container with `restartPolicy:
+  Always`) to both replicas; and CloudNativePG's `bootstrap-controller` init
+  container on each `pg-main` instance, which writes three lines and ends.
+  The capture of 2026-12-07 predates them: they were written into
+  `cluster.json` as a capture reads them.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
 writes the application's log lines, picked by the name of its pod out of
-`dev/demo/standin/apps/`. It is pushed to the cluster's own registry under
+`dev/demo/standin/apps/` (a sidecar or an init container names its file in
+`STANDIN_APP`, which the capture leaves out). It is pushed to the cluster's own registry under
 the name of each real image (`ghcr.io/jellyfin/jellyfin:10.11.4`), and the
 mirrors ask that registry first, so the pods carry the real names and no
 application image is pulled. The workloads are a table in
@@ -1242,6 +1253,28 @@ card installs it. The first install also asks to allow Lookout to install
 apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
+
+When the phone refuses installs from Lookout, the toast says so in one line
+and the Updates card of Settings tells why and the way out
+(`InstallBlock`, `BlockedInstall`). Before a session, a user restriction
+(`no_install_apps`, `no_install_unknown_sources`,
+`no_install_unknown_sources_globally`, which Android's package installer
+checks) stops the install at once: it also turns that switch gray and makes
+`canRequestPackageInstalls()` false (seen on API 37), so Lookout does not
+send the person to a switch they cannot turn. The "Install unknown apps" switch
+still off when the person comes back from it is told with Allow installs.
+After a session, `STATUS_FAILURE_BLOCKED` is told as a refusal, and an abort
+is read with the restriction and the switch again; an abort with neither is
+the person's cancel and stays silent, except on a Samsung phone, where
+it is told in Settings only, as it may still be a cancel. Samsung's
+Auto Blocker (One UI 6 and later, on by default from One UI 6.1.1) lets only
+Google Play and the Galaxy Store install apps and has no public API or
+intent, so on a Samsung phone every refusal, an abort and a plain failure
+name Settings > Security and privacy > Auto Blocker, and Security settings
+opens the page that holds it. Every such notice also names the release page
+and says that updaters such as Obtainium meet the same rule. Checked on an
+emulator with the restriction set and with the switch denied; Auto Blocker
+itself was not reproduced.
 
 Android ends Lookout's process to replace it, once the person confirmed the
 install and Play Protect, when present, had its say, and Lookout's screen

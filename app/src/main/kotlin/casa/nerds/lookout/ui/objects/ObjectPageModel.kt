@@ -7,6 +7,7 @@ import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.txt
@@ -28,13 +29,16 @@ fun ObjectDetail.model(cluster: String?, admissionRow: Boolean = false): PageMod
   val kind = page
   // The design study of #212: the admission checks as one row of Details that opens their sheet.
   val admissionFact = admission?.takeIf { admissionRow }?.let { txt(R.string.adm_section) to AdmissionPages.detailsValue(it) }
+  // A long failure in the cluster's words is a notice under the headline, in place of the line.
+  val said = PageProblem.notice(problem, health)
   return PageModel(
     title = key.name,
     subtitle = key.subtitle(),
     copies = key.copies(cluster),
     headline = headline,
-    problem = problem,
+    problem = problem.takeIf { said == null },
     health = health,
+    failure = said,
     sections =
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },

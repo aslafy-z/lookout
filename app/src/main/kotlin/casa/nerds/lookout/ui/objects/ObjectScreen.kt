@@ -63,11 +63,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
-import casa.nerds.lookout.ui.logs.holdsLog
 import casa.nerds.lookout.R
 import casa.nerds.lookout.store.AdmissionPlacement
 import casa.nerds.lookout.store.AdmissionDesign
@@ -146,13 +145,13 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
@@ -228,7 +227,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        ActionBar(listOfNotNull(s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) } }, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)))
+        // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
+        val logsOffOf = rememberLogsOff()
+        val logsOff = s.logs?.let(logsOffOf)
+        val logsAction = s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOff == null) { navigate(logs) } }
+        ActionBar(listOfNotNull(logsAction, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)), reason = logsOff?.reason())
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
@@ -236,7 +239,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val off = rememberActionsOff()
         val readOnly = off != null
         // A log held from an earlier visit opens offline too; another needs the cluster.
-        val logsOn = { logs: NavKey -> off == null || off == ActionsOff.READ_ONLY || ((logs as? OwnedLog)?.log ?: logs).let { it is LogsKey && app.holdsLog(it) } }
+        val logsOff = rememberLogsOff()
+        val logsOn = { logs: NavKey -> logsOff(logs) == null }
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
@@ -316,6 +320,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
+            // What the fields of the kind mean is seldom what a page is opened for: it waits in the menu.
+            d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
@@ -346,6 +352,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val placement by AdmissionDesign.placement.collectAsStateWithLifecycle()
         var admissionOpen by remember { mutableStateOf(false) }
         val model = remember(d, context, placement) { d.model(context, admissionRow = placement == AdmissionPlacement.DETAILS || placement == AdmissionPlacement.MIX) }
+        val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
         // runs on an Argo CD app is brought into view.
@@ -362,10 +369,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           { tab = it },
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
-          // A pull on a claim's page asks the kubelets again too.
+          seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
+          // A pull on a claim's page asks the kubelets again too, on a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
             volumeUse?.refresh(Priority.USER)
+            instances?.refresh?.invoke()
           },
           overview = list,
           onFact = { label -> if (label == txt(R.string.adm_section)) admissionOpen = true },
@@ -400,6 +409,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               rollout,
               navigate,
               readOnly,
+              logsOn,
               browse,
               unfolded = unfolded,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
@@ -414,6 +424,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
             designed?.items?.invoke(this)
           },
+          objects = instances,
+          schema =
+            d.schemas?.let { versions ->
+              {
+                // A page read now keeps the schemas for the kind's explain page offline; one held from an earlier visit is that visit's.
+                CrdSchema(versions, d.customKind, held = s.since?.toEpochMilli() ?: System.currentTimeMillis().takeIf { s.problem == null }, epoch = d.schemaEpoch)
+              }
+            },
           metrics =
             if (!metrics) null
             else {
@@ -552,6 +570,7 @@ private fun LazyListScope.kindOverview(
   rollout: Rollout?,
   navigate: (NavKey) -> Unit,
   readOnly: Boolean,
+  logsOn: (NavKey) -> Boolean,
   browse: (String) -> Unit,
   unfolded: List<String>,
   onUnfold: (String) -> Unit,
@@ -589,7 +608,7 @@ private fun LazyListScope.kindOverview(
     }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
-      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
     }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
@@ -605,14 +624,10 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
-      // What the list is read from could not be read: a failed read of the section, never an empty list. Credentials
-      // that may not read it are a gray fact with See access, as the pods of other pages tell it.
+      // What the list is read from could not be read: a failed read of the section, never an empty list.
       val failed = page.failed
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      item(key = "entries-failed") {
-        if (failed.kind == FailureKind.FORBIDDEN) NoticeView(failed.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null))
-        else ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry)
-      }
+      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = onRetry) }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
@@ -637,7 +652,8 @@ private fun LazyListScope.kindOverview(
     // A container's log, init ones included, opens on that container; on the run that ended when it waits to start again.
     val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
     rowList("container-rows", d.containers) { c ->
-      ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
+      val logsEnabled = d.pod?.let { logsOn(podLogs(it, c.spec.title)) } ?: true
+      ContainerRow(c, d.problem, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !readOnly)
     }
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->
@@ -689,15 +705,16 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
+/** One condition of an object. Its message is left out when the page already gives it in [problem] (under its headline, or in its notice as `reason: message`). */
 @Composable
 internal fun ConditionRow(c: Condition, problem: Txt?) {
+  val said = problem?.text()
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
     HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
     Selectable(Modifier.weight(1f)) {
       Column {
         Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-        c.message?.takeIf { raw(it) != problem }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        c.message?.takeIf { m -> said == null || m.trim().let { it.isEmpty() || it !in said } }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
   }
@@ -759,11 +776,11 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 }
 
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, onRetry: (() -> Unit)? = null) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
-      failure != null -> item { ReadFailed(failure, onRetry = onRetry) }
+      failure != null -> item { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) }
       // The tab is grayed then; a reader already on it when the last event goes reads this.
       events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
     }

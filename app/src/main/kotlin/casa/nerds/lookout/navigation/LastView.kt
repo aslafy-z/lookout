@@ -183,6 +183,8 @@ object ViewFile {
       subclass(TalosResourceKey::class)
       subclass(TalosFleetTypesKey::class)
       subclass(TalosFleetKey::class)
+      subclass(KindKey::class)
+      subclass(ExplainKey::class)
     }
     }
   }

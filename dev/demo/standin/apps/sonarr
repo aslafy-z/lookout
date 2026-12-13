@@ -9,6 +9,6 @@ PORTS="8989" MEM_MB=24 CPU_MILLI=15 EVERY=75
 [Info] RssSyncService: Starting RSS Sync
 [Info] DownloadDecisionMaker: Processing 213 releases
 [Info] RssSyncService: RSS Sync Completed. Reports found: 213, Reports grabbed: 0
-[Info] DownloadedEpisodesImportService: Import succeeded: Severance - S02E07 - Chikhai Bardo
+[Info] DownloadedEpisodesImportService: Import succeeded: Quiet Harbour - S02E07 - The Long Night
 [Warn] HttpClient: HTTP Error - Res: HTTP/2.0 [GET] https://indexer.example.com/api: 429.TooManyRequests (0 bytes)
-[Info] DiskScanService: Completed scanning disk for Severance
+[Info] DiskScanService: Completed scanning disk for Quiet Harbour

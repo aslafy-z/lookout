@@ -164,7 +164,7 @@ private fun Glyph.icon(): Int =
   }
 
 @Composable
-private fun NoticeIcon(glyph: Glyph, tone: Tone, size: Dp, modifier: Modifier = Modifier) {
+internal fun NoticeIcon(glyph: Glyph, tone: Tone, size: Dp, modifier: Modifier = Modifier) {
   Icon(painterResource(glyph.icon()), contentDescription = null, tint = noticeColors(tone).glyph, modifier = modifier.size(size))
 }
 
@@ -178,6 +178,9 @@ private fun Fix.label(n: Notice): String =
     Fix.TALOS_SETTINGS -> stringResource(R.string.notice_fix_talos)
     Fix.SEE_ACCESS -> stringResource(R.string.notice_fix_access)
     Fix.OPEN -> stringResource(R.string.notice_fix_open, n.source?.name?.text().orEmpty())
+    Fix.ALLOW_INSTALLS -> stringResource(R.string.notice_fix_allow_installs)
+    Fix.SECURITY_SETTINGS -> stringResource(R.string.notice_fix_security_settings)
+    Fix.RELEASE_PAGE -> stringResource(R.string.notice_fix_release_page)
   }
 
 /** What a person reads first: the time of the content when it is old, else the cause. */

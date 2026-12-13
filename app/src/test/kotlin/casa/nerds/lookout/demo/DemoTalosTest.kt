@@ -121,6 +121,13 @@ class DemoTalosTest {
   }
 
   @Test
+  fun anEtcdSnapshotSaysTheDemoHoldsNoDatabase() = runBlocking {
+    val refused = runCatching { talos.etcdSnapshot("10.7.0.11").toList() }.exceptionOrNull() as GrpcException
+    assertEquals(9, refused.code)
+    assertTrue(network.isEmpty())
+  }
+
+  @Test
   fun anXidKeepsAllButItsSecondsWhenMoved() {
     val id = "d4ma8s0r5hpcohnobe1g"
     val moved = Xid.shifted(id, 3_600)

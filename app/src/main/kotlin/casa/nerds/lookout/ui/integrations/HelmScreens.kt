@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -192,7 +194,8 @@ private fun Gone(key: HelmReleaseKey, list: HelmList) {
 @Composable
 private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String, onTab: (String) -> Unit, navigate: (NavKey) -> Unit) {
   val latest = release.latest
-  val read = loaded(remember(data, latest) { data.helmPayload(latest) })
+  val payloadRead = remember(data, latest) { data.helmPayload(latest) }
+  val read = loaded(payloadRead)
   val payload = read.value
   val catalog = loaded(data.catalog).value
   val now = Instant.now()
@@ -248,7 +251,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         Stats(stats)
       }
       if (payload == null) {
-        item(key = "reading") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(read, stringResource(R.string.helm_reading)) } }
+        item(key = "reading") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(read, stringResource(R.string.helm_reading), fixes = clusterFixes(navigate, rememberPull(payloadRead))) } }
       } else {
         val rows =
           listOfNotNull(

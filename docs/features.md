@@ -767,6 +767,48 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   secrets), never one the Overview lists: the pods of
   a workload are under "Pods", once. An "alerts N" chip opens Alerts while
   firing alerts name it.
+  A CustomResourceDefinition's page has an Instances tab after the
+  Overview: the objects of the kind it defines, in every namespace or
+  cluster-scoped. Its count ("Instances 12") comes from a list of one
+  object read while the page shows, or from the list once read; with none
+  the tab is disabled, "Instances 0". The list itself is read when the tab
+  first shows, never in the background: a page of 50 objects at a time, at
+  most 2,000 per list read (past that a line says how many were left out,
+  or that the cluster did not say, and the tab counts "2000+"), at the
+  version discovery prefers, else the stored version when it is served,
+  and per namespace under credentials that may not list the whole cluster.
+  Each row is the object's name, opening its page, with a glyph from its
+  Ready condition (not ready while Issuing, Reconciling or Progressing is
+  under way, not failing), else a condition named after a problem
+  (Degraded, Stalled) or Available, else an Argo CD app's health, else its
+  phase, the gray ring for one that tells
+  nothing when others do, and under it why it is not as expected in the
+  cluster's words. Failing ones come first, then those under way, then by
+  namespace and name. The line over the list says where they are ("All in
+  shop", "In 4 namespaces") and how many fail or are under way; the
+  namespace is on each row only when they are in several. A kind served at
+  no version, or whose definition is not established (names refused), says
+  so in place of the list; a list that fails on a kind with a conversion
+  webhook names the webhook over the failure. The same list is a page of
+  its own for custom kinds (`KindKey`, `lookout://kind/...`) for Search to
+  open later; a pull on the definition's page reads the list again only
+  once its tab was shown.
+- **A kind's schema**: what `kubectl explain` and doc.crds.dev tell, on the
+  phone. A CustomResourceDefinition's page has a Schema tab, a chip per
+  version (the stored one first; one not served or deprecated says so),
+  and any object's page offers "Schema of this kind" among its actions, built-in
+  kinds included, read from the cluster's `/openapi/v3` document of the
+  kind's group and version when asked (`ExplainKey`,
+  `lookout://explain/...`). Each field is a row: its name, its type as
+  kubectl writes it (`[]Container`, `map[string]string`), "required", the
+  start of its description. A tap unfolds it: the whole description, its
+  path with Copy (`spec.template.spec.containers[].image`), its default,
+  values, pattern, format, bounds and CEL rules, what its `x-kubernetes-*`
+  extensions mean in words (fields kept that the schema does not name, an
+  integer or a string, a list keyed by its items' names), and its own
+  fields under it. A schema read once, or shown in a definition's Schema
+  tab, is kept on the device and opens offline. Not yet: the doc of a key
+  from the YAML tab.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
@@ -1441,6 +1483,37 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   reads the members the same way: without a leader it counts those that
   answer, amber, as "etcd members, no leader". A control plane's page links
   to etcd by name.
+  **etcd snapshot.** Save snapshot on the etcd screen (from any member that
+  answered, the leader first) and Save etcd snapshot in the menu of a
+  control plane's page (a machine that runs etcd) take a snapshot as
+  `talosctl etcd snapshot` does (`MachineService.EtcdSnapshot`,
+  `ClusterData.etcdSnapshot`). The sheet (`ui/machines/EtcdSnapshotSheet.kt`)
+  names the cluster and the machine, its database size, and that the
+  snapshot holds every Secret of the cluster. Its button asks for the device
+  unlock, every time, then the system's file picker offers
+  `etcd-<machine>-<UTC time>.db`, and the snapshot is written straight into
+  the picked document a chunk at a time (`EtcdSnapshots.save`): no copy in
+  the app's storage, nothing kept once written. A line shows the bytes
+  written and the database's size, which bounds the snapshot (free pages
+  past the last one in use are not sent), over a running bar, and Cancel; the sheet
+  does not close with a swipe meanwhile. The SHA-256 etcd appends is
+  checked on the way, as a restore checks it: a snapshot without it or
+  that does not match fails. A save that fails, is cancelled or is left
+  (the page closed) deletes the document; one the provider will not delete
+  is named in red for the person to delete. If the app is stopped mid-save (swiped from Recents, killed in
+  the background), the document's URI, recorded in the app's no-backup
+  storage while the save runs (`SnapshotLeftovers`, `SnapshotDocument`,
+  with its grant kept across a restart), is deleted at the next start, and
+  a dialog says so once, or names the file to delete when it could not be
+  removed. The sheet says this under its first line. Once saved, the sheet tells its
+  size, the machine and the time it was taken, and the file's name. The
+  read-only switch does not turn it off: it changes nothing on the cluster,
+  as a file's download does not, and what it carries waits for the unlock
+  instead; only a phone offline turns it off. A talosconfig role without
+  `os:etcd:backup` or more is told by the machine's refusal. Restoring is
+  not done from the phone: the sheet's Details give the steps
+  (`talosctl bootstrap --recover-from`) and open the Talos disaster
+  recovery guide. The demo refuses it: it holds no etcd database.
   The page of the cluster in use has a Talos section of its own when a
   node reports Talos, the nodes cannot be read (none was ever read: the
   API down when the cluster was added, or their list refused) or a
@@ -2000,7 +2073,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   With the switch on, a release downloaded in the background waits for
   Lookout to be on screen: the next start of Lookout begins its install
   (once per release and start), or Install on its notification does.
-  Android asks to confirm every install. Android then closes Lookout; from
+  Android asks to confirm every install. When the phone blocks installs
+  (a device policy, the "Install unknown apps" switch, Samsung's Auto
+  Blocker), the card says which and opens the closest setting, with the
+  release page as the other way. Android then closes Lookout; from
   Android 17 it opens it again by itself. Before, it leaves the person where
   they were before Lookout, so a heads-up notification, "Lookout updated to
   <version>", opens it again on a tap; it goes once Lookout is opened.
@@ -2044,7 +2120,11 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
 - `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page,
   which the page of its workload replaces once the pod is read;
 - `lookout://machine/<node>`: the machine's page, the same one
-  `lookout://object/Node/<node>` opens.
+  `lookout://object/Node/<node>` opens;
+- `lookout://kind/<kind>[.<group>]`: every object of a custom kind, the list
+  the Instances tab of its CustomResourceDefinition shows;
+- `lookout://explain/<kind>[.<group>][/<version>]`: the kind's schema, field
+  by field, with `?field=<path>` to unfold one.
 
 Any link takes `?cluster=<context or server>`. It opens at once when that is
 the cluster in use; another stored cluster is asked for first ("Switch to

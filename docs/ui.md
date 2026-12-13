@@ -287,8 +287,8 @@ of the navigation bar stay as Material draws them.
   more than its neighbour.
 - Shown at 24 dp in a header, the navigation bar and an icon button, at
   20 dp inside a row, a chip or a button with words. A notice's icon is 24 dp expanded, 20 dp compact
-  or inline, and 16 dp on a row, a note (its chevron too) or a part of a
-  partial result.
+  or inline, and 16 dp on a row, a note (its chevron too), a part of a
+  partial result or a gray `ReadFailed`.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
   names the nature of the problem (stale, disconnected, denied, rejected,
@@ -358,7 +358,15 @@ From top to bottom, each part only when the page has it:
    color, in the cluster's own words, when it is a short sentence. Under
    the ring of a page under way it says what it waits for, in the second
    text color. A
-   longer failure in the cluster's words is a notice in its place (rule 6).
+   longer failure in the cluster's words is a notice in its place (rule 6):
+   past 80 characters of the cluster's words or on a second line, the page
+   of an object and the page of a machine draw it as a notice titled "What
+   the cluster says", red under a broken headline and amber under one that
+   asks for a look, and the headline keeps no glyph (`PageProblem`,
+   `page/PageProblem.kt`). What a page under way waits for stays a gray
+   line. The line names what is wrong, never the data the page shows
+   elsewhere: a monitor that selects nothing says "Selects no Service" and
+   its selector stays in its row, once.
 5. **Links row**: chips that open the objects around this one, by name.
    The owner is not among them: its banner is the link.
 6. **Tabs**, when the page has more than one view (Overview, Metrics,
@@ -733,6 +741,12 @@ A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
 column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
 
+The objects of one kind (the Instances tab of a CustomResourceDefinition,
+the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
+the kind column: worst first, a line over them that says where they are
+and how many fail, the namespace under a name only when they are in several
+namespaces.
+
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
@@ -980,11 +994,15 @@ editor names them for the person to set.
   own words folded under Details, and Retry when asking again may help
   (the sentence centered on Retry, the glyph on its first line, Details
   under both so that unfolding it moves neither):
-  amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when the credentials are refused or not trusted, and gray
-  with See access when a role may not read it (a fact of the credentials,
-  not a fault). A row of a list
-  keeps its one plain sentence (rule 6). The answer of a write, a field
+  the tone of the same failure's notice (`FailureKind.tone()`, from
+  `FailureKind.toNotice()`, so the two never disagree): amber when the way
+  or the server fails, red when the credentials are refused or not
+  trusted, and gray, with the gray icon of its notice and See access, when
+  a role may not read it (a fact of the credentials, not a fault). A read
+  of the Talos API offers Retry only (`talosFixes`): the cluster's access
+  says nothing of a Talos role. A row
+  of a list keeps its one plain sentence (rule 6), red only when a person
+  must act. The answer of a write, a field
   that does not validate and a refusal of a gate are not failed reads and
   keep their own lines. See "Notices" for the tones, the words and the
   fixes.
@@ -1626,9 +1644,44 @@ too; at font 2.0 those five and four scroll. At rest the machine's row
 then cuts its disabled "Events 0": with the gutter kept, no other word
 falls under its edge.
 
+A CustomResourceDefinition's page has one more tab after the Overview,
+"Instances N", which counts the objects of its kind and is disabled at 0
+like Events. Its list is read once the tab is first shown, not when the
+pager draws it beside the Overview. Then comes "Schema", the fields of the
+kind it defines (below, "A kind's schema").
+
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
 list of tabs changed meanwhile.
+
+### A kind's schema
+
+The fields of a kind are told as `kubectl explain` tells them, in one list
+(`SchemaFields`, `ui/objects/Explain.kt`) shown by two pages: the Schema tab
+of a CustomResourceDefinition, from the definition already read, and the
+page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any other
+object's page, or a `lookout://explain/` link), from the cluster.
+
+- **One row per field**, flat, a hairline between two: its name in Mono,
+  its type as kubectl writes it (`string`, `[]Container`,
+  `map[string]string`, `int-or-string`) in the secondary color, "required"
+  in the accent when it is, and the first paragraph of its description on
+  two lines at most. A field under another is indented 12 dp per level, to
+  six levels; deeper ones stay at six.
+- **A tap unfolds a row in place**, with the chevron of what unfolds: the
+  whole description (selectable), then a label column with its path
+  (`spec.template.spec.containers[].image`, `[]` an item of a list, `*` a
+  value of a map) and Copy next to it, its default, values, pattern,
+  format, bounds and CEL rules, each value selectable, then what its
+  `x-kubernetes-*` extensions mean in words ("A list keyed by name: an
+  apply merges its items by key."). Its own fields follow under it. Every
+  row unfolds, a field without fields of its own too: its path is there.
+- **Versions are chips** over the list when there are several, the stored
+  one (a CRD) or the preferred one (the cluster's catalog) first selected;
+  on a definition's tab a version not served or deprecated says so on its
+  chip. What is unfolded is kept per version while the list shows.
+- A schema read once is kept on the device, so the page opens on it
+  offline, under the strip that says how old it is.
 
 ### Where actions go
 
@@ -1707,16 +1760,24 @@ it a list of `PageAction` and never lays out action buttons itself.
   `rememberActionsOff`): a cluster set read-only, a phone offline, or an API
   server that does not answer. The line says which ("Offline: no changes,
   no shell, no port forward, no new logs until this device is back
-  online."). The phone's network is told by the system the moment it is
+  online."), offline or not answering before read-only: what turning
+  read-only off cannot fix comes first. The phone's network is told by the system the moment it is
   lost or found, so the actions go off within a second and come back as
   soon as a network is; an API server that does not answer is told by the
   first read that fails to connect, and comes back with its first answer.
   A change through the Talos API (Reboot, Debug shell, a service restart,
   etcd's leadership) goes off only offline or read-only, and the Talos
-  reads of a machine's page (Kernel log, Files) only offline: the machines
+  reads (Kernel log, Files, an etcd snapshot) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
-  then says the Talos actions stay on. Logs stays on offline for a log
-  whose lines the app holds. What the last action did shows there too: the page
+  then says the Talos actions stay on. Logs is decided by the reach alone,
+  read-only or not (`logsOff`, through `rememberLogsOff`): off offline or
+  while the server does not answer, unless the app holds that log's lines.
+  The shortcuts in cards and rows follow the same rules: Logs on a failing
+  workload of Now, in a container's row, on a gone object's page; Shell and
+  Debug in a container's row are dimmed like the bar's. A card
+  says why over its buttons as an action bar does; a row, with no room for
+  the line, gives the reason to its dimmed button's description. Opening a
+  page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
   the fixes it can do for it. A green note when it worked, a gray one while
   what it started still runs, an amber inline notice when it did only part
@@ -1755,17 +1816,18 @@ What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
-  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
+  `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
   the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
-  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
+  `ConfirmDelete` and `SilenceSheet` while their request is out, and
+  `EtcdSnapshotSheet` while its snapshot is written. The confirmation of a
   removal (`ConfirmDelete`) is filled in the error color, and for a
   Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has

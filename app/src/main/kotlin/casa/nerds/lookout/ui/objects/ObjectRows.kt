@@ -104,18 +104,18 @@ internal fun SeeAll(total: Int, search: String?, open: Boolean, counted: Boolean
  */
 internal fun Modifier.bleed(): Modifier = widen(BLEED)
 
-private val BLEED = 8.dp
+internal val BLEED = 8.dp
 
 /** A health glyph in the height of the first line of a row, so it stays by the name when the row unfolds. */
 @Composable
-private fun RowGlyph(health: Health) {
+internal fun RowGlyph(health: Health) {
   val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
   Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(health, size = 10.dp) }
 }
 
 /** The color of a line that says why a row is not as expected: the first text color then, else the second. */
 @Composable
-private fun lineColor(health: Health?) = if (health == Health.FAIL || health == Health.WARN) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+internal fun lineColor(health: Health?) = if (health == Health.FAIL || health == Health.WARN) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
 
 /** A label and its value on one line of a row. */
 @Composable
@@ -141,13 +141,13 @@ private fun ImageFact(image: String, digest: String?) {
 
 /** The end of the name line of a row that opens the object it names: a chevron pointing right. */
 @Composable
-private fun OpensChevron(modifier: Modifier = Modifier) {
+internal fun OpensChevron(modifier: Modifier = Modifier) {
   Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.size(20.dp))
 }
 
 /** The name line of a row: the name, then the chevron that says what a tap does. */
 @Composable
-private fun NameLine(name: String, end: @Composable () -> Unit) {
+internal fun NameLine(name: String, end: @Composable () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
     end()
@@ -159,11 +159,14 @@ private fun NameLine(name: String, end: @Composable () -> Unit) {
  * its last run ended, with what it asks for and may use under its image. A tap unfolds the rest
  * of its spec (the full image, the ports) and, for a container that ran, [onLogs], which opens its log; for a running one, [onShell], which opens a shell in it, and [onDebug],
  * which adds a debug container next to it (or opens the one that runs, as [debugLabel] says);
- * null where neither can open, which the action bar explains. The state the page gives as
+ * null where neither can open. While the cluster cannot take them, they keep their place
+ * dimmed, as the action bar explains: Shell and Debug when not [shellEnabled] (read-only,
+ * offline, not answering), Logs when not [logsEnabled] (offline or not answering, unless the app
+ * holds that log's lines). The state the page gives as
  * [problem], under its headline, is not told again: the row keeps the restarts.
  */
 @Composable
-internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null) {
+internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
   val s = c.status
   val name = c.spec.title
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
@@ -190,9 +193,9 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
         c.spec.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
         if (onLogs != null || onShell != null || onDebug != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            onLogs?.let { logs -> TextButton(onClick = { logs(name) }) { Text(stringResource(R.string.now_logs)) } }
-            onShell?.let { shell -> TextButton(onClick = { shell(name) }) { Text(stringResource(R.string.shell_card_open)) } }
-            onDebug?.let { debug -> TextButton(onClick = { debug(name) }) { Text(stringResource(debugLabel)) } }
+            onLogs?.let { logs -> TextButton(onClick = { logs(name) }, enabled = logsEnabled) { Text(stringResource(R.string.now_logs)) } }
+            onShell?.let { shell -> TextButton(onClick = { shell(name) }, enabled = shellEnabled) { Text(stringResource(R.string.shell_card_open)) } }
+            onDebug?.let { debug -> TextButton(onClick = { debug(name) }, enabled = shellEnabled) { Text(stringResource(debugLabel)) } }
           }
         }
       }

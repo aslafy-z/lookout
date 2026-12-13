@@ -9,6 +9,6 @@ PORTS="7878" MEM_MB=24 CPU_MILLI=15 EVERY=75
 [Info] RssSyncService: Starting RSS Sync
 [Info] DownloadDecisionMaker: Processing 213 releases
 [Info] RssSyncService: RSS Sync Completed. Reports found: 213, Reports grabbed: 0
-[Info] DownloadedEpisodesImportService: Import succeeded: Dune Part Two (2024)
+[Info] DownloadedEpisodesImportService: Import succeeded: The Copper Desert (2024)
 [Warn] HttpClient: HTTP Error - Res: HTTP/2.0 [GET] https://indexer.example.com/api: 429.TooManyRequests (0 bytes)
-[Info] DiskScanService: Completed scanning disk for Dune Part Two
+[Info] DiskScanService: Completed scanning disk for The Copper Desert

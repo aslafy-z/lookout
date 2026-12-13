@@ -38,7 +38,7 @@ class LastViewTest {
         Tabs, SettingsKey, LicensesKey, ClusterKey("c"), TalosKey, ObjectKey("CephBlockPool", "rook", "pool", "ceph.rook.io"), LogsKey("ns", "web", kind = "Deployment", history = true),
         SearchKey("web"), AlertsKey, AlertKey("f1"), SilencesKey, SilenceKey("s"), ArgoAppsKey, HelmReleasesKey, CephKey,
         MachineKey(null, "n1"), TalosFilesKey("10.0.0.1", "n1", "/var/log"), TalosLogKey(null, "n1", "kubelet"), EtcdKey(null), TalosTypesKey(null, "n1"),
-        TalosResourcesKey(null, "n1", "Members.cluster.talos.dev"), TalosResourceKey(null, "n1", "Members.cluster.talos.dev", "m1"), TalosFleetTypesKey, TalosFleetKey("t", "f"),
+        TalosResourcesKey(null, "n1", "Members.cluster.talos.dev"), TalosResourceKey(null, "n1", "Members.cluster.talos.dev", "m1"), TalosFleetTypesKey, TalosFleetKey("t", "f"), KindKey("Certificate", "cert-manager.io"),
       )
     val many = view.copy(stack = stack)
     assertEquals(many, reopen(ViewFile.text(many, before, savedAt)))

@@ -1,0 +1,12 @@
+EVERY=60
+--- log
+Fluent Bit v4.2.0
+[{fluent}] [ info] [fluent bit] version=4.2.0, commit=a1b2c3d4e5, pid=1
+[{fluent}] [ info] [storage] ver=1.5.3, type=memory, sync=normal, checksum=off, max_chunks_up=128
+[{fluent}] [ info] [input:tail:tail.0] initializing
+[{fluent}] [ info] [input:tail:tail.0] storage_strategy='memory' (memory only)
+[{fluent}] [ info] [output:http:http.0] worker #0 started
+[{fluent}] [ info] [sp] stream processor started
+[{fluent}] [ info] [input:tail:tail.0] inotify_fs_add(): inode=1048611 watch_fd=1 name=/var/log/cloudflared/cloudflared.log
+--- tick
+[{fluent}] [ info] [output:http:http.0] vlsingle-lookout.logging.svc:9428, HTTP status=200

@@ -22,6 +22,12 @@ sealed interface LinkTarget {
   data class Logs(val namespace: String, val pod: String) : LinkTarget
 
   data class Machine(val node: String) : LinkTarget
+
+  /** Every object of a kind; [group] as for [Object]. */
+  data class Kind(val kind: String, val group: String? = null) : LinkTarget
+
+  /** The schema of a kind, built-in or not, at [version] or the one the cluster prefers, with [field] (a path) unfolded; [group] as for [Object]. */
+  data class Explain(val kind: String, val group: String? = null, val version: String? = null, val field: String? = null) : LinkTarget
 }
 
 /** A parsed link: its page, and the cluster it asks for (a context name or a server address) when it names one. */
@@ -82,6 +88,9 @@ object Links {
           }
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
         "machine" -> if (names.size == 1) LinkTarget.Machine(names[0]) else null
+        // The page of a kind lists custom kinds only: a built-in kind is Search's to list.
+        "kind" -> if (names.size == 1) kindOf(names[0]).let { (kind, group) -> named(kind, group).let { (k, g) -> if (g == null && ResourceTypes.forWord(k) != null) null else LinkTarget.Kind(k, g) } } else null
+        "explain" -> if (names.size in 1..2) kindOf(names[0]).let { (kind, group) -> named(kind, group).let { (k, g) -> LinkTarget.Explain(k, g, names.getOrNull(1), query["field"]?.takeIf { it.isNotBlank() }) } } else null
         else -> null
       } ?: return null
     return DeepLink(target, query["cluster"]?.takeIf { it.isNotBlank() })
@@ -99,8 +108,10 @@ object Links {
           listOfNotNull("object", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.namespace, target.name).joinToString("/") { encode(it) }
         is LinkTarget.Logs -> "logs/" + encode(target.namespace) + "/" + encode(target.pod)
         is LinkTarget.Machine -> "machine/" + encode(target.node)
+        is LinkTarget.Kind -> "kind/" + encode(target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""))
+        is LinkTarget.Explain -> listOfNotNull("explain", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.version).joinToString("/") { encode(it) }
       }
-    val query = listOfNotNull(cluster?.let { "cluster=" + encode(it) })
+    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, cluster?.let { "cluster=" + encode(it) })
     return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
   }
 
@@ -131,6 +142,8 @@ object Links {
       }
       is LinkTarget.Logs -> LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", target.namespace, target.pod), LogsKey(target.namespace, target.pod)))
       is LinkTarget.Machine -> LinkRoute(TopLevel.ORBIT, listOf(MachineKey(null, target.node)))
+      is LinkTarget.Kind -> LinkRoute(TopLevel.SEARCH, listOf(KindKey(target.kind, target.group)))
+      is LinkTarget.Explain -> LinkRoute(TopLevel.SEARCH, listOf(ExplainKey(target.kind, target.group, target.version, target.field)))
     }
 
   /**
@@ -162,10 +175,13 @@ object Links {
     return if (dot > 0) segment.substring(0, dot) to segment.substring(dot + 1) else segment to null
   }
 
-  private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object {
+  private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object = named(kind, group).let { (k, g) -> LinkTarget.Object(k, namespace, name, g) }
+
+  /** A built-in kind as Lookout names it, without its group; any other kind as written, with its group. */
+  private fun named(kind: String, group: String?): Pair<String, String?> {
     val wanted = group?.takeIf { it.isNotBlank() }
     val builtIn = ResourceTypes.forWord(kind)?.takeIf { wanted == null || wanted == it.group }
-    return if (builtIn != null) LinkTarget.Object(builtIn.kind, namespace, name) else LinkTarget.Object(kind, namespace, name, wanted)
+    return if (builtIn != null) builtIn.kind to null else kind to wanted
   }
 
   /** The parameters of a query, the first of a name when it comes twice; one that does not decode is left out. */

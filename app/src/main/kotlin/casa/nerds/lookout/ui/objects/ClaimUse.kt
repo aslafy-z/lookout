@@ -53,7 +53,7 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
  * Nothing shows for a claim no pod [mounted], or before the first answer.
  */
 @Composable
-internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>) {
+internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>, seeAccess: (() -> Unit)? = null) {
   val loaded: Loaded<VolumeUse> = read.collectOnPage().value
   val use = loaded.value
   val fill = use?.of(namespace, claim)
@@ -61,7 +61,7 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
     when {
       fill != null -> null
       !mounted -> return
-      use == null && loaded.error != null -> return ClaimUseFailed(loaded.error) { read.refresh(Priority.USER) }
+      use == null && loaded.error != null -> return ClaimUseFailed(loaded.error, seeAccess) { read.refresh(Priority.USER) }
       use == null -> return
       use.refused -> stringResource(R.string.claim_use_refused)
       use.unread.isNotEmpty() -> stringResource(R.string.claim_use_unread, use.unread.joinToString())
@@ -78,10 +78,10 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
 }
 
 @Composable
-private fun ClaimUseFailed(failure: ReadFailure, onRetry: () -> Unit) {
+private fun ClaimUseFailed(failure: ReadFailure, seeAccess: (() -> Unit)?, onRetry: () -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SectionTitle(stringResource(R.string.claim_use))
-    ReadFailed(stringResource(R.string.claim_use_failed, failure.line()), tone = failure.kind.tone(), onRetry = onRetry)
+    ReadFailed(stringResource(R.string.claim_use_failed, failure.line()), tone = failure.kind.tone(), seeAccess = seeAccess, onRetry = onRetry)
   }
 }
 
