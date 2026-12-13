@@ -141,8 +141,13 @@ class AdmissionPagesTest {
     val down = AdmissionRead(kyverno, mapOf(kyvernoSvc to AdmissionBackend(0, 2)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
     val pod = AdmissionTarget("", "v1", "pods", true, "shop", "web-0")
     val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings")
-    // Both webhooks on a pod fail closed: two down.
+    // Both webhooks on a pod fail closed: two down, in red.
     assertEquals(2, down.view(pod).down)
+    assertTrue(down.view(pod).blocking)
+    // Fail open only: down, in amber.
+    val open = kyverno.map { it.copy(failClosed = false) }
+    assertEquals(2, down.copy(checks = open).view(pod).down)
+    assertTrue(!down.copy(checks = open).view(pod).blocking)
     // The one on a ConfigMap only may apply (its matchConditions decide): not counted.
     assertEquals(0, down.view(cm).down)
     // Nor is a webhook on a pod whose namespace could not be read.

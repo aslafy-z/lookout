@@ -695,8 +695,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace and of the object, a policy's binding, and the exemption of the
   admission objects themselves. They show on an "Admission N" tab, the last
   of an object's page and of a machine's (its Node), after YAML, only when
-  at least one check applies; while a webhook that applies has no ready
-  endpoint the label adds a red "· N down". Each check is a row: its kind and the
+  at least one check applies; while webhooks that apply for certain have
+  no ready endpoint the label adds "· N down", red when one of them fails
+  closed and amber when they all fail open. Each check is a row: its kind and the
   writes it catches (`CREATE, UPDATE · scale: UPDATE`), what it does when
   its Service is down, and "May apply" when matchConditions decide (CEL is
   not evaluated) or the namespace could not be read; the row opens the

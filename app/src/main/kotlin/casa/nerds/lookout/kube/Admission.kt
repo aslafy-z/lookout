@@ -413,6 +413,10 @@ data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> 
    */
   val down: Int
     get() = rows.count { it.match.certain && (it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED) }
+
+  /** Whether a check counted [down] fails closed: writes it catches fail, so the count is red; else amber, they go through unchecked. */
+  val blocking: Boolean
+    get() = rows.any { it.match.certain && it.state == AdmissionState.BLOCKS }
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */

@@ -48,9 +48,10 @@ import kotlinx.coroutines.launch
 
 /**
  * One tab of a page: its words, and whether it takes a tap (an empty count does not). [alert]
- * follows the words in the failing color ("Admission 3 · 1 down"), selected or not.
+ * follows the words, selected or not ("Admission 3 · 1 down"): in the failing color when
+ * [alertFails], for what is broken, else in the color of a look (docs/ui.md, rule 3).
  */
-data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: String? = null) {
+data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: String? = null, val alertFails: Boolean = true) {
   val text: String
     get() = label + alert.orEmpty()
 }
@@ -112,8 +113,8 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
               selectedContentColor = MaterialTheme.colorScheme.primary,
               unselectedContentColor = if (tab.enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textDisabled,
             ) {
-              val error = MaterialTheme.colorScheme.error
-              val text = remember(tab, error) { buildAnnotatedString { append(tab.label); tab.alert?.let { withStyle(SpanStyle(color = error)) { append(it) } } } }
+              val tone = if (tab.alertFails) MaterialTheme.colorScheme.error else LookoutTheme.colors.healthWarn
+              val text = remember(tab, tone) { buildAnnotatedString { append(tab.label); tab.alert?.let { withStyle(SpanStyle(color = tone)) { append(it) } } } }
               Text(text, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
             }
           }

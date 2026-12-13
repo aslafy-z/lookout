@@ -30,15 +30,16 @@ import casa.nerds.lookout.ui.theme.Mono
 class AdmissionTab(val item: PageTabItem, val content: @Composable () -> Unit)
 
 /**
- * The Admission tab of [view], the last of its page's row: "Admission N", then " · N down" in the
- * failing color while a webhook that applies has no ready endpoint, so a check that turns writes
- * down is told without opening the tab. Null when no check applies: the page has no such tab.
+ * The Admission tab of [view], the last of its page's row: "Admission N", then " · N down" while
+ * webhooks that apply for certain have no ready endpoint, so they are told without opening the
+ * tab: red when one of them fails closed (writes it catches fail), amber when they all fail open
+ * (writes go through unchecked). Null when no check applies: the page has no such tab.
  */
 @Composable
 internal fun admissionTab(view: AdmissionView?, navigate: (NavKey) -> Unit): AdmissionTab? {
   view?.takeIf { it.rows.isNotEmpty() } ?: return null
   val down = view.down.takeIf { it > 0 }?.let { " · " + pluralStringResource(R.plurals.adm_down, it, it) }
-  return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.rows.size), alert = down)) { AdmissionChecks(view, navigate) }
+  return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.rows.size), alert = down, alertFails = view.blocking)) { AdmissionChecks(view, navigate) }
 }
 
 /** Every check of an object, those that stop writes first, each opening its configuration or policy. */
