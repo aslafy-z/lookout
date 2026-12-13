@@ -197,6 +197,8 @@ data class ObjectDetail(
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
+  /** The conditions the page tells above its Conditions section (the headline's problem, the rollout's notice). */
+  val toldConditions: Set<String> = emptySet(),
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
   /** A Service's addresses, with the pods behind them. */
@@ -705,6 +707,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
     var problem: Txt? = null
+    val told = mutableSetOf<String>()
     var health: PageHealth? = null
     var underWay = false
     var coming = false
@@ -793,6 +796,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               headline = txt(R.string.state_failed)
               health = PageHealth.FAIL
               problem = problem ?: ended.path("message")?.str()?.let(::raw)
+              told += setOf("Failed", "FailureTarget")
             }
           }
         }
@@ -821,6 +825,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
         headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
         if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        told += "Ready"
         health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
         raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
           Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
@@ -913,7 +918,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         // A condition that is not known yet is under way, its reason under a ring; one that is False is broken.
         if (ready?.path("status")?.str() == "Unknown") health = PageHealth.PENDING
-        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        if (ready != null && ready.path("status")?.str() != "True") {
+          problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+          ready.path("type")?.str()?.let { told += it }
+        }
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
@@ -998,6 +1006,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       RolloutPhase.RUNNING -> underWay = true
       else -> Unit
     }
+    // The conditions a rollout block says in its own words are told there.
+    if (rollout?.said != null) {
+      ObjectFacts.conditions(raw).forEach { c ->
+        val said = when (c.type) {
+          "Progressing" -> c.status != "True"
+          "Available" -> c.status == "False"
+          "ReplicaFailure" -> c.status == "True"
+          else -> false
+        }
+        if (said) told += c.type
+      }
+    }
     val detail = ObjectDetail(
       key = key,
       headline = headline,
@@ -1021,6 +1041,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null),
       conditions = ObjectFacts.conditions(raw),
+      toldConditions = told,
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,

@@ -4,8 +4,6 @@ import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.EmptyNote
-import casa.nerds.lookout.integrations.ArgoConditions
-import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
@@ -39,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.itemsIndexed
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.objects.argoConditionsSection
 import casa.nerds.lookout.ui.objects.rowList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,7 +152,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         }
       }
       project?.let { p -> item(key = "argo-project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
-      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> NoticeView(ArgoConditions.notice(c, now)) }
+      argoConditionsSection(v.conditions, now)
       if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
       if (images.isNotEmpty()) {
