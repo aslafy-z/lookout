@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
+import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.integrations.ArgoConditions
 import casa.nerds.lookout.ui.components.NoticeView
@@ -203,7 +206,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       v.history.firstOrNull { it.id == opened }?.let { entry ->
         val reason =
           when {
-            readOnly -> stringResource(R.string.read_only_reason)
+            readOnly -> (rememberActionsOff() ?: ActionsOff.READ_ONLY).reason()
             a.autoSync -> stringResource(R.string.argo_rollback_hint)
             a.busy -> stringResource(R.string.argo_rollback_busy)
             Argo.sources(entry).isEmpty() -> stringResource(R.string.argo_rollback_no_source)

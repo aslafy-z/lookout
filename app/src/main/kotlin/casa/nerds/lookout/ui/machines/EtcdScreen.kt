@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.text
@@ -66,9 +68,10 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   val pull = rememberPull(etcd)
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
+  // A change through the Talos API is off on a read-only cluster or offline; the machines may answer when Kubernetes does not.
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  val readOnly = selected?.key in readOnlyKeys
+  val off = rememberActionsOff(talos = true)
+  val readOnly = off != null
   val reading = loaded(etcd).value
   val leader = reading?.let { r -> r.members.firstOrNull { it.member.hostname == r.leader } }
   val voters = reading?.members.orEmpty().count { !it.member.isLearner }
@@ -121,7 +124,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       ),
       reason =
         when {
-          readOnly -> stringResource(R.string.read_only_reason)
+          off != null -> off.reason()
           reading == null -> null
           voters <= 1 -> stringResource(R.string.talos_forfeit_alone)
           leader == null -> stringResource(R.string.talos_forfeit_no_leader)

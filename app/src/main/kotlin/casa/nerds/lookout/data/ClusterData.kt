@@ -1,5 +1,7 @@
 package casa.nerds.lookout.data
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
@@ -132,6 +134,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
@@ -215,6 +219,10 @@ class ClusterData(
   objectStoreHttp: OkHttpClient = OkHttpClient(),
   /** Where the nodes, the pods and Search's index are kept for a cold start; none keeps them in memory only. */
   heldLists: HeldLists? = null,
+  /** Whether the API server can be reached now: the phone's network and the last calls of [connect]'s client ([Reach.interceptor]). */
+  val reach: Reach = Reach(MutableStateFlow(true), scope),
+  /** Whether a started screen of the app shows this cluster: an API server that does not answer is asked again only then. */
+  private val active: StateFlow<Boolean> = MutableStateFlow(false),
 ) : Clients {
   private val objectStore = objectStoreHttp.newBuilder().connectTimeout(VELERO_CONNECT_S, java.util.concurrent.TimeUnit.SECONDS).readTimeout(VELERO_READ_S, java.util.concurrent.TimeUnit.SECONDS).build()
 
@@ -532,6 +540,34 @@ class ClusterData(
 
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
+
+  /**
+   * The phone found a network again: what failed on the way is read again at once, the events
+   * are listened to again, and the API server is asked once with short waits, so a server that
+   * still does not answer is told within seconds ([Reach]).
+   */
+  fun networkBack() = scope.networkBack(reach, active.value, { scope.coroutineContext[ResourceRegistry]?.retryFailed() }, { events.refresh(Priority.VISIBLE) }, ::askServer)
+
+  /** When the API server was last asked ([askServer]). */
+  @Volatile private var askedAt = 0L
+
+  /**
+   * Asks the API server whether it answers, on a fresh connection with short waits
+   * ([KubeClient.probe]): a failure to connect is told by the client ([Reach.interceptor]), and
+   * no answer in time on that fresh connection is told here.
+   */
+  private suspend fun askServer() {
+    askedAt = System.currentTimeMillis()
+    val since = reach.answers
+    try {
+      kube().probe()
+    } catch (e: java.io.InterruptedIOException) {
+      // An overloaded server slow on this ask while it answers others is no server gone.
+      if (reach.answers != since) return
+      // A read or call timeout of OkHttp; a cancelled ask tells nothing.
+      if (currentCoroutineContext().isActive) reach.failed(failure(e))
+    }
+  }
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }
@@ -1325,6 +1361,30 @@ class ClusterData(
 
   fun close() = scope.cancel()
 
+  init {
+    // While a started screen shows the cluster and its API server does not answer, it is asked again with short waits,
+    // more seldom as it goes on; its return turns the actions on and reads again what failed, without waiting for a poll.
+    scope.probeWhileUnreachable(reach, active, PROBE_FIRST, PROBE_MOST, ::askServer)
+    // A call that timed out on a connection already open: one fresh ask decides, for a cluster a started screen shows.
+    // Not while it is told unreachable (the asks above run then) nor right after an ask.
+    scope.launch {
+      reach.suspects.collect {
+        val due = System.currentTimeMillis() - askedAt >= SUSPECT_COOLDOWN
+        if (active.value && due && reach.state.value !is ReachState.Unreachable) {
+          val _ = runCatching { askServer() }
+        }
+      }
+    }
+    scope.launch {
+      reach.state.map { it is ReachState.Unreachable }.distinctUntilChanged().drop(1).filter { cut -> !cut }.collect {
+        scope.coroutineContext[ResourceRegistry]?.retryFailed()
+        if (active.value) {
+          val _ = runCatching { events.refresh(Priority.VISIBLE) }
+        }
+      }
+    }
+  }
+
   companion object {
     /** How long after a change the lists it touched are read again. */
     private const val WRITE_SETTLE = 1_000L
@@ -1334,6 +1394,13 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How long after an API server stopped answering it is asked again, and the longest wait between two asks. */
+    private const val PROBE_FIRST = 5_000L
+    private const val PROBE_MOST = 60_000L
+
+    /** How long after an ask a call slow on an open connection may ask again. */
+    private const val SUSPECT_COOLDOWN = 10_000L
 
     /** How many pages keep their last read ([pages]). */
     const val PAGES = 32

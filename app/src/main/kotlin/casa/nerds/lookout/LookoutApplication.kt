@@ -1,5 +1,8 @@
 package casa.nerds.lookout
 
+import kotlinx.coroutines.flow.stateIn
+import android.os.Bundle
+import android.app.Activity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
@@ -27,6 +30,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.data.ReadDiagnosis
+import casa.nerds.lookout.data.Reach
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.Interceptor
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ResourceRegistry
 import casa.nerds.lookout.kube.CertificateEnd
@@ -116,7 +123,12 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo })
+      val diagnosis = diagnosis(cluster.key)
+      val scope = CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis)
+      // Every call of the cluster's client tells whether its API server answers; the demo needs no network.
+      val reach = Reach(if (cluster.demo) MutableStateFlow(true) else deviceOnline, scope)
+      val active = combine(foreground, clusters.selected) { shown, selected -> shown && selected?.key == cluster.key }.stateIn(scope, SharingStarted.Eagerly, false)
+      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active)
     }
 
   /**
@@ -169,6 +181,31 @@ class LookoutApplication : Application() {
       .distinctUntilChanged()
       // The last network is forgotten once nobody collects: a later collector starts from the network then.
       .shareIn(appScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+  }
+
+  /**
+   * Whether the phone has a network now, told by the system the moment one is lost or found, not
+   * after a read timed out: what needs a cluster is turned off at once ([Reach]). Kept for the
+   * life of the process.
+   */
+  val deviceOnline: StateFlow<Boolean> by lazy {
+    val flow = MutableStateFlow(online())
+    getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+      object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+          flow.value = true
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+          flow.value = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+
+        override fun onLost(network: Network) {
+          flow.value = false
+        }
+      }
+    )
+    flow.asStateFlow()
   }
 
   /** Whether the phone has a network that reaches the internet, as the system says now. */
@@ -308,8 +345,46 @@ class LookoutApplication : Application() {
     clusterData.values.forEach { it.forgetHeld() }
   }
 
+  private val _foreground = MutableStateFlow(false)
+
+  /** Whether a screen of the app is started now: what asks a cluster on its own (a server that does not answer, asked again) runs only then. */
+  val foreground: StateFlow<Boolean> = _foreground.asStateFlow()
+
   override fun onCreate() {
     super.onCreate()
+    registerActivityLifecycleCallbacks(
+      object : ActivityLifecycleCallbacks {
+        private var started = 0
+
+        override fun onActivityStarted(activity: Activity) {
+          started++
+          _foreground.value = true
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+          started = (started - 1).coerceAtLeast(0)
+          _foreground.value = started > 0
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(activity: Activity) = Unit
+      }
+    )
+    appScope.launch {
+      // A network found again: every cluster read is tried again at once, not at its next poll.
+      var was = deviceOnline.value
+      deviceOnline.collect { now ->
+        if (now && !was) clusterData.values.forEach { it.networkBack() }
+        was = now
+      }
+    }
     // Failures worded by Lookout and the snapshots written to disk are put in words with these.
     Words.resources = resources
     clusters = ClusterStore(this)
@@ -467,8 +542,8 @@ class LookoutApplication : Application() {
   /** What the demo's machines answer, read from the app's assets on their first call. */
   private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, down = { demoDown }, clock = demoClock) } }
 
-  private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
-    if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })
+  private suspend fun kubeClient(cluster: StoredCluster, reach: Interceptor): KubeClient {
+    if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo }.newBuilder().addInterceptor(reach).build())
     val context = clusters.resolve(cluster)
     val auth = context.auth
     val bearer =
@@ -477,7 +552,7 @@ class LookoutApplication : Application() {
         is Auth.Cloud -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, auth.plugin) }
         else -> null
       }
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer)) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build()) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
   }
 
   companion object {
