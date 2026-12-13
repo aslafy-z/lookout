@@ -231,6 +231,9 @@ private fun AlertWriteSheet(
   val scope = rememberCoroutineScope()
   var request by remember { mutableStateOf<Pair<AlertWrite, Sent>?>(null) }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(null)
+  val send = remember { write }
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last send got no answer: it may have created the silence, so it is not sent again from this sheet.
   var unconfirmed by remember { mutableStateOf(false) }
@@ -238,15 +241,13 @@ private fun AlertWriteSheet(
   LaunchedEffect(action) {
     // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
     if (!unconfirmed) error = null
-    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
+    if (action != null) runCatching { send(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
-  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(null, held = busy) { onDone(null) }
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -282,7 +283,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              val _ = write(confirmed, true, requireUnlock(context, title, alertmanager, target))
+              val _ = send(confirmed, true, requireUnlock(context, title, alertmanager, target))
               onDone(done)
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.

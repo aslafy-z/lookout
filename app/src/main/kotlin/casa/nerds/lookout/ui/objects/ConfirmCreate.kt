@@ -84,16 +84,18 @@ fun ConfirmCreate(
   val scope = rememberCoroutineScope()
   val batch = remember(objects) { CreateBatch(objects) }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(cluster)
+  val send = remember { write }
+  val confirmed = remember { confirm }
   var error by remember { mutableStateOf<Notice?>(null) }
-  LaunchedEffect(batch) { batch.check { action, dryRun -> write(action, dryRun, null) } }
+  LaunchedEffect(batch) { batch.check { action, dryRun -> send(action, dryRun, null) } }
   val count = objects.size
   val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
 
   // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
   val pinned by rememberUpdatedState(busy || batch.started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(cluster, held = busy) { onBack() }
   Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +130,7 @@ fun ConfirmCreate(
             error = null
             scope.launch {
               try {
-                confirm(requireUnlock(context, title, "", target)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
+                confirmed(requireUnlock(context, title, "", target)) { proof -> batch.send { action, dryRun -> send(action, dryRun, proof) } }
               } catch (e: Exception) {
                 error = changeNotice(app, e, dryRun = false, recheck = false)
               } finally {

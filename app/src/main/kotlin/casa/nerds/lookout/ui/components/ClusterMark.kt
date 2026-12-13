@@ -21,10 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -84,21 +82,14 @@ fun ColorDot(color: ClusterColor, modifier: Modifier = Modifier, size: Dp = 12.d
 }
 
 /**
- * The cluster a change sheet acts on, named on it and in its unlock. [cluster] when the sheet is
- * given one, which its write is bound to. Else the cluster in use when the sheet opened: its
- * write goes to the cluster in use when it is sent, so the sheet closes ([onSwitched]) once
- * another cluster is put in use, and what it names is always where the change goes. While a
- * request is out ([held]) it waits for the answer, then closes: what was sent is told first.
+ * The cluster a change sheet acts on, named on it and in its unlock: [cluster] when the sheet is
+ * given one, else the cluster in use when it opened. It is kept while the sheet is open, as the
+ * sheet keeps the write it opened with: a switch meanwhile changes neither.
  */
 @Composable
-fun rememberSheetCluster(cluster: StoredCluster?, held: Boolean, onSwitched: () -> Unit): StoredCluster? {
+fun rememberSheetCluster(cluster: StoredCluster?): StoredCluster? {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val opened = remember { app.clusters.selected.value }
-  if (cluster != null) return cluster
-  val inUse by app.clusters.selected.collectAsStateWithLifecycle()
-  val switched by rememberUpdatedState(onSwitched)
-  LaunchedEffect(inUse?.key, held) { if (!held && inUse?.key != opened?.key) switched() }
-  return opened
+  return remember { cluster ?: app.clusters.selected.value }
 }
 
 /**

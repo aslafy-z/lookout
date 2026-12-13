@@ -85,7 +85,7 @@ fun ConfirmDelete(
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
-  /** The cluster [write] goes to; null for the one in use when the sheet opens, closing it on a switch. */
+  /** The cluster [write] goes to; null for the one in use when the sheet opens. */
   cluster: StoredCluster? = null,
   onDone: (String?) -> Unit,
 ) {
@@ -101,6 +101,9 @@ fun ConfirmDelete(
   var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
+  // The cluster and the write the sheet opened with: what it names is where its change goes.
+  val target = rememberSheetCluster(cluster)
+  val send = remember { write }
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last delete got no answer: the next check may find the object gone, deleted by it.
   var unconfirmed by remember { mutableStateOf(false) }
@@ -108,7 +111,7 @@ fun ConfirmDelete(
   val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
 
   LaunchedEffect(action, checks) {
-    runCatching { write(action, true, null) }
+    runCatching { send(action, true, null) }
       .onSuccess { request = it; passed = true }
       .onFailure {
         // Gone after a delete that got no answer: that delete went through.
@@ -126,8 +129,6 @@ fun ConfirmDelete(
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(cluster, held = busy) { onDone(null) }
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -193,7 +194,7 @@ fun ConfirmDelete(
           coroutines.launch {
             try {
               val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", target)
-              onDone(deleted(context, action, write(action, false, unlocked)))
+              onDone(deleted(context, action, send(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
             } finally {

@@ -815,9 +815,9 @@ it (the log's "Colors from the log" and "Wrap long lines").
   (`OnCluster`, `ui/components/ClusterMark.kt`), and its handle takes the
   color. It names the cluster its change goes to: the one it was given
   (an object's or a machine's page gives the cluster it was read from, a
-  creation the one in use when it opened), or the one in use when it
-  opened, and then it closes when another cluster is put in use, since
-  its change would go there, once a request it sent is answered
+  creation the one in use when it opened), else the one in use when it
+  opened. It keeps that cluster and its write while it is open, so a
+  switch meanwhile changes neither what it names nor where it sends
   (`rememberSheetCluster`). The target card under it names the object
   and its namespace, not the cluster again. The device unlock that
   follows names the same cluster in its title, "On homelab", what is done
