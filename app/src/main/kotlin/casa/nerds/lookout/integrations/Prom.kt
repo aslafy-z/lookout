@@ -60,6 +60,18 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
   fun startAt(now: Instant = Instant.now()): Instant = endAt(now).minus(duration)
 
   /**
+   * Whether [at] falls in the window as of [now]. A window up to now is drawn up to its newest
+   * point, a scrape or so before now, so its start is given one [step] more.
+   */
+  fun holds(at: Instant, now: Instant = Instant.now()): Boolean {
+    val start = if (end == null) startAt(now).minusSeconds(step()) else startAt(now)
+    return !at.isBefore(start) && !at.isAfter(endAt(now))
+  }
+
+  /** How far from an instant a point of a chart may stand and still be read as its value: one and a half [step]s. */
+  fun reach(): Duration = Duration.ofSeconds(step()).multipliedBy(3).dividedBy(2)
+
+  /**
    * How many bars a chart of counts draws: each at least 5 minutes wide, so an increase over one
    * bar spans several scrapes, and bars that do not overlap add up to the window.
    */

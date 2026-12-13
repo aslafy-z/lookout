@@ -157,9 +157,11 @@ The grammar, in the order a screen is checked against it:
    of its own. A finger on a chart does one of two things, told apart by
    how it starts. Sliding sideways scrubs: every chart of the panel draws
    a thin usage-gray line at the instant under the finger, its card's
-   value (beside the title) and its legend give the value there, and the
-   line over the chart says "at 14:12"; letting go brings the latest
-   values back. Holding still for a long press selects: a drag from there
+   value (beside the title) and its legend give the value there ("–"
+   where the series has no point within one and a half steps), and the
+   line over the chart says "at 14:12"; letting go, or picking another
+   window, brings the latest values back. A refresh under the finger
+   keeps the scrub going. Holding still for a long press selects: a drag from there
    washes the span in the usage gray ("Zoom to 14:05–14:20") and, let go,
    shows every chart of the panel over it, with "Back to last 6 h" under
    the chips. A finger that moves up or down first is the page's scroll.
