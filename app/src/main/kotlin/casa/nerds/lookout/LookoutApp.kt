@@ -477,7 +477,7 @@ fun LookoutApp() {
         val reopened = remember(app.lastView) { reopenedPages(app.lastView) }
         val strategy =
           remember(screen, panes, dockTookWindow, dock) {
-            LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
+            LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock, popIfTop = { key -> if (backStack.size > 1 && backStack.last() == key) backStack.removeAt(backStack.lastIndex) }) { key ->
               // The same key names another object in another cluster: its view models are not kept across a switch.
               val cluster = panes.cluster
               remember(cluster, key) { restStore.show(cluster, key) }

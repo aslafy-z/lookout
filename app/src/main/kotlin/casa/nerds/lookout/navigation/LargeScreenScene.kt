@@ -99,6 +99,8 @@ class LargeScreenSceneStrategy(
   private val state: PaneState,
   private val dockExpanded: Boolean,
   private val dock: DockControls,
+  /** Takes the screen off the top of the back stack, if it is still there. */
+  private val popIfTop: (NavKey) -> Unit,
   private val rest: @Composable (NavKey) -> Unit,
 ) : SceneStrategy<NavKey> {
   override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
@@ -111,7 +113,7 @@ class LargeScreenSceneStrategy(
     // Back that leaves the list where it is plays in the right pane or the dock, not across the page.
     val pop = panePop(slots, { it.pane }, { it.docks }, screen.wide)
     val backTo = (pop as? PanePop.Detail)?.under?.let(entries::get)
-    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf), entries.dropLast(1), screen, state, dock, rest, pop, backTo, onBack)
+    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf), entries.dropLast(1), screen, state, dock, rest, pop, backTo, keyOf(entries.last()), popIfTop, onBack)
   }
 
   /** What [largePanes] compares: two entries of the same content are the same screen. */
@@ -147,13 +149,16 @@ private data class LargeScene(
   /** What Back changes when it leaves the list: the right pane, then showing [backTo], or the dock. */
   val pop: PanePop?,
   val backTo: NavEntry<NavKey>?,
+  /** The top of the back stack: what Back leaves. */
+  val top: NavKey,
+  val popIfTop: (NavKey) -> Unit,
   val onBack: () -> Unit,
 ) : Scene<NavKey> {
   // A window resized across the height where a log docks is another scene: the log's page changes pane, which Navigation does between scenes, not inside one.
   override val key: Any = Triple(LargeScene::class, list.contentKey, screen.wide)
   override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail, dock)
   override val content: @Composable () -> Unit = {
-    val back = rememberPaneBack(enabled = pop != null, onBack = onBack)
+    val back = rememberPaneBack(enabled = pop != null, top = top, pop = popIfTop, back = onBack)
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val area = maxHeight
       // In a book posture the dock keeps to the right half: a line of log does not bend around the fold.
