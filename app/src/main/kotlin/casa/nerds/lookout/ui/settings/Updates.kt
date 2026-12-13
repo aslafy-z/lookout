@@ -165,9 +165,8 @@ private fun blockedFixes(activity: MainActivity?, tag: String?): Map<Fix, () -> 
   return buildMap {
     activity?.let { put(Fix.ALLOW_INSTALLS) { it.allowInstalls() } }
     put(Fix.SECURITY_SETTINGS) {
-      // A trip of the app's own: coming back from Settings must not lock the app.
-      (context.applicationContext as LookoutApplication).lock.ownTrip()
-      val _ = runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+      // A trip of the app's own, once it started: coming back from Settings must not lock the app.
+      if (runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isSuccess) (context.applicationContext as LookoutApplication).lock.ownTrip()
     }
     put(Fix.RELEASE_PAGE) { val _ = openBrowser(context, InstallBlock.releasePage(tag)) }
   }

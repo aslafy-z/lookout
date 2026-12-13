@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
+import android.util.Log
 import androidx.core.content.IntentCompat
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
@@ -185,13 +186,13 @@ class Updater(
   fun refuseIfBlocked(asked: Boolean): Boolean {
     val gate = gate()
     val block = InstallBlock.before(gate, asked) ?: return false
-    blocked(BlockedInstall(block, gate.samsung, said = null))
+    // Under the lock, so a check running now does not clear it once it ends.
+    scope.launch { mutex.withLock { blocked(BlockedInstall(block, gate.samsung, said = null)) } }
     return true
   }
 
   private fun blocked(blocked: BlockedInstall) {
-    val short = if (blocked.block == InstallBlock.STOPPED) R.string.update_stopped_short else R.string.update_blocked_short
-    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(short), blocked)
+    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(R.string.update_blocked_short), blocked)
   }
 
   /** Hands the downloaded release to Android, which asks to confirm it. */
@@ -284,6 +285,7 @@ class Updater(
       }
       else -> {
         val said = result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        Log.i(TAG, "Install session ended with status $status: $said")
         val gate = gate()
         val block = InstallBlock.after(status, gate)
         when {
@@ -382,5 +384,6 @@ class Updater(
      */
     const val UPDATED_WAIT_MS = 3_000L
     private const val KEY_RELEASE = "release"
+    private const val TAG = "LookoutUpdater"
   }
 }

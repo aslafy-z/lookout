@@ -27,7 +27,7 @@ data class InstallGate(val restriction: String?, val canRequestInstalls: Boolean
  * or as a plain failure, so a Samsung phone always hears where Auto Blocker is.
  */
 enum class InstallBlock {
-  /** A user restriction allows installs from app stores only: a device admin, or the phone's own protection. */
+  /** A user restriction refuses installs by apps that are not a store (or by any app): a device admin, or the phone's own protection. */
   RESTRICTED,
 
   /** The "Install unknown apps" switch stayed off for Lookout after the person was sent to it. */
@@ -36,7 +36,11 @@ enum class InstallBlock {
   /** Android answered STATUS_FAILURE_BLOCKED and no setting the app can read explains it. */
   REFUSED,
 
-  /** The install ended before it ran on a Samsung phone (aborted, or a failure with no kind), the way Auto Blocker may stop it; a cancel looks the same. */
+  /**
+   * The install ended before it ran on a Samsung phone (aborted, or a failure with no kind), the
+   * way Auto Blocker may stop it. The person's cancel looks the same, so it is told in Settings
+   * only, never on the toast.
+   */
   STOPPED;
 
   companion object {
@@ -75,6 +79,10 @@ enum class InstallBlock {
 
 /** A [block] met on a phone made by Samsung or not, with what Android [said] when it said something. */
 data class BlockedInstall(val block: InstallBlock, val samsung: Boolean, val said: String?) {
+  /** Whether the toast says it: a [InstallBlock.STOPPED] may be the person's own cancel. */
+  val onToast: Boolean
+    get() = block != InstallBlock.STOPPED
+
   /** The words above the update's buttons in Settings, with the settings that may lift the block and the release page. */
   fun notice(): Notice {
     val (title, cause) =
@@ -84,14 +92,14 @@ data class BlockedInstall(val block: InstallBlock, val samsung: Boolean, val sai
         InstallBlock.REFUSED -> R.string.update_blocked_refused_title to R.string.update_blocked_refused
         InstallBlock.STOPPED -> R.string.update_blocked_stopped_title to R.string.update_blocked_stopped
       }
-    val way =
+    val admin = R.string.update_blocked_admin.takeIf { block == InstallBlock.RESTRICTED }
+    val samsungWay =
       when {
-        samsung && block == InstallBlock.NOT_ALLOWED -> R.string.update_blocked_samsung_switch
-        samsung -> R.string.update_blocked_samsung
-        block == InstallBlock.RESTRICTED -> R.string.update_blocked_admin
-        else -> null
+        !samsung -> null
+        block == InstallBlock.NOT_ALLOWED -> R.string.update_blocked_samsung_switch
+        else -> R.string.update_blocked_samsung
       }
-    val body = joined(" ", txt(cause), way?.let(::txt), txt(R.string.update_blocked_other_ways))
+    val body = joined(" ", txt(cause), admin?.let(::txt), samsungWay?.let(::txt), txt(R.string.update_blocked_other_ways))
     val fixes =
       listOfNotNull(
         Fix.ALLOW_INSTALLS.takeIf { block == InstallBlock.NOT_ALLOWED },
@@ -103,9 +111,9 @@ data class BlockedInstall(val block: InstallBlock, val samsung: Boolean, val sai
       txt(title),
       body,
       said?.takeIf { it.isNotBlank() }?.let(::raw),
-      tone = if (block == InstallBlock.STOPPED) Tone.CAUTION else Tone.CRITICAL,
+      tone = if (block == InstallBlock.STOPPED || block == InstallBlock.NOT_ALLOWED) Tone.CAUTION else Tone.CRITICAL,
       recovery = Recovery.PERSON,
-      scope = Scope.OPERATION,
+      scope = Scope.SECTION,
       fixes = fixes,
     )
   }

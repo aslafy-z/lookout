@@ -82,8 +82,19 @@ class InstallBlockTest {
     for (block in InstallBlock.entries) {
       val fixes = BlockedInstall(block, samsung = false, said = null).notice().fixes
       assertEquals(block.name, block == InstallBlock.NOT_ALLOWED, Fix.ALLOW_INSTALLS in fixes)
-      assertEquals(Fix.ALLOW_INSTALLS, BlockedInstall(InstallBlock.NOT_ALLOWED, samsung = true, said = null).notice().fixes.first())
     }
+    assertEquals(Fix.ALLOW_INSTALLS, BlockedInstall(InstallBlock.NOT_ALLOWED, samsung = true, said = null).notice().fixes.first())
+  }
+
+  @Test
+  fun aRestrictionOnASamsungNamesBothTheAdminAndAutoBlocker() {
+    val body = English.of(BlockedInstall(InstallBlock.RESTRICTED, samsung = true, said = null).notice().body!!)
+    assertTrue(body, "device administrator" in body && "may be Auto Blocker" in body)
+  }
+
+  @Test
+  fun onlyAStopThatMayBeACancelStaysOffTheToast() {
+    for (block in InstallBlock.entries) assertEquals(block.name, block != InstallBlock.STOPPED, BlockedInstall(block, samsung = true, said = null).onToast)
   }
 
   @Test
