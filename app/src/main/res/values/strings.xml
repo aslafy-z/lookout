@@ -1021,6 +1021,10 @@
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
     <string name="metrics_cores">%1$s cores</string>
+    <plurals name="metrics_cores_whole">
+        <item quantity="one">%1$d core</item>
+        <item quantity="other">%1$d cores</item>
+    </plurals>
     <plurals name="metrics_axis_cores">
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>

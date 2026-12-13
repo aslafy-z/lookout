@@ -73,7 +73,7 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val cores = coresFormat()
   val resources = LocalContext.current.resources
   // A machine's cores are a whole number: "8 cores", not "8.00 cores".
-  val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getString(R.string.metrics_cores, v.toLong().toString()) else cores(v) }
+  val whole = { v: Double -> if (v >= 1 && v == Math.floor(v)) resources.getQuantityString(R.plurals.metrics_cores_whole, v.toInt(), v.toInt()) else cores(v) }
   val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, whole(it)), it, dashed = false, reference = true)) }.orEmpty()
   val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
   MetricsPanel(navigate) { window ->

@@ -31,4 +31,12 @@ class ChartScaleTest {
     assertEquals(listOf(warn), scale.drawn)
     assertEquals(emptyList<ChartLevel>(), scale.offScale)
   }
+
+  @Test
+  fun aPeakOfZeroScalesToTheLowestLevel() {
+    val scale = chartScale(peak = 0.0, levels = listOf(request, limit))
+    assertEquals(0.1, scale.top, 0.0)
+    assertEquals(listOf(request), scale.drawn)
+    assertEquals(listOf(limit), scale.offScale)
+  }
 }

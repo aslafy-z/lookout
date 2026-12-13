@@ -89,12 +89,14 @@ data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean
  * Where a chart's axis ends and which of its levels it reaches: a level within [OFF_SCALE] times
  * the [peak] is drawn and the axis reaches it; one higher would press the line to the floor, so
  * the legend tells it as off scale and the axis keeps to the data. A [ceiling] (100 % of a
- * volume) is always reached, and so is a level under it.
+ * volume) is always reached, and so is a level under it. A peak of 0 (a series that idles at
+ * nothing) gives no room to scale by, so the lowest level stands in for it.
  */
 data class ChartScale(val top: Double, val drawn: List<ChartLevel>, val offScale: List<ChartLevel>)
 
 fun chartScale(peak: Double, levels: List<ChartLevel>, ceiling: Double? = null): ChartScale {
-  val (drawn, off) = levels.filter { it.value != null }.partition { level -> level.value!!.let { it <= peak * OFF_SCALE || (ceiling != null && it <= ceiling) } }
+  val base = if (peak > 0) peak else levels.mapNotNull { it.value }.filter { it > 0 }.minOrNull() ?: peak
+  val (drawn, off) = levels.filter { it.value != null }.partition { level -> level.value!!.let { it <= base * OFF_SCALE || (ceiling != null && it <= ceiling) } }
   val top = (drawn.mapNotNull { it.value } + listOfNotNull(peak, ceiling)).max()
   return ChartScale(top, drawn, off)
 }
