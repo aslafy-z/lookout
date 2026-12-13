@@ -308,7 +308,7 @@ Each line opens on its detail. The full description of every screen is in
 <details>
 <summary><b>Machines and Talos</b>: nodes by zone, and the Talos API per machine</summary>
 
-- Machines grouped by zone, a machine that is down first, with pod counts and
+- Machines grouped by zone, or by a node label chosen per cluster, a machine that is down first, with pod counts and
   capacity, CPU and memory in use, and links to etcd, Ceph and the Talos
   resources.
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service

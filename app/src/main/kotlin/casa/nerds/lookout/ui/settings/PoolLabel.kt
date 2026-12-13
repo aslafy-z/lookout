@@ -47,9 +47,9 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The node label that names the pools of [cluster], which the Machines tab groups a large
- * cluster by, and the way to name another: the label chosen here is tried before the ones
- * Lookout knows.
+ * The node label that names the pools of [cluster], which the Machines tab groups by, and the
+ * way to name another: once a worker carries the label chosen here, it alone names the pools.
+ * Saving another label hands the grouping back to the tab ([MachinesView.withPoolLabel]).
  */
 @Composable
 internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
@@ -62,7 +62,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
     else Text(stringResource(R.string.cluster_pool_label_auto), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cluster_pool_label_change)) }
   }
-  if (editing) PoolLabelSheet(app, cluster, chosen, onSave = { key -> app.machinesViews.change(cluster.key) { it.copy(poolLabel = key) } }) { editing = false }
+  if (editing) PoolLabelSheet(app, cluster, chosen, onSave = { key -> app.machinesViews.change(cluster.key) { it.withPoolLabel(key) } }) { editing = false }
 }
 
 /**
@@ -74,7 +74,7 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
 private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, current: String?, onSave: (String?) -> Unit, onDone: () -> Unit) {
   var typed by rememberSaveable { mutableStateOf(current.orEmpty()) }
   val nodes by app.data(cluster).nodes.collectOnPage()
-  val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels) }) }
+  val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, controlPlane = it.isControlPlane) }) }
   val blank = typed.isBlank()
   val key = NodePools.labelKey(typed)
   fun save() {
