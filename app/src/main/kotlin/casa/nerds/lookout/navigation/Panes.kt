@@ -74,6 +74,32 @@ fun <T> largePanes(stack: List<T>, pane: (T) -> Pane, docks: (T) -> Boolean, wid
   return twoPanes(stack, beside)
 }
 
+/** What Back changes in two panes when the list on the left stays: the right pane or the dock. */
+sealed interface PanePop {
+  /** The log docked at the top closes; the panes keep what they show. */
+  data object Dock : PanePop
+
+  /** The right pane shows the screen at [under] in the back stack, or the list's page at rest when null. */
+  data class Detail(val under: Int?) : PanePop
+}
+
+/**
+ * What Back does to [stack] shown in two panes ([largePanes]), when it leaves the list where it
+ * is and changes only the right pane or closes the dock; null when the list changes too, or the
+ * panes give way to one screen.
+ */
+fun <T> panePop(stack: List<T>, pane: (T) -> Pane, docks: (T) -> Boolean, wide: WidePlace): PanePop? {
+  if (stack.size < 2) return null
+  val now = largePanes(stack, pane, docks, wide) ?: return null
+  val before = largePanes(stack.dropLast(1), pane, docks, wide) ?: return null
+  if (before.list != now.list || before.dock != null) return null
+  return when (stack.lastIndex) {
+    now.dock -> PanePop.Dock
+    now.detail -> PanePop.Detail(before.detail)
+    else -> null
+  }
+}
+
 /**
  * A change of the stack under the log docked at its top, when [docked]: the log steps aside,
  * [change] runs, and the log returns to the top unless [change] opened another one.

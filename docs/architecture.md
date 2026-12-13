@@ -252,6 +252,18 @@ package `casa.nerds.lookout`).
   models in `RestStore`, outside the back stack, and its own `PageFrame`.
   What a list offers at rest is kept per cluster; a switch of cluster in
   two panes closes the pages of the old one (`closeClusterPages`).
+- `navigation/BackPreview.kt` and `navigation/BackFrames.kt`: Material 3
+  predictive back. `LookoutApp` hoists the `NavigationEventState` of
+  `NavDisplay` so `BackGesture` reads the gesture (progress, edge, finger),
+  and a `SceneDecoratorStrategy` (`BackPreviewScenes`) draws every scene
+  under the finger while the gesture seeks NavDisplay's transition
+  (`previewPop` keeps both scenes as they are); let go, the scenes settle
+  over what is left of that transition. Back that leaves the list of two
+  panes where it is (`panePop`) changes no scene, so `LargeScene` registers
+  its own handler before NavDisplay's (`rememberPaneBack`): the right pane
+  or the dock previews it, and the back stack changes once the pane
+  settled. The geometry is pure (`BackFrames`), the values are in
+  `ui/theme/Motion.kt`.
 - `navigation/LastView.kt`: the view on screen (cluster, tab, back stack,
   `PaneState`) written to `last-view.json` in `noBackupFilesDir` a second
   after it changes and on every pause. Android ends the process to

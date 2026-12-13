@@ -162,6 +162,30 @@ class PanesTest {
     assertEquals(TwoPanes(list = 0, detail = 2), large(WidePlace.DOCK, Tabs, logs, pod))
   }
 
+  private fun pop(wide: WidePlace, vararg stack: NavKey) = panePop(stack.toList(), ::paneOf, ::docks, wide)
+
+  @Test
+  fun backInTheRightPaneLeavesTheList() {
+    assertEquals("the page under in the right pane", PanePop.Detail(1), pop(WidePlace.BESIDE, Tabs, deployment, pod))
+    assertEquals("the list's page at rest", PanePop.Detail(null), pop(WidePlace.BESIDE, Tabs, pod))
+    assertEquals("a log beside a compact list", PanePop.Detail(1), pop(WidePlace.BESIDE, Tabs, pod, logs))
+    assertEquals("a shell in the right pane", PanePop.Detail(1), pop(WidePlace.DOCK, Tabs, pod, shell))
+    assertEquals("a list opened beside the tabs", PanePop.Detail(null), pop(WidePlace.BESIDE, Tabs, AlertsKey))
+  }
+
+  @Test
+  fun backFromTheDockClosesIt() {
+    assertEquals(PanePop.Dock, pop(WidePlace.DOCK, Tabs, pod, logs))
+    assertEquals(PanePop.Dock, pop(WidePlace.DOCK, Tabs, logs))
+  }
+
+  @Test
+  fun backThatChangesTheListIsAPageTurn() {
+    assertNull("Alerts goes back to the right pane", pop(WidePlace.BESIDE, Tabs, AlertsKey, AlertKey("f")))
+    assertNull("the tabs alone", pop(WidePlace.BESIDE, Tabs))
+    assertNull("a log under a docked log", pop(WidePlace.DOCK, Tabs, pod, logs, LogsKey("media", "jellyfin-1")))
+  }
+
   @Test
   fun thePanesChangeUnderTheDock() {
     val stack = mutableListOf<NavKey>(Tabs, deployment, logs)
