@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import java.util.regex.PatternSyntaxException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -111,9 +112,15 @@ fun goDuration(text: String): Duration? {
 /**
  * Whether [name] matches [pattern] as Argo CD's globs (gobwas) do: `*` stands for any run of
  * characters, `?` for one, `[abc]` and `[a-z]` for one of a class (`[!abc]` for one outside it),
- * `{a,b}` for one of the patterns between the braces. An unclosed `[` or `{` is literal.
+ * `{a,b}` for one of the patterns between the braces. An unclosed `[` or `{` is literal. A
+ * pattern that does not compile (`[!]`, `[z-a]`) matches nothing, as in Argo CD.
  */
-fun globMatches(pattern: String, name: String): Boolean = Regex(globRegex(pattern)).matches(name)
+fun globMatches(pattern: String, name: String): Boolean =
+  try {
+    Regex(globRegex(pattern)).matches(name)
+  } catch (_: PatternSyntaxException) {
+    false
+  }
 
 private fun globRegex(pattern: String): String =
   buildString {

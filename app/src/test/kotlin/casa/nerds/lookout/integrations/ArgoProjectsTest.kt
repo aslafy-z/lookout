@@ -245,6 +245,14 @@ class ArgoProjectsTest {
   }
 
   @Test
+  fun aGlobThatDoesNotCompileMatchesNothing() {
+    assertFalse(globMatches("[!]", "a"))
+    assertFalse(globMatches("[!]", "[!]"))
+    assertFalse(globMatches("[z-a]", "m"))
+    assertFalse(globMatches("[z-a]", "[z-a]"))
+  }
+
+  @Test
   fun anIgnoreEntryWithoutGroupIsTheCoreGroupOnly() {
     assertFalse(OrphanIgnore("", "Deployment", "").matches("apps", "Deployment", "kuma"))
     assertTrue(OrphanIgnore("apps", "Deployment", "").matches("apps", "Deployment", "kuma"))
