@@ -36,9 +36,6 @@ import casa.nerds.lookout.kube.ImageRef
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.AdmissionRow
 import casa.nerds.lookout.kube.AdmissionState
-import casa.nerds.lookout.kube.AdmissionView
-import casa.nerds.lookout.ui.components.EmptyNote
-import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
@@ -303,20 +300,6 @@ internal fun OpenInBrowser(url: String, browse: (String) -> Unit) {
   IconButton(onClick = { browse(url) }) {
     Icon(painterResource(R.drawable.ic_open), contentDescription = stringResource(R.string.host_open_browser, url), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
   }
-}
-
-/**
- * The admission webhooks and policies an object's writes go through, under their title: those
- * that stop writes first, each opening the configuration or policy it is set in; past the cap the
- * rest unfold in place. A note says when some configurations could not be read.
- */
-internal fun LazyListScope.admissionSection(view: AdmissionView, unfolded: List<String>, onUnfold: (String) -> Unit, navigate: (NavKey) -> Unit) {
-  val cap = ObjectLists.CAP
-  val open = "admission" in unfolded
-  val more: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (view.rows.size > cap) ({ SeeAll(view.rows.size, null, open, counted = false, { onUnfold("admission") }, navigate) }) else null
-  item(key = "admission") { SectionTitle(stringResource(R.string.adm_section), trailing = more) }
-  rowList("admission-rows", view.rows, if (open) view.rows.size else cap) { r -> AdmissionRowView(r, navigate) }
-  if (view.unread.isNotEmpty()) item(key = "admission-unread") { EmptyNote(stringResource(R.string.adm_unread)) }
 }
 
 /**

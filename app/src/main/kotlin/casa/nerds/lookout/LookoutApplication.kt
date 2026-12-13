@@ -396,6 +396,7 @@ class LookoutApplication : Application() {
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
     theme = ThemeSetting(this)
+    casa.nerds.lookout.store.AdmissionDesign.init(this)
     onboarding = Onboarding.of(this)
     val testSource = UpdateTestSource.read(this)
     updates = UpdateSettings(this, testSource)

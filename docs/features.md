@@ -693,8 +693,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   object as the API server matches them: rules (operations, groups,
   versions, resources and subresources, scope), the labels of the object's
   namespace and of the object, a policy's binding, and the exemption of the
-  admission objects themselves. An object's page has an "Admission"
-  section when any applies: a row per webhook or policy, its kind and the
+  admission objects themselves. Where an object's page shows them is a
+  design study (#212), picked in Settings under "Design study": a compact
+  "Admission" section in the Overview (the checks that are down or not
+  known, then one row, "2 webhooks, 1 policy apply", that opens them all
+  in a sheet), a tab "Admission N" (an object's page and a machine's), a
+  row of Details that opens the sheet, or the Overview rows only when a
+  check is down with the Details row; the demo's policy engine can be set
+  down there too. Each check is a row: its kind and the
   writes it catches (`CREATE, UPDATE · scale: UPDATE`), what it does when
   its Service is down, and "May apply" when matchConditions decide (CEL is
   not evaluated) or the namespace could not be read; the row opens the

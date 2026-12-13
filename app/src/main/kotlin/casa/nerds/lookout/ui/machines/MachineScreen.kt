@@ -56,6 +56,9 @@ import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.AdmissionTab
+import casa.nerds.lookout.store.AdmissionPlacement
+import casa.nerds.lookout.store.AdmissionDesign
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
@@ -292,12 +295,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
           // Charts over time need a metrics store; what the machine uses now is on the Overview.
           val charts = detail != null && metricsSource() == MetricsSource.STORE
+          // The design study of #212: the admission checks of the Node on a tab of their own.
+          val placement by AdmissionDesign.placement.collectAsStateWithLifecycle()
+          val admission = detail?.admission?.takeIf { placement == AdmissionPlacement.TAB }
           val tabs =
             listOfNotNull(
               MachineTab.OVERVIEW,
               MachineTab.PODS.takeIf { detail != null },
               MachineTab.SYSTEM.takeIf { talos },
               MachineTab.METRICS.takeIf { charts },
+              MachineTab.ADMISSION.takeIf { admission != null },
               MachineTab.EVENTS.takeIf { detail != null },
               MachineTab.YAML.takeIf { detail != null },
             )
@@ -313,6 +320,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 MachineTab.PODS -> PageTabItem(podCount?.let { stringResource(R.string.machine_tab_pods, it) } ?: stringResource(R.string.machine_tab_pods_unknown), PageTab.enabled(podCount))
                 MachineTab.SYSTEM -> PageTabItem(stringResource(R.string.machine_tab_system))
                 MachineTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+                MachineTab.ADMISSION -> PageTabItem(stringResource(R.string.adm_tab, admission?.rows?.size ?: 0))
                 MachineTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
                 MachineTab.YAML -> PageTabItem(stringResource(R.string.object_yaml))
               }
@@ -327,6 +335,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
+              MachineTab.ADMISSION -> admission?.let { AdmissionTab(it, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
             }
@@ -430,6 +439,7 @@ private enum class MachineTab {
   PODS,
   SYSTEM,
   METRICS,
+  ADMISSION,
   EVENTS,
   YAML,
 }

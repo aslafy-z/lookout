@@ -72,7 +72,8 @@ sealed interface PageSection {
    * value that is a published host has in [urls] the address a browser opens; a row whose label
    * is in [copies] has a copy button that takes that text (a time as written, not as shown).
    */
-  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap()) : PageSection
+  /** [opens] are the labels of rows a tap opens something from (a sheet); [failing] those whose value is in the failing color. */
+  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap(), val opens: Set<Txt> = emptySet(), val failing: Set<Txt> = emptySet()) : PageSection
 
   /**
    * Keys and their values, all data; [empty] is said when there is none. A [masked] section says

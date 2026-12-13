@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -67,6 +69,8 @@ import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.logs.holdsLog
 import casa.nerds.lookout.R
+import casa.nerds.lookout.store.AdmissionPlacement
+import casa.nerds.lookout.store.AdmissionDesign
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
@@ -338,7 +342,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // the first frame on the source last found; a phone offers it once the source is read.
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
-        val model = remember(d, context) { d.model(context) }
+        // The design study of #212: where the admission checks show.
+        val placement by AdmissionDesign.placement.collectAsStateWithLifecycle()
+        var admissionOpen by remember { mutableStateOf(false) }
+        val model = remember(d, context, placement) { d.model(context, admissionRow = placement == AdmissionPlacement.DETAILS || placement == AdmissionPlacement.MIX) }
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
         // runs on an Argo CD app is brought into view.
@@ -361,6 +368,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             volumeUse?.refresh(Priority.USER)
           },
           overview = list,
+          onFact = { label -> if (label == txt(R.string.adm_section)) admissionOpen = true },
+          admission = d.admission?.takeIf { placement == AdmissionPlacement.TAB }?.let { v -> v.rows.size to @Composable { AdmissionTab(v, navigate) } },
           banners = {
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->
@@ -398,6 +407,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               volumeUse = volumeUse,
               projectApps = projectApps,
               onRetry = viewModel::pull,
+              admission = placement,
+              onAdmission = { admissionOpen = true },
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
@@ -417,6 +428,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
           val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
           ActionBar(actions, reason = dimmed, notice = argoShown?.notice ?: notice)
+          if (admissionOpen) d.admission?.let { AdmissionSheet(it, navigate) { admissionOpen = false } }
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
@@ -547,6 +559,8 @@ private fun LazyListScope.kindOverview(
   volumeUse: Resource<VolumeUse>?,
   projectApps: List<ArgoApp>?,
   onRetry: () -> Unit,
+  admission: AdmissionPlacement,
+  onAdmission: () -> Unit,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -666,7 +680,13 @@ private fun LazyListScope.kindOverview(
     item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
     rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
-  d.admission?.let { admissionSection(it, unfolded, onUnfold, navigate) }
+  d.admission?.let { v ->
+    when (admission) {
+      AdmissionPlacement.SECTION -> admissionCompact(v, summary = true, onOpen = onAdmission, navigate = navigate)
+      AdmissionPlacement.MIX -> admissionCompact(v, summary = false, onOpen = onAdmission, navigate = navigate)
+      else -> Unit
+    }
+  }
 }
 
 /** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
@@ -716,17 +736,22 @@ private fun StatRow(stats: List<Stat>) {
  * [copies] has a copy button for that text.
  */
 @Composable
-internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}, copies: Map<Txt, String> = emptyMap()) {
+internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}, copies: Map<Txt, String> = emptyMap(), opens: Set<Txt> = emptySet(), failing: Set<Txt> = emptySet(), onOpen: (Txt) -> Unit = {}) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       rows.forEach { (k, v) ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // A row that opens a sheet takes the tap on its whole line, its chevron at the end.
+        val opening = k in opens
+        Row(if (opening) Modifier.clickable { onOpen(k) }.heightIn(min = 48.dp) else Modifier, verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            val color = if (k in failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            if (opening) Text(v.text(), style = MaterialTheme.typography.bodySmall, color = color)
+            else Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }
           urls[v]?.let { OpenInBrowser(it, browse) }
           copies[k]?.let { copy -> CopyButton(k.text()) { copy } }
+          if (opening) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp).size(20.dp))
         }
       }
     }

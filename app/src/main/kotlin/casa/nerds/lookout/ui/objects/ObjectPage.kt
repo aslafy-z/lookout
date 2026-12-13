@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
@@ -123,6 +124,10 @@ fun PageBody(
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
   browse: (String) -> Unit = {},
+  /** A tap on a row of Details that opens something, by its label. */
+  onFact: (Txt) -> Unit = {},
+  /** The Admission tab of the design study of #212: its count and its content; null for none. */
+  admission: Pair<Int, @Composable () -> Unit>? = null,
   bottom: @Composable () -> Unit = {},
 ) {
   val collapsing = rememberCollapsingHeader()
@@ -147,7 +152,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, browse, onPull)
+          PageTabs(model, tab, onTab, overview, top, metrics, browse, onPull, onFact, admission)
         }
         bottom()
       }
@@ -174,9 +179,9 @@ internal fun PageHeadline(text: String, health: PageHealth?) {
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?) {
+private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit, onPull: (() -> Unit)?, onFact: (Txt) -> Unit, admission: Pair<Int, @Composable () -> Unit>?) {
   val events = model.events
-  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
+  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.ADMISSION.takeIf { admission != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   // Events not read say so on their tab, which then counts nothing.
   val eventCount = events?.size?.takeIf { model.eventsFailure == null }
   val items =
@@ -184,6 +189,7 @@ private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) 
       when (k) {
         PageTab.OVERVIEW -> PageTabItem(stringResource(R.string.object_overview))
         PageTab.METRICS -> PageTabItem(stringResource(R.string.object_metrics))
+        PageTab.ADMISSION -> PageTabItem(stringResource(R.string.adm_tab, admission?.first ?: 0))
         PageTab.EVENTS -> PageTabItem(eventCount?.let { stringResource(R.string.object_events, it) } ?: stringResource(R.string.tab_events), PageTab.enabled(eventCount))
         else -> PageTabItem(stringResource(R.string.object_yaml))
       }
@@ -196,13 +202,14 @@ private fun ColumnScope.PageTabs(model: PageModel, tab: String, onTab: (String) 
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
-      else -> Overview(model, overview, top, browse)
+      PageTab.ADMISSION -> admission?.second?.invoke()
+      else -> Overview(model, overview, top, browse, onFact)
     }
   }
 }
 
 @Composable
-private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit, onFact: (Txt) -> Unit = {}) {
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
   val sections: LazyListScope.(IntRange) -> Unit = { shown ->
@@ -212,7 +219,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
             item(key = "s$i") { SectionTitle(section.title.text()) }
-            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse, section.copies) }
+            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse, section.copies, section.opens, section.failing, onFact) }
           }
         is PageSection.Conditions ->
           if (section.conditions.isNotEmpty()) {
@@ -370,6 +377,7 @@ object PageTab {
   const val METRICS = "metrics"
   const val EVENTS = "events"
   const val YAML = "yaml"
+  const val ADMISSION = "admission"
 
   /**
    * Whether a tab that counts its rows ("Events 0") takes a tap: not once they are read and

@@ -424,6 +424,18 @@ data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> 
   /** The checks that turn down the writes they catch now: their Service has no ready endpoint. */
   val blocking: List<AdmissionRow>
     get() = rows.filter { it.state == AdmissionState.BLOCKS }
+
+  /**
+   * The checks a person should see without asking: a webhook whose Service has no ready endpoint,
+   * or one called through a Service whose endpoints could not be read. One called at a URL is
+   * never known and is left to the full list.
+   */
+  val attention: List<AdmissionRow>
+    get() = rows.filter { it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED || (it.state == AdmissionState.UNKNOWN && it.match.check.service != null) }
+
+  /** The checks whose webhook has no ready endpoint, writes turned down or not. */
+  val down: Int
+    get() = rows.count { it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED }
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */

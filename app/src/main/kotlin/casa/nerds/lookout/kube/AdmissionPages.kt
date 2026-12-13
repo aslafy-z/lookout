@@ -161,6 +161,19 @@ object AdmissionPages {
       else -> null
     }
 
+  /** The checks of [view] counted by what runs them: "2 webhooks, 1 policy". */
+  fun counted(view: AdmissionView): Txt {
+    val hooks = view.rows.count { it.match.check.kind.webhook }
+    val policies = view.rows.size - hooks
+    return listOfNotNull(plural(R.plurals.adm_webhooks, hooks, hooks).takeIf { hooks > 0 }, plural(R.plurals.adm_policies, policies, policies).takeIf { policies > 0 }).joined(", ")
+  }
+
+  /** "2 webhooks, 1 policy apply", the row that opens the full list. */
+  fun applying(view: AdmissionView): Txt = plural(R.plurals.adm_apply, view.rows.size, counted(view))
+
+  /** The value of the Details row: the count, and how many are down when any is. */
+  fun detailsValue(view: AdmissionView): Txt = listOfNotNull(counted(view), view.down.takeIf { it > 0 }?.let { plural(R.plurals.adm_down, it, it) }).joined(" · ")
+
   fun kindWord(kind: AdmissionKind): Txt =
     txt(
       when (kind) {

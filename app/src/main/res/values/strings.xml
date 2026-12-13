@@ -4213,4 +4213,26 @@
     <string name="adm_binding_of">Binds %1$s</string>
     <string name="link_policy">policy</string>
     <string name="adm_sheet_title">Through admission</string>
+    <plurals name="adm_policies">
+        <item quantity="one">%1$d policy</item>
+        <item quantity="other">%1$d policies</item>
+    </plurals>
+    <plurals name="adm_apply">
+        <item quantity="one">%1$s applies</item>
+        <item quantity="other">%1$s apply</item>
+    </plurals>
+    <plurals name="adm_down">
+        <item quantity="one">%1$d down</item>
+        <item quantity="other">%1$d down</item>
+    </plurals>
+    <string name="adm_tab">Admission %1$d</string>
+    <string name="adm_sheet_line">The API server runs these on writes to this object, mutating before validating.</string>
+    <string name="adm_design_section_title">Design study (#212)</string>
+    <string name="adm_design_setting">Where admission checks show</string>
+    <string name="adm_design_section">Section</string>
+    <string name="adm_design_tab">Tab</string>
+    <string name="adm_design_details">Details</string>
+    <string name="adm_design_mix">Mix</string>
+    <string name="adm_design_demo_down">Demo: policy engine down</string>
+    <string name="adm_design_demo_down_line">The webhook of the demo cluster\'s policy engine has no ready endpoint.</string>
 </resources>

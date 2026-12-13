@@ -121,6 +121,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       item { Section(stringResource(R.string.theme_section)) }
       item { ThemeSettings() }
 
+      item { Section(stringResource(R.string.adm_design_section_title)) }
+      item { AdmissionDesignSettings() }
+
       item { Section(stringResource(R.string.lock_section)) }
       item { LockSettings() }
 
