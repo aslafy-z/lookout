@@ -7,6 +7,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -183,15 +184,30 @@ object CustomKinds {
    * time with [read] and kept as rows only, up to [cap]. The total counts what the API server
    * says remains past the cap.
    */
-  suspend fun readPages(path: String, pageSize: Int = PAGE, cap: Int = CAP, read: suspend (String) -> JsonObject): InstanceList {
+  suspend fun readPages(path: String, pageSize: Int = PAGE, cap: Int = CAP, budget: AtomicInteger? = null, read: suspend (String) -> JsonObject): InstanceList {
     val rows = ArrayList<Instance>()
     var next: String? = null
+    var restarted = false
     while (true) {
-      val page = read("$path?limit=$pageSize" + (next?.let { "&continue=" + URLEncoder.encode(it, "UTF-8") } ?: ""))
+      val page =
+        try {
+          read("$path?limit=$pageSize" + (next?.let { "&continue=" + URLEncoder.encode(it, "UTF-8") } ?: ""))
+        } catch (e: KubeApiException) {
+          // A long list can outlast its continue token (410 Gone once etcd compacted): it starts again once.
+          if (e.code != 410 || next == null || restarted) throw e
+          restarted = true
+          budget?.addAndGet(rows.size)
+          rows.clear()
+          next = null
+          continue
+        }
+      val before = rows.size
       (page["items"] as? JsonArray).orEmpty().mapNotNullTo(rows) { (it as? JsonObject)?.let(::instance) }
+      // The namespaces of one list share one cap ([budget]): read side by side, they stop together.
+      val spent = budget?.addAndGet(-(rows.size - before))?.let { it <= 0 } ?: false
       next = page.text("metadata", "continue")?.takeIf { it.isNotEmpty() }
       if (next == null) return InstanceList(rows, rows.size)
-      if (rows.size >= cap) {
+      if (rows.size >= cap || spent) {
         val remaining = page.text("metadata", "remainingItemCount")?.toIntOrNull()
         return InstanceList(rows, rows.size + (remaining ?: 0), more = true)
       }

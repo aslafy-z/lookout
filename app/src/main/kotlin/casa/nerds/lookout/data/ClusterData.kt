@@ -1173,7 +1173,8 @@ class ClusterData(
     read("instances|${type.group}/${type.version}/${type.plural}", WORKLOAD_POLL) {
       val kube = kube()
       val prefix = apiPrefix(type)
-      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.readPages(KubeClient.collection(prefix, type.plural, ns)) { kube.raw(it) }) }
+      val budget = java.util.concurrent.atomic.AtomicInteger(CustomKinds.CAP)
+      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.readPages(KubeClient.collection(prefix, type.plural, ns), budget = budget) { kube.raw(it) }) }
       InstanceList.join(each).let { it.copy(rows = CustomKinds.sorted(it.rows)) }
     }
 

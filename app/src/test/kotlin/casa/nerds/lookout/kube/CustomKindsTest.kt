@@ -236,6 +236,32 @@ class CustomKindsTest {
   }
 
   @Test
+  fun anExpiredContinueStartsTheListAgainOnce() = runTest {
+    var expired = false
+    val list =
+      CustomKinds.readPages("/apis/example.com/v1/widgets", pageSize = 2, cap = 10) { path ->
+        when {
+          "continue" in path && !expired -> { expired = true; throw KubeApiException(410, "the provided continue parameter is too old") }
+          "continue" in path -> page(listOf("c"))
+          else -> page(listOf("a", "b"), next = "t", remaining = 1)
+        }
+      }
+    assertEquals(listOf("a", "b", "c"), list.rows.map { it.name })
+  }
+
+  @Test
+  fun namespacesReadSideBySideShareOneCap() = runTest {
+    val budget = java.util.concurrent.atomic.AtomicInteger(3)
+    val first = CustomKinds.readPages("/apis/example.com/v1/namespaces/a/widgets", pageSize = 2, budget = budget) { page(listOf("a", "b"), next = "t", remaining = 10) }
+    val second = CustomKinds.readPages("/apis/example.com/v1/namespaces/b/widgets", pageSize = 2, budget = budget) { page(listOf("c", "d"), next = "t", remaining = 10) }
+    // The first reads past the shared cap of 3 by one page, the second stops after its first page.
+    assertEquals(4, first.rows.size)
+    assertTrue(first.more)
+    assertEquals(2, second.rows.size)
+    assertTrue(second.more)
+  }
+
+  @Test
   fun aCountReadTakesTheRemainingItems() {
     assertEquals(41, CustomKinds.count(page(listOf("a"), next = "t", remaining = 40)))
     assertEquals(2, CustomKinds.count(page(listOf("a", "b"))))
