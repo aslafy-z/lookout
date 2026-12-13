@@ -548,14 +548,14 @@ class ClusterData(
    */
   fun networkBack() = scope.networkBack(reach, active.value, { scope.coroutineContext[ResourceRegistry]?.retryFailed() }, { events.refresh(Priority.VISIBLE) }, ::askServer)
 
+  /** When the API server was last asked ([askServer]). */
+  @Volatile private var askedAt = 0L
+
   /**
    * Asks the API server whether it answers, on a fresh connection with short waits
    * ([KubeClient.probe]): a failure to connect is told by the client ([Reach.interceptor]), and
    * no answer in time on that fresh connection is told here.
    */
-  /** When the API server was last asked ([askServer]). */
-  @Volatile private var askedAt = 0L
-
   private suspend fun askServer() {
     askedAt = System.currentTimeMillis()
     val since = reach.answers
@@ -1400,7 +1400,7 @@ class ClusterData(
     private const val PROBE_MOST = 60_000L
 
     /** How long after an ask a call slow on an open connection may ask again. */
-    private const val SUSPECT_COOLDOWN = 30_000L
+    private const val SUSPECT_COOLDOWN = 10_000L
 
     /** How many pages keep their last read ([pages]). */
     const val PAGES = 32
