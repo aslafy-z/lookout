@@ -765,8 +765,9 @@ tab, on those when there are some; under "Last sync" a row counts those the sync
 failed on (its hooks too) and opens the tab on them. Orphans (objects of the app's namespace
 no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
 where Argo CD warns of them: they stay out of All and of the tab's count,
-keep their own chip, and a line over them says where they come from, and
-Argo CD's count when it differs. Argo CD's warning on the Overview opens
+keep their own chip, their summary line names Lookout as their source, and
+a line over them says what they are, and Argo CD's count when it differs
+with the likely cause, picked by which way it differs. Argo CD's warning on the Overview opens
 them ("Open 8 orphans").
 
 The objects of one kind (the Instances tab of a CustomResourceDefinition,

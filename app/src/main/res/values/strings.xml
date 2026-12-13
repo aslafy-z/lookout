@@ -1241,9 +1241,17 @@
     <string name="managed_filter_orphaned">Orphaned %1$d</string>
     <string name="managed_orphaned">Orphaned</string>
     <string name="managed_orphans_note">Objects of the app\'s namespace that no Argo CD app manages, found in Lookout\'s reads.</string>
-    <plurals name="managed_orphans_differ">
-        <item quantity="one">Argo CD counts %1$d: it reads other kinds than Lookout.</item>
-        <item quantity="other">Argo CD counts %1$d: it reads other kinds than Lookout.</item>
+    <plurals name="managed_orphans_fewer">
+        <item quantity="one">Argo CD counts %1$d. It also reads kinds Lookout does not read here.</item>
+        <item quantity="other">Argo CD counts %1$d. It also reads kinds Lookout does not read here.</item>
+    </plurals>
+    <plurals name="managed_orphans_more">
+        <item quantity="one">Argo CD counts %1$d. Its settings can leave out more, such as resource exclusions.</item>
+        <item quantity="other">Argo CD counts %1$d. Its settings can leave out more, such as resource exclusions.</item>
+    </plurals>
+    <plurals name="managed_orphans_unread">
+        <item quantity="one">Argo CD counts %1$d. Lookout could not read the project\'s ignore list.</item>
+        <item quantity="other">Argo CD counts %1$d. Lookout could not read the project\'s ignore list.</item>
     </plurals>
     <plurals name="managed_orphans_open">
         <item quantity="one">%1$d orphan</item>
@@ -1260,6 +1268,7 @@
     <string name="managed_prune">To prune</string>
     <string name="managed_sync_failed">Failed last sync</string>
     <string name="managed_source_argo">Argo CD</string>
+    <string name="managed_source_lookout">Lookout</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
     <string name="argo_app_project">Project</string>

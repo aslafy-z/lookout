@@ -115,16 +115,16 @@ fun ResourcesPane(managed: Managed, state: ResourcesFilter, owner: String?, navi
       }
     }
     item(key = "summary") {
-      SectionTitle(stringResource(R.string.managed_summary, shown.size, managed.source.text())) {
+      // Orphans are Lookout's own finding, not Argo CD's.
+      val source = if (filter == ManagedFilter.ORPHANED) stringResource(R.string.managed_source_lookout) else managed.source.text()
+      SectionTitle(stringResource(R.string.managed_summary, shown.size, source)) {
         if (shown.isNotEmpty()) CopyButton(stringResource(R.string.managed_copy)) { Managed.text(shown) { it.resolve(resources) } }
       }
     }
-    // Orphans are Lookout's own finding: say so, and when Argo CD counts otherwise.
+    // What an orphan is here, and Argo CD's count when it differs, with why it may.
     if (filter == ManagedFilter.ORPHANED) {
       item(key = "orphans") {
-        val note = stringResource(R.string.managed_orphans_note)
-        val differ = managed.reportedOrphans?.takeIf { !managed.orphansAgree }?.let { pluralStringResource(R.plurals.managed_orphans_differ, it, it) }
-        Text(listOfNotNull(note, differ).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
+        Text(listOfNotNull(stringResource(R.string.managed_orphans_note), managed.orphanGap?.text()).joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
       }
     }
     if (shown.isEmpty()) {

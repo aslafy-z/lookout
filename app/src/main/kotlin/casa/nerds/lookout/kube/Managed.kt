@@ -65,18 +65,15 @@ data class ManagedRow(
 /**
  * The resources one owner manages, worst first, and where their states come from ([source],
  * "Argo CD"), with the orphans beside them when the owner warns of some ([reportedOrphans]: how
- * many the owner itself counts). Built off the main thread, once per read of the owner.
+ * many the owner itself counts; [orphanGap]: what to say when that is not the number of orphan
+ * rows). Built off the main thread, once per read of the owner.
  */
-data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrphans: Int? = null) {
+data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrphans: Int? = null, val orphanGap: Txt? = null) {
   /** The rows of what the owner manages: every row but the hooks and the orphans. What "Resources N" counts. */
   val owned: List<ManagedRow> = rows.filter { ManagedFilter.HOOKS !in it.tags && ManagedFilter.ORPHANED !in it.tags }
 
   /** How many rows each filter keeps, of every kind. */
   val counts: Map<ManagedFilter, Int> = ManagedFilter.entries.associateWith { f -> shown(f).size }
-
-  /** Whether Lookout found as many orphans as the owner counts, or the owner gave no count. */
-  val orphansAgree: Boolean
-    get() = reportedOrphans == null || reportedOrphans == counts[ManagedFilter.ORPHANED]
 
   /** The filters worth a chip: All, and each other one that keeps a row. */
   val filters: List<ManagedFilter>

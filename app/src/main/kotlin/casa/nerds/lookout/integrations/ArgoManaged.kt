@@ -5,10 +5,16 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
+import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+
+/** The orphans Lookout found for an app ([objects]), and whether its project's ignore list could be read for them. */
+data class ArgoOrphans(val objects: List<IndexedObject>, val ignoresRead: Boolean)
 
 /** The resources of an Argo CD app as the rows of its Resources tab. */
 object ArgoManaged {
@@ -20,9 +26,10 @@ object ArgoManaged {
    * health message. Only resources Argo CD manages are rows of the list: a result the sync
    * pruned is gone. Each hook the last sync ran, or that Argo CD lists, gets one row under Hooks,
    * out of the list and its count, as Argo CD keeps them out of its own. [orphans] get a row each
-   * under the Orphaned filter, beside the count Argo CD gives of them.
+   * under the Orphaned filter, but for one that is already a row (a hook left in place), beside
+   * the count Argo CD gives of them and why the two may differ.
    */
-  fun of(app: ArgoApp, view: ArgoAppView, orphans: List<IndexedObject> = emptyList()): Managed {
+  fun of(app: ArgoApp, view: ArgoAppView, orphans: ArgoOrphans? = null): Managed {
     val results = view.results.filter { it.hookType.isNullOrEmpty() }.associateBy { listOf(it.group, it.kind, it.namespace.orEmpty(), it.name) }
     val seen = HashSet<List<String>>()
     val rows =
@@ -86,11 +93,22 @@ object ArgoManaged {
           target = key(kind, namespace, name, group),
         )
       }
+    val taken = (rows + hooks).mapTo(HashSet()) { it.id }
     val orphaned =
-      orphans.map { o ->
-        ManagedRow(o.group.orEmpty(), o.kind, o.namespace, o.name, RowHealth.OK, listOf(txt(R.string.managed_orphaned)), tags = setOf(ManagedFilter.ORPHANED), target = ObjectKey(o.kind, o.namespace, o.name, o.group))
+      orphans?.objects.orEmpty().map { o -> ManagedRow(groupOf(o), o.kind, o.namespace, o.name, RowHealth.OK, listOf(txt(R.string.managed_orphaned)), tags = setOf(ManagedFilter.ORPHANED), target = ObjectKey(o.kind, o.namespace, o.name, o.group)) }.filter { it.id !in taken }
+    val reported = reportedOrphans(app)
+    // Which way the counts differ says what may cause it.
+    val gap =
+      reported?.takeIf { orphans != null && it != orphaned.size }?.let { n ->
+        val why =
+          when {
+            orphaned.size < n -> R.plurals.managed_orphans_fewer
+            !orphans!!.ignoresRead -> R.plurals.managed_orphans_unread
+            else -> R.plurals.managed_orphans_more
+          }
+        plural(why, n, n)
       }
-    return Managed(Managed.sorted(rows + hooks + orphaned), txt(R.string.managed_source_argo), reportedOrphans(app))
+    return Managed(Managed.sorted(rows + hooks + orphaned), txt(R.string.managed_source_argo), reported, gap)
   }
 
   /** Argo CD's hook types in the order a sync runs them. */
@@ -108,21 +126,33 @@ object ArgoManaged {
    * its destination namespace (when it deploys to this cluster) that no app of [apps] names as a
    * resource and that the project's [ignore] list does not match. What nobody writes by hand is
    * left out: pods and the objects a controller makes (owned ones, events, endpoints, leases),
-   * the namespace's root CA ConfigMap and its default ServiceAccount.
+   * the namespace's root CA ConfigMap, its default ServiceAccount and the `kubernetes` Service of
+   * `default`. Only apps that deploy to this cluster manage something here, each object by its
+   * group too.
    */
   fun orphans(app: ArgoApp, apps: List<ArgoApp>, index: List<IndexedObject>, ignore: List<OrphanIgnore>): List<IndexedObject> {
     val namespace = Argo.localNamespace(app) ?: return emptyList()
-    val managed = (apps + app).flatMapTo(HashSet()) { a -> a.status.resources.map { Triple(it.kind, it.namespace.orEmpty(), it.name) } }
+    val managed = (apps + app).filter(Argo::deploysHere).flatMapTo(HashSet()) { a -> a.status.resources.map { listOf(it.group, it.kind, it.namespace.orEmpty(), it.name) } }
     return index.filter { o ->
+      val group = groupOf(o)
       o.namespace == namespace &&
         o.owners.isEmpty() &&
         o.kind !in NOT_ORPHANS &&
         !(o.kind == "ConfigMap" && o.name == "kube-root-ca.crt") &&
         !(o.kind == "ServiceAccount" && o.name == "default") &&
-        Triple(o.kind, namespace, o.name) !in managed &&
-        ignore.none { it.matches(o.group.orEmpty(), o.kind, o.name) }
+        !(namespace == "default" && o.kind == "Service" && o.name == "kubernetes") &&
+        listOf(group, o.kind, namespace, o.name) !in managed &&
+        ignore.none { it.matches(group, o.kind, o.name) }
     }
   }
+
+  /** The kinds an orphan may be, as Lookout reads them in one namespace: what [orphans] does not leave out. */
+  val orphanKinds: List<ResourceType>
+    get() =
+      (ResourceTypes.searchable + listOf("ServiceAccount", "ResourceQuota", "LimitRange").mapNotNull(ResourceTypes::forKind) + ResourceTypes.integrationSearchable).filter { it.namespaced && it.kind !in NOT_ORPHANS }.distinct()
+
+  /** The API group of [o]: Search's index leaves it out for a kind Lookout knows. */
+  private fun groupOf(o: IndexedObject): String = o.group ?: ResourceTypes.forKind(o.kind)?.group.orEmpty()
 
   private val COUNT = Regex("(\\d+) orphaned")
   private val NOT_ORPHANS = setOf("Pod", "Event", "Endpoints", "EndpointSlice", "ReplicaSet", "Job", "ControllerRevision", "Lease")

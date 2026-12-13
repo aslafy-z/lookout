@@ -247,10 +247,12 @@ object Argo {
    * The namespace [app] deploys to when it deploys to the cluster that holds it (`in-cluster`);
    * null for another cluster, whose objects Lookout does not read here, or for no namespace.
    */
-  fun localNamespace(app: ArgoApp): String? {
-    val to = app.spec.destination ?: return null
-    val here = to.server == IN_CLUSTER_SERVER || to.name == IN_CLUSTER || (to.server == null && to.name == null)
-    return to.namespace?.ifEmpty { null }?.takeIf { here }
+  fun localNamespace(app: ArgoApp): String? = app.spec.destination?.namespace?.ifEmpty { null }?.takeIf { deploysHere(app) }
+
+  /** Whether [app] deploys to the cluster that holds it (`in-cluster`), or names no destination Lookout read. */
+  fun deploysHere(app: ArgoApp): Boolean {
+    val to = app.spec.destination ?: return true
+    return to.server == IN_CLUSTER_SERVER || to.name == IN_CLUSTER || (to.server == null && to.name == null)
   }
 
   private const val IN_CLUSTER = "in-cluster"

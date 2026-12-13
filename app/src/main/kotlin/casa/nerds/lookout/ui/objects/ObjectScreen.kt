@@ -266,7 +266,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
         val argoApp = shownObject as? DesignedObject.Application
         val argoOrphans = rememberArgoOrphans(argoApp?.app)
-        val argoManaged by produceState<Managed?>(null, argoApp, argoOrphans) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view, argoOrphans.orEmpty()) } } }
+        val argoManaged by produceState<Managed?>(null, argoApp, argoOrphans) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view, argoOrphans) } } }
         val resourcesFilter = rememberResourcesFilter()
         val openResources = { filter: ManagedFilter ->
           resourcesFilter.filter = filter
