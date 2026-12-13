@@ -28,6 +28,7 @@ import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.Silences
+import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -853,6 +854,14 @@ class ClusterData(
         }
       }
     }
+
+  /**
+   * The admission webhooks and policies of the cluster and how the Services of the webhooks
+   * answer, for an object's page to say which ones its writes go through. A webhook that fails
+   * closed loses its endpoints in a rollout or an outage, so the endpoints are read as often as
+   * the workloads.
+   */
+  val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
   /**
    * The Helm releases, from the names and labels of the objects that store them: no payload is

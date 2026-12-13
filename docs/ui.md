@@ -1719,6 +1719,21 @@ like Events. Its list is read once the tab is first shown, not when the
 pager draws it beside the Overview. Then comes "Schema", the fields of the
 kind it defines (below, "A kind's schema").
 
+**A tab that only some objects have comes last.** A tab that shows only
+when the object has something for it, and is not what a person opens the
+page for, goes after YAML, so the tabs every page has keep their places
+from one page to the next. "Admission N" is such a tab: an object's or a
+machine's page has it only when at least one admission webhook or policy
+applies to the object (none: no tab, never an "Admission 0"), counting
+them. While webhooks that apply for certain have no ready endpoint,
+" · N down" follows (`PageTabItem.alert`), selected or not, so they are
+told without opening the tab. It follows rule 3: red when one of them
+fails closed (the writes it catches fail), amber when they all fail open
+(the writes go through unchecked), as their rows' glyphs are. A check that
+only may apply (its matchConditions decide, or its namespace could not be
+read) is not counted. The tab lists one row per check, those down first
+(`ui/objects/AdmissionTab.kt`).
+
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
 list of tabs changed meanwhile.
@@ -2033,6 +2048,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
 | A network policy: what it selects, its rules in words | The policy's page | A pod's page lists the policies that pick it, a namespace's page those of the namespace: a row each with what it makes of the traffic, opening its page |
+| The admission webhooks and policies an object's writes go through, and a webhook whose Service has no ready endpoint | The object's Admission tab, last after YAML and only when a check applies: a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details; Now says nothing yet |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |

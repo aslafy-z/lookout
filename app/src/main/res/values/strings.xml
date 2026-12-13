@@ -482,6 +482,7 @@
     <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
     <string name="access_refused_lists">These credentials cannot list %1$s across the cluster, so Lookout shows only what it may read of them.</string>
     <string name="access_refused_reads">These credentials may not read what Now asks of %1$s.</string>
+    <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
     <string name="access_namespace_remove">Remove</string>
@@ -4365,4 +4366,68 @@
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
     <string name="write_kopiur_no_capacity">The claim the snapshot was taken from tells no size.</string>
     <string name="delete_effect_kopiur_snapshot">Kopiur deletes the kopia snapshot from its repository too, unless the snapshot\'s deletion policy is Retain or Orphan. No restore can use it after.</string>
+    <string name="adm_kind_mutating_webhook">Mutating webhook</string>
+    <string name="adm_kind_validating_webhook">Validating webhook</string>
+    <string name="adm_kind_mutating_policy">Mutating policy</string>
+    <string name="adm_kind_validating_policy">Validating policy</string>
+    <string name="adm_blocks">No ready endpoint: the writes it catches fail</string>
+    <string name="adm_skipped">No ready endpoint: writes go through unchecked</string>
+    <string name="adm_fails_closed">Writes fail while it is down</string>
+    <string name="adm_fails_open">Skipped while it is down</string>
+    <string name="adm_by_url">Called at a URL: not checked</string>
+    <string name="adm_unknown">Its endpoints were not read</string>
+    <string name="adm_external">Its Service is an ExternalName, called outside the cluster: not checked</string>
+    <plurals name="adm_condition">
+        <item quantity="one">May apply: depends on %1$d condition</item>
+        <item quantity="other">May apply: depends on %1$d conditions</item>
+    </plurals>
+    <string name="adm_namespace_unread">May apply: its namespace could not be read</string>
+    <string name="adm_unread">Some admission configurations could not be read: the list may be short.</string>
+    <plurals name="adm_webhooks">
+        <item quantity="one">%1$d webhook</item>
+        <item quantity="other">%1$d webhooks</item>
+    </plurals>
+    <plurals name="adm_page_blocking">
+        <item quantity="one">%1$d webhook has no ready endpoint and fails closed: the writes it catches fail</item>
+        <item quantity="other">%1$d webhooks have no ready endpoint and fail closed: the writes they catch fail</item>
+    </plurals>
+    <plurals name="adm_page_skipped">
+        <item quantity="one">%1$d webhook has no ready endpoint: the writes it catches go through unchecked</item>
+        <item quantity="other">%1$d webhooks have no ready endpoint: the writes they catch go through unchecked</item>
+    </plurals>
+    <string name="adm_list_webhooks">Webhooks</string>
+    <string name="adm_list_catches">What it catches</string>
+    <string name="adm_every_kind">Every kind the cluster serves</string>
+    <string name="adm_every_kind_of">Every kind of %1$s</string>
+    <string name="adm_label_namespaces">Namespaces</string>
+    <string name="adm_label_in">In</string>
+    <string name="adm_namespaces_none">None of them</string>
+    <string name="adm_namespaces_some">%1$d of %2$d</string>
+    <string name="adm_endpoints_ready">%1$d of %2$d endpoints ready</string>
+    <plurals name="adm_policy_bound">
+        <item quantity="one">Bound once</item>
+        <item quantity="other">Bound %1$d times</item>
+    </plurals>
+    <string name="adm_policy_unbound">Not bound: it checks nothing</string>
+    <string name="adm_policy_no_binding">No binding names this policy.</string>
+    <string name="adm_policy_bindings_unread">Bindings not read</string>
+    <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
+    <string name="adm_list_bindings">Bindings</string>
+    <string name="adm_label_failure">If it cannot run</string>
+    <string name="adm_label_params">Settings from</string>
+    <string name="adm_label_conditions">Conditions</string>
+    <string name="adm_label_validations">Validations</string>
+    <string name="adm_label_mutations">Mutations</string>
+    <string name="adm_label_actions">Actions</string>
+    <string name="adm_label_param_ref">Settings object</string>
+    <string name="adm_label_object_selector">Objects</string>
+    <string name="adm_binding_of">Binds %1$s</string>
+    <string name="adm_bound_by">bound by %1$s</string>
+    <string name="link_policy">policy</string>
+    <plurals name="adm_down">
+        <item quantity="one">%1$d down</item>
+        <item quantity="other">%1$d down</item>
+    </plurals>
+    <string name="adm_tab">Admission %1$d</string>
+    <string name="adm_tab_line">The API server runs these on writes to this object, mutating before validating.</string>
 </resources>

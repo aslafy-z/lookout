@@ -1,0 +1,132 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingWebhookConfiguration",
+      "metadata": {
+        "name": "gatekeeper-validating-webhook-configuration"
+      },
+      "webhooks": [
+        {
+          "name": "validation.gatekeeper.sh",
+          "admissionReviewVersions": [
+            "v1",
+            "v1beta1"
+          ],
+          "clientConfig": {
+            "service": {
+              "name": "gatekeeper-webhook-service",
+              "namespace": "gatekeeper-system",
+              "path": "/v1/admit",
+              "port": 443
+            }
+          },
+          "failurePolicy": "Ignore",
+          "matchPolicy": "Exact",
+          "namespaceSelector": {
+            "matchExpressions": [
+              {
+                "key": "admission.gatekeeper.sh/ignore",
+                "operator": "DoesNotExist"
+              },
+              {
+                "key": "kubernetes.io/metadata.name",
+                "operator": "NotIn",
+                "values": [
+                  "gatekeeper-system"
+                ]
+              }
+            ]
+          },
+          "objectSelector": {},
+          "rules": [
+            {
+              "apiGroups": [
+                "*"
+              ],
+              "apiVersions": [
+                "*"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "*",
+                "pods/ephemeralcontainers",
+                "pods/exec",
+                "pods/log",
+                "pods/eviction",
+                "pods/portforward",
+                "pods/proxy",
+                "pods/attach",
+                "pods/binding",
+                "deployments/scale",
+                "replicasets/scale",
+                "statefulsets/scale",
+                "replicationcontrollers/scale",
+                "services/proxy",
+                "nodes/proxy",
+                "services/status"
+              ],
+              "scope": "*"
+            }
+          ],
+          "sideEffects": "None",
+          "timeoutSeconds": 3
+        },
+        {
+          "name": "check-ignore-label.gatekeeper.sh",
+          "admissionReviewVersions": [
+            "v1",
+            "v1beta1"
+          ],
+          "clientConfig": {
+            "service": {
+              "name": "gatekeeper-webhook-service",
+              "namespace": "gatekeeper-system",
+              "path": "/v1/admitlabel",
+              "port": 443
+            }
+          },
+          "failurePolicy": "Fail",
+          "matchPolicy": "Exact",
+          "namespaceSelector": {
+            "matchExpressions": [
+              {
+                "key": "kubernetes.io/metadata.name",
+                "operator": "NotIn",
+                "values": [
+                  "gatekeeper-system"
+                ]
+              }
+            ]
+          },
+          "objectSelector": {},
+          "rules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "*"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "namespaces"
+              ],
+              "scope": "*"
+            }
+          ],
+          "sideEffects": "None",
+          "timeoutSeconds": 3
+        }
+      ]
+    }
+  ]
+}
