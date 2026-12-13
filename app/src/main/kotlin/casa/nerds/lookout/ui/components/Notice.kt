@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.rotate
@@ -79,7 +78,7 @@ import java.time.Instant
  * The one way Lookout tells a person what went wrong, what is old, what is missing or what a
  * change answered. Every footprint draws one anatomy (the icon and the title with the age of
  * stale content on one line, the reason under it, the parts, then Technical details folded with
- * the one fix at the end of its row) and only the container changes, chosen by
+ * up to two fixes at the end of its row) and only the container changes, chosen by
  * [Notice.presentation]:
  *
  * - expanded, a page with nothing to show or a change in a sheet: a card filled with the tone's
@@ -211,8 +210,8 @@ private data class Ink(val title: Color, val body: Color, val icon: Color)
  * One notice, one anatomy for the card, the strip and the inline part: the icon and the title on
  * one line with the age of stale content at its end, the reason under it (one line in a folded
  * strip, the start of the cluster's words in a card), the parts, then Technical details folded
- * with the one fix at the end of its row; the other fixes show once the details are open. A
- * strip is the card folded to its first two lines, its fix beside them: a tap unfolds the rest
+ * with up to two fixes at the end of its row ([fixPlaces]); the others show once the details are
+ * open. A strip is the card folded to its first two lines, its first fix beside them: a tap unfolds the rest
  * in place, in a part that scrolls past a share of the window so the content keeps room; the
  * details are outside the tapped line, so they stay selectable.
  */
@@ -224,7 +223,8 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
   val ink = if (boxed) Ink(colors.content, colors.secondary, colors.content) else Ink(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, colors.glyph)
   var open by rememberSaveable { mutableStateOf(frame != Frame.STRIP) }
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
-  val first = shown.firstOrNull()
+  val places = fixPlaces(shown, details = n.detail != null)
+  val first = places.folded.firstOrNull()
   val besides = frame == Frame.STRIP && !open && !stacked && first != null
   val footer = n.detail != null || shown.isNotEmpty() || n.parts.isNotEmpty()
   val inset = if (boxed) 12.dp else 0.dp
@@ -254,7 +254,7 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
           Modifier.heightIn(max = most).then(if (frame == Frame.STRIP) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = inset + WORDS, end = if (boxed) 4.dp else 0.dp, bottom = if (boxed) 4.dp else 0.dp),
         ) {
           if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Parts(n, if (boxed) ink.icon else null) }
-          Footer(n, shown, run, ink)
+          Footer(n, places, run, ink)
         }
       }
     }
@@ -307,17 +307,38 @@ private fun FixRow(n: Notice, fixes: List<Fix>, run: Map<Fix, () -> Unit>, modif
 }
 
 /**
- * Technical details, folded, with the one fix at the end of their row; the other fixes under
- * the details once they are open. With no details, every fix on the row. What the server or the
- * client said is in Mono, selectable, with Copy.
+ * Where a notice's fixes show: [folded] beside the words of a folded strip, [row] at the end of
+ * the Technical details row, [details] under the details once they are open.
+ */
+internal data class FixPlaces(val folded: List<Fix>, val row: List<Fix>, val details: List<Fix>)
+
+/**
+ * Places the fixes a screen can do ([shown], in the notice's order). A folded strip has room for
+ * one. The details row takes [ROW_FIXES], so a failed read's Cluster settings is in sight beside
+ * Retry without opening what reads as raw error text; the rest wait under the details. With no
+ * [details], every fix is on the row.
+ */
+internal fun fixPlaces(shown: List<Fix>, details: Boolean): FixPlaces =
+  FixPlaces(folded = shown.take(1), row = if (details) shown.take(ROW_FIXES) else shown, details = if (details) shown.drop(ROW_FIXES) else emptyList())
+
+/**
+ * Technical details, folded, with the fixes of [places] at the end of their row and the rest
+ * under the details once they are open. What the server or the client said is in Mono,
+ * selectable, with Copy.
  */
 @Composable
-private fun Footer(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, ink: Ink) {
+private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink: Ink) {
   val detail = n.detail?.text()
   var open by rememberSaveable { mutableStateOf(false) }
   val label = stringResource(R.string.notice_details)
-  if (detail == null && shown.isEmpty()) return
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+  if (detail == null && places.row.isEmpty()) return
+  // The fixes are one item: at the end of the toggle's line while they fit, else together on the
+  // next line, lined up with the words (a large font, a narrow host), never squeezed beside it.
+  FlowRow(
+    Modifier.fillMaxWidth(),
+    horizontalArrangement = if (detail != null) Arrangement.SpaceBetween else Arrangement.End,
+    itemVerticalAlignment = Alignment.CenterVertically,
+  ) {
     if (detail != null) {
       Row(
         Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp).padding(end = 8.dp),
@@ -328,8 +349,7 @@ private fun Footer(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, ink: 
         Chevron(open, ink.body)
       }
     }
-    Spacer(Modifier.weight(1f))
-    FixRow(n, if (detail != null) shown.take(1) else shown, run)
+    if (places.row.isNotEmpty()) FixRow(n, places.row, run)
   }
   if (detail != null && open) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp)) {
@@ -338,7 +358,7 @@ private fun Footer(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, ink: 
         CopyButton(label) { detail }
       }
     }
-    if (shown.size > 1) FixRow(n, shown.drop(1), run)
+    if (places.details.isNotEmpty()) FixRow(n, places.details, run)
   }
 }
 
@@ -360,6 +380,9 @@ private fun Parts(n: Notice, tint: Color?) {
 
 /** The lines an excerpt of the cluster's words shows before it is cut: the whole is under Technical details. */
 private const val EXCERPT_LINES = 3
+
+/** The fixes on the Technical details row; more wait under the details. */
+private const val ROW_FIXES = 2
 
 /** From this font scale the fix of a folded strip goes under its words: beside them it would leave the time no room. */
 private const val STACKED_FONT = 1.5f

@@ -1089,10 +1089,14 @@ put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to three lines when it is the start of a failure the
 technical details hold whole (`Notice.excerpt`); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
-Mono, selectable, with Copy, and on the same row, at its end, the one fix,
-a text button in the one accent; the other fixes show under the details
-once they are open (a notice without details shows every fix on that
-row). The icon and the title share the first line, the age of stale
+Mono, selectable, with Copy, and on the same row, at its end, up to two
+fixes, text buttons in the one accent, so a failed read's Cluster settings
+is in sight beside Retry without opening what reads as raw error text; a
+third fix and more show under the details once they are open (a notice
+without details shows every fix on that row). When the toggle and the
+fixes do not fit on one line (a large font, a narrow host), the fixes wrap
+together under the toggle, lined up with the words, never squeezed beside
+it (`fixPlaces`, a `FlowRow`). The icon and the title share the first line, the age of stale
 content at its end, the reason under them: `titleSmall` and `bodySmall`,
 12 dp inside the card. In a card or a strip the words and the icon take
 the container's color; inline, the neutral text colors and the tone's
@@ -1111,7 +1115,7 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
   16 dp gutter, folded to its first two lines: the headline (for stale
   content, when it was read: "Data from 14:02", `clockOf`, on up to two
   lines) and one line with the age ("12 min ago", `ageOf`, left out under
-  a minute) and the reason, a chevron, and the fix at its end, or under
+  a minute) and the reason, a chevron, and the first fix at its end, or under
   the words from a font scale of 1.5. A tap on the strip unfolds it into
   the card: the whole reason, the details and the fixes, in a part that scrolls past 40 % of the
   window's height so the content keeps room; the details are outside the
