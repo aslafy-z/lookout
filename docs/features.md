@@ -1455,6 +1455,37 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   reads the members the same way: without a leader it counts those that
   answer, amber, as "etcd members, no leader". A control plane's page links
   to etcd by name.
+  **etcd snapshot.** Save snapshot on the etcd screen (from any member that
+  answered, the leader first) and Save etcd snapshot in the menu of a
+  control plane's page (a machine that runs etcd) take a snapshot as
+  `talosctl etcd snapshot` does (`MachineService.EtcdSnapshot`,
+  `ClusterData.etcdSnapshot`). The sheet (`ui/machines/EtcdSnapshotSheet.kt`)
+  names the cluster and the machine, its database size, and that the
+  snapshot holds every Secret of the cluster. Its button asks for the device
+  unlock, every time, then the system's file picker offers
+  `etcd-<machine>-<UTC time>.db`, and the snapshot is written straight into
+  the picked document a chunk at a time (`EtcdSnapshots.save`): no copy in
+  the app's storage, nothing kept once written. A line shows the bytes
+  written and the database's size, which bounds the snapshot (free pages
+  past the last one in use are not sent), over a running bar, and Cancel; the sheet
+  does not close with a swipe meanwhile. The SHA-256 etcd appends is
+  checked on the way, as a restore checks it: a snapshot without it or
+  that does not match fails. A save that fails, is cancelled or is left
+  (the page closed) deletes the document; one the provider will not delete
+  is named in red for the person to delete. If the app is stopped mid-save (swiped from Recents, killed in
+  the background), the document's URI, recorded in the app's no-backup
+  storage while the save runs (`SnapshotLeftovers`, `SnapshotDocument`,
+  with its grant kept across a restart), is deleted at the next start, and
+  a dialog says so once, or names the file to delete when it could not be
+  removed. The sheet says this under its first line. Once saved, the sheet tells its
+  size, the machine and the time it was taken, and the file's name. The
+  read-only switch does not turn it off: it changes nothing on the cluster,
+  as a file's download does not, and what it carries waits for the unlock
+  instead; only a phone offline turns it off. A talosconfig role without
+  `os:etcd:backup` or more is told by the machine's refusal. Restoring is
+  not done from the phone: the sheet's Details give the steps
+  (`talosctl bootstrap --recover-from`) and open the Talos disaster
+  recovery guide. The demo refuses it: it holds no etcd database.
   The page of the cluster in use has a Talos section of its own when a
   node reports Talos, the nodes cannot be read (none was ever read: the
   API down when the cluster was added, or their list refused) or a

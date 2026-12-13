@@ -1762,7 +1762,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   first read that fails to connect, and comes back with its first answer.
   A change through the Talos API (Reboot, Debug shell, a service restart,
   etcd's leadership) goes off only offline or read-only, and the Talos
-  reads of a machine's page (Kernel log, Files) only offline: the machines
+  reads (Kernel log, Files, an etcd snapshot) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
   then says the Talos actions stay on. Logs stays on offline for a log
   whose lines the app holds. What the last action did shows there too: the page
@@ -1804,17 +1804,18 @@ What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
-  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
+  `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
   the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
-  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
+  `ConfirmDelete` and `SilenceSheet` while their request is out, and
+  `EtcdSnapshotSheet` while its snapshot is written. The confirmation of a
   removal (`ConfirmDelete`) is filled in the error color, and for a
   Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has

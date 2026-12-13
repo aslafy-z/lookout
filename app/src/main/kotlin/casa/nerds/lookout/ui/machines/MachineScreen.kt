@@ -55,6 +55,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberTalosReadOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
@@ -142,7 +143,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val off = rememberActionsOff()
   val talosOff = rememberActionsOff(talos = true)
   val readOnly = off != null
-  val talosReads = talosOff == null || talosOff == ActionsOff.READ_ONLY
+  // The Talos reads (kernel log, files, an etcd snapshot) change nothing: only a phone offline turns them off.
+  val talosReads = rememberTalosReadOff() == null
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   // While the page is on screen it reads the Node again now and then, as the shared lists poll.
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -188,6 +190,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var editing by rememberSaveable { mutableStateOf(false) }
   var debugShell by remember { mutableStateOf(false) }
   var talosOp by remember { mutableStateOf<TalosOp?>(null) }
+  var snapshot by remember { mutableStateOf(false) }
 
   val pull: () -> Unit = {
     viewModel.pull()
@@ -341,6 +344,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           listOfNotNull(
             if (talos) PageAction(stringResource(R.string.machine_kernel_log), ActionRole.READ, enabled = talosReads) { navigate(TalosLogKey(address, key.name, null)) } else null,
             if (talos) PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = talosReads, menu = true) { navigate(TalosFilesKey(address, key.name, "/")) } else null,
+            // A control plane holds an etcd member, told by its services or by its node.
+            if (talos && (info.value?.runsEtcd == true || (info.value == null && kubeNode?.isControlPlane == true))) PageAction(stringResource(R.string.etcd_snapshot_machine_action), ActionRole.READ, enabled = talosReads, menu = true) { snapshot = true } else null,
           ) +
             detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly) { pending = action } } +
             listOfNotNull(
@@ -358,7 +363,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
           }
         // Kubernetes not answering leaves the Talos actions on: the line says so on a machine read through Talos.
-        val reason = if (off == ActionsOff.UNREACHABLE && talos && talosOff == null) stringResource(R.string.actions_unreachable_talos_reason) else (off ?: talosOff)?.reason()
+        // Offline outranks read-only here: it turns off the Talos reads too, which read-only leaves on.
+        val reason =
+          when {
+            talos && !talosReads -> ActionsOff.OFFLINE.reason()
+            off == ActionsOff.UNREACHABLE && talos && talosOff == null -> stringResource(R.string.actions_unreachable_talos_reason)
+            else -> (off ?: talosOff)?.reason()
+          }
         ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = notice, fixes = fixes)
       }
     }
@@ -413,6 +424,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     ) { answer, budget ->
       talosOp = null
       answer?.let { told(it, budget) }
+    }
+  }
+  if (snapshot) {
+    EtcdSnapshotSheet(listOf(SnapshotSource(key.name, address)), 0) { saved ->
+      snapshot = false
+      saved?.let { told(it, null) }
     }
   }
   if (debugShell) {

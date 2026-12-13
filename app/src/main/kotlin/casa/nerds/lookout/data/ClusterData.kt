@@ -1382,6 +1382,24 @@ class ClusterData(
   suspend fun talosDownload(node: String?, path: String): TalosDownload = talosCall { talos().download(node, path) }.let { TalosDownload(it.path, it.size, it.credentials, it.chunks.talosWorded()) }
 
   /**
+   * An etcd snapshot from the member on the machine at [node], streamed for as long as it is
+   * collected (`talosctl etcd snapshot`). A read: the read-only switch of the cluster does not
+   * concern it. It holds every Secret of the cluster: the caller takes the device unlock first
+   * and writes it only where the person picked ([casa.nerds.lookout.talos.EtcdSnapshots.save]).
+   */
+  fun etcdSnapshot(node: String?): Flow<ByteArray> = flow { emitAll(talosCall { talos() }.etcdSnapshot(node)) }.talosWorded()
+
+  /** The size of the etcd database on the machine at [node], what a snapshot of it weighs; null when it does not say. */
+  suspend fun etcdDbSize(node: String?): Long? =
+    try {
+      talosCall { talos().etcdStatus(node) }.dbSize.takeIf { it > 0 }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
+  /**
    * The file at [path] on the machine at [node], credentials and all, for the one page that
    * just took the device unlock for it. Read once and kept nowhere: [talosPath], which is kept,
    * never holds what such a file says.
