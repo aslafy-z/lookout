@@ -65,6 +65,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.rememberProductionCheck
+import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Asks before [op] is sent to the Talos machine named [machine]: names the machine, says what
@@ -123,7 +126,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         try {
           // One unlock covers one attempt, the drain and the call together: another attempt asks again.
           unlocking = true
-          val proof = requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")
+          val proof = requireUnlock(context, title, machine)
           unlocking = false
           error = null
           failure = null
@@ -175,17 +178,19 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   // Once a drain started or the machine answered, the sheet closes with its button only.
   val pinned by rememberUpdatedState(running || drainStarted || result != null)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet) {
+  val production = rememberProductionCheck()
+  Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
+          OnCluster()
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
                 Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-                Text(listOfNotNull(stringResource(R.string.talos_debug_target, app.clusters.nameOf(cluster)), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(stringResource(R.string.talos_debug_target), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               CopyButton(machine) { machine }
             }
@@ -253,7 +258,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
         }
         else -> {
-          Button(enabled = !running && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+          ProductionField(production, enabled = !running)
+          Button(enabled = !running && quorumOk && drainOk && production.passes, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(if (drainStarted) R.string.drain_continue else unlockOf(op)))
           }
           TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }

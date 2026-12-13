@@ -174,7 +174,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     }
   }
   review?.let { list ->
-    ConfirmCreate(list, named, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
+    ConfirmCreate(list, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
       close()
       navigate(key)
     }, onDone = close)

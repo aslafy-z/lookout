@@ -63,13 +63,28 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
 /**
  * Asks for a fingerprint or the screen lock before a write, and gives the proof every change,
  * shell window and forward is opened with. A phone without a screen lock cannot write at all:
- * anyone holding it would otherwise hold the cluster.
+ * anyone holding it would otherwise hold the cluster. The prompt's title is the cluster in use,
+ * which every one of them acts on ("On homelab (production)"), the last thing read before it
+ * leaves; [title], what is done, and [target], what it is done to, are its subtitle.
  */
-suspend fun requireUnlock(context: Context, title: String, subtitle: String): Unlocked {
+suspend fun requireUnlock(context: Context, title: String, target: String): Unlocked {
   if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))
-  if (!authenticate(context, title, subtitle)) throw UnlockException(txt(R.string.unlock_not_confirmed))
+  val on = unlockTitle(context)
+  val confirmed = if (on == null) authenticate(context, title, target) else authenticate(context, on, unlockSubtitle(title, target))
+  if (!confirmed) throw UnlockException(txt(R.string.unlock_not_confirmed))
   return Unlocked(Unlocked.now())
 }
+
+/** "On homelab", "(production)" after it on a production cluster; null with no cluster in use. */
+private fun unlockTitle(context: Context): String? {
+  val clusters = (context.applicationContext as? LookoutApplication)?.clusters ?: return null
+  val cluster = clusters.selected.value ?: return null
+  val name = clusters.nameOf(cluster)
+  return context.getString(if (cluster.key in clusters.production.value) R.string.unlock_on_production else R.string.unlock_on, name)
+}
+
+/** What is done and what to: "Restart this workload? · shop/web". */
+internal fun unlockSubtitle(title: String, target: String): String = listOf(title, target).filter { it.isNotEmpty() }.joinToString(" · ")
 
 private fun Context.findActivity(): FragmentActivity? {
   var c: Context? = this

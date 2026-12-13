@@ -61,6 +61,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.rememberProductionCheck
+import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Offers a shell on [node]: names the node, says what a privileged pod there can reach, shows
@@ -119,17 +122,19 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   val sheet = rememberSheetState()
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  Sheet(onDismissRequest = onCancel, sheetState = sheet) {
+  val production = rememberProductionCheck()
+  Sheet(onDismissRequest = onCancel, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
+        OnCluster()
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-              Text(stringResource(R.string.node_shell_target, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(stringResource(R.string.node_shell_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             CopyButton(node) { node }
           }
@@ -192,8 +197,10 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
         }
       }
       val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
+      // Opening the shell pod that is there creates nothing: only a new one waits for the name.
+      if (reuse == null) ProductionField(production, enabled = !busy)
       Button(
-        enabled = !busy && (reuse != null || (filled && check != null && !checkFailed)),
+        enabled = !busy && (reuse != null || (filled && check != null && !checkFailed && production.passes)),
         onClick = {
           busy = true
           error = null
@@ -201,14 +208,14 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
-                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}"))
+                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, node))
                 onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
                 val created = name
                 // The creation opens the new pod's shell window too: its shell opens without a second prompt.
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}"))
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node))
                 suffix = KubeNodeShell.newSuffix()
                 stuck = null
                 starting = created
@@ -284,7 +291,7 @@ internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
     )
   }
   if (deleting) {
-    ConfirmWrite(WriteAction.DeleteNodeShell(key.namespace, key.pod), app.clusters.nameOf(cluster), null, app.data(cluster)::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(key.namespace, key.pod), null, app.data(cluster)::write) { done ->
       deleting = false
       if (done != null) onBack()
     }
@@ -305,7 +312,7 @@ internal fun ClosingShell(shell: ShellKey, switchTo: String?, onLeave: () -> Uni
   val node = shell.node?.takeIf { cluster != null }
   var deleting by remember(shell) { mutableStateOf(false) }
   if (deleting && node != null && cluster != null) {
-    ConfirmWrite(WriteAction.DeleteNodeShell(shell.namespace, shell.pod), app.clusters.nameOf(cluster), null, app.data(cluster)::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(shell.namespace, shell.pod), null, app.data(cluster)::write) { done ->
       deleting = false
       if (done != null) onLeave() else onCancel()
     }

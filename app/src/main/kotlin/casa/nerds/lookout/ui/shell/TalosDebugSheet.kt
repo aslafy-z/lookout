@@ -51,6 +51,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.rememberProductionCheck
+import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Offers a debug shell on the Talos machine named [machine], reached through [node]: what
@@ -79,17 +82,19 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   val title = stringResource(R.string.talos_debug_title)
 
   val sheet = rememberSheetState()
-  Sheet(onDismissRequest = onCancel, sheetState = sheet) {
+  val production = rememberProductionCheck()
+  Sheet(onDismissRequest = onCancel, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
+        OnCluster()
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
               Text(
-                listOfNotNull(stringResource(R.string.talos_debug_target, app.clusters.nameOf(cluster)), node).joinToString(" · "),
+                listOfNotNull(stringResource(R.string.talos_debug_target), node).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -124,16 +129,17 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
         Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ProgressBar(if (state.total > 0) ({ state.bytes.toFloat() / state.total }) else null)
       }
+      ProductionField(production, enabled = !busy)
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(
-        enabled = !busy && image.isNotBlank() && Terminals.available,
+        enabled = !busy && image.isNotBlank() && Terminals.available && production.passes,
         onClick = {
           busy = true
           error = null
           scope.launch {
             try {
               val asked = run
-              val proof = requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")
+              val proof = requireUnlock(context, title, machine)
               var last = PullState()
               // The pull opens the machine's shell window too: its shell opens without a second prompt.
               data.talosDebug.pull(asked, machine, proof).conflate().collect {

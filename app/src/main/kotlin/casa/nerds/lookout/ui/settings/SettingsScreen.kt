@@ -54,6 +54,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.UnreadableFile
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -230,6 +231,9 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
         else -> Unit
       }
     }
+    // Its color, as the status bar shows it while it is in use.
+    val colors by (LocalContext.current.applicationContext as LookoutApplication).clusters.colors.collectAsStateWithLifecycle()
+    colors[cluster.key]?.let { ColorDot(it, Modifier.padding(end = 12.dp)) }
     if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
       FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
     }

@@ -403,7 +403,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   pending?.let { action ->
-    ConfirmWrite(action, viewModel.cluster.orEmpty(), null, viewModel::write) { message ->
+    ConfirmWrite(action, null, viewModel::write) { message ->
       pending = null
       done(message)
     }

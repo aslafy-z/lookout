@@ -431,7 +431,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, viewModel.cluster.orEmpty(), managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
               removing = null
               if (message != null) {
                 done(message)
@@ -441,7 +441,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), managed?.takeIf { heldInGit(action) }, viewModel::write) { message ->
+            ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel::write) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))

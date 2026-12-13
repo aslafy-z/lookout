@@ -103,7 +103,7 @@ fun EditFlow(
     }
   }
   review?.let { action ->
-    ConfirmWrite(action, cluster, managed, write) { message ->
+    ConfirmWrite(action, managed, write) { message ->
       review = null
       if (message == null) {
         refresh()

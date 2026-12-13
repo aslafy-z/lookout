@@ -64,6 +64,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.ui.components.rememberProductionCheck
+import casa.nerds.lookout.ui.components.ProductionField
+import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -78,7 +81,6 @@ import casa.nerds.lookout.data.Cause
 @Composable
 fun ConfirmDelete(
   action: WriteAction.Delete,
-  cluster: String,
   managed: Notice?,
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
@@ -122,15 +124,17 @@ fun ConfirmDelete(
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet) {
+  val production = rememberProductionCheck()
+  Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, changes = true) {
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
+        OnCluster()
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
             Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
@@ -170,9 +174,10 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
+      if (!recheck) ProductionField(production, enabled = !busy)
       error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
+        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name) && production.passes)),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
           if (recheck) {
@@ -185,7 +190,7 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
+              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}")
               onDone(deleted(context, action, write(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }

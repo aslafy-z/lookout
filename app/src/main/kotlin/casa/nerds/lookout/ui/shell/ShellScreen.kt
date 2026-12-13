@@ -179,7 +179,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
             unlockError = null
             scope.launch {
               try {
-                viewModel.unlock(requireUnlock(context, title, "${key.namespace}/${key.pod} · ${state.container} · ${state.cluster}"))
+                viewModel.unlock(requireUnlock(context, title, "${key.namespace}/${key.pod} · ${state.container}"))
               } catch (e: Exception) {
                 unlockError = e.message
               }

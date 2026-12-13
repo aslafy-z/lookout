@@ -78,8 +78,8 @@ data class UnreadableFile(
 
 /**
  * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
- * [dir], sealed by [box]; the selection, the read-only set, the added namespaces and the names
- * given in [prefs].
+ * [dir], sealed by [box]; the selection, the read-only and production sets, the added namespaces,
+ * the names and the colors given in [prefs].
  */
 class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
@@ -137,6 +137,29 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     val kept = name?.trim()?.takeIf { it.isNotEmpty() && it != clusterKey.substringAfter('/') }
     prefs.edit().apply { if (kept == null) remove(KEY_NAME + clusterKey) else putString(KEY_NAME + clusterKey, kept) }.apply()
     _names.value = if (kept == null) _names.value - clusterKey else _names.value + (clusterKey to kept)
+  }
+
+  private val _colors = MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_COLOR) && v is String) ClusterColor.of(v)?.let { k.removePrefix(KEY_COLOR) to it } else null }.toMap())
+
+  /** The colors the person gave clusters, by key. A cluster without one carries no mark. */
+  val colors: StateFlow<Map<String, ClusterColor>> = _colors.asStateFlow()
+
+  /** Gives the cluster [clusterKey] the color [color]; null takes it away. */
+  fun setColor(clusterKey: String, color: ClusterColor?) {
+    prefs.edit().apply { if (color == null) remove(KEY_COLOR + clusterKey) else putString(KEY_COLOR + clusterKey, color.id) }.apply()
+    _colors.value = if (color == null) _colors.value - clusterKey else _colors.value + (clusterKey to color)
+  }
+
+  private val _production = MutableStateFlow<Set<String>>(prefs.getStringSet(KEY_PRODUCTION, null).orEmpty().toSet())
+
+  /** Keys of the clusters marked production: each change to one waits for its name typed (`Production`). */
+  val production: StateFlow<Set<String>> = _production.asStateFlow()
+
+  fun setProduction(clusterKey: String, production: Boolean) = keepProduction(if (production) _production.value + clusterKey else _production.value - clusterKey)
+
+  private fun keepProduction(keys: Set<String>) {
+    prefs.edit().putStringSet(KEY_PRODUCTION, keys).apply()
+    _production.value = keys
   }
 
   private val loaded = CompletableDeferred<Unit>()
@@ -202,15 +225,17 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _production.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())
+      keepProduction(_production.value - gone.toSet())
       gone.forEach {
         setNamespaces(it, emptyList())
         setName(it, null)
+        setColor(it, null)
       }
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
@@ -273,5 +298,10 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** Followed by a cluster's key: the name the person gave it. */
     private const val KEY_NAME = "name|"
+
+    /** The color of a cluster, by key after the bar: its [ClusterColor.id]. */
+    private const val KEY_COLOR = "color|"
+
+    private const val KEY_PRODUCTION = "production"
   }
 }
