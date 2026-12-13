@@ -2893,7 +2893,7 @@
     <string name="etcd_snapshot_unlock_subtitle">Every Secret of %1$s · %2$s</string>
     <string name="etcd_snapshot_no_screen_lock">set a screen lock on this device first: an etcd snapshot holds every Secret of the cluster</string>
     <string name="etcd_snapshot_saving">Saving %1$s from %2$s</string>
-    <string name="etcd_snapshot_saving_of">Saving %1$s of about %2$s from %3$s</string>
+    <string name="etcd_snapshot_saving_of">Saving %1$s of at most %2$s from %3$s</string>
     <string name="etcd_snapshot_saved">Saved %1$s from %2$s, taken at %3$s.</string>
     <string name="etcd_snapshot_saved_notice">etcd snapshot saved: %1$s from %2$s</string>
     <string name="etcd_snapshot_not_saved">Not saved, nothing of it was left behind: %1$s</string>

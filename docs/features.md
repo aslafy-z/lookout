@@ -1425,7 +1425,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `etcd-<machine>-<UTC time>.db`, and the snapshot is written straight into
   the picked document a chunk at a time (`EtcdSnapshots.save`): no copy in
   the app's storage, nothing kept once written. A line shows the bytes
-  written of about the database's size, with a bar, and Cancel; the sheet
+  written and the database's size, which bounds the snapshot (free pages
+  past the last one in use are not sent), over a running bar, and Cancel; the sheet
   does not close with a swipe meanwhile. The SHA-256 etcd appends is
   checked on the way, as a restore checks it: a snapshot without it or
   that does not match fails. A save that fails, is cancelled or is left

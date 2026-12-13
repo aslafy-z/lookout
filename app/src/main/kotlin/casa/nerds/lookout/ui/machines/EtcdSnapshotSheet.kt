@@ -220,7 +220,8 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ProgressBar(dbSize?.let { total -> { (bytes.toFloat() / (total + EtcdSnapshots.HASH)).coerceIn(0f, 1f) } })
+        // The database's size bounds the snapshot without telling it: its free pages past the last one used are not sent.
+        ProgressBar(null)
       }
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       if (cancelled) Text(stringResource(R.string.etcd_snapshot_cancelled), style = MaterialTheme.typography.bodyMedium)
