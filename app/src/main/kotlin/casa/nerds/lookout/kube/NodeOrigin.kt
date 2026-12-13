@@ -59,10 +59,15 @@ data class NodeOrigin(
       fun has(prefix: String) = keys.any { it.startsWith(prefix) }
       return when {
         osImage.startsWith("Talos") -> Distribution.TALOS
-        "+k3s" in kubelet || has("k3s.io/") -> Distribution.K3S
-        "+rke2" in kubelet || has("rke2.io/") -> Distribution.RKE2
-        "-eks-" in kubelet || has("eks.amazonaws.com/") -> Distribution.EKS
-        "-gke." in kubelet || has("cloud.google.com/gke-") -> Distribution.GKE
+        // The kubelet's own version suffix first: a label another tool left (a k3s.io key on an RKE2 node) cannot outrank it.
+        "+k3s" in kubelet -> Distribution.K3S
+        "+rke2" in kubelet -> Distribution.RKE2
+        "-eks-" in kubelet -> Distribution.EKS
+        "-gke." in kubelet -> Distribution.GKE
+        has("rke2.io/") -> Distribution.RKE2
+        has("k3s.io/") -> Distribution.K3S
+        has("eks.amazonaws.com/") -> Distribution.EKS
+        has("cloud.google.com/gke-") -> Distribution.GKE
         has("kubernetes.azure.com/") -> Distribution.AKS
         has("node.openshift.io/") || has("machineconfiguration.openshift.io/") || osImage.startsWith(RHCOS) -> Distribution.OPENSHIFT
         has("doks.digitalocean.com/") -> Distribution.DOKS

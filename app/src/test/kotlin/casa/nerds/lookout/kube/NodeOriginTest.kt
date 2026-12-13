@@ -32,6 +32,9 @@ class NodeOriginTest {
   fun rke2() {
     val n = node("v1.31.5+rke2r1", "SUSE Linux Enterprise Server 15 SP6", annotations = mapOf("rke2.io/hostname" to "worker-1", "rke2.io/node-args" to "[]"))
     assertEquals("RKE2 v1.31.5+rke2r1 · SUSE Linux Enterprise Server 15 SP6", line(n))
+    // A k3s.io key left by a tool on an RKE2 node: the kubelet's suffix decides.
+    val mixed = node("v1.31.5+rke2r1", "Ubuntu 24.04.1 LTS", labels = mapOf("k3s.io/hostname" to "worker-1"))
+    assertEquals("RKE2 v1.31.5+rke2r1 · Ubuntu 24.04.1", line(mixed))
   }
 
   @Test

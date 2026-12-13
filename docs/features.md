@@ -1096,7 +1096,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   out where a managed distribution already says it), its image
   (Bottlerocket on AWS, Container-Optimized OS on Google Cloud, Red Hat
   CoreOS), then kubeadm (its node annotation, or its `kubeadm-config`
-  ConfigMap in kube-system, read by its metadata every 5 minutes). Where
+  ConfigMap in kube-system, read by its metadata every 5 minutes while
+  Machines or a machine page shows). Where
   nothing tells, the line says "Distribution unknown" with the version and
   the system. The card of Machines opens its last line with the same
   distribution and version. Tabs, each
