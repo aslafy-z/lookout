@@ -1,0 +1,242 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Admission configurations as their charts install them (cert-manager v1.16, Kyverno 1.13,
+ * Gatekeeper 3.17, Istio 1.24, CloudNativePG 1.24), trimmed to the fields the API server matches
+ * on, and the ValidatingAdmissionPolicy of dev/fixtures/shell.yaml with a few more policies.
+ */
+class AdmissionTest {
+
+  private fun items(name: String) = (Json.parseToJsonElement(javaClass.getResource("/admission/$name.json")!!.readText()).jsonObject["items"] as JsonArray).map { it as JsonObject }
+
+  private fun webhooks(name: String) = items(name).flatMap(Admission::webhooks)
+
+  private fun kind(o: JsonObject) = (o["kind"] as JsonPrimitive).content
+
+  private val policies: List<AdmissionCheck> by lazy {
+    val all = items("policies")
+    Admission.policies(AdmissionKind.VALIDATING_POLICY, all.filter { kind(it) == "ValidatingAdmissionPolicy" }, all.filter { kind(it) == "ValidatingAdmissionPolicyBinding" }) +
+      Admission.policies(AdmissionKind.MUTATING_POLICY, all.filter { kind(it) == "MutatingAdmissionPolicy" }, all.filter { kind(it) == "MutatingAdmissionPolicyBinding" })
+  }
+
+  private fun pod(namespace: String = "shop", labels: Map<String, String> = emptyMap(), nsLabels: Map<String, String>? = mapOf("kubernetes.io/metadata.name" to namespace)) =
+    AdmissionTarget("", "v1", "pods", true, namespace, "web-0", labels, nsLabels)
+
+  private fun deployment(namespace: String = "shop", name: String = "web", nsLabels: Map<String, String>? = mapOf("kubernetes.io/metadata.name" to namespace)) =
+    AdmissionTarget("apps", "v1", "deployments", true, namespace, name, emptyMap(), nsLabels)
+
+  private fun names(matches: List<AdmissionMatch>) = matches.map { it.check.name }
+
+  private fun ops(m: AdmissionMatch) = m.ops.map { if (it.subresource.isEmpty()) it.operation else "${it.subresource}:${it.operation}" }
+
+  @Test
+  fun readsEveryWebhookOfAConfigurationWithItsDefaults() {
+    val cnpg = webhooks("cnpg")
+    assertEquals(listOf("mbackup.cnpg.io", "mcluster.cnpg.io", "vcluster.cnpg.io", "vpooler.cnpg.io"), cnpg.map { it.name })
+    val cluster = cnpg[1]
+    assertEquals(AdmissionKind.MUTATING_WEBHOOK, cluster.kind)
+    assertEquals("cnpg-mutating-webhook-configuration", cluster.config)
+    // No failurePolicy nor matchPolicy written: Fail and Equivalent, as admissionregistration/v1 defaults them.
+    assertTrue(cluster.failClosed)
+    assertTrue(cluster.scopes.single().equivalent)
+    assertEquals(AdmissionService("cnpg-system", "cnpg-webhook-service", 443, "/mutate-postgresql-cnpg-io-v1-cluster"), cluster.service)
+    assertTrue(!webhooks("gatekeeper")[0].failClosed)
+  }
+
+  @Test
+  fun aSidecarInjectorPicksPodsByTheLabelsOfTheirNamespaceAndTheirOwn() {
+    val istio = webhooks("istio")
+    // A namespace labelled for injection: the namespace webhook, unless the pod opts out.
+    val injected = mapOf("kubernetes.io/metadata.name" to "shop", "istio-injection" to "enabled")
+    assertEquals(listOf("namespace.sidecar-injector.istio.io"), names(Admission.matching(istio, pod(nsLabels = injected))))
+    assertEquals(emptyList<String>(), names(Admission.matching(istio, pod(labels = mapOf("sidecar.istio.io/inject" to "false"), nsLabels = injected))))
+    // A namespace without the label: only a pod that asks for it.
+    assertEquals(emptyList<String>(), names(Admission.matching(istio, pod())))
+    assertEquals(listOf("object.sidecar-injector.istio.io"), names(Admission.matching(istio, pod(labels = mapOf("sidecar.istio.io/inject" to "true")))))
+    // A revision label on the namespace.
+    assertEquals(listOf("rev.namespace.sidecar-injector.istio.io"), names(Admission.matching(istio, pod(nsLabels = mapOf("istio.io/rev" to "default")))))
+    // The injector acts when pods are made, never on an update or a delete.
+    assertEquals(listOf("CREATE"), ops(Admission.matching(istio, pod(nsLabels = injected)).single()))
+  }
+
+  @Test
+  fun aNamespaceThatCouldNotBeReadLeavesASelectorOfNamespacesInDoubt() {
+    val m = Admission.matching(webhooks("istio"), pod(labels = mapOf("sidecar.istio.io/inject" to "true"), nsLabels = null))
+    // Each webhook that picks namespaces by label may apply; the pod's own labels still rule one out.
+    assertEquals(listOf("rev.namespace.sidecar-injector.istio.io", "namespace.sidecar-injector.istio.io", "object.sidecar-injector.istio.io"), names(m))
+    assertTrue(m.all { AdmissionDoubt.NAMESPACE_UNREAD in it.doubts })
+  }
+
+  @Test
+  fun kyvernoCatchesPodsTheirDebugContainersAndDeploymentScalesOutsideItsOwnNamespace() {
+    val kyverno = webhooks("kyverno")
+    val onPod = Admission.matching(kyverno, pod())
+    assertEquals(listOf("mutate.kyverno.svc-fail", "validate.kyverno.svc-fail"), names(onPod))
+    assertEquals(listOf("CREATE", "UPDATE"), ops(onPod[0]))
+    // The validating webhook names pods and their ephemeral containers: not exec, attach, a forward nor an eviction.
+    assertEquals(listOf("CREATE", "UPDATE", "DELETE", "CONNECT", "ephemeralcontainers:CREATE", "ephemeralcontainers:UPDATE", "ephemeralcontainers:DELETE", "ephemeralcontainers:CONNECT"), ops(onPod[1]))
+    val onDeployment = Admission.matching(kyverno, deployment()).single()
+    assertEquals("validate.kyverno.svc-fail", onDeployment.check.name)
+    assertTrue("scale:UPDATE" in ops(onDeployment))
+    // Kyverno's own namespace is left out.
+    assertEquals(emptyList<String>(), names(Admission.matching(kyverno, pod(namespace = "kyverno"))))
+  }
+
+  @Test
+  fun aMatchConditionOnlyMayApply() {
+    val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings", emptyMap(), mapOf("kubernetes.io/metadata.name" to "shop"))
+    val m = Admission.matching(webhooks("kyverno"), cm).single()
+    assertEquals("validate.kyverno.svc-ignore", m.check.name)
+    assertEquals(listOf("not-kube-system-controllers"), m.check.conditions)
+    assertEquals(setOf(AdmissionDoubt.CONDITION), m.doubts)
+  }
+
+  @Test
+  fun gatekeeperCatchesEveryKindAtTheVersionItWasWritten() {
+    val gatekeeper = webhooks("gatekeeper")
+    val crd = AdmissionTarget("postgresql.cnpg.io", "v1", "clusters", true, "db", "main", emptyMap(), mapOf("kubernetes.io/metadata.name" to "db"))
+    val m = Admission.matching(gatekeeper, crd).single()
+    assertEquals("validation.gatekeeper.sh", m.check.name)
+    assertEquals(listOf("CREATE", "UPDATE"), ops(m))
+    // A namespace labelled to be ignored, and Gatekeeper's own.
+    assertEquals(emptyList<String>(), names(Admission.matching(gatekeeper, crd.copy(namespaceLabels = mapOf("admission.gatekeeper.sh/ignore" to "yes")))))
+    // On a pod: its writes and the subresources its rule names, exec, attach, forward and eviction among them.
+    val onPod = Admission.matching(gatekeeper, pod()).single()
+    assertTrue(listOf("exec:CREATE", "attach:UPDATE", "portforward:CREATE", "eviction:CREATE", "ephemeralcontainers:UPDATE").all { it in ops(onPod) })
+    // Not CONNECT: the rule names CREATE and UPDATE only, so a shell goes through without it.
+    assertTrue("exec:CONNECT" !in ops(onPod))
+  }
+
+  @Test
+  fun aNamespaceIsMatchedOnItsOwnLabelsAndOtherClusterObjectsAlways() {
+    val gatekeeper = webhooks("gatekeeper")
+    val ns = AdmissionTarget("", "v1", "namespaces", false, null, "shop", mapOf("kubernetes.io/metadata.name" to "shop"), null)
+    assertEquals(listOf("validation.gatekeeper.sh", "check-ignore-label.gatekeeper.sh"), names(Admission.matching(gatekeeper, ns)))
+    assertEquals(emptyList<String>(), names(Admission.matching(gatekeeper, ns.copy(name = "gatekeeper-system", labels = mapOf("kubernetes.io/metadata.name" to "gatekeeper-system")))))
+    // A Node has no namespace: a namespaceSelector does not leave it out.
+    val node = AdmissionTarget("", "v1", "nodes", false, null, "worker-1", emptyMap(), null)
+    assertEquals(listOf("validation.gatekeeper.sh"), names(Admission.matching(gatekeeper, node)))
+  }
+
+  @Test
+  fun certManagerValidatesItsKindsAndTheirSubresourcesAndMutatesRequestsOnly() {
+    val cm = webhooks("cert-manager")
+    val cert = AdmissionTarget("cert-manager.io", "v1", "certificates", true, "shop", "web-tls", emptyMap(), mapOf("kubernetes.io/metadata.name" to "shop"))
+    assertEquals(listOf("webhook.cert-manager.io"), names(Admission.matching(cm, cert)))
+    assertEquals(AdmissionKind.VALIDATING_WEBHOOK, Admission.matching(cm, cert).single().check.kind)
+    val request = cert.copy(resource = "certificaterequests", name = "web-tls-1")
+    assertEquals(listOf(AdmissionKind.MUTATING_WEBHOOK, AdmissionKind.VALIDATING_WEBHOOK), Admission.matching(cm, request).map { it.check.kind })
+    // A namespace that turns validation off.
+    assertEquals(listOf(AdmissionKind.MUTATING_WEBHOOK), Admission.matching(cm, request.copy(namespaceLabels = mapOf("cert-manager.io/disable-validation" to "true"))).map { it.check.kind })
+    // A Secret of the same namespace is no business of cert-manager's webhook.
+    assertEquals(emptyList<String>(), names(Admission.matching(cm, cert.copy(group = "", resource = "secrets"))))
+  }
+
+  @Test
+  fun anExactMatchPolicyHoldsToTheVersionsItNames() {
+    val rule = AdmissionRule(listOf("CREATE"), listOf("apps"), listOf("v1beta1"), listOf("deployments"))
+    val target = deployment()
+    assertTrue(Admission.catches(rule, equivalent = true, target, AdmissionOp("CREATE")))
+    assertTrue(!Admission.catches(rule, equivalent = false, target, AdmissionOp("CREATE")))
+  }
+
+  @Test
+  fun resourcesWithStarsNameResourcesAndSubresources() {
+    assertTrue(Admission.resourceCatches("*", "pods", ""))
+    assertTrue(!Admission.resourceCatches("*", "pods", "exec"))
+    assertTrue(Admission.resourceCatches("*/*", "pods", ""))
+    assertTrue(Admission.resourceCatches("*/*", "pods", "exec"))
+    assertTrue(!Admission.resourceCatches("pods/*", "pods", ""))
+    assertTrue(Admission.resourceCatches("pods/*", "pods", "exec"))
+    assertTrue(Admission.resourceCatches("*/scale", "deployments", "scale"))
+    assertTrue(!Admission.resourceCatches("*/scale", "deployments", ""))
+    assertTrue(!Admission.resourceCatches("pods", "pods", "exec"))
+  }
+
+  @Test
+  fun aPolicyAppliesThroughItsBindingNarrowedByIt() {
+    // The debug container policy is bound to namespaces that refuse them only.
+    val refused = pod(namespace = "shell-locked", nsLabels = mapOf("lookout.dev/debug-containers" to "refused"))
+    val m = Admission.matching(policies, refused).single()
+    assertEquals(AdmissionKind.VALIDATING_POLICY, m.check.kind)
+    assertEquals("lookout-no-debug-containers", m.check.binding)
+    assertEquals(listOf("Deny"), m.check.actions)
+    assertEquals(listOf("ephemeralcontainers:UPDATE"), ops(m))
+    assertEquals(emptyList<String>(), names(Admission.matching(policies, pod())))
+    // A policy no binding names checks nothing.
+    assertTrue(policies.none { it.name == "unbound" })
+  }
+
+  @Test
+  fun aPolicyLeavesOutWhatItExcludesAndWaitsOnItsConditions() {
+    val m = Admission.matching(policies, deployment()).filter { it.check.kind == AdmissionKind.VALIDATING_POLICY }.single()
+    assertEquals("replica-limit", m.check.name)
+    assertEquals("ConfigMap", m.check.params)
+    assertEquals(listOf("Warn", "Audit"), m.check.actions)
+    assertEquals(setOf(AdmissionDoubt.CONDITION), m.doubts)
+    assertEquals(listOf("CREATE", "UPDATE", "scale:CREATE", "scale:UPDATE"), ops(m))
+    // coredns is excluded by name, on the Deployment, not on its scale.
+    val coredns = Admission.matching(policies, deployment(namespace = "kube-system", name = "coredns")).single { it.check.name == "replica-limit" }
+    assertEquals(listOf("scale:CREATE", "scale:UPDATE"), ops(coredns))
+  }
+
+  @Test
+  fun aMutatingPolicyIsBoundToTheNamespacesOfATeam() {
+    val shop = deployment(nsLabels = mapOf("team" to "shop"))
+    val m = Admission.matching(policies, shop).single { it.check.kind == AdmissionKind.MUTATING_POLICY }
+    assertEquals("team-label", m.check.name)
+    assertTrue(!m.check.failClosed)
+    assertEquals(listOf("CREATE"), ops(m))
+    assertTrue(Admission.matching(policies, deployment()).none { it.check.kind == AdmissionKind.MUTATING_POLICY })
+  }
+
+  @Test
+  fun admissionConfigurationsAreNeverSentThroughAdmission() {
+    val vwc = AdmissionTarget(Admission.GROUP, "v1", "validatingwebhookconfigurations", false, null, "gatekeeper-validating-webhook-configuration", emptyMap(), null)
+    assertEquals(emptyList<String>(), names(Admission.matching(webhooks("gatekeeper"), vwc)))
+  }
+
+  @Test
+  fun aWebhookWhoseServiceHasNoReadyEndpointBlocksWhenItFailsClosed() {
+    val kyverno = webhooks("kyverno")
+    val svc = AdmissionService("kyverno", "kyverno-svc")
+    assertEquals(AdmissionState.ANSWERS, Admission.state(kyverno[0], mapOf(svc to AdmissionBackend(1, 3))))
+    assertEquals(AdmissionState.BLOCKS, Admission.state(kyverno[0], mapOf(svc to AdmissionBackend(0, 3))))
+    assertEquals(AdmissionState.SKIPPED, Admission.state(kyverno[2], mapOf(svc to AdmissionBackend(0, 0))))
+    assertEquals(AdmissionState.UNKNOWN, Admission.state(kyverno[0], null))
+    assertEquals(AdmissionState.UNKNOWN, Admission.state(kyverno[0], emptyMap()))
+    // A policy runs in the API server: nothing to be down.
+    assertEquals(AdmissionState.ANSWERS, Admission.state(policies.first(), null))
+  }
+
+  @Test
+  fun theWriteOfASheetIsReadFromItsRequest() {
+    val target = deployment()
+    assertEquals(AdmissionOp("UPDATE", "scale"), Admission.opOf("PATCH", "/apis/apps/v1/namespaces/shop/deployments/web/scale?dryRun=All", target))
+    assertEquals(AdmissionOp("UPDATE"), Admission.opOf("PATCH", "/apis/apps/v1/namespaces/shop/deployments/web", target))
+    assertEquals(AdmissionOp("DELETE"), Admission.opOf("DELETE", "/apis/apps/v1/namespaces/shop/deployments/web", target))
+    assertEquals(AdmissionOp("CREATE", "eviction"), Admission.opOf("POST", "/api/v1/namespaces/shop/pods/web-0/eviction", pod()))
+    // Another object (the Job a CronJob starts) is not this page's.
+    assertNull(Admission.opOf("POST", "/apis/batch/v1/namespaces/shop/jobs", target))
+    val node = AdmissionTarget("", "v1", "nodes", false, null, "worker-1")
+    assertEquals(AdmissionOp("UPDATE"), Admission.opOf("PATCH", "/api/v1/nodes/worker-1", node))
+  }
+
+  @Test
+  fun aSheetAsksOnlyAboutItsOwnWrite() {
+    val scale = Admission.matching(webhooks("kyverno") + policies, deployment(), listOf(AdmissionOp("UPDATE", "scale")))
+    assertEquals(listOf("validate.kyverno.svc-fail", "replica-limit"), names(scale))
+    val delete = Admission.matching(webhooks("kyverno") + policies, deployment(), listOf(AdmissionOp("DELETE")))
+    assertEquals(listOf("validate.kyverno.svc-fail"), names(delete))
+  }
+}
