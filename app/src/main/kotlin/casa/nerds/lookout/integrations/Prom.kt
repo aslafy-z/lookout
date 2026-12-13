@@ -9,6 +9,9 @@ import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -21,30 +24,114 @@ data class Point(val time: Instant, val value: Double)
 
 data class Series(val labels: Map<String, String>, val points: List<Point>)
 
-/** How far back a chart looks; [label] is how the chart names it. */
-enum class MetricWindow(val label: String, val duration: Duration) {
-  HOUR("1 h", Duration.ofHours(1)),
-  HOURS_6("6 h", Duration.ofHours(6)),
-  DAY("24 h", Duration.ofDays(1)),
-  WEEK("7 d", Duration.ofDays(7));
+/**
+ * The span of time a chart or a log history covers: the last [duration] up to now, or, with an
+ * [end], the window that ends there (picked, or zoomed into on a chart). [label] is how the
+ * charts name it.
+ */
+data class MetricWindow(val duration: Duration, val end: Instant? = null) {
+
+  /** A window that follows the clock, one of [entries]; a window with an end stays where it was put. */
+  val last: Boolean
+    get() = end == null
+
+  /** Stands for the window in the keys of the reads: another window is another read. */
+  val key: String
+    get() = if (end == null) "last${duration.seconds}" else "${end.epochSecond - duration.seconds}-${end.epochSecond}"
+
+  /** "15 min", "1 h", "7 d" for the last ones; a window with an end in clock times ([between]). */
+  val label: String
+    get() = if (end == null) length(duration) else WindowLabel.between(end.minus(duration), end, ZoneId.systemDefault(), Instant.now())
+
+  /** Where the window ends: [end], else [now]. */
+  fun endAt(now: Instant = Instant.now()): Instant = end ?: now
+
+  fun startAt(now: Instant = Instant.now()): Instant = endAt(now).minus(duration)
 
   /**
    * How many bars a chart of counts draws: each at least 5 minutes wide, so an increase over one
    * bar spans several scrapes, and bars that do not overlap add up to the window.
    */
   val bars: Int
-    get() = (duration.seconds / 300).coerceAtMost(24).toInt()
+    get() = (duration.seconds / 300).coerceIn(1, 24).toInt()
 
   /** Seconds between two points of a chart of [points] points, as [Prom.range] asks for them. */
   fun step(points: Int = Prom.POINTS): Long = (duration.seconds / points).coerceAtLeast(15)
 
   /**
-   * [query] with its 5 minute rate widened to the step on long windows, so each point
-   * averages the time it stands for instead of sampling 5 minutes of it.
+   * [query] with its 5 minute rate fitted to the window: widened to the step on long windows, so
+   * each point averages the time it stands for instead of sampling 5 minutes of it; narrowed to
+   * 2 minutes on windows of 30 minutes and less, so a short window is not one smoothed line.
+   * Two minutes hold at least two samples at any scrape interval up to a minute.
    */
   fun stretch(query: String, points: Int = Prom.POINTS): String {
     val step = step(points)
-    return if (step <= 300) query else query.replace("[5m]", "[${step}s]")
+    return when {
+      duration <= SHORT && step <= 120 -> query.replace("[5m]", "[2m]")
+      step <= 300 -> query
+      else -> query.replace("[5m]", "[${step}s]")
+    }
+  }
+
+  companion object {
+    val MINUTES_5 = MetricWindow(Duration.ofMinutes(5))
+    val MINUTES_15 = MetricWindow(Duration.ofMinutes(15))
+    val MINUTES_30 = MetricWindow(Duration.ofMinutes(30))
+    val HOUR = MetricWindow(Duration.ofHours(1))
+    val HOURS_6 = MetricWindow(Duration.ofHours(6))
+    val DAY = MetricWindow(Duration.ofDays(1))
+    val WEEK = MetricWindow(Duration.ofDays(7))
+
+    /** The windows offered, up to now. */
+    val entries = listOf(MINUTES_5, MINUTES_15, MINUTES_30, HOUR, HOURS_6, DAY, WEEK)
+
+    /** The shortest window: a zoom or a pick narrower than it widens to it, around its middle. */
+    val SHORTEST: Duration = Duration.ofMinutes(5)
+
+    private val SHORT = Duration.ofMinutes(30)
+
+    /** The window from [start] to [end], at least [SHORTEST] long, never past [now]. */
+    fun between(start: Instant, end: Instant, now: Instant = Instant.now()): MetricWindow {
+      var from = minOf(start, end)
+      var to = maxOf(start, end)
+      if (Duration.between(from, to) < SHORTEST) {
+        val middle = from.plus(Duration.between(from, to).dividedBy(2))
+        from = middle.minus(SHORTEST.dividedBy(2))
+        to = middle.plus(SHORTEST.dividedBy(2))
+      }
+      if (to.isAfter(now)) {
+        from = from.minus(Duration.between(now, to))
+        to = now
+      }
+      return MetricWindow(Duration.between(from, to), to)
+    }
+
+    /** A length in the largest unit it fills: "5 min", "1 h", "7 d". */
+    fun length(d: Duration): String =
+      when {
+        d.toDays() >= 2 && d.toHours() % 24 == 0L -> "${d.toDays()} d"
+        d.toHours() >= 1 && d.toMinutes() % 60 == 0L -> "${d.toHours()} h"
+        else -> "${d.toMinutes()} min"
+      }
+  }
+}
+
+/** A window with an end in clock times, as the rest of the app writes them: "14:02–14:17", "3 Dec 14:02–14:17". */
+object WindowLabel {
+  private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+  private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+  private val YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+  fun between(start: Instant, end: Instant, zone: ZoneId, now: Instant): String {
+    val from = start.atZone(zone)
+    val to = end.atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    fun day(at: java.time.ZonedDateTime) = if (at.year == today.year) DAY.format(at) else YEAR.format(at)
+    return when {
+      from.toLocalDate() != to.toLocalDate() -> "${day(from)} ${TIME.format(from)} – ${day(to)} ${TIME.format(to)}"
+      from.toLocalDate() == today -> "${TIME.format(from)}–${TIME.format(to)}"
+      else -> "${day(from)} ${TIME.format(from)}–${TIME.format(to)}"
+    }
   }
 }
 
@@ -55,8 +142,8 @@ enum class MetricWindow(val label: String, val duration: Duration) {
  */
 class Prom(private val kube: KubeClient, private val integration: Integration) {
 
-  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = POINTS, timeoutMs: Long = TIMEOUT_MS): List<Series> {
-    val end = Instant.now()
+  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = POINTS, timeoutMs: Long = TIMEOUT_MS, endAt: Instant? = null): List<Series> {
+    val end = endAt ?: Instant.now()
     val start = end.minus(window)
     val step = (window.seconds / points).coerceAtLeast(15)
     val path =

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
@@ -37,6 +36,7 @@ import casa.nerds.lookout.integrations.RestartHistory
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.VolumeFill
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -60,12 +60,22 @@ import androidx.compose.runtime.mutableStateMapOf
 import casa.nerds.lookout.data.problem
 import androidx.navigation3.runtime.NavKey
 
-/** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
+/**
+ * The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole,
+ * read against what the machine has (its Node's capacity, else what it offers pods).
+ */
 @Composable
 fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
+  val status = cluster?.let { app.data(it).nodes.collectOnPage().value.value }?.firstOrNull { it.metadata.name == node }?.status
+  val has = { key: String -> status?.capacity?.get(key) ?: status?.allocatable?.get(key) }
+  val cores = coresFormat()
+  val cpu = has("cpu")?.let(NodeUsageParse::cores)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, cores(it)), it, dashed = false, reference = true)) }.orEmpty()
+  val memory = has("memory")?.let(NodeUsageParse::bytes)?.let { listOf(ChartLevel(stringResource(R.string.metrics_capacity, bytes(it)), it, dashed = false, reference = true)) }.orEmpty()
   MetricsPanel(navigate) { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat(), ChartUnit.CORES)
-    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES)
+    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, cores, ChartUnit.CORES, cpu)
+    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES, memory)
   }
 }
 
@@ -94,7 +104,7 @@ fun PodMetrics(namespace: String, pods: List<KubePod>, navigate: ((NavKey) -> Un
 @Composable
 private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLevel> =
   listOf(
-    ChartLevel(of.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request), of.request, dashed = true),
+    ChartLevel(of.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request), of.request, dashed = true, reference = of.limit == null),
     ChartLevel(
       when {
         of.limit != null -> stringResource(R.string.metrics_limit, format(of.limit))
@@ -103,6 +113,7 @@ private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLe
       },
       of.limit,
       dashed = false,
+      reference = true,
     ),
   )
 
@@ -161,21 +172,17 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
   val circuit = app.integrations.metricsCircuit
   val down = circuit.down.collectAsStateWithLifecycle().value?.takeIf { it.store == source?.let(StoreCircuit::key) }
   val panel = remember { PanelReads() }
-  var window by rememberSaveable { mutableStateOf(MetricWindow.HOUR) }
+  var window by rememberSaveable(stateSaver = WindowSaver) { mutableStateOf(MetricWindow.HOUR) }
+  // The last window up to now that was shown: where a zoom or a pick goes back to.
+  var back by rememberSaveable(stateSaver = WindowSaver) { mutableStateOf(MetricWindow.HOUR) }
   var picked by remember { mutableStateOf(false) }
+  val pick = { w: MetricWindow ->
+    picked = picked || w != window
+    if (window.last && !w.last) back = window
+    window = w
+  }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      MetricWindow.entries.forEach { w ->
-        FilterChip(
-          selected = w == window,
-          onClick = {
-            picked = picked || w != window
-            window = w
-          },
-          label = { Text(w.label) },
-        )
-      }
-    }
+    RangeBar(window, pick, back)
     val retry = {
       circuit.retry()
       panel.reads.forEach { it.refresh(Priority.USER) }
@@ -190,7 +197,7 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes) { charts(window) }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -203,12 +210,12 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
 @Composable
 private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList()) {
   MetricRead(
-    "$key|${window.name}|$query",
+    "$key|${window.key}|$query",
     title,
-    fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
+    fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
-    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window.label, format, unit, levels)
+    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window, format, unit, levels)
   }
 }
 
@@ -219,12 +226,12 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
   val receive = window.stretch(Prom.networkReceive(namespace, matcher))
   val transmit = window.stretch(Prom.networkTransmit(namespace, matcher))
   MetricRead(
-    "network|${window.name}|$receive",
+    "network|${window.key}|$receive",
     title,
     fetch = { prom ->
       coroutineScope {
-        val received = async { prom.range(receive, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
-        val transmitted = async { prom.range(transmit, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
+        val received = async { prom.range(receive, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() }
+        val transmitted = async { prom.range(transmit, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() }
         received.await() to transmitted.await()
       }
     },
@@ -236,7 +243,7 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
         ChartLine(received, LookoutTheme.colors.usage, stringResource(R.string.metrics_receive)),
         ChartLine(transmitted, LookoutTheme.colors.usageSoft, stringResource(R.string.metrics_transmit)),
       ),
-      window.label,
+      window,
       ::bytesPerSecond,
       ChartUnit.BYTES_PER_SECOND,
     )
@@ -252,12 +259,13 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
   val bars = window.bars
   val query = window.stretch(Prom.restarts(namespace, matcher), bars)
   MetricRead(
-    "restarts|${window.name}|$query",
+    "restarts|${window.key}|$query",
     stringResource(R.string.metrics_restarts),
     fetch = { prom ->
-      val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT).firstOrNull()?.points
+      val end = window.endAt()
+      val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT, end).firstOrNull()?.points
       when {
-        points != null -> RestartHistory(MetricShapes.restartBars(points, bars, window.step(bars), Instant.now()))
+        points != null -> RestartHistory(MetricShapes.restartBars(points, bars, window.step(bars), end))
         // No series for these pods: either nothing counts restarts, or it does not know them yet.
         prom.range(Prom.RESTARTS_KNOWN, Duration.ofMinutes(5), 1, PANEL_TIMEOUT).isEmpty() -> RestartHistory(null)
         else -> RestartHistory(emptyList())
@@ -268,11 +276,11 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
     val counts = history.bars
     when {
       counts == null -> MetricsStatus(stringResource(R.string.metrics_restarts_unknown, sinceStart))
-      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, window.label))
-      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, window.label))
+      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, windowPhrase(window)))
+      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, windowPhrase(window)))
       else -> {
         Text(stringResource(R.string.metrics_restarts_scale, span(window.step(bars)), window.label), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
-        BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, window.label))
+        BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, windowPhrase(window)))
       }
     }
   }
@@ -287,12 +295,12 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
   val matcher = Prom.claimMatcher(claims)
   val used = Prom.volumeUsed(namespace, matcher)
   val capacity = Prom.volumeCapacity(namespace, matcher)
-  val key = "volumes|${window.name}|$used"
+  val key = "volumes|${window.key}|$used"
   val read =
     rememberMetric(key) { prom ->
       coroutineScope {
-        val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT) }
-        val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT) }
+        val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end) }
+        val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end) }
         MetricShapes.volumeFills(claims, usedSeries.await(), capacitySeries.await())
       }
     }
@@ -307,14 +315,14 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
     val now = fill.now
     ChartCard(title, now?.let(::percent), warn = fill.warn) {
       if (now == null) {
-        MetricsStatus(stringResource(R.string.metrics_volume_none, window.label))
+        MetricsStatus(stringResource(R.string.metrics_volume_none, windowPhrase(window)))
       } else {
         val sizes = stringResource(R.string.metrics_volume_sizes, bytes(fill.used ?: 0.0), bytes(fill.capacity ?: 0.0))
         val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
         LineChart(
           title,
           listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
-          window.label,
+          window,
           ::percent,
           ChartUnit.PERCENT,
           levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),

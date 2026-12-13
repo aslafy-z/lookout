@@ -754,7 +754,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   }
 
   /**
-   * The history from its newest line again, over the window picked, ending now. [asked] when a
+   * The history from its newest line again, over the window picked, ending now or where the window
+   * ends. [asked] when a
    * person's choice brought it: the page waits for it ([Waiting]), a first read does not.
    */
   private fun loadHistory(asked: Boolean = false) {
@@ -764,10 +765,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob?.cancel()
     olderJob?.cancel()
     readStreams = emptyList()
-    val now = Instant.now()
+    val end = _state.value.window.endAt()
     stored = emptyList()
-    before = now
-    windowStart = now.minus(_state.value.window.duration)
+    before = end
+    windowStart = end.minus(_state.value.window.duration)
     _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet(), heldSince = null) }
     loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }

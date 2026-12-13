@@ -37,6 +37,17 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import casa.nerds.lookout.integrations.MetricWindow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
@@ -63,9 +74,11 @@ fun ChartCard(title: String, value: String? = null, warn: Boolean = false, conte
 
 /**
  * A level drawn across a chart: dashed for what is asked for, solid and thin for a ceiling.
- * Without a [value] it is only told in the legend ("no limit").
+ * Without a [value] it is only told in the legend ("no limit"). A [reference] level is what the
+ * peak is told against in the line over the chart ("peak 195 m, 5 % of 4 cores"): a machine's
+ * capacity, a pod's limit, else its request.
  */
-data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean)
+data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean, val reference: Boolean = false)
 
 /**
  * One line of a chart, in [color]: `usage` for the first, `usageSoft` for a second one, the warning
@@ -74,58 +87,140 @@ data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
 
 /**
- * Metrics over time inside a [ChartCard]: the range (or [summary] in its place), a line each,
- * and [levels] they are read against, over a value axis in [unit]. The axis reaches [ceiling]
- * when the values have a known end.
+ * Where a chart's axis ends and which of its levels it reaches: a level within [OFF_SCALE] times
+ * the [peak] is drawn and the axis reaches it; one higher would flatten the line to its floor, so
+ * the legend tells it as off scale and the axis keeps to the data. A [ceiling] (100 % of a volume)
+ * is always reached.
+ */
+data class ChartScale(val top: Double, val drawn: List<ChartLevel>, val offScale: List<ChartLevel>)
+
+fun chartScale(peak: Double, levels: List<ChartLevel>, ceiling: Double? = null): ChartScale {
+  val (drawn, off) = levels.filter { it.value != null }.partition { it.value!! <= peak * OFF_SCALE || (ceiling != null && it.value <= ceiling) }
+  val top = (drawn.mapNotNull { it.value } + listOfNotNull(peak, ceiling)).max()
+  return ChartScale(top, drawn, off)
+}
+
+/** How far above the peak a level may stand and still be drawn. */
+const val OFF_SCALE = 2.0
+
+/** Draws a selection across a chart, in time; the chart's panel shows the window it spans. */
+val LocalChartZoom = compositionLocalOf<((Instant, Instant) -> Unit)?> { null }
+
+/**
+ * Metrics over time inside a [ChartCard]: the peak over [window] (or [summary] in its place), a
+ * line each placed by its time in the window, and [levels] they are read against, over a value
+ * axis in [unit]; a level far above the data is told in the legend instead ([chartScale]). The
+ * axis reaches [ceiling] when the values have a known end. A long press shows the value at that
+ * time; dragging from it across the chart zooms the panel into the span ([LocalChartZoom]).
  */
 @Composable
-fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
-  val drawn = lines.map { line -> line to line.points.map { it.value }.filter { !it.isNaN() } }
-  val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second }
+fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
+  val drawn = lines.map { line -> line to line.points.filter { !it.value.isNaN() } }
+  val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second.map { p -> p.value } }
   val grid = MaterialTheme.colorScheme.outlineVariant
   val levelColor = MaterialTheme.colorScheme.onSurfaceVariant
+  val label = windowPhrase(window)
   if (all.isEmpty()) {
-    Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    Text(stringResource(R.string.metrics_no_data, label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   } else {
     val max = all.max()
+    val scale = chartScale(max, levels, ceiling)
     val described =
-      (drawn.filter { it.second.size >= 2 }.map { (line, values) ->
-        stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), window, format(values.first()), format(values.last()), format(values.max()))
+      (drawn.filter { it.second.size >= 2 }.map { (line, points) ->
+        stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), label, format(points.first().value), format(points.last().value), format(points.maxOf { it.value }))
       } + levels.map { it.label })
         .joinToString(", ")
     val min = all.min().coerceAtMost(0.0)
-    // The axis holds the levels too, so the lines read against them.
-    val top = (levels.mapNotNull { it.value } + listOfNotNull(max, ceiling)).max()
-    val axis = rememberAxis(top, unit, LINE_HEIGHT)
-    Text(summary ?: stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
-    Canvas(
-      Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT).semantics {
-        contentDescription = described
-      }
-    ) {
-      val y = axis.draw(this, grid, min)
-      levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
-      val width = size.width - axis.gutter
-      drawn.forEach { (line, values) ->
-        if (values.size < 2) return@forEach
-        val path = Path()
-        values.forEachIndexed { i, v ->
-          val x = axis.gutter + width * i / (values.size - 1)
-          if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
+    val axis = rememberAxis(scale.top, unit, LINE_HEIGHT)
+    // The time the plot spans: the window's end, or its newest point while it follows the clock.
+    val to = window.end ?: drawn.flatMap { it.second }.maxOf { it.time }
+    val from = to.minus(window.duration)
+    val spanMs = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
+    val zoom = LocalChartZoom.current
+    var pressed by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var plotWidth by remember { mutableStateOf(1f) }
+    fun timeAt(x: Float): Instant = from.plusMillis(((x - axis.gutter) / (plotWidth - axis.gutter)).coerceIn(0f, 1f).times(spanMs).toLong())
+    val reference = levels.firstOrNull { it.reference && it.value != null && it.value > 0 }
+    val peakLine =
+      summary
+        ?: if (reference != null) stringResource(R.string.metrics_peak_of, format(max), percent(max * 100 / reference.value!!), reference.label, window.label)
+        else stringResource(R.string.metrics_max, format(max), window.label)
+    val selecting = pressed
+    val selected =
+      selecting?.let { (a, b) ->
+        val minDrag = with(LocalDensity.current) { MIN_DRAG.toPx() }
+        if (abs(b - a) < minDrag) {
+          // A press without a drag reads the first line at that time.
+          val at = timeAt(a)
+          val nearest = drawn.firstOrNull { it.second.size >= 2 }?.second?.minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }
+          nearest?.let { stringResource(R.string.metrics_at, TIME.format(it.time.atZone(ZoneId.systemDefault())), format(it.value)) }
+        } else {
+          stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
         }
+      }
+    Text(selected ?: peakLine, style = MaterialTheme.typography.labelSmall, color = if (selected != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
+    val band = LookoutTheme.colors.usage
+    Canvas(
+      Modifier.padding(top = 8.dp)
+        .fillMaxWidth()
+        .height(LINE_HEIGHT)
+        .semantics { contentDescription = described }
+        .pointerInput(zoom, from, to, axis) {
+          plotWidth = size.width.toFloat()
+          detectDragGesturesAfterLongPress(
+            onDragStart = { o -> pressed = o.x to o.x },
+            onDrag = { change, _ ->
+              change.consume()
+              pressed = pressed?.let { it.first to change.position.x }
+            },
+            onDragEnd = {
+              val p = pressed
+              pressed = null
+              if (p != null && zoom != null && abs(p.second - p.first) >= MIN_DRAG.toPx()) zoom(timeAt(minOf(p.first, p.second)), timeAt(maxOf(p.first, p.second)))
+            },
+            onDragCancel = { pressed = null },
+          )
+        }
+    ) {
+      plotWidth = size.width
+      val y = axis.draw(this, grid, min)
+      scale.drawn.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
+      val width = size.width - axis.gutter
+      fun x(t: Instant) = axis.gutter + (width * ((t.toEpochMilli() - from.toEpochMilli()) / spanMs)).toFloat()
+      drawn.forEach { (line, points) ->
+        if (points.size < 2) return@forEach
+        val path = Path()
+        points.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.time), y(p.value)) else path.lineTo(x(p.time), y(p.value)) }
         drawPath(path, line.color, style = Stroke(width = 2.dp.toPx()))
       }
-    }
-  }
-  // Without a line drawn there is nothing for a legend to name.
-  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null }
-  if (named.isNotEmpty() || levels.isNotEmpty()) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-      named.forEach { (line, values) ->
-        LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
+      selecting?.let { (a, b) ->
+        val left = minOf(a, b).coerceAtLeast(axis.gutter)
+        val right = maxOf(a, b).coerceAtMost(size.width)
+        if (right - left >= MIN_DRAG.toPx()) drawRect(band.copy(alpha = 0.16f), topLeft = Offset(left, 0f), size = Size(right - left, size.height))
+        drawLine(band, Offset(left, 0f), Offset(left, size.height), strokeWidth = 1.dp.toPx())
+        if (right - left >= MIN_DRAG.toPx()) drawLine(band, Offset(right, 0f), Offset(right, size.height), strokeWidth = 1.dp.toPx())
       }
-      levels.forEach { level -> LegendEntry(level.label, if (level.value == null) null else ({ drawLevel(level.dashed, levelColor, size.height / 2, 0f) })) }
     }
+    // Without a line drawn there is nothing for a legend to name.
+    val named = drawn.filter { it.first.label != null }
+    if (named.isNotEmpty() || levels.isNotEmpty()) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+        named.forEach { (line, points) ->
+          LegendEntry(listOfNotNull(line.label, points.lastOrNull()?.value?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
+        }
+        levels.forEach { level ->
+          when {
+            level in scale.drawn -> LegendEntry(level.label) { drawLevel(level.dashed, levelColor, size.height / 2, 0f) }
+            level in scale.offScale -> LegendEntry(stringResource(R.string.metrics_off_scale, level.label), null)
+            else -> LegendEntry(level.label, null)
+          }
+        }
+      }
+    }
+    return
+  }
+  if (levels.isNotEmpty()) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) { levels.forEach { LegendEntry(it.label, null) } }
   }
 }
 
@@ -214,6 +309,11 @@ private fun rememberAxis(top: Double, unit: ChartUnit, height: Dp): MeasuredAxis
 }
 
 private val LINE_HEIGHT = 80.dp
+
+/** How far a press must move across a chart before it selects a span rather than reads one time. */
+private val MIN_DRAG = 12.dp
+
+private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val BAR_HEIGHT = 56.dp
 
 /** What a drawn chart takes besides its plot: the line over it, and its value beside the title. */

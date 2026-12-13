@@ -23,7 +23,8 @@ import okhttp3.HttpUrl
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
- * A Service held answers the query of a log history as VictoriaLogs does, from the lines held.
+ * A Service held answers the query of a log history as VictoriaLogs does, from the lines held,
+ * and the metrics store of the demo answers range queries with made-up series ([DemoMetrics]).
  * Every list is allowed. A change asked as a dry run is answered as the API server answers one,
  * with the object as the change would leave it, and nothing is kept. Every other change is
  * refused with [READ_ONLY]: nothing is ever written. While [quiet] says so, the answers are
@@ -49,6 +50,9 @@ class DemoApi(
     if (fleet.first != count) fleet = count to DemoFleet.nodes(count, data.capturedAt)
     return fleet.second
   }
+
+  /** The metrics store of the demo: its Service and the range queries asked of it. */
+  private val metrics = DemoMetrics(data)
 
   /** By how much each object was moved when it was last read by name: a dry run of a change to it moves it as much. */
   private val readShifts = java.util.concurrent.ConcurrentHashMap<String, Duration>()
@@ -103,7 +107,11 @@ class DemoApi(
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
     val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
-    return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+    return when {
+      groupVersion == "v1" && plural == "nodes" -> listed + fleet()
+      groupVersion == "v1" && plural == "services" -> listed + metrics.service()
+      else -> listed
+    }
   }
 
   /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */
@@ -154,7 +162,11 @@ class DemoApi(
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) {
       val held = objects.any { meta(it, "namespace") == namespace && meta(it, "name") == name.substringBefore(':') }
-      return if (held && sub.drop(1) == LOGSQL) stored(url, shift) else proxied("$namespace/$name", sub.drop(1), shift)
+      return when {
+        held && sub.drop(1) == LOGSQL -> stored(url, shift)
+        metrics.answers(namespace, name, sub.drop(1)) -> Answer(OK, metrics.range(url))
+        else -> proxied("$namespace/$name", sub.drop(1), shift)
+      }
     }
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
     if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift

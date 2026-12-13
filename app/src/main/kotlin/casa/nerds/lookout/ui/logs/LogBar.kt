@@ -48,6 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.MetricWindow
+import casa.nerds.lookout.ui.components.PickWindowDialog
+import casa.nerds.lookout.ui.components.RangeItems
+import casa.nerds.lookout.ui.components.windowName
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.keyboardPadding
@@ -173,6 +176,8 @@ class LogTime(
   val onLive: () -> Unit,
   val onPrevious: () -> Unit,
   val onHistory: (MetricWindow) -> Unit,
+  /** Opens [PickWindowDialog]; the screen holds it, so it outlives the menu that asked. */
+  val onPickWindow: () -> Unit,
 ) {
   /** Not live while live can be gone back to: the clock is then the way back, filled. */
   val notLive: Boolean
@@ -330,7 +335,7 @@ fun runState(time: LogTime): String {
     when (time.now) {
       LogRun.LIVE -> stringResource(R.string.logs_live)
       LogRun.PREVIOUS -> time.previous?.let { stringResource(R.string.logs_previous_of, it) } ?: stringResource(R.string.logs_previous)
-      LogRun.HISTORY -> stringResource(R.string.logs_history_window, time.window.label)
+      LogRun.HISTORY -> windowName(time.window)
     }
   return if (time.now == LogRun.LIVE && time.previous != null) stringResource(R.string.logs_run_previous_there, now) else now
 }
@@ -351,12 +356,8 @@ fun TimeItems(time: LogTime, close: () -> Unit) {
   time.store?.let { store ->
     if (time.live) HorizontalDivider()
     Text(stringResource(R.string.logs_history_of, store), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-    MetricWindow.entries.forEach { w ->
-      Choice(stringResource(R.string.logs_history_window, w.label), selected = time.now == LogRun.HISTORY && time.window == w) {
-        close()
-        time.onHistory(w)
-      }
-    }
+    // The same choices as the charts' window: the last 5 min to 7 d, then a day and its clock times.
+    RangeItems(time.window.takeIf { time.now == LogRun.HISTORY }, close, onPick = time.onHistory, onPickWindow = time.onPickWindow)
   }
 }
 
