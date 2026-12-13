@@ -120,9 +120,13 @@ package `casa.nerds.lookout`).
   `ImpersonationInvalidException`, an IOException, never OkHttp's own
   exception on a dispatcher thread. Exec and port-forward WebSockets
   (`KubeTls.sockets`) follow no redirect: they skip network interceptors.
-  A change of Act as bumps `ClusterData.generation` (as any cleared cache
-  does), which Now, an object's page and a live log follow to drop what
-  they hold and read anew.
+  Such a value is its own kind, `FailureKind.ACT_AS_INVALID` ("Act as
+  cannot be used", turned down before it left). A change of Act as bumps
+  `ClusterData.generation` (as any cleared cache does, before the snapshots
+  on disk are forgotten), which Now, Machines, an object's page and a live
+  log follow to drop what they hold and read anew; a Now snapshot whose
+  reads began in an older generation (Now's own, the widget's) is not
+  written. Then the cluster's shells and port-forwards close.
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and

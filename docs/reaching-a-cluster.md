@@ -79,8 +79,9 @@ may not act as alice on this cluster: its role needs the verb impersonate on
 users "alice"."). Groups, a UID or extra fields without a user cannot be
 saved: the API server refuses them. Neither can a value with a character a
 request header cannot carry (anything but printable ASCII); one that comes
-from the kubeconfig fails every call of the cluster with that sentence until
-Act as is changed. Extra keys are kept in lowercase, as the API server reads
+from the kubeconfig fails every call of the cluster with that sentence, under
+"Act as cannot be used" and a button to the cluster's page, until Act as is
+changed: nothing is sent. Extra keys are kept in lowercase, as the API server reads
 them.
 
 Changing Act as asks for no unlock: the cluster's RBAC decides what the
