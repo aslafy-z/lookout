@@ -328,6 +328,27 @@
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
     <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="act_as">Act as</string>
+    <string name="act_as_unset">Not set</string>
+    <string name="act_as_from_kubeconfig">from the kubeconfig</string>
+    <string name="act_as_change">Change</string>
+    <string name="act_as_text">Reads and changes on this cluster are made as this user. The credentials need the impersonate permission for it.</string>
+    <string name="act_as_user">User</string>
+    <string name="act_as_groups">Groups</string>
+    <string name="act_as_groups_hint">Separated by commas</string>
+    <string name="act_as_uid">UID</string>
+    <string name="act_as_extra">Extra fields</string>
+    <string name="act_as_extra_hint">One key=value a line</string>
+    <string name="act_as_save">Act as %1$s</string>
+    <string name="act_as_save_none">Act as the credentials</string>
+    <string name="act_as_kubeconfig">Back to the kubeconfig\'s %1$s</string>
+    <string name="act_as_short">as %1$s</string>
+    <string name="act_as_groups_line">groups %1$s</string>
+    <string name="act_as_uid_line">UID %1$s</string>
+    <plurals name="act_as_extra_line">
+        <item quantity="one">%1$d extra field</item>
+        <item quantity="other">%1$d extra fields</item>
+    </plurals>
     <string name="act_as_needs_user">Groups, a UID and extra fields need a user to act as.</string>
     <string name="read_impersonation">These credentials may not act as the user set under Act as.</string>
     <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
@@ -3157,6 +3178,7 @@
     <string name="rancher_ace_tls">The certificate of %1$s does not match the CA Rancher wrote for the cluster\'s authorized cluster endpoint (ACE): %2$s. Use the context through Rancher, or download the kubeconfig again once the endpoint\'s CA is set in Rancher.</string>
     <string name="cloud_field_rancher_key">API key (bearer token)</string>
     <string name="cloud_cluster">Cluster</string>
+    <string name="cloud_role_assumed">Role assumed</string>
     <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>
     <string name="cloud_token_next_read">Token made on the next read</string>
     <string name="onboarding_pick_text">Lookout opens this one when it starts. Now switches to another at any time.</string>

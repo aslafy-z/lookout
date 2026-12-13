@@ -74,7 +74,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DemoTag
+import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.clusterName
+import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.SettingsGear
@@ -213,7 +215,8 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val onClick = { onSwitching(true) }
   val name = clusterName(cluster)
-  val says = stringResource(R.string.rail_cluster, name)
+  val actAs = actAsLabel(rememberActAs(cluster))
+  val says = listOfNotNull(stringResource(R.string.rail_cluster, name), actAs).joinToString(", ")
   // The menu hangs from the cluster itself and opens beside it, over the list.
   Box {
     Column(
@@ -239,6 +242,7 @@ private fun RailCluster(switching: Boolean, onSwitching: (Boolean) -> Unit, onMa
         overflow = TextOverflow.MiddleEllipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = RAIL_NAME_LEAST, maxFontSize = style.fontSize),
       )
+      actAs?.let { Text(it, Modifier.padding(horizontal = 4.dp), style = style.copy(fontFamily = Mono, textAlign = TextAlign.Center), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       if (cluster.demo) {
         Spacer(Modifier.height(4.dp))
         DemoTag()
