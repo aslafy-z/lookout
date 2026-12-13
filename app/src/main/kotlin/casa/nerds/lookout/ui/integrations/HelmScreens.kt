@@ -273,7 +273,13 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
         payload.notes?.let { notes ->
           item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
-          item(key = "notes") { Block { Text(notes.take(KeyValue.SHOW_CHARS), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+          item(key = "notes") {
+            val clipped = remember(notes) { KeyValue.clippedLines(notes) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Block { Text(clipped ?: notes, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+              if (clipped != null) LinesClipped()
+            }
+          }
         }
         item(key = "values") { Values(payload) }
       }
@@ -327,8 +333,14 @@ private fun Values(payload: HelmPayload) {
     )
     when {
       values.isEmpty() -> EmptyNote(stringResource(R.string.helm_values_none))
-      // A values file can run long (dashboards kept inline): its start is drawn, the copy takes it whole.
-      shown -> Block { Text(highlightedYaml(values.trimEnd().take(KeyValue.SHOW_CHARS)), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+      // A line of a values file can run long (a dashboard kept inline): it is cut, the copy takes it whole.
+      shown -> {
+        val clipped = remember(values) { KeyValue.clippedLines(values.trimEnd()) }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Block { Text(highlightedYaml(clipped ?: values.trimEnd()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          if (clipped != null) LinesClipped()
+        }
+      }
       else -> Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { Text(MASK, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp)) }
     }
   }
@@ -340,3 +352,8 @@ private fun Block(content: @Composable () -> Unit) {
   Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { Selectable(Modifier.padding(12.dp)) { content() } }
 }
 
+/** Says the text above has lines cut at [KeyValue.SHOW_CHARS] characters: the copy takes them whole. */
+@Composable
+private fun LinesClipped() {
+  Text(stringResource(R.string.object_lines_clipped, KeyValue.SHOW_CHARS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

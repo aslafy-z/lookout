@@ -399,6 +399,7 @@
     <string name="object_hide">Hide</string>
     <string name="object_value_packed">%1$s compressed · %2$s</string>
     <string name="object_value_packed_base64">%1$s compressed, base64 · %2$s</string>
+    <string name="object_lines_clipped">Lines past %1$,d characters are cut. Copy takes them whole.</string>
     <string name="object_value_clipped">The first %1$,d of %2$,d characters. Copy takes them all.</string>
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>

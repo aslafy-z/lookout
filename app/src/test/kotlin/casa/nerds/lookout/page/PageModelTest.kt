@@ -33,4 +33,16 @@ class PageModelTest {
     assertEquals(small.text, small.drawn)
     assertFalse(KeyValue("keystore", null).clipped)
   }
+
+  @Test
+  fun onlyLinesTooLongToLayOutAreCut() {
+    assertEquals(null, KeyValue.clippedLines("a: 1\nb: 2"))
+    val cut = KeyValue.clippedLines("a: 1\nb: " + "x".repeat(KeyValue.SHOW_CHARS) + "\nc: 3")!!
+    val lines = cut.lines()
+    assertEquals(3, lines.size)
+    assertEquals("a: 1", lines[0])
+    assertTrue(lines[1].endsWith(" …"))
+    assertEquals(KeyValue.SHOW_CHARS + 2, lines[1].length)
+    assertEquals("c: 3", lines[2])
+  }
 }

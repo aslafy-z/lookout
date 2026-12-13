@@ -53,6 +53,13 @@ data class KeyValue(
 
     /** The most characters of a value a row lays out: past that, the main thread stalls. */
     const val SHOW_CHARS = 8_000
+
+    /**
+     * [text] with each line longer than [SHOW_CHARS] cut there and ended with " …": what stalls
+     * a layout is one long line, not many lines. Null when no line is that long.
+     */
+    fun clippedLines(text: String): String? =
+      if (text.lineSequence().none { it.length > SHOW_CHARS }) null else text.lineSequence().joinToString("\n") { if (it.length > SHOW_CHARS) it.take(SHOW_CHARS) + " …" else it }
   }
 }
 

@@ -181,9 +181,10 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 Chips(env.map { it.name }, selected = name) { chosen ->
                   name = chosen
                   val now = env.first { it.name == chosen }
-                  put(now.value.orEmpty())
+                  val long = now.value?.let(ObjectEdits::tooLong) == true
+                  put(if (long) "" else now.value.orEmpty())
                   // Picking a variable changes nothing yet; one that cannot be edited says so at once.
-                  touched = now.source != null
+                  touched = now.source != null || long
                 }
               }
               NameField(R.string.edit_field_name, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
@@ -235,9 +236,11 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 val f = offered.first { it.name == chosen }
                 name = chosen
                 // A switch nobody set and the schema gives no default for starts off.
-                put(SchemaFields.value(source.obj, f) ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
+                val current = SchemaFields.value(source.obj, f)
+                val long = current?.let(ObjectEdits::tooLong) == true
+                put(if (long) "" else current ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
                 remove = false
-                touched = false
+                touched = long
                 revealed = false
               }
               if (field != null) {

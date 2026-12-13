@@ -216,6 +216,7 @@ object ObjectEdits {
           now?.source != null -> txt(R.string.edit_refused_variable_reference, edit.variable, now.source)
           edit.value == null && now == null -> txt(R.string.edit_refused_variable_absent, c.name, edit.variable)
           edit.value != null && now?.value == edit.value -> txt(R.string.edit_refused_same_value, edit.variable)
+          edit.value != null && now?.value?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, edit.variable)
           else -> null
         }
       }
@@ -255,6 +256,7 @@ object ObjectEdits {
           edit.value == null && now == null -> txt(R.string.edit_refused_field_absent, f.name)
           edit.value == null && f.required -> txt(R.string.edit_refused_field_required, f.name)
           edit.value == null -> null
+          now?.let(::tooLong) == true -> txt(R.string.edit_refused_value_long, f.name)
           f.type == SchemaField.Type.BOOLEAN && edit.value !in BOOLEANS -> txt(R.string.edit_refused_field_boolean, f.name)
           f.type == SchemaField.Type.CHOICE && edit.value !in f.choices -> txt(R.string.edit_refused_field_choice, f.name)
           f.type == SchemaField.Type.INTEGER && number == null -> txt(R.string.edit_refused_field_integer)
