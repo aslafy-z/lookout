@@ -1579,7 +1579,9 @@ corners of a control:
   Pause, Newest line, the options): the tonal square of the action bar's menu, its name
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
-  dp in a square, as in the action bar's menu. The clock (`ic_history`) is
+  dp in a square, as in the action bar's menu. The error glyph
+  (`ic_log_errors`) is the fail diamond drawn with a stroke, as the chips
+  beside it: the filled icons are a notice's. The clock (`ic_history`) is
   drawn as the stale notice's clock turned back: no stale notice shows on a
   log, and the two are kept apart so either can change alone.
 - **One loud control.** A square button fills with the accent while the

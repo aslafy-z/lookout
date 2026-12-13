@@ -306,7 +306,7 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
     modifier = Modifier.semantics { contentDescription = described },
     label = {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(R.drawable.ic_notice_failed), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
+        Icon(painterResource(R.drawable.ic_log_errors), contentDescription = null, modifier = Modifier.size(CHIP_ICON))
         Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else if (count > ERRORS_SHORT_MAX) stringResource(R.string.logs_errors_many, ERRORS_SHORT_MAX) else count.toString(), maxLines = 1, softWrap = false)
       }
     },
