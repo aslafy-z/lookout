@@ -809,15 +809,26 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   opens on a page of its own with each of these and its id to copy, the
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
-- **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
+- **Metrics**: CPU and memory over a window for
   pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
   series): the first of the three that is found and on, in that order. A
   machine is its node's root cgroup in cAdvisor, or node-exporter's
   counts where the scrape drops that cgroup (kube-prometheus-stack does),
   joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
+  The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
+  and 7 d one tap away (as many as the width holds), the rest (5 and 30
+  min, and the ones the width left out) in a menu beside them with "Pick a
+  window…": a day and two clock times, a "to" before "from" ending the
+  next day. Sliding a finger along a chart reads the value at each
+  instant on every chart of the panel (the value beside each title
+  follows it); a long press, then a drag across a chart, shows every chart
+  of the panel over that span, with "Back to last 6 h" under the chips. A window with an
+  end is read once; a window up to now is read again with the charts.
   On windows past an hour each point's CPU rate covers its whole
-  step, so a peak shows as its average over that step.
+  step, so a peak shows as its average over that step; on windows of
+  30 min and less it covers 2 minutes, so a short window is not one
+  smoothed line.
   Each chart is read on its own and says on one line why it has nothing to
   show. A store that does not answer (no answer in 8 s, no pod behind its
   Service, queries refused as overloaded) is told once for the panel, on
@@ -861,7 +872,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count; a tap shows the error lines alone), the clock (live,
-  previous run, or the store's history over 1 h to 7 d, with a dot when a
+  previous run, or the store's history over 5 min to 7 d or a window
+  picked, with a dot when a
   container ran before), the Log options menu (Copy the lines shown,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
@@ -952,7 +964,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   then.
   - **History**: with a log store (VictoriaLogs or Loki), the History chip
     next to the live chips reads what the store kept instead of what the
-    kubelet still has: over the last hour, 6 hours, day (at first) or week,
+    kubelet still has: over a window of the same choices as the charts
+    (the last 24 h at first), or a day and two clock times picked,
     the newest 500 lines first and older ones 500 at a time as the reader
     scrolls up, to 5000 lines. Same filter, same errors chip, same structured
     reading; fields a collector already read apart (vlagent does for JSON)

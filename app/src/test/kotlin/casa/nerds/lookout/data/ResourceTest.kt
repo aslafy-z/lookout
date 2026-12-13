@@ -104,6 +104,21 @@ class ResourceTest {
   }
 
   @Test
+  fun aWindowWithAnEndIsReadOnceWhileShown() = runTest {
+    var reads = 0
+    val fixed = casa.nerds.lookout.integrations.MetricWindow.between(java.time.Instant.ofEpochSecond(START / 1000 - 7200), java.time.Instant.ofEpochSecond(START / 1000 - 3600), java.time.Instant.ofEpochMilli(START))
+    val resource = Resource(backgroundScope, FetchQueue(), poll = fixed.poll, clock = { START + testScheduler.currentTime }) { ++reads }
+    val shown = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    advanceTimeBy(24 * 3600_000L)
+    runCurrent()
+    assertEquals(1, reads)
+    shown.cancel()
+    assertEquals(Resource.POLL, casa.nerds.lookout.integrations.MetricWindow.HOUR.poll)
+  }
+
+  @Test
   fun collectingAgainResumesTheReads() = runTest {
     var reads = 0
     val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }

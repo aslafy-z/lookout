@@ -63,11 +63,64 @@ class PromTest {
 
   @Test
   fun barsAreAtLeastFiveMinutesWideAndKeepTheRateOverOneBar() {
-    assertEquals(listOf(12, 24, 24, 24), MetricWindow.entries.map { it.bars })
-    assertEquals(listOf(300L, 900L, 3600L, 25200L), MetricWindow.entries.map { it.step(it.bars) })
+    assertEquals(listOf(1, 3, 6, 12, 24, 24, 24), MetricWindow.entries.map { it.bars })
+    assertEquals(listOf(300L, 300L, 300L, 300L, 900L, 3600L, 25200L), MetricWindow.entries.map { it.step(it.bars) })
+    // A bar of a short window still spans 5 minutes: its increase keeps the 5 minute range.
+    assertEquals(q0(), MetricWindow.MINUTES_15.stretch(q0(), MetricWindow.MINUTES_15.bars))
     val q = Prom.restarts("media", Prom.podMatcher(listOf("a")))
     assertEquals("sum(increase(kube_pod_container_status_restarts_total{namespace=\"media\",pod=~\"a\"}[5m]))", MetricWindow.HOUR.stretch(q, MetricWindow.HOUR.bars))
     assertEquals(q.replace("[5m]", "[3600s]"), MetricWindow.DAY.stretch(q, MetricWindow.DAY.bars))
+  }
+
+  private fun q0() = Prom.restarts("media", Prom.podMatcher(listOf("a")))
+
+  @Test
+  fun shortWindowsRateOverTwoMinutes() {
+    val q = Prom.nodeCpu("a")
+    assertEquals(q.replace("[5m]", "[2m]"), MetricWindow.MINUTES_15.stretch(q))
+    assertEquals(q.replace("[5m]", "[2m]"), MetricWindow.MINUTES_30.stretch(q))
+    assertEquals(15L, MetricWindow.MINUTES_5.step())
+  }
+
+  @Test
+  fun aWindowWithAnEndIsAtLeastFiveMinutesAndNeverPastNow() {
+    val now = java.time.Instant.parse("2026-12-07T16:31:00Z")
+    val w = MetricWindow.between(now.minusSeconds(3600), now.minusSeconds(3540), now)
+    assertEquals(java.time.Duration.ofMinutes(5), w.duration)
+    assertEquals(now.minusSeconds(3570 - 150), w.end)
+    val late = MetricWindow.between(now.minusSeconds(600), now.plusSeconds(600), now)
+    assertEquals(now, late.end)
+    assertEquals(java.time.Duration.ofMinutes(20), late.duration)
+    assertEquals("last3600", MetricWindow.HOUR.key)
+    assertEquals(listOf("5 min", "15 min", "30 min", "1 h", "6 h", "24 h", "7 d"), MetricWindow.entries.map { it.label })
+  }
+
+  @Test
+  fun aPickedWindowWhoseEndComesFirstEndsOnTheNextDay() {
+    val zone = java.time.ZoneId.of("Europe/Paris")
+    val now = java.time.Instant.parse("2026-12-10T12:00:00Z")
+    val day = java.time.LocalDate.of(2026, 12, 7)
+    val night = MetricWindow.picked(day, java.time.LocalTime.of(23, 0), java.time.LocalTime.of(1, 30), zone, now)
+    assertEquals(java.time.Instant.parse("2026-12-08T00:30:00Z"), night.end)
+    assertEquals(java.time.Duration.ofMinutes(150), night.duration)
+    val afternoon = MetricWindow.picked(day, java.time.LocalTime.of(14, 0), java.time.LocalTime.of(14, 30), zone, now)
+    assertEquals(java.time.Instant.parse("2026-12-07T13:30:00Z"), afternoon.end)
+    // The same time twice is a whole day, ending at that time the next day.
+    assertEquals(java.time.Duration.ofDays(1), MetricWindow.picked(day, java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 0), zone, now).duration)
+    // Never past now: a window picked today that ends later is moved back to end now.
+    val today = MetricWindow.picked(java.time.LocalDate.of(2026, 12, 10), java.time.LocalTime.of(12, 0), java.time.LocalTime.of(14, 0), zone, now)
+    assertEquals(now, today.end)
+  }
+
+  @Test
+  fun windowLabelsSayTheDayOnlyWhenItIsNotToday() {
+    val zone = java.time.ZoneOffset.UTC
+    val now = java.time.Instant.parse("2026-12-07T16:31:00Z")
+    fun at(s: String) = java.time.Instant.parse(s)
+    assertEquals("14:02–14:17", WindowLabel.between(at("2026-12-07T14:02:00Z"), at("2026-12-07T14:17:00Z"), zone, now))
+    assertEquals("3 Dec 14:02–14:17", WindowLabel.between(at("2026-12-03T14:02:00Z"), at("2026-12-03T14:17:00Z"), zone, now))
+    assertEquals("6 Dec 23:00 – 7 Dec 01:00", WindowLabel.between(at("2026-12-06T23:00:00Z"), at("2026-12-07T01:00:00Z"), zone, now))
+    assertEquals("3 Dec 2025 14:02–14:17", WindowLabel.between(at("2025-12-03T14:02:00Z"), at("2025-12-03T14:17:00Z"), zone, now))
   }
 
   @Test

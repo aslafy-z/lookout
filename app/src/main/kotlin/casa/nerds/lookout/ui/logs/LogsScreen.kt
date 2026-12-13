@@ -37,6 +37,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.DockActions
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import casa.nerds.lookout.ui.components.PickWindowDialog
+import casa.nerds.lookout.ui.components.RangeBar
+import casa.nerds.lookout.ui.components.windowName
+import casa.nerds.lookout.ui.components.windowPhrase
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.kube.PodLogs
@@ -80,7 +87,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val what = key.kind.takeIf { tagged(key) }
   val run =
     when {
-      state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, state.window.label) }
+      state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, windowName(state.window).lowercase()) }
       state.previous -> stringResource(R.string.logs_about_previous)
       else -> null
     }
@@ -118,6 +125,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val picker = @Composable { m: Modifier -> SourcePicker(selector, picks, m) }
   // Only a container that restarted has a previous run to read.
   val ranBefore = state.read.filter { it in state.restarted }
+  var pickingWindow by rememberSaveable { mutableStateOf(false) }
   val time =
     LogTime(
       now = if (state.history) LogRun.HISTORY else if (state.previous) LogRun.PREVIOUS else LogRun.LIVE,
@@ -129,7 +137,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       onLive = { viewModel.readRun(LogRun.LIVE) },
       onPrevious = { viewModel.readRun(LogRun.PREVIOUS) },
       onHistory = { w -> viewModel.readRun(LogRun.HISTORY, w) },
+      onPickWindow = { pickingWindow = true },
     )
+  if (pickingWindow) PickWindowDialog(state.window, onDismiss = { pickingWindow = false }) { w -> viewModel.readRun(LogRun.HISTORY, w) }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     // In the dock the name shares the dock's one header row with the controls.
     if (!docked) {
@@ -149,13 +159,15 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
         }
       }
     }
-    val window = state.window.label
+    val window = windowPhrase(state.window)
     // A pod's lines are told apart by container, a workload's by pod: the color follows what varies most.
     val byPod = shownPods.size > 1 && state.onlyPod == null
     val byContainer = state.byContainer && state.onlyContainer == null
     val tailFixes = clusterFixes(navigate, viewModel::reconnect)
     // Lines held from an earlier visit, when the log could not be opened again: dated, with why, over them.
     StaleStrip(state.heldSince?.let { since -> state.error?.toNotice()?.stale(since) }, clusterFixes(navigate, viewModel::retry))
+    // A history keeps its windows one tap away, as a chart does; the clock goes back to live.
+    if (state.history) RangeBar(state.window, { w -> viewModel.readRun(LogRun.HISTORY, w) }, back = null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), hint = false)
     LogPane(
       lines = state.fromPod,
       filter = state.filter,
