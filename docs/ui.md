@@ -784,7 +784,8 @@ counted: a result the last sync pruned is gone, and the hooks its syncs run
 Hooks alone, as Argo CD keeps them out of its count; a failed hook is under
 Failed last sync too. Above the rows, chips filter them (All, Need a look,
 Out of sync, Failed last sync, Hooks), each with the count it keeps within
-the kind picked and shown only when it keeps a row of any kind, then a Kind
+the kind picked and shown only when it keeps a row of that kind (of any
+kind when none is picked; All and the selected chip always show), then a Kind
 chip whose menu narrows to one kind (by group too: a kind two groups name
 says its group); a line says how many are shown and where their states come
 from, with Copy for those rows. The Overview does not list them: one row

@@ -74,6 +74,9 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt) {
   val filters: List<ManagedFilter>
     get() = ManagedFilter.entries.filter { it == ManagedFilter.ALL || (counts[it] ?: 0) > 0 }
 
+  /** The chips under [kind] (every kind when null): All, [selected], and each other filter that keeps a row of it. */
+  fun chips(kind: ManagedKind?, selected: ManagedFilter): List<ManagedFilter> = filters.filter { it == ManagedFilter.ALL || it == selected || count(it, kind) > 0 }
+
   /** How many rows ask for a look: failing or out of sync. */
   val look: Int
     get() = counts[ManagedFilter.LOOK] ?: 0
