@@ -103,7 +103,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
   // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(cluster) { onDone(null) }
+  val target = rememberSheetCluster(cluster, held = busy) { onDone(null) }
   val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
 
   LaunchedEffect(action, checks) {

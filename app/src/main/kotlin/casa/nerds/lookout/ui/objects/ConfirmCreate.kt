@@ -57,6 +57,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -72,6 +73,8 @@ fun ConfirmCreate(
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   /** Runs the requests of the batch as one operation confirmed by the device unlock: [ClusterData.confirmed]. */
   confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
+  /** The cluster [write] and [confirm] go to, which the sheet names. */
+  cluster: StoredCluster?,
   onBack: () -> Unit,
   onOpen: (ObjectKey) -> Unit,
   onDone: () -> Unit,
@@ -90,7 +93,7 @@ fun ConfirmCreate(
   val pinned by rememberUpdatedState(busy || batch.started)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
   // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(null) { onBack() }
+  val target = rememberSheetCluster(cluster, held = busy) { onBack() }
   Sheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

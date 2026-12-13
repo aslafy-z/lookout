@@ -16,6 +16,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The YAML texts being written, by cluster and object. A page that reads its object again, or
@@ -64,6 +65,8 @@ fun EditFlow(
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   fields: suspend () -> List<SchemaField>,
   refresh: () -> Unit,
+  /** The cluster [write] goes to, which the sheets name; null for the one in use when they open. */
+  target: StoredCluster? = null,
   onDone: (String?) -> Unit,
 ) {
   val id = "$cluster ${source.path}"
@@ -103,7 +106,7 @@ fun EditFlow(
     }
   }
   review?.let { action ->
-    ConfirmWrite(action, managed, write) { message ->
+    ConfirmWrite(action, managed, write, target) { message ->
       review = null
       if (message == null) {
         refresh()

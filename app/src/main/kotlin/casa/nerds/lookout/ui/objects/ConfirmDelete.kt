@@ -66,6 +66,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -84,6 +85,8 @@ fun ConfirmDelete(
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
+  /** The cluster [write] goes to; null for the one in use when the sheet opens, closing it on a switch. */
+  cluster: StoredCluster? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -124,7 +127,7 @@ fun ConfirmDelete(
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
   // The cluster named on the sheet and in its unlock: the write goes there, or the sheet closes.
-  val target = rememberSheetCluster(null) { onDone(null) }
+  val target = rememberSheetCluster(cluster, held = busy) { onDone(null) }
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet, marked = target) {
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

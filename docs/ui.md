@@ -813,9 +813,11 @@ it (the log's "Colors from the log" and "Wrap long lines").
   silence, a drain, a Talos operation, a node or debug shell it creates)
   names it under its title: "On ● homelab", the cluster's color first
   (`OnCluster`, `ui/components/ClusterMark.kt`), and its handle takes the
-  color. It names the cluster its change goes to: the one it was given,
-  or the one in use when it opened, and then it closes when another
-  cluster is put in use, since its change would go there
+  color. It names the cluster its change goes to: the one it was given
+  (an object's or a machine's page gives the cluster it was read from, a
+  creation the one in use when it opened), or the one in use when it
+  opened, and then it closes when another cluster is put in use, since
+  its change would go there, once a request it sent is answered
   (`rememberSheetCluster`). The target card under it names the object
   and its namespace, not the cluster again. The device unlock that
   follows names the same cluster in its title, "On homelab", what is done

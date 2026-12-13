@@ -87,16 +87,17 @@ fun ColorDot(color: ClusterColor, modifier: Modifier = Modifier, size: Dp = 12.d
  * The cluster a change sheet acts on, named on it and in its unlock. [cluster] when the sheet is
  * given one, which its write is bound to. Else the cluster in use when the sheet opened: its
  * write goes to the cluster in use when it is sent, so the sheet closes ([onSwitched]) once
- * another cluster is put in use, and what it names is always where the change goes.
+ * another cluster is put in use, and what it names is always where the change goes. While a
+ * request is out ([held]) it waits for the answer, then closes: what was sent is told first.
  */
 @Composable
-fun rememberSheetCluster(cluster: StoredCluster?, onSwitched: () -> Unit): StoredCluster? {
+fun rememberSheetCluster(cluster: StoredCluster?, held: Boolean, onSwitched: () -> Unit): StoredCluster? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val opened = remember { app.clusters.selected.value }
   if (cluster != null) return cluster
   val inUse by app.clusters.selected.collectAsStateWithLifecycle()
   val switched by rememberUpdatedState(onSwitched)
-  LaunchedEffect(inUse?.key) { if (inUse?.key != opened?.key) switched() }
+  LaunchedEffect(inUse?.key, held) { if (!held && inUse?.key != opened?.key) switched() }
   return opened
 }
 

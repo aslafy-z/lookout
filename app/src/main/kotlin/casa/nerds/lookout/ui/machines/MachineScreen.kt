@@ -397,13 +397,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
-    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel::write, { emptyList() }, { viewModel.refresh() }) { message ->
+    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target) { message ->
       editing = false
       done(message)
     }
   }
   pending?.let { action ->
-    ConfirmWrite(action, null, viewModel::write) { message ->
+    ConfirmWrite(action, null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
       pending = null
       done(message)
     }
