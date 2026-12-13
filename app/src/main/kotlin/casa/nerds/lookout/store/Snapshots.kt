@@ -136,11 +136,22 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
       runCatching { json.decodeFromString(serializer, box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()
     }
 
+  /** Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a crash never meets half a file. */
   suspend fun write(cluster: String, value: T) =
-    withContext(Dispatchers.IO) { runCatching { file(cluster).writeBytes(box.seal(json.encodeToString(serializer, value).toByteArray())) }.also { _changes.update { it + 1 } } }
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val sealed = box.seal(json.encodeToString(serializer, value).toByteArray())
+        synchronized(dir) {
+          val target = file(cluster)
+          val next = File(dir, target.name + ".new")
+          next.writeBytes(sealed)
+          if (!next.renameTo(target)) error("not moved over ${target.name}")
+        }
+      }.also { _changes.update { it + 1 } }
+    }
 
   fun forget(clusters: Collection<String>) {
-    clusters.forEach { file(it).delete() }
+    synchronized(dir) { clusters.forEach { file(it).delete() } }
     _changes.update { it + 1 }
   }
 

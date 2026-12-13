@@ -31,7 +31,9 @@ package `casa.nerds.lookout`).
   reads again soon after the network is back. Clearing the cache forgets
   all of it. Three shared lists are also kept on disk, encrypted as every
   snapshot is (`store/HeldLists.kt`, `Resource.saved`): the nodes, the
-  pods and Search's index, written at most every `Resource.SAVE_EVERY`, so
+  pods and Search's index, written whole (a file moved over the last) at
+  most every `Resource.SAVE_EVERY`, and every `Resource.SAVE_SAME_EVERY`
+  when unchanged, so
   Machines and Search open on them after a cold start, dated by their read
   (`Loaded.held` until a read of this run answers). Now opens on its own
   snapshot and takes those lists only once this run read them.

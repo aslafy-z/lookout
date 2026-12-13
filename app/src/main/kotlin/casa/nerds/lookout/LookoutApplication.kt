@@ -391,10 +391,11 @@ class LookoutApplication : Application() {
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
-    heldLists.forget(one)
     integrations.forgetFound(cluster.key)
     val data = data(cluster)
     data.clearCache()
+    // After the reads forgot their values: a list written by a read on its way is forgotten too.
+    heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
       val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
     }

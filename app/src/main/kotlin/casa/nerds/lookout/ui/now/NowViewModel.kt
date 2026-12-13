@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
@@ -706,7 +707,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followTalosAnswers(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(talosAnswers = false) }
     data.nodes.state
-      .map { it.value == null && it.error != null }
+      .map { it.unread }
       .distinctUntilChanged()
       .collectLatest { unread ->
         if (!unread) return@collectLatest update { it.copy(talosAnswers = false) }

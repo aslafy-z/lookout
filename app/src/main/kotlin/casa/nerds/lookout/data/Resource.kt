@@ -62,6 +62,10 @@ interface Saved<T> {
 val Loaded<*>.refused: Boolean
   get() = value == null && error?.kind == FailureKind.FORBIDDEN
 
+/** Whether the latest read failed and no read of this run answered: nothing, or only what an earlier one held ([Loaded.held]). */
+val Loaded<*>.unread: Boolean
+  get() = (value == null || held) && error != null
+
 /**
  * One list of a cluster, read once for every screen that shows it. It is read again every
  * [poll] ms while a screen collects [state], and not at all while none does; a screen that opens
@@ -108,9 +112,11 @@ class Resource<T>(
 
   @Volatile private var triedAt = 0L
 
-  /** Whether [saved] was read, and when it was last written. */
+  /** Whether [saved] was read, and when and what it was last written; [generation] moves on [clear], so a write on its way is dropped. */
   @Volatile private var savedRead = false
   @Volatile private var savedAt = 0L
+  @Volatile private var savedValue: T? = null
+  @Volatile private var generation = 0
 
   @Volatile private var streaming = false
 
@@ -143,6 +149,9 @@ class Resource<T>(
         inFlight = null
         triedAt = 0L
         _state.value = Loaded()
+        generation++
+        savedAt = 0L
+        savedValue = null
         readWait = null
         pending = null
         publishWait()
@@ -278,12 +287,18 @@ class Resource<T>(
    */
   fun hold(last: Loaded<T>) = _state.update { if (it.value == null && last.value != null) it.copy(value = last.value, fetchedAt = last.fetchedAt, held = true) else it }
 
-  /** Writes [value], read at [at], to [saved] unless it was written less than [SAVE_EVERY] ms ago. */
+  /**
+   * Writes [value], read at [at], to [saved] unless it was written less than [SAVE_EVERY] ms ago,
+   * or less than [SAVE_SAME_EVERY] ms ago when it has not changed. A write whose read a [clear]
+   * came after is dropped.
+   */
   private fun keep(value: T, at: Long) {
     val to = saved ?: return
-    if (savedAt != 0L && at - savedAt < SAVE_EVERY) return
+    if (savedAt != 0L && (at - savedAt < SAVE_EVERY || (value == savedValue && at - savedAt < SAVE_SAME_EVERY))) return
     savedAt = at
-    scope.launch { to.write(value, at) }
+    savedValue = value
+    val gen = generation
+    scope.launch { if (gen == generation) to.write(value, at) }
   }
 
   /**
@@ -392,5 +407,8 @@ class Resource<T>(
 
     /** How often a read writes its value to where it is kept ([Saved]): what a cold start shows is at most this much older than the last read. */
     const val SAVE_EVERY = 2 * 60_000L
+
+    /** How often a value that has not changed is written again, so what a cold start shows is dated near its last read. */
+    const val SAVE_SAME_EVERY = 10 * 60_000L
   }
 }
