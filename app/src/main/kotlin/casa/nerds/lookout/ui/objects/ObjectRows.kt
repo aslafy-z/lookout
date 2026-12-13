@@ -156,12 +156,14 @@ internal fun NameLine(name: String, end: @Composable () -> Unit) {
  * its last run ended, with what it asks for and may use under its image. A tap unfolds the rest
  * of its spec (the full image, the ports) and, for a container that ran, [onLogs], which opens its log; for a running one, [onShell], which opens a shell in it, and [onDebug],
  * which adds a debug container next to it (or opens the one that runs, as [debugLabel] says);
- * null where neither can open, which the action bar explains. Logs is dimmed, not [logsEnabled],
- * while the cluster cannot be reached and the app holds none of that log's lines. The state the page gives as
+ * null where neither can open. While the cluster cannot take them, they keep their place
+ * dimmed, as the action bar explains: Shell and Debug when not [shellEnabled] (read-only,
+ * offline, not answering), Logs when not [logsEnabled] (offline or not answering, unless the app
+ * holds that log's lines). The state the page gives as
  * [problem], under its headline, is not told again: the row keeps the restarts.
  */
 @Composable
-internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true) {
+internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
   val s = c.status
   val name = c.spec.title
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
@@ -189,8 +191,8 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
         if (onLogs != null || onShell != null || onDebug != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             onLogs?.let { logs -> TextButton(onClick = { logs(name) }, enabled = logsEnabled) { Text(stringResource(R.string.now_logs)) } }
-            onShell?.let { shell -> TextButton(onClick = { shell(name) }) { Text(stringResource(R.string.shell_card_open)) } }
-            onDebug?.let { debug -> TextButton(onClick = { debug(name) }) { Text(stringResource(debugLabel)) } }
+            onShell?.let { shell -> TextButton(onClick = { shell(name) }, enabled = shellEnabled) { Text(stringResource(R.string.shell_card_open)) } }
+            onDebug?.let { debug -> TextButton(onClick = { debug(name) }, enabled = shellEnabled) { Text(stringResource(debugLabel)) } }
           }
         }
       }

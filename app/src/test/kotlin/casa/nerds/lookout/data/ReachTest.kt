@@ -98,7 +98,12 @@ class ReachTest {
   fun oneRuleTurnsTheActionsOff() {
     val cut = ReachState.Unreachable(failure(FailureKind.NO_ANSWER))
     assertNull(actionsOff(readOnly = false, ReachState.Reachable))
-    assertEquals(ActionsOff.READ_ONLY, actionsOff(readOnly = true, ReachState.DeviceOffline))
+    assertEquals(ActionsOff.READ_ONLY, actionsOff(readOnly = true, ReachState.Reachable))
+    // What turning read-only off cannot fix is told first: nothing that needs the cluster runs.
+    assertEquals(ActionsOff.OFFLINE, actionsOff(readOnly = true, ReachState.DeviceOffline))
+    assertEquals(ActionsOff.UNREACHABLE, actionsOff(readOnly = true, cut))
+    // A Talos action on a read-only cluster whose API server alone does not answer is off for read-only.
+    assertEquals(ActionsOff.READ_ONLY, actionsOff(readOnly = true, cut, talos = true))
     assertEquals(ActionsOff.OFFLINE, actionsOff(readOnly = false, ReachState.DeviceOffline))
     assertEquals(ActionsOff.OFFLINE, actionsOff(readOnly = false, ReachState.DeviceOffline, talos = true))
     assertEquals(ActionsOff.UNREACHABLE, actionsOff(readOnly = false, cut))
@@ -107,17 +112,17 @@ class ReachTest {
   }
 
   @Test
-  fun logsStayOnReadOnlyAndForAHeldLog() {
+  fun logsFollowTheReachAlone() {
+    val cut = ReachState.Unreachable(failure(FailureKind.NO_ANSWER))
     val asked = mutableListOf<Boolean>()
     val held = { v: Boolean -> { asked += v; v } }
-    assertTrue(logsOn(null, held(false)))
-    // A read-only cluster still reads: only changes and shells are off.
-    assertTrue(logsOn(ActionsOff.READ_ONLY, held(false)))
+    // Reached, a log opens whatever is held; the read-only switch is not asked: it keeps no read from a cluster.
+    assertNull(logsOff(ReachState.Reachable, held(false)))
     assertTrue(asked.isEmpty())
-    for (off in listOf(ActionsOff.OFFLINE, ActionsOff.UNREACHABLE)) {
-      assertFalse(logsOn(off, held(false)))
-      assertTrue(logsOn(off, held(true)))
-    }
+    assertEquals(ActionsOff.OFFLINE, logsOff(ReachState.DeviceOffline, held(false)))
+    assertEquals(ActionsOff.UNREACHABLE, logsOff(cut, held(false)))
+    assertNull(logsOff(ReachState.DeviceOffline, held(true)))
+    assertNull(logsOff(cut, held(true)))
     assertEquals(4, asked.size)
   }
 

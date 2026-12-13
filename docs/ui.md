@@ -1718,7 +1718,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   `rememberActionsOff`): a cluster set read-only, a phone offline, or an API
   server that does not answer. The line says which ("Offline: no changes,
   no shell, no port forward, no new logs until this device is back
-  online."). The phone's network is told by the system the moment it is
+  online."), offline or not answering before read-only: what turning
+  read-only off cannot fix comes first. The phone's network is told by the system the moment it is
   lost or found, so the actions go off within a second and come back as
   soon as a network is; an API server that does not answer is told by the
   first read that fails to connect, and comes back with its first answer.
@@ -1726,10 +1727,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   etcd's leadership) goes off only offline or read-only, and the Talos
   reads of a machine's page (Kernel log, Files) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
-  then says the Talos actions stay on. Logs stays on offline for a log
-  whose lines the app holds (`logsOn`, through `rememberLogsOn`), and the
-  shortcuts in cards and rows follow the same rule: Logs on a failing
-  workload of Now, in a container's row, on a gone object's page. A card
+  then says the Talos actions stay on. Logs is decided by the reach alone,
+  read-only or not (`logsOff`, through `rememberLogsOff`): off offline or
+  while the server does not answer, unless the app holds that log's lines.
+  The shortcuts in cards and rows follow the same rules: Logs on a failing
+  workload of Now, in a container's row, on a gone object's page; Shell and
+  Debug in a container's row are dimmed like the bar's. A card
   says why over its buttons as an action bar does; a row, with no room for
   the line, gives the reason to its dimmed button's description. Opening a
   page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page

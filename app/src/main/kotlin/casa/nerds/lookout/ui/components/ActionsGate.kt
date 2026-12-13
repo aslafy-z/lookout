@@ -12,7 +12,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.actionsOff
-import casa.nerds.lookout.data.logsOn
+import casa.nerds.lookout.data.logsOff
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.ui.logs.holdsLog
@@ -31,19 +31,29 @@ fun rememberActionsOff(talos: Boolean = false, cluster: StoredCluster? = null): 
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   val of = cluster ?: selected
+  return actionsOff(of?.key in readOnly, rememberReach(of), talos)
+}
+
+/** Whether [of] can be reached now ([casa.nerds.lookout.data.Reach]); reachable when there is no cluster. */
+@Composable
+private fun rememberReach(of: StoredCluster?): ReachState {
+  val app = LocalContext.current.applicationContext as LookoutApplication
   val reachFlow = remember(of?.key) { of?.let { app.data(it).reach.state } ?: MutableStateFlow<ReachState>(ReachState.Reachable) }
   val reach by reachFlow.collectAsStateWithLifecycle()
-  return actionsOff(of?.key in readOnly, reach, talos)
+  return reach
 }
 
 /**
- * Whether the log a key opens (a [LogsKey], or an [OwnedLog] around one) opens now on the selected
- * cluster ([logsOn]): with the actions [off], only a log whose lines the app holds.
+ * Why the log a key opens (a [LogsKey], or an [OwnedLog] around one) is off now on the selected
+ * cluster ([logsOff]), whether or not it is read-only: offline or not answering, unless the app
+ * holds that log's lines. Null while it opens.
  */
 @Composable
-fun rememberLogsOn(off: ActionsOff? = rememberActionsOff()): (NavKey) -> Boolean {
+fun rememberLogsOff(): (NavKey) -> ActionsOff? {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  return { key -> logsOn(off) { ((key as? OwnedLog)?.log ?: key).let { it is LogsKey && app.holdsLog(it) } } }
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val reach = rememberReach(selected)
+  return { key -> logsOff(reach) { ((key as? OwnedLog)?.log ?: key).let { it is LogsKey && app.holdsLog(it) } } }
 }
 
 /** The line an action bar puts over the actions this turned off, as the read-only switch words its own. */
