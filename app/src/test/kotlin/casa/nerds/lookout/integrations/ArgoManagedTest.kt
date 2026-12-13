@@ -130,8 +130,8 @@ class ArgoManagedTest {
   @Test
   fun aPickedKindHidesTheChipsThatKeepNoneOfItButAllAndTheSelectedOne() {
     val deployments = ManagedKind("apps", "Deployment")
-    assertEquals(ManagedFilter.entries, managed.chips(null, ManagedFilter.ALL))
-    assertEquals(ManagedFilter.entries.filter { managed.count(it, deployments) > 0 || it == ManagedFilter.ALL }, managed.chips(deployments, ManagedFilter.ALL))
+    assertEquals(managed.filters, managed.chips(null, ManagedFilter.ALL))
+    assertEquals(managed.filters.filter { managed.count(it, deployments) > 0 || it == ManagedFilter.ALL }, managed.chips(deployments, ManagedFilter.ALL))
     assertTrue(ManagedFilter.HOOKS !in managed.chips(deployments, ManagedFilter.ALL))
     assertTrue(ManagedFilter.HOOKS in managed.chips(deployments, ManagedFilter.HOOKS))
   }
