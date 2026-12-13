@@ -262,7 +262,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
-                if (s.alone != null && s.machines.isNullOrEmpty()) return@let withAloneFindings(s, s.alone)
+                // The findings follow the rows shown: the Talos roster when it stands for the nodes.
+                s.aloneShown?.let { return@let withAloneFindings(s, it) }
                 val machines = s.machines ?: return@let s
                 val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
                 s.copy(machines = rows, findings = fleet)
