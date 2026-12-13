@@ -1,0 +1,12 @@
+EVERY=300
+--- log
+{"time": "{ts}", "level": "INFO", "msg": "Starting collector"}
+{"time": "{ts}", "level": "INFO", "msg": "Loading incluster config ..."}
+{"time": "{ts}", "level": "INFO", "msg": "Config for cluster api at 'https://10.96.0.1:443' loaded."}
+{"time": "{ts}", "level": "INFO", "msg": "Unique filenames will not be enforced."}
+{"time": "{ts}", "level": "INFO", "msg": "Performing watch-based sync on configmap resources: {'label_selector': 'grafana_datasource=1', 'timeout_seconds': 60, '_request_timeout': 66, 'watch': True}"}
+{"time": "{ts}", "level": "INFO", "msg": "Writing /etc/grafana/provisioning/datasources/datasources.yaml (ascii)"}
+{"time": "{ts}", "level": "INFO", "msg": "Sending request to http://localhost:3000/api/admin/provisioning/datasources/reload"}
+{"time": "{ts}", "level": "INFO", "msg": "POST request sent to http://localhost:3000/api/admin/provisioning/datasources/reload. Response: 200 OK {\"message\":\"Datasources config reloaded\"}"}
+--- tick
+{"time": "{ts}", "level": "INFO", "msg": "Performing watch-based sync on configmap resources: {'label_selector': 'grafana_datasource=1', 'timeout_seconds': 60, '_request_timeout': 66, 'watch': True}"}

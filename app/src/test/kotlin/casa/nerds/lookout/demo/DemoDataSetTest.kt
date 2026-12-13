@@ -16,7 +16,10 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
@@ -209,6 +212,40 @@ class DemoDataSetTest {
     assertTrue(silent.map { it.metadata.name }.toString(), running.size >= 50 && silent.size <= running.size / 10)
     val looping = kube.listPods("media").items.first { it.metadata.name.startsWith("immich-machine-learning") }
     assertTrue(kube.logs("media", looping.metadata.name, null, previous = true, tailLines = 5).isNotBlank())
+  }
+
+  @Test
+  fun holdsPodsOfSeveralContainersAndTheLinesOfEach() = runBlocking {
+    val pods = kube.listPods().items
+    assertEquals(99, pods.size)
+    suspend fun lines(pod: casa.nerds.lookout.kube.KubePod, container: String, previous: Boolean = false) = kube.logs(pod.metadata.namespace.orEmpty(), pod.metadata.name, container, previous, tailLines = 25)
+    // A Deployment of two replicas with a native sidecar that ships its logs, each with its own lines.
+    val shipped = pods.filter { it.metadata.name.startsWith("cloudflared-") }
+    assertEquals(2, shipped.size)
+    for (pod in shipped) {
+      assertEquals(listOf("log-shipper"), pod.spec.sidecars)
+      assertTrue(lines(pod, "log-shipper").contains("Fluent Bit"))
+      assertTrue(lines(pod, "cloudflared").contains("Starting tunnel"))
+      // The kubelet's default is the one regular container; the sidecar adds what it asks for.
+      assertTrue(kube.logs("gateway", pod.metadata.name, null, previous = false, tailLines = 25).contains("Starting tunnel"))
+      assertEquals(0.06, PodResources.cpu(listOf(pod)).request!!, 1e-9)
+    }
+    // Three containers, the one to read named, and the one that restarted keeps its run before.
+    val grafana = pods.single { it.metadata.name.startsWith("grafana-") }
+    assertEquals(listOf("grafana-sc-dashboard", "grafana-sc-datasources", "grafana"), grafana.spec.containers.map { it.name })
+    for (container in grafana.spec.containers) assertTrue(container.name, lines(grafana, container.name).isNotBlank())
+    assertEquals(400, (runCatching { kube.logs("monitoring", grafana.metadata.name, null, previous = false, tailLines = 5) }.exceptionOrNull() as KubeApiException).code)
+    assertEquals("grafana", PodLogs.named(listOf(grafana)))
+    assertEquals(setOf("grafana"), PodLogs.restarted(listOf(grafana)))
+    assertTrue(lines(grafana, "grafana", previous = true).contains("Failed to connect to database"))
+    assertEquals(400, (runCatching { lines(grafana, "grafana-sc-dashboard", previous = true) }.exceptionOrNull() as KubeApiException).code)
+    // An init container that ran to its end and wrote lines; it holds nothing once done.
+    for (pod in pods.filter { it.metadata.name.startsWith("pg-main-") }) {
+      assertEquals("Completed", pod.status.initContainerStatuses.single { it.name == "bootstrap-controller" }.state.terminated?.reason)
+      assertTrue(lines(pod, "bootstrap-controller").contains("Bootstrap completed"))
+      assertTrue("bootstrap-controller" in PodLogs.allRead(listOf(pod)))
+      assertEquals(1.0, PodResources.cpu(listOf(pod)).request!!, 1e-9)
+    }
   }
 
   @Test

@@ -226,11 +226,21 @@ class DemoApi(
     }
   }
 
-  /** The canned lines of a container, the last `tailLines` of them or those from `sinceTime` on; a followed log then stays open. */
+  /**
+   * The canned lines of a container, the last `tailLines` of them or those from `sinceTime` on; a
+   * followed log then stays open. Without a container, the pod's only regular container, and the
+   * API server's refusal when it has several; init containers and sidecars are read by name.
+   */
   private fun log(pod: JsonObject, url: HttpUrl, shift: Duration): Answer {
     val namespace = meta(pod, "namespace").orEmpty()
     val name = meta(pod, "name").orEmpty()
-    val container = url.queryParameter("container") ?: firstContainer(pod) ?: return status(BAD_REQUEST, "a container name must be specified for pod $name", "BadRequest")
+    val regular = containerNames(pod, "containers")
+    val init = containerNames(pod, "initContainers")
+    val container =
+      url.queryParameter("container")
+        ?: regular.singleOrNull()
+        ?: return status(BAD_REQUEST, "a container name must be specified for pod $name, choose one of: ${listed(regular)}" + (if (init.isEmpty()) "" else " or one of the init containers: ${listed(init)}"), "BadRequest")
+    if (container !in regular + init + containerNames(pod, "ephemeralContainers")) return status(BAD_REQUEST, "container $container is not valid for pod $name", "BadRequest")
     val previous = url.queryParameter("previous") == "true"
     val text = data.log(namespace, name, container, previous)
     if (text == null && previous) return status(BAD_REQUEST, "previous terminated container \"$container\" in pod \"$name\" not found", "BadRequest")
@@ -289,7 +299,11 @@ class DemoApi(
     return data.service(service, at)?.let { ok(if (calm()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
   }
 
-  private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
+  /** The names of the containers of [field] of the pod's spec. */
+  private fun containerNames(pod: JsonObject, field: String): List<String> = ((pod["spec"] as? JsonObject)?.get(field) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.str("name") }.orEmpty()
+
+  /** Container names as the API server lists them in a refusal: `[a b]`. */
+  private fun listed(names: List<String>): String = names.joinToString(" ", "[", "]")
 
   private fun review(body: String?, allowed: Boolean): JsonObject {
     val asked = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: JsonObject(emptyMap())

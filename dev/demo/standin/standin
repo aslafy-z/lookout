@@ -1,27 +1,40 @@
 #!/bin/sh
 # The one program behind every application of the demo cluster. It finds what to play in
 # /apps by the name of its pod: jellyfin-7d9f8b6c5-x2x9k and pg-main-1 both find their
-# application by dropping what follows the last dash until a file matches. That file holds
+# application by dropping what follows the last dash until a file matches. A container that
+# is not its pod's application (a sidecar, an init container) names its file in STANDIN_APP,
+# which the capture leaves out. That file holds
 #   shell variables: PORTS to listen on, MEM_MB to hold, CPU_MILLI to burn, EXIT to end
-#     with after EXIT_AFTER seconds, EVERY seconds between two lines
+#     with after EXIT_AFTER seconds, EVERY seconds between two lines, MARK a file on a
+#     volume of the pod that tells a later run from the first one
+#   after "--- first", the lines the first run of the pod writes before it ends with 1
+#     (it needs MARK)
 #   after "--- log", the lines it writes when it starts
 #   after "--- tick", the lines it then writes one at a time, in a loop
 # A line may hold the time it is written at, as {ts} (ISO), {klog} (klog), {py} (Python
-# logging) or {epoch}, and {pod}, the name of the pod.
-app=$(hostname)
+# logging), {fluent} (Fluent Bit) or {epoch}, and {pod}, the name of the pod.
+app=${STANDIN_APP:-$(hostname)}
 while [ ! -f "/apps/$app" ] && [ "$app" != "${app%-*}" ]; do app=${app%-*}; done
 
-PORTS="" MEM_MB=0 CPU_MILLI=0 EXIT="" EXIT_AFTER=2 EVERY=45
+PORTS="" MEM_MB=0 CPU_MILLI=0 EXIT="" EXIT_AFTER=2 EVERY=45 MARK=""
 if [ -f "/apps/$app" ]; then
-  eval "$(sed '/^--- log$/,$d' "/apps/$app")"
+  eval "$(sed '/^--- /,$d' "/apps/$app")"
+  sed -n '/^--- first$/,/^--- log$/{/^--- /!p}' "/apps/$app" >/tmp/first
   sed -n '/^--- log$/,/^--- tick$/{/^--- /!p}' "/apps/$app" >/tmp/log
   sed -n '/^--- tick$/,${/^--- /!p}' "/apps/$app" >/tmp/tick
 fi
 
 say() {
   sed -e "s/{ts}/$(date -u +%Y-%m-%dT%H:%M:%S.000Z)/g" -e "s/{klog}/$(date -u +'%m%d %H:%M:%S.000000')/g" \
-    -e "s|{py}|$(date -u +'%m/%d/%y %H:%M:%S')|g" -e "s/{epoch}/$(date +%s)/g" -e "s/{pod}/$(hostname)/g"
+    -e "s|{py}|$(date -u +'%m/%d/%y %H:%M:%S')|g" -e "s|{fluent}|$(date -u +'%Y/%m/%d %H:%M:%S')|g" -e "s/{epoch}/$(date +%s)/g" -e "s/{pod}/$(hostname)/g"
 }
+
+if [ -s /tmp/first ] && [ -n "$MARK" ] && [ ! -f "$MARK" ]; then
+  touch "$MARK"
+  say </tmp/first
+  sleep "$EXIT_AFTER"
+  exit 1
+fi
 
 mkdir -p /tmp/www && echo ok >/tmp/www/index.html
 for port in $PORTS; do httpd -p "$port" -h /tmp/www; done

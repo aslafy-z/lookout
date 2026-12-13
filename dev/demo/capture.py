@@ -11,7 +11,8 @@ each autoscaler, disruption budget and quota is made from the pods held, and eac
 VPA_RECOMMENDATIONS (see policies). The tracking annotation of Argo CD is put on what each
 Application lists (see tracked).
 
-Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
+Scrubbed on the way: managed fields, last-applied annotations, CA bundles, the variable that
+tells a stand-in which application to play (STANDIN_APP), machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
 fake, but the release a Secret of Helm holds: that one keeps what the Helm screens read of it
 (see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
@@ -142,7 +143,7 @@ def get(base, path, accept="application/json", text=False):
 
 
 def scrub(value):
-    """Drops what is noise or key material anywhere in an object: managed fields, CA bundles, last-applied copies."""
+    """Drops what is noise or key material anywhere in an object: managed fields, CA bundles, last-applied copies, and the stand-in's own variable."""
     if isinstance(value, dict):
         out = {}
         for key, item in value.items():
@@ -150,6 +151,10 @@ def scrub(value):
                 continue
             if key == "annotations" and isinstance(item, dict):
                 item = {k: v for k, v in item.items() if k != "kubectl.kubernetes.io/last-applied-configuration"}
+            if key == "env" and isinstance(item, list):
+                item = [v for v in item if not (isinstance(v, dict) and v.get("name") == "STANDIN_APP")]
+                if not item:
+                    continue
             out[key] = scrub(item)
         return out
     if isinstance(value, list):
@@ -298,7 +303,7 @@ def at(time, moved):
 
 def run_at(text, moved):
     """The lines of a run as it wrote them [moved] seconds later: the time of each line, and that time where the line itself tells it (the formats of dev/demo/standin)."""
-    told = ("%m/%d/%y %H:%M:%S", "%Y-%m-%dT%H:%M:%S.000Z", "%m%d %H:%M:%S.000000", "%s")
+    told = ("%m/%d/%y %H:%M:%S", "%Y-%m-%dT%H:%M:%S.000Z", "%m%d %H:%M:%S.000000", "%Y/%m/%d %H:%M:%S", "%s")
     out = []
     for line in text.splitlines():
         time, _, said = line.partition(" ")

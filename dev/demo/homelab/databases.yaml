@@ -1,6 +1,6 @@
 # The databases namespace: the three instances of the CloudNativePG cluster pg-main (its
-# Cluster object is in status.yaml), as the operator makes them: bare pods, one per zone, a
-# claim each, and the three Services. Every value of a Secret here is made up.
+# Cluster object is in status.yaml), as the operator makes them: bare pods, one per zone, an
+# init container that copies the instance manager in, a claim each, and the three Services. Every value of a Secret here is made up.
 # Dates written @-10h@ are replaced by apply.sh with times relative to now.
 apiVersion: v1
 kind: Secret
@@ -32,14 +32,21 @@ metadata:
 spec:
   nodeSelector: {kubernetes.io/hostname: worker-1}
   terminationGracePeriodSeconds: 5
+  initContainers:
+  - name: bootstrap-controller
+    image: ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1
+    args: [bootstrap, /controller/manager, --log-level=info]
+    env: [{name: STANDIN_APP, value: cnpg-bootstrap-controller}]
+    resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
+    volumeMounts: [{name: scratch-data, mountPath: /controller}]
   containers:
   - name: postgres
     image: ghcr.io/cloudnative-pg/postgresql:17.6
     ports: [{name: postgresql, containerPort: 5432}, {name: metrics, containerPort: 9187}]
     readinessProbe: {tcpSocket: {port: 5432}, periodSeconds: 10}
     resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
-    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}]
-  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-1}}]
+    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}, {name: scratch-data, mountPath: /controller}]
+  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-1}}, {name: scratch-data, emptyDir: {}}]
 ---
 apiVersion: v1
 kind: Pod
@@ -50,14 +57,21 @@ metadata:
 spec:
   nodeSelector: {kubernetes.io/hostname: worker-2}
   terminationGracePeriodSeconds: 5
+  initContainers:
+  - name: bootstrap-controller
+    image: ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1
+    args: [bootstrap, /controller/manager, --log-level=info]
+    env: [{name: STANDIN_APP, value: cnpg-bootstrap-controller}]
+    resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
+    volumeMounts: [{name: scratch-data, mountPath: /controller}]
   containers:
   - name: postgres
     image: ghcr.io/cloudnative-pg/postgresql:17.6
     ports: [{name: postgresql, containerPort: 5432}, {name: metrics, containerPort: 9187}]
     readinessProbe: {tcpSocket: {port: 5432}, periodSeconds: 10}
     resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
-    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}]
-  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-2}}]
+    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}, {name: scratch-data, mountPath: /controller}]
+  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-2}}, {name: scratch-data, emptyDir: {}}]
 ---
 apiVersion: v1
 kind: Pod
@@ -68,14 +82,21 @@ metadata:
 spec:
   nodeSelector: {kubernetes.io/hostname: worker-3}
   terminationGracePeriodSeconds: 5
+  initContainers:
+  - name: bootstrap-controller
+    image: ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1
+    args: [bootstrap, /controller/manager, --log-level=info]
+    env: [{name: STANDIN_APP, value: cnpg-bootstrap-controller}]
+    resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
+    volumeMounts: [{name: scratch-data, mountPath: /controller}]
   containers:
   - name: postgres
     image: ghcr.io/cloudnative-pg/postgresql:17.6
     ports: [{name: postgresql, containerPort: 5432}, {name: metrics, containerPort: 9187}]
     readinessProbe: {tcpSocket: {port: 5432}, periodSeconds: 10}
     resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
-    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}]
-  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-3}}]
+    volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}, {name: scratch-data, mountPath: /controller}]
+  volumes: [{name: pgdata, persistentVolumeClaim: {claimName: pg-main-3}}, {name: scratch-data, emptyDir: {}}]
 ---
 apiVersion: v1
 kind: Service
