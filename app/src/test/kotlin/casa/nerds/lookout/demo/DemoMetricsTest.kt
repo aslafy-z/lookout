@@ -50,6 +50,18 @@ class DemoMetricsTest {
   }
 
   @Test
+  fun nodeExporterAnswersForOneMachineAndForTheMachinesRow() {
+    val ne = Prom.NodeExporter
+    assertEquals(1, ask(ne.load("worker-1"), "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").size)
+    assertTrue(ask(ne.temperature("nowhere"), "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").isEmpty())
+    assertEquals(setOf("/var", "/system/state"), ask(ne.filesystems("cp-1"), "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").map { it.labels["mountpoint"] }.toSet())
+    val pressure = ask(ne.MEMORY_PRESSURE_BY_NODE, "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").associate { it.labels["node"] to it.points.last().value }
+    assertEquals(setOf("worker-1", "cp-1"), pressure.keys)
+    // The CPU of a machine is not taken for one of node-exporter's own series.
+    assertEquals(0.5, ask(Prom.nodeCpu("worker-1"), "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").single().points.last().value, 0.08)
+  }
+
+  @Test
   fun podsAndUnknownQueries() {
     val pods = ask(Prom.cpu("media", Prom.podMatcher(listOf("jellyfin-1"))), "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").single()
     assertEquals(0.02, pods.points.last().value, 0.005)

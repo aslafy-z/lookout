@@ -148,6 +148,26 @@ The grammar, in the order a screen is checked against it:
    line over the chart tells the peak against one of them, the reference:
    "peak 1.9 cores, 24 % of capacity 8 cores · 6 h" (a machine's capacity,
    a pod's limit, else its request); without one, "max 195 m · 1 h".
+   A chart places its points by their time in the window, so charts over
+   one window line up. A span of time is chosen in one place, the range
+   bar (`RangeBar`, `ui/components/TimeRange.kt`), the same above the
+   charts of a panel and above a log's history: the windows of
+   `MetricWindow.chips` as filter chips, as many as the width holds, then a
+   chip that opens the rest and "Pick a window…" (a day, from and to). That
+   chip is selected and names the window when the window is not on a chip
+   of its own. A finger on a chart does one of two things, told apart by
+   how it starts. Sliding sideways scrubs: every chart of the panel draws
+   a thin usage-gray line at the instant under the finger, its card's
+   value (beside the title) and its legend give the value there ("–"
+   where the series has no point within one and a half steps), and the
+   line over the chart says "at 14:12"; letting go, or picking another
+   window, brings the latest values back. A refresh under the finger
+   keeps the scrub going. Holding still for a long press selects: a drag from there
+   washes the span in the usage gray ("Zoom to 14:05–14:20") and, let go,
+   shows every chart of the panel over it, with "Back to last 6 h" under
+   the chips. A finger that moves up or down first is the page's scroll.
+   A swipe between tabs that starts on a chart scrubs instead: tabs swipe
+   from anywhere else on the page.
 
 Not colors of the interface:
 
@@ -765,7 +785,8 @@ counted: a result the last sync pruned is gone, and the hooks its syncs run
 Hooks alone, as Argo CD keeps them out of its count; a failed hook is under
 Failed last sync too. Above the rows, chips filter them (All, Need a look,
 Out of sync, Failed last sync, Hooks), each with the count it keeps within
-the kind picked and shown only when it keeps a row of any kind, then a Kind
+the kind picked and shown only when it keeps a row of that kind (of any
+kind when none is picked; All and the selected chip always show), then a Kind
 chip whose menu narrows to one kind (by group too: a kind two groups name
 says its group); a line says how many are shown and where their states come
 from, with Copy for those rows. The Overview does not list them: one row
@@ -1227,7 +1248,7 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   Restart, a Scale, a cordon, a Talos service restart), or what the page shows
   is older than its poll and is being read again (a page opened again on an
   old value). A person's choice of what the page shows counts as asking:
-  the window of a chart (1 h, 6 h, 24 h, 7 d, through `Resource.ask`,
+  the window of a chart (a chip, the menu, a zoom, through `Resource.ask`,
   which reads only what is not current), a log's history, window,
   container, previous run or return to the live log (its loads run under
   `Waiting`). A routine poll, a first read (the spinner says it) and a
@@ -1470,7 +1491,8 @@ is drawn, with the lines around it, is worked out off the main thread,
   gray card of a fact that asks nothing, as #175 made the empty answers): "No older lines from the node." (the kubelet gives
   the run's current file: from its start, or from where the node rotated
   it), "No older lines from the machine.", "No older messages in the
-  kernel's buffer.", "No older lines in the last 1 h." for a history. A
+  kernel's buffer.", "No older lines in the last 1 h." (or "in 14:02–14:17")
+  for a history. A
   scroll near the oldest line of a paused log, or of a previous run, reads
   1,000 more the same way. A source that does not answer is left out of a
   read back; when none gave a line, the row says "Older lines not read"
@@ -1976,7 +1998,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
-| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber triangle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |

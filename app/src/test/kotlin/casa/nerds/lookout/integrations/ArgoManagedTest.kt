@@ -8,6 +8,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArgoManagedTest {
@@ -124,6 +125,15 @@ class ArgoManagedTest {
     assertEquals(2, managed.count(ManagedFilter.ALL, deployments))
     assertEquals(0, managed.count(ManagedFilter.HOOKS, deployments))
     assertEquals(3, managed.count(ManagedFilter.OUT_OF_SYNC, null))
+  }
+
+  @Test
+  fun aPickedKindHidesTheChipsThatKeepNoneOfItButAllAndTheSelectedOne() {
+    val deployments = ManagedKind("apps", "Deployment")
+    assertEquals(ManagedFilter.entries, managed.chips(null, ManagedFilter.ALL))
+    assertEquals(ManagedFilter.entries.filter { managed.count(it, deployments) > 0 || it == ManagedFilter.ALL }, managed.chips(deployments, ManagedFilter.ALL))
+    assertTrue(ManagedFilter.HOOKS !in managed.chips(deployments, ManagedFilter.ALL))
+    assertTrue(ManagedFilter.HOOKS in managed.chips(deployments, ManagedFilter.HOOKS))
   }
 
   @Test
