@@ -397,6 +397,7 @@
     <string name="copy_yaml">Copy YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
+    <string name="object_value_clipped">The first %1$d of %2$d characters. Copy takes them all.</string>
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
     <string name="object_pods">Pods (%1$d)</string>

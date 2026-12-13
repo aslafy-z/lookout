@@ -27,6 +27,17 @@ data class KeyValue(
   val text: String?
     get() = value?.removeSuffix("\n")?.removeSuffix("\r")
 
+  /**
+   * What the row draws of [text]: its start when it is too long to lay out at once (a Helm
+   * release kept in a Secret runs to hundreds of kilobytes). A copy still takes [value] whole.
+   */
+  val drawn: String?
+    get() = text?.let { if (it.length > SHOW_CHARS) it.take(SHOW_CHARS) else it }
+
+  /** The row draws only the start of [text] ([drawn]). */
+  val clipped: Boolean
+    get() = (text?.length ?: 0) > SHOW_CHARS
+
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
     get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
@@ -37,6 +48,9 @@ data class KeyValue(
 
     /** The most characters a value shows under its key without being folded. */
     const val FOLD_CHARS = 200
+
+    /** The most characters of a value a row lays out: past that, the main thread stalls. */
+    const val SHOW_CHARS = 8_000
   }
 }
 

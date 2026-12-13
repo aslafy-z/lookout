@@ -54,6 +54,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.YamlFold
 import casa.nerds.lookout.kube.YamlLine
 import casa.nerds.lookout.kube.YamlLines
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
@@ -131,7 +132,7 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
             val index = rows[i]
             val line = lines.lines[index]
             val fold = lines.fold(index)?.takeIf { it.first == index }
-            val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else colored.subSequence(line.start, line.end)).leadUnbroken(line.lead) }
+            val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else clippedLine(colored, line.start, line.end)).leadUnbroken(line.lead) }
             YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }) { layouts[index] = it }
           }
         }
@@ -262,3 +263,7 @@ private val RULE = 1.dp
 /** The chevron of a fold, as [FoldChevron] draws it, and the square around it that takes a tap. */
 private val CHEVRON = 20.dp
 private val TOUCH = 48.dp
+
+/** One line of [colored], from [start] to [end], cut after [KeyValue.SHOW_CHARS] characters: a longer one stalls its layout. */
+private fun clippedLine(colored: AnnotatedString, start: Int, end: Int): AnnotatedString =
+  if (end - start <= KeyValue.SHOW_CHARS) colored.subSequence(start, end) else colored.subSequence(start, start + KeyValue.SHOW_CHARS) + AnnotatedString(" …")

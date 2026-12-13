@@ -19,4 +19,18 @@ class PageModelTest {
     // A binary value has no text to fold: its size stands for it.
     assertFalse(KeyValue("keystore", null).folds)
   }
+
+  @Test
+  fun aRowDrawsOnlyTheStartOfAHugeValueAndCopiesAllOfIt() {
+    // A Helm release kept in a Secret: hundreds of kilobytes on one line.
+    val release = "H4sI".repeat(120_000)
+    val row = KeyValue("release", release, hidden = true)
+    assertTrue(row.clipped)
+    assertEquals(KeyValue.SHOW_CHARS, row.drawn?.length)
+    assertEquals(release, row.value)
+    val small = KeyValue("token", "x".repeat(KeyValue.SHOW_CHARS))
+    assertFalse(small.clipped)
+    assertEquals(small.text, small.drawn)
+    assertFalse(KeyValue("keystore", null).clipped)
+  }
 }

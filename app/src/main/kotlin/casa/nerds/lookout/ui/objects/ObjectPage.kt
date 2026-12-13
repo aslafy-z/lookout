@@ -340,7 +340,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
   var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
-  val text = v.text
+  val text = v.drawn
   val folds = value != null && shown && v.folds
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -357,6 +357,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
             text.isNullOrEmpty() -> Unit
             else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
+          if (shown && !folds && v.clipped) Clipped(v)
         }
       }
       if (folds) FoldChevron(open)
@@ -373,8 +374,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
+      if (v.clipped) Clipped(v)
     }
   }
+}
+
+/** Says a value is drawn only in part: the copy menu and the YAML tab's copy take all of it. */
+@Composable
+private fun Clipped(v: KeyValue) {
+  Text(stringResource(R.string.object_value_clipped, KeyValue.SHOW_CHARS, v.text?.length ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */
