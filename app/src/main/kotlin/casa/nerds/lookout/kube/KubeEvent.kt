@@ -120,6 +120,8 @@ data class NodeStatus(
   val nodeInfo: NodeSystemInfo = NodeSystemInfo(),
   /** What the scheduler may place: cpu ("11950m"), memory ("62Gi"), pods ("110"). */
   val allocatable: Map<String, String> = emptyMap(),
+  /** What the machine has, before what is kept for the system: cpu ("12"), memory ("64Gi"). */
+  val capacity: Map<String, String> = emptyMap(),
 )
 
 @Serializable data class NodeSystemInfo(val osImage: String = "", val kubeletVersion: String = "")
