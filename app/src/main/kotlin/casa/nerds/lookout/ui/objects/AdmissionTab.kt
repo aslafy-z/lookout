@@ -66,7 +66,7 @@ private fun AdmissionRowView(r: AdmissionRow, navigate: (NavKey) -> Unit) {
       AdmissionState.ANSWERS -> Health.OK
       AdmissionState.BLOCKS -> Health.FAIL
       AdmissionState.SKIPPED -> Health.WARN
-      AdmissionState.UNKNOWN -> Health.PENDING
+      AdmissionState.UNKNOWN, AdmissionState.EXTERNAL -> Health.PENDING
     }
   val target = AdmissionPages.refOf(c).let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
   ListRow(onClick = { navigate(target) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {

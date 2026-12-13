@@ -4292,6 +4292,7 @@
     <string name="adm_fails_open">Skipped while it is down</string>
     <string name="adm_by_url">Called at a URL: not checked</string>
     <string name="adm_unknown">Its endpoints were not read</string>
+    <string name="adm_external">Its Service is an ExternalName, called outside the cluster: not checked</string>
     <plurals name="adm_condition">
         <item quantity="one">May apply: depends on %1$d condition</item>
         <item quantity="other">May apply: depends on %1$d conditions</item>

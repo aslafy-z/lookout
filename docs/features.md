@@ -703,8 +703,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   not evaluated) or the namespace could not be read; the row opens the
   configuration or the policy. A webhook whose Service has no ready
   endpoint is red when it fails closed (the writes it catches fail) and
-  amber when it fails open (they go through unchecked). A webhook
-  configuration's page lists its webhooks, each opening its Service, with
+  amber when it fails open (they go through unchecked). A webhook called
+  by URL, or whose Service is an ExternalName (the API server calls that
+  name, which no endpoint slice tells), is not checked, nor one whose
+  endpoint slices could not be read. A webhook configuration's page lists its webhooks, each opening its Service, with
   its rules and selectors as written and the namespaces it picks, then
   what it catches, each kind opening Search; a policy's page lists its
   bindings, a binding's links its policy. The checks and the endpoints of

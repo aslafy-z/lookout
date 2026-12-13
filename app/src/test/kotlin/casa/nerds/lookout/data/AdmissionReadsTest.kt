@@ -53,4 +53,25 @@ class AdmissionReadsTest {
     // The refused namespace and the one that did not answer: neither down nor answering.
     assertEquals(listOf(AdmissionState.ANSWERS, AdmissionState.UNKNOWN, AdmissionState.UNKNOWN), read.checks.map { Admission.state(it, read.backends) })
   }
+
+  @Test
+  fun aServiceWithoutSlicesIsReadToTellAnExternalNameFromOneThatIsDown() = runTest {
+    val hooks = listOf(webhook("ext.lookout.dev", "ok", "external"), webhook("gone.lookout.dev", "ok", "gone"), webhook("idle.lookout.dev", "ok", "idle"), webhook("hidden.lookout.dev", "ok", "hidden"))
+    server.dispatcher = { r ->
+      val path = r.url.encodedPath
+      when {
+        path.endsWith("/validatingwebhookconfigurations") -> MockResponse(body = """{"items": [{"kind": "ValidatingWebhookConfiguration", "metadata": {"name": "guards"}, "webhooks": [${hooks.joinToString()}]}]}""")
+        path.endsWith("/mutatingwebhookconfigurations") -> MockResponse(body = """{"items": []}""")
+        path == "/apis/discovery.k8s.io/v1/namespaces/ok/endpointslices" -> MockResponse(body = """{"items": []}""")
+        path == "/api/v1/namespaces/ok/services/external" -> MockResponse(body = """{"spec": {"type": "ExternalName", "externalName": "guard.example.com"}}""")
+        path == "/api/v1/namespaces/ok/services/gone" -> MockResponse(code = 404, body = """{"kind": "Status", "code": 404}""")
+        path == "/api/v1/namespaces/ok/services/idle" -> MockResponse(body = """{"spec": {"type": "ClusterIP", "selector": {"app": "idle"}}}""")
+        path == "/api/v1/namespaces/ok/services/hidden" -> forbidden
+        else -> throw AssertionError("unexpected ${r.target}")
+      }
+    }
+    val read = AdmissionReads.read(kube(), versionOf)
+    // An ExternalName has no slices and is not down; a Service that does not exist or has no endpoint is; one that could not be read is not known.
+    assertEquals(listOf(AdmissionState.EXTERNAL, AdmissionState.BLOCKS, AdmissionState.BLOCKS, AdmissionState.UNKNOWN), read.checks.map { Admission.state(it, read.backends) })
+  }
 }

@@ -107,9 +107,10 @@ data class AdmissionMatch(val check: AdmissionCheck, val ops: List<AdmissionOp>,
 
 /**
  * How the Service of a webhook answers: [ready] endpoints of [total]; null when it was not read
- * (a webhook called by URL, or endpoint slices that could not be listed).
+ * (a webhook called by URL, or endpoint slices that could not be listed). An [external] Service
+ * (ExternalName) has no endpoints: the API server calls the name it gives.
  */
-data class AdmissionBackend(val ready: Int, val total: Int)
+data class AdmissionBackend(val ready: Int, val total: Int, val external: Boolean = false)
 
 /** What becomes of writes a check catches, by how its Service answers. */
 enum class AdmissionState {
@@ -124,6 +125,9 @@ enum class AdmissionState {
 
   /** Not known: called by URL, or its endpoints could not be read. */
   UNKNOWN,
+
+  /** Not known: its Service is an ExternalName, which the API server calls by name, outside the cluster's endpoints. */
+  EXTERNAL,
 }
 
 /**
@@ -298,6 +302,7 @@ object Admission {
     val service = check.service ?: return AdmissionState.UNKNOWN
     val backend = backends?.get(service.copy(port = null, path = null)) ?: return AdmissionState.UNKNOWN
     return when {
+      backend.external -> AdmissionState.EXTERNAL
       backend.ready > 0 -> AdmissionState.ANSWERS
       check.failClosed -> AdmissionState.BLOCKS
       else -> AdmissionState.SKIPPED
@@ -432,7 +437,7 @@ fun AdmissionRead.rows(target: AdmissionTarget): List<AdmissionRow> =
 /** The checks of this read that apply to [target], with the kinds it could not read. */
 fun AdmissionRead.view(target: AdmissionTarget): AdmissionView = AdmissionView(rows(target), unread)
 
-private val STATE_ORDER = listOf(AdmissionState.BLOCKS, AdmissionState.SKIPPED, AdmissionState.UNKNOWN, AdmissionState.ANSWERS)
+private val STATE_ORDER = listOf(AdmissionState.BLOCKS, AdmissionState.SKIPPED, AdmissionState.UNKNOWN, AdmissionState.EXTERNAL, AdmissionState.ANSWERS)
 
 /**
  * The ready endpoints of each Service of [services], from the EndpointSlices of their namespaces

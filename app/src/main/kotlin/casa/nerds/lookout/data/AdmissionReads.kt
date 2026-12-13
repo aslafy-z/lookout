@@ -15,6 +15,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * The read behind [AdmissionRead]: the webhook configurations, the admission policies and their
@@ -57,16 +59,32 @@ object AdmissionReads {
    * How each of [services] answers, from one list of EndpointSlices per namespace, narrowed to
    * those Services. A namespace whose list fails (refused, an error, no answer) leaves its
    * Services out: their webhooks are not known, neither down nor answering, and the other
-   * namespaces still count.
+   * namespaces still count. A Service no endpoint names is read itself: an ExternalName Service
+   * has no slices, as the API server calls the name it gives, so it is told apart; one that does
+   * not exist or selects nothing is down; one that could not be read is left out.
    */
   private suspend fun backends(kube: KubeClient, services: List<AdmissionService>): Map<AdmissionService, AdmissionBackend> = coroutineScope {
-    services.groupBy { it.namespace }.map { (ns, of) ->
-      async {
-        val names = of.map { it.name }.joinToString(",")
-        attempt { items(kube.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name in ($names)", "UTF-8"))) }?.let { admissionBackends(of, it) }.orEmpty()
-      }
-    }.awaitAll().fold(emptyMap()) { all, one -> all + one }
+    val counted =
+      services.groupBy { it.namespace }.map { (ns, of) ->
+        async {
+          val names = of.map { it.name }.joinToString(",")
+          attempt { items(kube.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name in ($names)", "UTF-8"))) }?.let { admissionBackends(of, it) }.orEmpty()
+        }
+      }.awaitAll().fold(emptyMap<AdmissionService, AdmissionBackend>()) { all, one -> all + one }
+    val empty = counted.filterValues { it.total == 0 }.keys
+    val told = empty.map { s -> async { s to attempt { serviceType(kube, s) } } }.awaitAll()
+    counted - empty + told.mapNotNull { (s, type) -> type?.let { s to if (it == EXTERNAL_NAME) AdmissionBackend(0, 0, external = true) else counted.getValue(s) } }
   }
+
+  private const val EXTERNAL_NAME = "ExternalName"
+
+  /** The `type` of the Service [s] (ClusterIP when unsaid), empty when it does not exist. */
+  private suspend fun serviceType(kube: KubeClient, s: AdmissionService): String =
+    try {
+      ((kube.raw("/api/v1/namespaces/${s.namespace}/services/${s.name}")["spec"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull ?: "ClusterIP"
+    } catch (e: KubeApiException) {
+      if (e.code == 404) "" else throw e
+    }
 
   /** What [block] gives, or null when it fails; the cancellation of the read itself still ends it. */
   private suspend fun <T> attempt(block: suspend () -> T): T? =
@@ -82,7 +100,7 @@ object AdmissionReads {
   private suspend fun list(kube: KubeClient, versionOf: VersionOf, kind: String): List<JsonObject>? {
     val version = versionOf(Admission.GROUP, kind) ?: return emptyList()
     return try {
-      items(kube.raw("/apis/${Admission.GROUP}/$version/${PLURALS.getValue(kind)}")).map { o -> if (o["kind"] == null) JsonObject(o + ("kind" to kotlinx.serialization.json.JsonPrimitive(kind))) else o }
+      items(kube.raw("/apis/${Admission.GROUP}/$version/${PLURALS.getValue(kind)}")).map { o -> if (o["kind"] == null) JsonObject(o + ("kind" to JsonPrimitive(kind))) else o }
     } catch (e: KubeApiException) {
       when (e.code) {
         404 -> emptyList()

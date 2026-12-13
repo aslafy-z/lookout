@@ -156,6 +156,7 @@ object AdmissionPages {
       !c.kind.webhook -> c.actions.takeIf { it.isNotEmpty() }?.let { raw(it.joinToString(", ")) }
       state == AdmissionState.UNKNOWN && c.url != null -> txt(R.string.adm_by_url)
       state == AdmissionState.UNKNOWN -> txt(R.string.adm_unknown)
+      state == AdmissionState.EXTERNAL -> txt(R.string.adm_external)
       c.failClosed -> txt(R.string.adm_fails_closed)
       else -> txt(R.string.adm_fails_open)
     }
