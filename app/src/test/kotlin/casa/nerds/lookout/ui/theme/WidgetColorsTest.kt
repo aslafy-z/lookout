@@ -26,6 +26,8 @@ class WidgetColorsTest {
       "widget_text_tertiary" to p.textTertiary,
       "widget_glyph_warn" to p.glyphWarn,
       "widget_glyph_fail" to p.glyphFail,
+      "widget_text_fail" to p.healthFail,
+      "widget_text_warn" to p.healthWarn,
     )
 
   private fun check(dir: String, palette: Palette) {

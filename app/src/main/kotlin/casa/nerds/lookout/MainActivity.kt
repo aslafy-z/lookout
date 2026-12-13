@@ -110,6 +110,8 @@ class MainActivity : FragmentActivity() {
     // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
     // may send these extras: they change what the read-only demo cluster answers, which a real
     // cluster never reads.
+    intent.getStringExtra("design_alerts")?.let { casa.nerds.lookout.ui.integrations.AlertDesign.option = it }
+    if (intent.hasExtra("design_alerts_day")) casa.nerds.lookout.ui.integrations.AlertDesign.warningsOnly = intent.getStringExtra("design_alerts_day") == "warnings"
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
     // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.

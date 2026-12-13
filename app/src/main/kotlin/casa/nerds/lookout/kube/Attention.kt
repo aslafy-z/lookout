@@ -651,9 +651,9 @@ object Attention {
     return AttentionItem.AlertRules(engine, failing.size, rules.size, failing.firstNotNullOfOrNull { it.lastError.trim().ifEmpty { null } })
   }
 
-  fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
+  fun alerts(alerts: List<AmAlert>, severities: Set<String> = PAGING): List<AttentionItem.Alert> =
     alerts
-      .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
+      .filter { it.severity?.lowercase() in severities && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
       .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
       .groupBy { it.name }
       .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it)) }) }

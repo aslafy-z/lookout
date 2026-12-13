@@ -121,6 +121,8 @@ import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.ui.integrations.AlertDesign
+import casa.nerds.lookout.ui.integrations.summaryHealth
 import casa.nerds.lookout.ui.integrations.argoClock
 import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoUnderWayLine
@@ -446,7 +448,8 @@ private fun NowContent(
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {
-            Tile("$alerts", pluralStringResource(R.plurals.now_tile_alerts, alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
+            val tone = summaryHealth(s.summary.pagingAlerts, s.summary.warningAlerts)
+            Tile("$alerts", pluralStringResource(R.plurals.now_tile_alerts, alerts), Modifier.weight(1f), warn = if (AlertDesign.main) alerts > 0 else tone == Health.WARN, fail = tone == Health.FAIL) { navigate(AlertsKey) }
           } else {
             Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused) {
               openTab(TopLevel.EVENTS)
@@ -531,7 +534,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), s.lookOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -545,7 +548,7 @@ private fun NowContent(
           if (open) {
             itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), s.lookOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
@@ -572,11 +575,11 @@ private fun NowContent(
     underWay.forEachIndexed { at, entry ->
       val below = if (at == 0) entries.lastOrNull()?.let { it.flat || (it is AttentionEntry.Group && it.key in expanded) } == true || snoozed > 0 else true
       when (entry) {
-        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, navigate) {} }
+        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), emptyList(), null, now, nested = false, divider = below, navigate) {} }
         is AttentionEntry.Group -> {
           val open = entry.key in expanded
           item(key = "group|${entry.key}") { GroupRow(entry, groupTitle(entry), open, divider = below, onSnooze = null) { expanded = if (open) expanded - entry.key else expanded + entry.key } }
-          if (open) itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = i > 0 || entry.flat, navigate) {} }
+          if (open) itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item -> ItemRow(item, null, emptyList(), emptyList(), null, now, nested = true, divider = i > 0 || entry.flat, navigate) {} }
         }
       }
     }
@@ -733,15 +736,17 @@ private fun Modifier.joinAbove(join: Boolean, gap: Dp = ITEM_GAP): Modifier =
  * one; every other item is a flat row, under a hairline when [divider].
  */
 @Composable
-private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, look: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val health = healthOf(item.severity)
-  val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
+  // A paging alert is a red line; a warning about the object (design study AL1, option 3) a gray one.
+  val told = alerts.ifEmpty { look }
+  val note = if (told.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, told.size, told.joinToString())
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
   val compact = LocalPane.current.compact
   // A log opened from a card marks the card: its pod is the workload's.
   val pods = (item as? AttentionItem.FailingWorkload)?.pods.orEmpty()
   val selected = isSelected(item.target(cluster)) || pods.any { isSelected(ObjectKey("Pod", it.metadata.namespace, it.metadata.name)) }
-  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace) {
+  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace, LocalQuietNote provides alerts.isEmpty()) {
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else if (item is AttentionItem.FailingWorkload && !nested) {
@@ -756,6 +761,9 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
     }
   }
 }
+
+/** Whether the alert line of the row being drawn names only warnings: it is gray, not red. */
+private val LocalQuietNote = compositionLocalOf { false }
 
 /** Whether the row being drawn is the one whose page shows in the pane beside the list. */
 private val LocalRowSelected = compositionLocalOf { false }
@@ -1249,18 +1257,18 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
  * tile says its list may not be read in place of the number.
  */
 @Composable
-private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, refused: Boolean = false, onClick: () -> Unit) {
+private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, refused: Boolean = false, fail: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
-    color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+    color = if (warn || fail) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     // In a short window of a large screen a tile keeps low: less padding, a smaller label.
     val large = LocalPane.current.large
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
-      val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
+      val ink = if (fail) LookoutTheme.colors.healthFail else if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
       // On a large screen a narrow tile sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
       if (refused) {
         Text(stringResource(R.string.now_tile_not_allowed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -1336,7 +1344,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = if (LocalQuietNote.current) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
@@ -1379,7 +1387,7 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
     RowLines(health) {
       Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = if (LocalQuietNote.current) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }

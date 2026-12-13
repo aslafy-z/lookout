@@ -68,6 +68,9 @@ object AlertTargets {
   /** How many of [alerts] fire, neither silenced nor inhibited, about the object at [key]. */
   fun firingFor(alerts: List<AmAlert>, key: ObjectKey): Int =
     alerts.count { a -> a.firing && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
+
+  fun firingAbout(alerts: List<AmAlert>, key: ObjectKey): List<AmAlert> =
+    alerts.filter { a -> a.firing && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
 }
 
 /**
@@ -84,4 +87,17 @@ fun rememberFiringAlerts(key: ObjectKey): Int {
   val loaded by app.data(cluster).alerts.collectOnPage()
   val alerts = loaded.value?.second ?: return 0
   return remember(alerts, key) { AlertTargets.firingFor(alerts, key) }
+}
+
+/** The firing alerts that name the object at [key], empty when no Alertmanager is in use (design study AL1). */
+@Composable
+fun rememberAlertsAbout(key: ObjectKey): List<AmAlert> {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return emptyList()
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
+  val loaded by app.data(cluster).alerts.collectOnPage()
+  val alerts = loaded.value?.second ?: return emptyList()
+  return remember(alerts, key) { AlertTargets.firingAbout(alerts, key) }
 }
