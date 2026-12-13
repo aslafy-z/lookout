@@ -401,7 +401,7 @@ class ResourceTest {
 
     override suspend fun read(): Loaded<T>? = kept
 
-    override suspend fun write(value: T, readAt: Long) {
+    override suspend fun write(value: T, readAt: Long, epoch: Int) {
       writes += value to readAt
       kept = Loaded(value, readAt)
     }

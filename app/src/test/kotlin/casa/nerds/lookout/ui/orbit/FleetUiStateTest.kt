@@ -161,4 +161,14 @@ class FleetUiStateTest {
     assertEquals(listOf(MachineKey("10.7.0.12", "cp-2"), MachineKey("10.7.0.11", "cp-1")), state.restRows())
     assertTrue(state.restSettled)
   }
+
+  @Test
+  fun theLiveRosterReplacesNodesHeldFromAnEarlierRun() {
+    // A cold start with Kubernetes down and Talos up: the rows held on disk give way to the machines the Talos API names.
+    val answers = FleetTalos(version = "v1.11.5")
+    val held = FleetUiState.Ready("demo", "demo", talos = true, talosKnown = true).withRows(rows("cp-1"))
+    val roster = listOf(alone("cp-1", "10.7.0.11", true, answers))
+    assertEquals(null, held.copy(alone = roster).aloneShown)
+    assertEquals(roster, held.copy(alone = roster, nodesHeld = true).aloneShown)
+  }
 }

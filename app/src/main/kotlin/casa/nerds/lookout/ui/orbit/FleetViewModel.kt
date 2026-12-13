@@ -93,6 +93,8 @@ sealed interface FleetUiState {
     val alone: List<TalosAlone>? = null,
     /** The node list failed with nothing read: there is no row to wait for. */
     val nodesUnread: Boolean = false,
+    /** The node list failed and its rows are only those held from an earlier run (on disk since a cold start). */
+    val nodesHeld: Boolean = false,
     /** The pod list failed: the rows are ranked without their pods. */
     val podsFailed: Boolean = false,
     /** Whether [talos] was looked up: until then the rows cannot tell a Talos machine's page from a node's. */
@@ -126,9 +128,9 @@ sealed interface FleetUiState {
       return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
     }
 
-    /** The machines from the Talos API alone the list shows: only while it shows no Node. */
+    /** The machines from the Talos API alone the list shows: while it shows no Node, or only Nodes held from an earlier run, which the live roster beats. */
     val aloneShown: List<TalosAlone>?
-      get() = alone?.takeIf { machines.isNullOrEmpty() }
+      get() = alone?.takeIf { machines.isNullOrEmpty() || nodesHeld }
 
     /**
      * Whether what ranks the Nodes is known: their pods (or why they are not), and with a
@@ -304,9 +306,9 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> Failures(NowRefusals.problem(n, p), NowRefusals.problemSince(n, p), n.value == null && n.error != null && !n.refused, p.error != null && !p.refused) }
+      combine(data.nodes.state, data.pods.state) { n, p -> Failures(NowRefusals.problem(n, p), NowRefusals.problemSince(n, p), n.value == null && n.error != null && !n.refused, p.error != null && !p.refused, n.held && n.error != null) }
         .distinctUntilChanged()
-        .collect { f -> update { it.copy(problem = f.problem, problemSince = f.since.takeIf { f.problem != null }, nodesUnread = f.nodesUnread, podsFailed = f.podsFailed) } }
+        .collect { f -> update { it.copy(problem = f.problem, problemSince = f.since.takeIf { f.problem != null }, nodesUnread = f.nodesUnread, podsFailed = f.podsFailed, nodesHeld = f.nodesHeld) } }
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
@@ -434,7 +436,7 @@ private fun withAloneFindings(s: FleetUiState.Ready, alone: List<TalosAlone>): F
 }
 
 /** What failed of the node and pod lists, as the Machines tab tells it and waits on it. */
-private data class Failures(val problem: ReadFailure?, val since: Long?, val nodesUnread: Boolean, val podsFailed: Boolean)
+private data class Failures(val problem: ReadFailure?, val since: Long?, val nodesUnread: Boolean, val podsFailed: Boolean, val nodesHeld: Boolean)
 
 /** How long after the nodes answered the page beside the list waits for the Talos API of every machine: one call's timeout and a margin. */
 internal const val TALOS_WAIT_MS = 12_000L
