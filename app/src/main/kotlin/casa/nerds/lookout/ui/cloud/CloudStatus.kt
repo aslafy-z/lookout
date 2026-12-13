@@ -41,6 +41,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
@@ -114,12 +115,12 @@ fun CloudPlugin.command(): String =
     is CloudPlugin.Rancher -> "rancher token"
   }
 
-/** The kind of credentials stored, never their values. */
+/** The kind of credentials stored, never their values; the role they assume too, unless it has a row of its own ([withRole] false). */
 @Composable
-fun CloudCredentials.method(): String =
+fun CloudCredentials.method(withRole: Boolean = true): String =
   when (this) {
-    is CloudCredentials.AwsKeys -> if (roleArn != null) stringResource(R.string.cloud_method_aws_keys_role, roleArn) else stringResource(R.string.cloud_method_aws_keys)
-    is CloudCredentials.AwsSso -> roleArn?.let { stringResource(R.string.cloud_method_aws_sso_role, roleName, accountId, it) } ?: stringResource(R.string.cloud_method_aws_sso, roleName, accountId)
+    is CloudCredentials.AwsKeys -> if (roleArn != null && withRole) stringResource(R.string.cloud_method_aws_keys_role, roleArn) else stringResource(R.string.cloud_method_aws_keys)
+    is CloudCredentials.AwsSso -> roleArn?.takeIf { withRole }?.let { stringResource(R.string.cloud_method_aws_sso_role, roleName, accountId, it) } ?: stringResource(R.string.cloud_method_aws_sso, roleName, accountId)
     is CloudCredentials.Google -> stringResource(R.string.cloud_method_google)
     is CloudCredentials.AzureUser -> stringResource(R.string.cloud_method_azure_user)
     is CloudCredentials.AzureServicePrincipal -> stringResource(R.string.cloud_method_azure_spn)
@@ -175,7 +176,7 @@ fun CloudSignedInRows(session: CloudSession, status: OidcStatus.SignedIn, onSign
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         status.who?.let { Selectable { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) } }
-        Text(listOfNotNull(token, credentials?.method()).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(listOfNotNull(token, credentials?.method(withRole = false)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       status.who?.let { who -> CopyButton(stringResource(R.string.cloud_identity)) { who } }
       RowMenu(listOf(stringResource(R.string.oidc_sign_in_again) to onSignIn, stringResource(R.string.oidc_sign_out) to onSignOut))
@@ -190,8 +191,29 @@ fun CloudSignedInRows(session: CloudSession, status: OidcStatus.SignedIn, onSign
         CopyButton(stringResource(R.string.cloud_cluster)) { reference }
       }
     }
+    credentials?.assumedRole?.let { role ->
+      Hairline()
+      Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(stringResource(R.string.cloud_role_assumed), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Selectable { Text(role, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+        }
+        CopyButton(stringResource(R.string.cloud_role_assumed)) { role }
+        // The sign-in sheet takes another role with an access key; IAM Identity Center assumes the kubeconfig's.
+        if (credentials is CloudCredentials.AwsKeys) TextButton(onClick = onSignIn, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.act_as_change)) }
+      }
+    }
   }
 }
+
+/** The IAM role these AWS credentials assume to make the cluster's token, if any. */
+val CloudCredentials.assumedRole: String?
+  get() =
+    when (this) {
+      is CloudCredentials.AwsKeys -> roleArn
+      is CloudCredentials.AwsSso -> roleArn
+      else -> null
+    }
 
 /** The "More actions" menu of one row: [items] by label, the last, a removal, in the error color. */
 @Composable
