@@ -77,7 +77,19 @@ Without it the API server refuses every call, and the cluster says it once,
 as it says refused credentials: "Act as refused", with what to allow ("bob
 may not act as alice on this cluster: its role needs the verb impersonate on
 users "alice"."). Groups, a UID or extra fields without a user cannot be
-saved: the API server refuses them.
+saved: the API server refuses them. Neither can a value with a character a
+request header cannot carry (anything but printable ASCII); one that comes
+from the kubeconfig fails every call of the cluster with that sentence until
+Act as is changed. Extra keys are kept in lowercase, as the API server reads
+them.
+
+Changing Act as asks for no unlock: the cluster's RBAC decides what the
+user may do, and every write still passes the read-only switch, its dry run
+and the device unlock. The change closes the cluster's open shells and
+port-forwards, which were opened as the identity before, forgets what was
+read as it (as Clear cache does), and every screen reads anew. Exec and
+port-forward WebSockets follow no redirect, so the headers never reach
+another host that way either.
 
 What is refused is said where the context shows, in the import sheet, the
 context switcher and the cluster's page: the field, its line in the file,

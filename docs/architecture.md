@@ -115,7 +115,14 @@ package `casa.nerds.lookout`).
   credentials "cannot impersonate" is turned there into
   `ImpersonationRefusedException`, `FailureKind.IMPERSONATION`: a failure
   of the connection, as refused credentials are, told once per page, and
-  never learned by `Access` as a list refused.
+  never learned by `Access` as a list refused. A value no header can carry
+  (`Impersonation.unsendable`) fails every call there as
+  `ImpersonationInvalidException`, an IOException, never OkHttp's own
+  exception on a dispatcher thread. Exec and port-forward WebSockets
+  (`KubeTls.sockets`) follow no redirect: they skip network interceptors.
+  A change of Act as bumps `ClusterData.generation` (as any cleared cache
+  does), which Now, an object's page and a live log follow to drop what
+  they hold and read anew.
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and

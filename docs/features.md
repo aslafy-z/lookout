@@ -1690,8 +1690,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   as (`kubectl --as`): a user and its groups, a UID and extra fields under
   Details, from the kubeconfig's `as` fields until changed, kept on the
   device and never written into the kubeconfig. Change opens a sheet with
-  those fields; saving forgets what was read as the identity before, as
-  Clear cache does, and reads anew; "Back to the kubeconfig's" returns to
+  those fields (printable ASCII only, a header carries nothing else); saving
+  asks for no unlock, closes the cluster's shells and port-forwards, forgets
+  what was read as the identity before, as Clear cache does, and every
+  screen (Now, an object's page, a live log) reads anew; "Back to the kubeconfig's" returns to
   the file's `as`. The user acted as shows wherever the cluster is named for
   a change or a switch: "as alice" on Now's pill (before the server), its
   compact line, the rail, the rows of the cluster sheet and Settings, after
