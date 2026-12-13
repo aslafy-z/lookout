@@ -102,9 +102,14 @@ class DemoApi(
   /** The objects of a list as the day has them: the story's, the quiet day's, or the capture's. */
   private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
     val key = "$groupVersion/$plural"
-    val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    // The conditions of the Argo CD app `home` show on the capture's day only: the calm days and the stories have none.
+    val held = data.list(key)?.let { all -> if (calm() && key == DemoStory.APPS) all.map(::withoutConditions) else all }
+    val listed = held?.let { story()?.list(key, it, data.capturedAt, shift) ?: if (quiet() || down() != null) DemoQuiet.list(key, it, data.capturedAt) else it } ?: return null
     return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
   }
+
+  private fun withoutConditions(app: JsonObject): JsonObject =
+    (app["status"] as? JsonObject)?.let { status -> JsonObject(app + ("status" to JsonObject(status - "conditions"))) } ?: app
 
   /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */
   private fun calm(): Boolean = quiet() || story() != null || down() != null
