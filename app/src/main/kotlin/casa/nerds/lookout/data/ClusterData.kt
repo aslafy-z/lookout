@@ -26,6 +26,7 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
+import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
@@ -1052,8 +1053,16 @@ class ClusterData(
             val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
             val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
             // What the Machines row warns of; a store without node-exporter answers nothing, and that is no failure.
-            val pressure = async { runCatching { prom.range(Prom.NodeExporter.MEMORY_PRESSURE_BY_NODE, window, points = 5) }.getOrDefault(emptyList()) }
-            val fullest = async { runCatching { prom.range(Prom.NodeExporter.FULLEST_BY_NODE, window, points = 5) }.getOrDefault(emptyList()) }
+            suspend fun optional(query: String): List<Series> =
+              try {
+                prom.range(query, window, points = 5)
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                emptyList()
+              }
+            val pressure = async { optional(Prom.NodeExporter.MEMORY_PRESSURE_BY_NODE) }
+            val fullest = async { optional(Prom.NodeExporter.FULLEST_BY_NODE) }
             StoredUsage(store.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await(), pressure.await(), fullest.await()))
           }
         }
