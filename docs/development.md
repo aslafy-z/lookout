@@ -210,11 +210,22 @@ what a homelab runs, healthy overall:
   lets one pod go and one over the single Home Assistant pod that lets none
   go, and a quota and a LimitRange in `media`, its memory requests 90 %
   used and its memory limits 96 %.
+- Pods of several containers, for the container chips of a log and the
+  Containers of a pod: Grafana as its chart runs it, two `k8s-sidecar`
+  containers next to it and `kubectl.kubernetes.io/default-container:
+  grafana`, whose first run ends on PostgreSQL not answering yet, so its
+  previous run has lines; `gateway/cloudflared`, whose second revision adds
+  a Fluent Bit native sidecar (an init container with `restartPolicy:
+  Always`) to both replicas; and CloudNativePG's `bootstrap-controller` init
+  container on each `pg-main` instance, which writes three lines and ends.
+  The capture of 2026-12-07 predates them: they were written into
+  `cluster.json` as a capture reads them.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
 writes the application's log lines, picked by the name of its pod out of
-`dev/demo/standin/apps/`. It is pushed to the cluster's own registry under
+`dev/demo/standin/apps/` (a sidecar or an init container names its file in
+`STANDIN_APP`, which the capture leaves out). It is pushed to the cluster's own registry under
 the name of each real image (`ghcr.io/jellyfin/jellyfin:10.11.4`), and the
 mirrors ask that registry first, so the pods carry the real names and no
 application image is pulled. The workloads are a table in

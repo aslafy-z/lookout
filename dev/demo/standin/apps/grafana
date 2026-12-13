@@ -1,4 +1,10 @@
-PORTS="3000" MEM_MB=31 CPU_MILLI=15 EVERY=60
+PORTS="3000" MEM_MB=31 CPU_MILLI=15 EVERY=60 EXIT_AFTER=3 MARK=/var/lib/grafana/.standin-ran
+--- first
+logger=settings t={ts} level=info msg="Starting Grafana" version=12.3.0 commit=a1c0e4f branch=HEAD compiled={ts}
+logger=settings t={ts} level=info msg="Config loaded from" file=/etc/grafana/grafana.ini
+logger=sqlstore t={ts} level=info msg="Connecting to DB" dbtype=postgres
+logger=sqlstore t={ts} level=error msg="Failed to connect to database" error="dial tcp 10.96.105.214:5432: connect: connection refused"
+Error: ✗ failed to connect to database: dial tcp 10.96.105.214:5432: connect: connection refused
 --- log
 logger=settings t={ts} level=info msg="Starting Grafana" version=12.3.0 commit=a1c0e4f branch=HEAD compiled={ts}
 logger=settings t={ts} level=info msg="Config loaded from" file=/etc/grafana/grafana.ini

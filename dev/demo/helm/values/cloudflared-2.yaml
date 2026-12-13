@@ -6,3 +6,7 @@ tunnelToken: demo-fake-tunnel-token
 env:
   TUNNEL_METRICS: 0.0.0.0:2000
   TUNNEL_LOGLEVEL: info
+logShipper:
+  image: cr.fluentbit.io/fluent/fluent-bit:4.2.0
+  host: vlsingle-lookout.logging.svc
+  port: 9428

@@ -51,6 +51,21 @@ spec:
       labels:
         {{- include "app.labels" . | nindent 8 }}
     spec:
+      {{- with .Values.logShipper }}
+      # A native sidecar: it starts before the application and tails the file it logs to.
+      initContainers:
+        - name: log-shipper
+          image: {{ .image }}
+          restartPolicy: Always
+          args: [-i, tail, -p, path=/var/log/{{ $.Chart.Name }}/*.log, -o, http, -p, "host={{ .host }}", -p, "port={{ .port }}", -p, uri=/insert/jsonline, -p, format=json_lines]
+          env:
+            - {name: STANDIN_APP, value: {{ $.Chart.Name }}-log-shipper}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: logs, mountPath: /var/log/{{ $.Chart.Name }}}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           image: {{ .Values.image }}
@@ -58,7 +73,7 @@ spec:
             - {name: http, containerPort: {{ .Values.port }}}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if or .Values.env .Values.tunnelToken }}
+          {{- if or .Values.env .Values.tunnelToken .Values.logShipper }}
           env:
             {{- range $name, $value := .Values.env }}
             - {name: {{ $name }}, value: {{ $value | quote }}}
@@ -67,13 +82,27 @@ spec:
             - name: TUNNEL_TOKEN
               valueFrom: {secretKeyRef: {name: {{ .Release.Name }}-token, key: token}}
             {{- end }}
+            {{- if .Values.logShipper }}
+            - {name: TUNNEL_LOGFILE, value: /var/log/{{ .Chart.Name }}/{{ .Chart.Name }}.log}
+            {{- end }}
           {{- end }}
-          {{- if .Values.config }}
+          {{- if or .Values.config .Values.logShipper }}
           volumeMounts:
+            {{- if .Values.config }}
             - {name: config, mountPath: /config}
+            {{- end }}
+            {{- if .Values.logShipper }}
+            - {name: logs, mountPath: /var/log/{{ .Chart.Name }}}
+            {{- end }}
           {{- end }}
-      {{- if .Values.config }}
+      {{- if or .Values.config .Values.logShipper }}
       volumes:
+        {{- if .Values.config }}
         - name: config
           configMap: {name: {{ .Release.Name }}}
+        {{- end }}
+        {{- if .Values.logShipper }}
+        - name: logs
+          emptyDir: {}
+        {{- end }}
       {{- end }}
