@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import casa.nerds.lookout.ui.components.NoImeLearning
 import casa.nerds.lookout.ui.components.foldHalf
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -438,30 +439,33 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
     ) {
       Text(numbers, style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad, bottom = pad))
       Box(Modifier.weight(1f).horizontalScroll(sideways)) {
-        BasicTextField(
-          value = value,
-          onValueChange = onChange,
-          textStyle = style,
-          cursorBrush = SolidColor(scheme.primary),
-          visualTransformation = highlight,
-          onTextLayout = { find.layout = it },
-          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-          // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
-          modifier =
-            Modifier.widthIn(min = width)
-              .heightIn(min = height)
-              .focusRequester(focus)
-              .onFocusChanged { focused = it.isFocused }
-              // The text menu says what the field of the cursor's line, or the selection's first, is.
-              .appendTextContextMenuComponents {
-                item(DescribeItem, describe) {
-                  onDescribe(value.selection.min)
-                  close()
+        // A YAML object holds names, paths and keys: the keyboard suggests and learns none of them.
+        NoImeLearning {
+          BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            textStyle = style,
+            cursorBrush = SolidColor(scheme.primary),
+            visualTransformation = highlight,
+            onTextLayout = { find.layout = it },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+            // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
+            modifier =
+              Modifier.widthIn(min = width)
+                .heightIn(min = height)
+                .focusRequester(focus)
+                .onFocusChanged { focused = it.isFocused }
+                // The text menu says what the field of the cursor's line, or the selection's first, is.
+                .appendTextContextMenuComponents {
+                  item(DescribeItem, describe) {
+                    onDescribe(value.selection.min)
+                    close()
+                  }
                 }
-              }
-              .padding(end = 24.dp, top = pad, bottom = pad)
-              .yamlFindMarks(find),
-        )
+                .padding(end = 24.dp, top = pad, bottom = pad)
+                .yamlFindMarks(find),
+          )
+        }
       }
     }
   }
