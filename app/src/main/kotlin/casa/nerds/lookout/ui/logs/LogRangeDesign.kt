@@ -38,9 +38,9 @@ object LogRangeDesign {
   val clock: Boolean
     get() = option != "3"
 
-  /** The clock's menu lists the windows; without them it has one choice, the history. */
+  /** The clock's menu lists the windows; in option 2 it has one choice instead, the history. */
   val windowsInClock: Boolean
-    get() = option == "0" || option == "1"
+    get() = option != "2"
 
   /** One chip over the log holds the clock's whole menu. */
   val topChip: Boolean
