@@ -141,7 +141,7 @@ enum class FleetLayoutChoice {
   GRID;
 
   companion object {
-    /** The choice [list] and [grid] stand for: a grid only once rows were chosen or the number of machines chose them. */
+    /** The choice [list] and [grid] stand for: rows as a [grid] are the grid, no [list] is automatic. */
     fun of(list: FleetList?, grid: Boolean): FleetLayoutChoice =
       when (list) {
         null -> AUTOMATIC

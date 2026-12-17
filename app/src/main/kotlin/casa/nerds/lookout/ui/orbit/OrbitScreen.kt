@@ -36,6 +36,7 @@ import casa.nerds.lookout.kube.NodeUsage
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,7 +102,8 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   // The label that names the pools, asked from the menu of the view as from the cluster's page.
   var labeling by rememberSaveable { mutableStateOf(false) }
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  selected?.takeIf { labeling }?.let { cluster -> PoolLabelSheet(app, cluster) { labeling = false } }
+  // Only for the cluster on screen: right after a switch, the list may still be the one before.
+  selected?.takeIf { labeling && it.key == (state as? FleetUiState.Ready)?.key }?.let { cluster -> key(cluster.key) { PoolLabelSheet(app, cluster) { labeling = false } } }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val pane = LocalPane.current
@@ -114,7 +116,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
     // Beside the page of a machine its card would say the same twice: the list is flat rows, as a large cluster's.
-    val compact = machines != null && (FleetLayout.compact(machines.size, s.view.list) || pane.beside)
+    val compact = machines != null && (FleetLayout.compact(machines.size, s.view.shownAs) || pane.beside)
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier

@@ -39,7 +39,8 @@ class MachinesViewStoreTest {
     // Automatic gives the choice back to the number of machines: nothing is left to keep.
     store.change("c") { it.withLayout(FleetLayoutChoice.AUTOMATIC) }
     assertEquals(MachinesView(), store.of("c"))
-    // What an earlier version kept reads back the same.
-    assertEquals(MachinesView(FleetGrouping.ZONE, true, "team"), MachinesView.read("ZONE\ngrid\nteam"))
+    // A grid an earlier version kept, with no layout, is the grid.
+    assertEquals(FleetLayoutChoice.GRID, MachinesView.read("ZONE\ngrid\nteam").layout)
+    assertEquals(FleetList.ROWS, MachinesView(grid = true).shownAs)
   }
 }

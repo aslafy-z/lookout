@@ -1146,7 +1146,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   line (three dots, in place of a row of chips, which took a line of the
   page) has, while the machines are rows, **Group by** with Pool, Zone, Role
   and None, the one in use checked; then **Show machines as** with
-  Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid;
+  Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid
+  (beside the page of a machine the list is rows whatever is chosen);
   and **Group nodes by label…**, which asks for the label that names the
   pools, as the cluster's page does (see Node pools). Every choice is kept
   per cluster, and the cluster's page offers the same Show machines as

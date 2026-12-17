@@ -18,9 +18,13 @@ data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean =
   /** This view with [key] as the label of the pools: a new label hands the grouping back to the tab, which then groups by it. */
   fun withPoolLabel(key: String?): MachinesView = if (key == poolLabel) this else copy(poolLabel = key, grouping = null)
 
+  /** Cards or rows as the person chose them: a grid is rows, also one chosen before [list] was kept. */
+  val shownAs: FleetList?
+    get() = list ?: FleetList.ROWS.takeIf { grid }
+
   /** How the machines are drawn, as the menu of the Machines tab and the cluster's page offer it. */
   val layout: FleetLayoutChoice
-    get() = FleetLayoutChoice.of(list, grid)
+    get() = FleetLayoutChoice.of(shownAs, grid)
 
   /** This view drawn as [choice]: automatic gives the choice back to the number of machines. */
   fun withLayout(choice: FleetLayoutChoice): MachinesView =
