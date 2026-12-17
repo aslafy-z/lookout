@@ -181,7 +181,7 @@ def walk(theme):
     adb("shell", "pm", "clear", PACKAGE)
     adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED)
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED)
     wait("Explore a demo cluster")
     shot("intro", theme)
     tap("Explore", "lookout-demo", "Next")
@@ -281,7 +281,7 @@ def walk(theme):
     # The same cluster on a day when nothing needs a person: a new process, which reads it again.
     adb("shell", "am", "force-stop", PACKAGE)
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
     wait("Nothing needs you", "Coming up", "recyclarr", "pg-main-1", "Changed lately")
     shot("now-quiet", theme)
     large(theme)
@@ -291,7 +291,7 @@ def large(theme):
     """The demo as a large cluster: its six machines and LARGE made-up nodes, which the app lists when asked."""
     adb("shell", "am", "force-stop", PACKAGE)
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
     wait("need you")
     at_capture()
     tap("Machines", f"/{LARGE + 6} ready", "others as expected")
