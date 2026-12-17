@@ -275,6 +275,31 @@ class AdmissionTest {
     assertEquals(listOf(Severity.WARN, Severity.FAIL), items.map { it.severity })
     // Endpoint slices that could not be read tell nothing down.
     assertEquals(emptyList<AttentionItem>(), Admission.attention(AdmissionRead(checks, backends = null)))
+    // One down that fails closed and one that fails open: the open one's Service is told apart.
+    val mixed = config("ValidatingWebhookConfiguration", "mixed", hook("a.guard.dev", "guard-svc") + "," + hook("b.guard.dev", "mirror-svc", """, "failurePolicy": "Ignore""""))
+    val item = Admission.attention(AdmissionRead(mixed, backends)).single()
+    assertTrue(item.failClosed)
+    assertEquals(listOf("guard/guard-svc"), item.services)
+    assertEquals(listOf("guard/mirror-svc"), item.skipped)
+  }
+
+  @Test
+  fun aWebhookDownIsListedOnceItStaysDownPastItsGrace() {
+    val guard = AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("guard/guard-svc"), failClosed = true)
+    val minute = 60_000L
+    // First read down: it waits.
+    val first = Admission.lasting(listOf(guard), emptyMap(), null, 10 * minute)
+    assertEquals(emptyList<AttentionItem>(), first.items)
+    assertEquals(mapOf("ValidatingWebhookConfiguration|volume-guard" to 10 * minute), first.since)
+    // Still down 2 minutes on: still waiting; 5 minutes on: listed.
+    assertEquals(emptyList<AttentionItem>(), Admission.lasting(listOf(guard), first.since, 10 * minute, 12 * minute).items)
+    assertEquals(listOf(guard), Admission.lasting(listOf(guard), first.since, 12 * minute, 15 * minute).items)
+    // Back up: forgotten, and a new fall waits again.
+    val up = Admission.lasting(emptyList(), first.since, 15 * minute, 17 * minute)
+    assertEquals(emptyMap<String, Long>(), up.since)
+    assertEquals(emptyList<AttentionItem>(), Admission.lasting(listOf(guard), up.since, 17 * minute, 19 * minute).items)
+    // A read long before says nothing of what came between: the wait starts again.
+    assertEquals(emptyList<AttentionItem>(), Admission.lasting(listOf(guard), first.since, 10 * minute, 10 * minute + 4 * 60 * minute).items)
   }
 
   @Test

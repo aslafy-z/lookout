@@ -960,7 +960,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_webhook_detail, item.kind, item.webhooks.joinToString()) + "\n" + down, note = note, onSnooze = onSnooze) { open() }
+      val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
+      val detail = listOfNotNull(stringResource(R.string.now_webhook_detail, item.kind, item.webhooks.joinToString()), down, skipped).joinToString("\n")
+      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }

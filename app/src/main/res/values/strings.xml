@@ -4398,8 +4398,9 @@
     <string name="now_webhook_detail">%1$s · %2$s</string>
     <string name="now_webhook_closed">No ready endpoint behind %1$s: the writes it checks are turned down.</string>
     <string name="now_webhook_open">No ready endpoint behind %1$s: the writes it checks go through unchecked.</string>
-    <string name="now_group_webhooks_closed">%1$d webhooks down that turn writes away</string>
-    <string name="now_group_webhooks_open">%1$d webhooks down that writes skip</string>
+    <string name="now_webhook_skipped">No ready endpoint behind %1$s either: the writes they check go through unchecked.</string>
+    <string name="now_group_webhooks_closed">%1$d webhook configurations turning writes away</string>
+    <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>
     <string name="adm_unread">Some admission configurations could not be read: the list may be short.</string>
     <plurals name="adm_webhooks">
         <item quantity="one">%1$d webhook</item>

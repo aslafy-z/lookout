@@ -5,6 +5,7 @@ import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
@@ -110,8 +111,16 @@ class NowReadsTest {
     val etcd = listOf(AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3))
     val volumes = listOf(AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1")))
     val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules)
+    val webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true))
+    val since = mapOf("ValidatingWebhookConfiguration|volume-guard" to 1L)
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules, webhooks = webhooks, webhooksSince = since)
     val snapshot = reads.snapshot(previous, now)
+    // The admission read failed: the webhooks stay as the last snapshot said; read, none is down.
+    assertEquals(webhooks, snapshot.webhooks)
+    assertEquals(since, snapshot.webhooksSince)
+    val answered = reads.copy(admission = AdmissionRead()).snapshot(previous, now)
+    assertEquals(emptyList<AttentionItem>(), answered.webhooks)
+    assertEquals(emptyMap<String, Long>(), answered.webhooksSince)
     assertEquals(talos, snapshot.talos)
     assertEquals(etcd, snapshot.etcd)
     assertEquals(volumes, snapshot.volumes)
