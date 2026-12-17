@@ -31,9 +31,16 @@ fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.g
  * [catalog], else among the built-in kinds. A namespaced object the manifest gives no namespace
  * is in [releaseNamespace], where Helm installed it.
  */
-fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog?): ObjectKey? {
-  val known = catalog?.find(obj.kind, obj.group) ?: ResourceTypes.forKind(obj.kind)?.takeIf { it.group == obj.group }?.let { ApiKind(it, obj.kind.lowercase(), emptyList()) } ?: return null
-  return ObjectKey(obj.kind, if (known.type.namespaced) obj.namespace ?: releaseNamespace else null, obj.name, obj.group.takeIf { !known.builtIn && it.isNotEmpty() })
+fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog?): ObjectKey? = objectKeyOf(obj.group, obj.kind, obj.namespace ?: releaseNamespace, obj.name, catalog)
+
+/**
+ * The page of the object of [kind] of [group] named [name] in [namespace] (left out for a kind
+ * that is not namespaced), when the cluster or Lookout knows its kind: from [catalog], else among
+ * the built-in kinds.
+ */
+fun objectKeyOf(group: String, kind: String, namespace: String?, name: String, catalog: ApiCatalog?): ObjectKey? {
+  val known = catalog?.find(kind, group) ?: ResourceTypes.forKind(kind)?.takeIf { it.group == group }?.let { ApiKind(it, kind.lowercase(), emptyList()) } ?: return null
+  return ObjectKey(kind, if (known.type.namespaced) namespace else null, name, group.takeIf { !known.builtIn && it.isNotEmpty() })
 }
 
 /**

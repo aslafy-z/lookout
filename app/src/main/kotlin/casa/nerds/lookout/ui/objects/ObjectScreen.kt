@@ -1,6 +1,12 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.navigation.ExplainKey
+import kotlinx.serialization.json.JsonObject
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.machines.rememberClusterData
+import casa.nerds.lookout.ui.integrations.rememberManagedIndex
+import casa.nerds.lookout.navigation.objectKeyOf
+import casa.nerds.lookout.integrations.ManagedIndex
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
@@ -275,7 +281,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           tab = PageTab.RESOURCES
         }
         val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
-        val resources = argoManaged?.takeIf { designed != null }
+        // What a Flux Kustomization applied, from its inventory, each with what Lookout's index holds of it.
+        val fluxManaged = d.kustomization?.let { rememberFluxManaged(it) }
+        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -881,3 +889,13 @@ internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
       FluxDrift.Left -> txt(R.string.object_gitops_owner_flux_left, owner)
       null -> txt(R.string.object_gitops_owner_unknown, owner)
     }
+
+/** The Resources tab of a Flux Kustomization [obj]: its inventory, each object with what Search's index holds of it; null while it is worked out, or without an inventory. */
+@Composable
+private fun rememberFluxManaged(obj: JsonObject): Managed? {
+  val data = rememberClusterData() ?: return null
+  val index = rememberManagedIndex(data)
+  val catalog = data.catalog.collectOnPage().value.value
+  val managed by produceState<Managed?>(null, obj, index, catalog) { value = withContext(Dispatchers.Default) { ManagedIndex.flux(obj, { group, kind, namespace, name -> objectKeyOf(group, kind, namespace, name, catalog) }, index) } }
+  return managed
+}
