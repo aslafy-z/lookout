@@ -440,7 +440,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
       Text(numbers, style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad, bottom = pad))
       Box(Modifier.weight(1f).horizontalScroll(sideways)) {
         // A YAML object holds names, paths and keys: the keyboard suggests and learns none of them.
-        NoImeLearning(multiLine = true) {
+        NoImeLearning {
           BasicTextField(
             value = value,
             onValueChange = onChange,
