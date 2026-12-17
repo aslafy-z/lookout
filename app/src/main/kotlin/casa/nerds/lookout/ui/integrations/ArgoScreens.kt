@@ -39,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
@@ -149,6 +151,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  * Unknown pill says whose it is, sync or health. [inset] is the room between the row's edge and
  * its text, [edge] how far the list's edges are past the row ([rowLine]).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, edge: Dp = 16.dp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
@@ -168,7 +171,8 @@ internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean 
     )
     UnderWay(a)
     if (sync != null || health != null) {
-      Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      // Pills wrap whole at a large font, never cut mid-word.
+      FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // What a sync under way is changing is as expected: its pills stay gray.
         if (sync != null) StatusPill(sync, if (underWay) Health.PENDING else healthOf(a.sync))
         if (health != null) StatusPill(health, if (underWay) Health.PENDING else healthOf(a.health))

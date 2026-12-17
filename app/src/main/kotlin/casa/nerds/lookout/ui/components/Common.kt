@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
@@ -108,22 +109,25 @@ fun ScrollEdge(list: LazyListState) {
 @Composable
 fun StatusPill(text: String, health: Health?) {
   val (bg, fg) = pillColors(health, MaterialTheme.colorScheme, LookoutTheme.colors)
+  // The glyph grows with the font, as its words do: it alone tells the state.
+  val glyph = 10.dp * LocalDensity.current.fontScale
   Surface(shape = Corners.pill, color = bg) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
-      Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = glyph, describe = false)
+      // One line: a pill is a word or two, never broken mid-word.
+      Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
     }
   }
 }
 
 /**
- * The fill and the label color of a [StatusPill]. A broken one is gray under the first text
- * color, and its red glyph alone marks it. An amber one keeps its fill.
+ * The fill and the label color of a [StatusPill]. Every pill is gray and its glyph alone tells
+ * its state, so a red one never reads quieter than an amber one beside it: a broken one under
+ * the first text color, one that needs a look under the second, as a healthy one.
  */
 internal fun pillColors(health: Health?, scheme: ColorScheme, colors: LookoutColors): Pair<Color, Color> =
   when (health) {
-    Health.OK, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
-    Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
+    Health.OK, Health.WARN, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
     Health.FAIL -> scheme.surfaceContainerHigh to scheme.onSurface
     Health.PENDING -> scheme.surfaceContainerHigh to colors.textTertiary
   }

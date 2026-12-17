@@ -76,9 +76,10 @@ The grammar, in the order a screen is checked against it:
    gray ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
-   setting (auto-sync) has no glyph. A broken pill is gray too, its words
-   in the first text color: only its red diamond marks it broken. An
-   amber pill keeps its fill until the pills are looked at again as one.
+   setting (auto-sync) has no glyph. Every pill is gray and its glyph
+   alone tells its state, so an amber pill beside a red one never reads
+   louder: a broken pill's words take the first text color, any other
+   pill's the second.
    Green is kept for one thing: what a write answered (the notice above
    the action bar, the result in a sheet).
 5. **A row shows its state once, in its glyph.** Red is for what does

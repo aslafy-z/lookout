@@ -156,7 +156,8 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
-        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), Health.WARN)
+        // The severity pill carries the glyph; firing is a state, told once in words.
+        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), null)
         if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }
