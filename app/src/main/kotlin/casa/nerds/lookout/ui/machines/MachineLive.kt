@@ -105,13 +105,14 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
               cpu,
             )
           }
-          val used = stored?.memoryBytes?.takeIf { store != null } ?: s.memoryUsed.toDouble()
+          val storeUsed = stored?.memoryBytes?.takeIf { store != null }
+          val used = storeUsed ?: s.memoryUsed.toDouble()
           val fill = if (s.memoryTotal > 0) used / s.memoryTotal else null
           StatRow(
             stringResource(R.string.machine_memory),
             fill?.let { percent(it) } ?: "…",
             // The cache is Talos's count: beside a store's used memory it would be read from another time.
-            if (s.memoryCache > 0 && stored?.memoryBytes == null) stringResource(R.string.machine_memory_cache, bytes(used), bytes(s.memoryTotal.toDouble()), bytes(s.memoryCache.toDouble()))
+            if (s.memoryCache > 0 && storeUsed == null) stringResource(R.string.machine_memory_cache, bytes(used), bytes(s.memoryTotal.toDouble()), bytes(s.memoryCache.toDouble()))
             else stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
             fill,
           )
