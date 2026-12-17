@@ -31,18 +31,36 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The write [action] makes on [target], the page's object, before a dry run has given its
- * request: a delete, a scale, else an update. Null for an action that writes another object (a
- * run that creates a Job, a backup, a copy, an eviction), which the page's checks do not tell.
+ * The write [action] makes on [target], the page's object, when no dry run gave its request (not
+ * yet, or it failed). Null for an action that writes another object (a run that creates a Job, a
+ * backup, a restore, a copy, an eviction, an autoscaler's range), which the page's checks do not
+ * tell.
  */
-internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp? =
-  when {
-    action.name != target.name || action.namespace != target.namespace.orEmpty() -> null
-    action is WriteAction.Create || action is WriteAction.RunCronJob || action is WriteAction.Evict -> null
-    action is WriteAction.Delete -> AdmissionOp("DELETE")
-    action is WriteAction.Scale -> AdmissionOp("UPDATE", "scale")
-    else -> AdmissionOp("UPDATE")
+internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp? {
+  if (action.name != target.name || action.namespace != target.namespace.orEmpty()) return null
+  return when (action) {
+    is WriteAction.Delete, is WriteAction.DeleteNodeShell -> AdmissionOp("DELETE")
+    is WriteAction.Scale -> AdmissionOp("UPDATE", "scale")
+    // Written to the object's status.
+    is WriteAction.RenewCertificate, is WriteAction.DatabasePromote -> AdmissionOp("UPDATE", "status")
+    is WriteAction.Restart,
+    is WriteAction.Rollback,
+    is WriteAction.RolloutPause,
+    is WriteAction.CronSuspend,
+    is WriteAction.Cordon,
+    is WriteAction.Edit,
+    is WriteAction.EditYaml,
+    is WriteAction.ArgoRefresh,
+    is WriteAction.ArgoSync,
+    is WriteAction.ArgoTerminate,
+    is WriteAction.FluxReconcile,
+    is WriteAction.FluxSuspend,
+    is WriteAction.VeleroPause,
+    is WriteAction.KopiurSuspend,
+    is WriteAction.DatabaseRestart -> AdmissionOp("UPDATE")
+    else -> null
   }
+}
 
 /** Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback, a rollout resumed. */
 internal fun makesPods(action: WriteAction): Boolean =
@@ -55,24 +73,30 @@ internal fun makesPods(action: WriteAction): Boolean =
 
 /**
  * "Through admission" on a write sheet: the webhooks and policies of [view] that catch [action],
- * by the request its dry run gave ([request]) or else by what the action is. Those whose webhook
- * is down are a row each, red when the write fails for it, amber when it goes through unchecked;
- * the others are named on one line. When the action makes new pods, the checks down that turn
- * them away follow. Nothing when no check catches it.
+ * by the request its dry run gave ([request]) or, with none, by what the action is. While none
+ * is down, they are only named, on one quiet line. Those whose webhook is down are a row
+ * each in a block, red when the write fails for it, amber when it goes through unchecked, the
+ * others named under them. When the action makes new pods, the checks down that turn them away
+ * follow. Nothing when no check catches it.
  */
 @Composable
 internal fun AdmissionThroughBlock(view: AdmissionView?, action: WriteAction, request: Sent?) {
   val target = view?.target ?: return
-  val op = request?.let { Admission.opOf(it.method, it.path, target) } ?: opBefore(action, target)
+  val op = if (request != null) Admission.opOf(request.method, request.path, target) else opBefore(action, target)
   val through = view.through(op, makesPods(action)) ?: return
+  val names = listOfNotNull(
+    through.answering.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.write_adm_answering, it.joinToString { r -> r.match.check.name }) },
+    through.unsure.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.write_adm_unsure, it.joinToString { r -> r.match.check.name }) },
+  )
+  if (through.down.isEmpty() && through.pods.isEmpty()) {
+    Text(stringResource(R.string.write_adm_quiet, through.rows.joinToString { it.match.check.name }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    return
+  }
   Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(stringResource(R.string.write_adm_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       through.down.forEach { ThroughRow(it) }
-      if (through.others.isNotEmpty()) {
-        val names = through.others.joinToString { it.match.check.name }
-        Text(stringResource(if (through.down.isEmpty()) R.string.write_adm_answering else R.string.write_adm_also, names), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
+      names.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (through.pods.isNotEmpty()) {
         Text(stringResource(R.string.write_adm_pods), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         through.pods.forEach { ThroughRow(it) }

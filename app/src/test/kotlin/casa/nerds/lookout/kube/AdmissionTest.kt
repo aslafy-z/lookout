@@ -327,7 +327,7 @@ class AdmissionTest {
     // An update goes through the webhook down: a row of its own; a delete through none.
     val update = view.through(AdmissionOp("UPDATE"), makesPods = false)!!
     assertEquals(listOf("guard.lookout.dev"), update.down.map { it.match.check.name })
-    assertEquals(emptyList<AdmissionRow>(), update.others)
+    assertEquals(emptyList<AdmissionRow>(), update.answering + update.unsure)
     assertEquals(emptyList<AdmissionRow>(), update.pods)
     assertEquals(null, view.through(AdmissionOp("DELETE"), makesPods = false))
     // A restart also makes pods, which the pods' webhook turns away.
@@ -337,7 +337,22 @@ class AdmissionTest {
     // Answering, the webhook is named on the line of the others.
     val answers = down.copy(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(1, 1))).view(deployment()).through(AdmissionOp("UPDATE"), makesPods = false)!!
     assertEquals(emptyList<AdmissionRow>(), answers.down)
-    assertEquals(listOf("guard.lookout.dev"), answers.others.map { it.match.check.name })
+    assertEquals(listOf("guard.lookout.dev"), answers.answering.map { it.match.check.name })
+    // Scaled to 0, the pods' webhook is not on the tab, yet a scale up runs into it.
+    val idle = down.view(deployment(), podLabels = emptyMap(), creates = false)
+    assertEquals(emptyList<AdmissionRow>(), idle.pods)
+    assertEquals(listOf("pods.lookout.dev"), idle.through(AdmissionOp("UPDATE", "scale"), makesPods = true)!!.pods.map { it.match.check.name })
+    // A rule on every subresource catches a status write the tab does not list.
+    val any = webhook("""{"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["UPDATE"], "resources": ["deployments", "deployments/*"]}""", service)
+    val status = AdmissionRead(any, down.backends, down.namespaceLabels).view(deployment()).through(AdmissionOp("UPDATE", "status"), makesPods = false)!!
+    assertEquals(listOf("guard.lookout.dev"), status.down.map { it.match.check.name })
+  }
+
+  @Test
+  fun aNamespacesOwnPathsKeepTheirName() {
+    val ns = AdmissionTarget("", "v1", "namespaces", false, null, "shop")
+    assertEquals(AdmissionOp("UPDATE", "finalize"), Admission.opOf("PUT", "/api/v1/namespaces/shop/finalize", ns))
+    assertEquals(AdmissionOp("DELETE"), Admission.opOf("DELETE", "/api/v1/namespaces/shop", ns))
   }
 
   @Test

@@ -2812,12 +2812,15 @@ server refuses (a conflict, an invalid object, a webhook) keeps its words.
 A write on an object with an Admission tab, from its page or its machine's,
 says above its check line which of those checks catch it ("Through
 admission"), by the request its dry run gave, else by what the action is
-(a delete, a scale, else an update; nothing for a write that makes another
-object, a Job, a backup, a copy): a webhook down is a row, red when the
-write fails for it, amber when it goes through unchecked, and the others
-are named on one line. A restart, a scale up, a rollback or a rollout
-resumed also lists the webhooks down that turn its new pods away, in red:
-the rollout stalls. A workload scaled to 0 tells no pods' checks.
+(a delete, a scale, a status for a renewal or a promotion, else an update;
+nothing for a write that makes another object, a Job, a backup, a restore,
+a copy, an autoscaler's range). While none is down they are named on one
+quiet line. A webhook down is a row in a block, red when the write fails
+for it, amber when it goes through unchecked, the others named under it as
+"Checked by" (they answer) and "May be checked by" (their Service could not
+be told, or they only may apply). A restart, a scale up (from 0 too), a
+rollback or a rollout resumed also lists the webhooks down that turn its
+new pods away, in red: none is created.
 Everything else is read-only.
 
 An object that Argo CD manages (its tracking annotation or instance label)

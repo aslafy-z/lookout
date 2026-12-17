@@ -368,7 +368,9 @@ object Admission {
         "apis" -> parts.drop(3)
         else -> return null
       }
-    val local = if (rest.firstOrNull() == "namespaces" && rest.size > 2) rest.drop(2) else rest
+    // A namespaced path drops its namespace; a Namespace's own (its status, its finalize) keeps it.
+    val ownNamespace = target.group.isEmpty() && target.resource == "namespaces"
+    val local = if (rest.firstOrNull() == "namespaces" && rest.size > 2 && !ownNamespace) rest.drop(2) else rest
     if (local.getOrNull(0) != target.resource || local.getOrNull(1) != target.name) return null
     val sub = local.getOrNull(2).orEmpty()
     val operation =
@@ -497,10 +499,12 @@ data class AdmissionRow(val match: AdmissionMatch, val state: AdmissionState)
 /**
  * The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead].
  * For a workload, [pods] are the checks down that turn away the pods it creates, which its own
- * writes go through without: a rollout or a restart stalls. [target] is the object they were
+ * writes go through without: a rollout or a restart stalls. For a workload that creates none
+ * now (scaled to 0, a Job suspended or ended), those checks are [ahead]: what a write that
+ * makes pods again runs into, which the tab does not count. [target] is the object they were
  * matched to.
  */
-data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList(), val pods: List<AdmissionRow> = emptyList(), val target: AdmissionTarget? = null) {
+data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList(), val pods: List<AdmissionRow> = emptyList(), val target: AdmissionTarget? = null, val ahead: List<AdmissionRow> = emptyList()) {
   /**
    * The checks that apply for certain and whose webhook has no ready endpoint, writes turned down
    * or not, with those on its pods that its own writes do not count already: the count of the
@@ -531,8 +535,10 @@ data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> 
    * and that the write itself does not go through. Null when there is nothing to tell.
    */
   fun through(op: AdmissionOp?, makesPods: Boolean): AdmissionThrough? {
-    val caught = op?.let { o -> rows.filter { o in it.match.ops } }.orEmpty()
-    val onPods = if (makesPods) pods.filter { p -> caught.none { it.match.check == p.match.check } } else emptyList()
+    // Matched again for that one write: a rule on `*` catches a subresource the tab does not list.
+    val on = target
+    val caught = if (op == null || on == null) emptyList() else rows.mapNotNull { r -> Admission.match(r.match.check, on, listOf(op))?.let { AdmissionRow(it, r.state) } }
+    val onPods = if (makesPods) (pods + ahead).filter { p -> caught.none { it.match.check == p.match.check } } else emptyList()
     return AdmissionThrough(caught, onPods).takeIf { caught.isNotEmpty() || onPods.isNotEmpty() }
   }
 }
@@ -546,9 +552,13 @@ data class AdmissionThrough(val rows: List<AdmissionRow>, val pods: List<Admissi
   val down: List<AdmissionRow>
     get() = rows.filter { it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED }
 
-  /** The other checks, which answer or could not be told: named on one line. */
-  val others: List<AdmissionRow>
-    get() = rows.filter { it.state != AdmissionState.BLOCKS && it.state != AdmissionState.SKIPPED }
+  /** The checks that answer and apply for certain. */
+  val answering: List<AdmissionRow>
+    get() = rows.filter { it.state == AdmissionState.ANSWERS && it.match.certain }
+
+  /** The rest: whose Service could not be told, or that only may apply. */
+  val unsure: List<AdmissionRow>
+    get() = rows - down.toSet() - answering.toSet()
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */
@@ -563,10 +573,13 @@ fun AdmissionRead.rows(target: AdmissionTarget): List<AdmissionRow> =
 
 /**
  * The checks of this read that apply to [target], with the kinds it could not read; for a
- * workload whose pods carry [podLabels], the checks that turn its new pods away now.
+ * workload whose pods carry [podLabels], the checks that turn its new pods away now, or once it
+ * makes pods again when it [creates] none now.
  */
-fun AdmissionRead.view(target: AdmissionTarget, podLabels: Map<String, String>? = null): AdmissionView =
-  AdmissionView(rows(target), unread, podLabels?.let { blockingPods(target.namespace ?: return@let emptyList(), it) }.orEmpty(), target)
+fun AdmissionRead.view(target: AdmissionTarget, podLabels: Map<String, String>? = null, creates: Boolean = true): AdmissionView {
+  val onPods = podLabels?.let { blockingPods(target.namespace ?: return@let emptyList(), it) }.orEmpty()
+  return AdmissionView(rows(target), unread, if (creates) onPods else emptyList(), placed(target), if (creates) emptyList() else onPods)
+}
 
 /**
  * The checks of this read that turn away a new pod of [namespace] with [labels] now: they catch

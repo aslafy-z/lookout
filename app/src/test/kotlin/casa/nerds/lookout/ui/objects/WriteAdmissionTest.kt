@@ -20,6 +20,10 @@ class WriteAdmissionTest {
     // A write on another object, or on another page's object: nothing the page's checks tell.
     assertNull(opBefore(WriteAction.RunCronJob("shop", "web", "web-manual-1"), web))
     assertNull(opBefore(WriteAction.Restart("Deployment", "shop", "api"), web))
+    // The autoscaler of the same name is another object; a renewal writes the status.
+    assertNull(opBefore(WriteAction.AutoscalerRange("shop", "web", 1, 3, 2, 4), web))
+    val cert = AdmissionTarget("cert-manager.io", "v1", "certificates", true, "shop", "web")
+    assertEquals(AdmissionOp("UPDATE", "status"), opBefore(WriteAction.RenewCertificate("/apis/cert-manager.io/v1/namespaces/shop/certificates/web", "shop", "web"), cert))
   }
 
   @Test
