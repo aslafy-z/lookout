@@ -103,4 +103,13 @@ class YamlPathTest {
     // A blank line being typed on is under the keys left of the cursor.
     assertEquals(listOf("spec"), at("spec:\n  x: 1\n  ^"))
   }
+
+  @Test
+  fun theRootGivesTheKindOfTheText() {
+    val text = "apiVersion: apps/v1 # pinned\r\nkind: \"Deployment\"\nmetadata:\n  kind: other\n"
+    assertEquals("apps/v1", YamlPath.root(text, "apiVersion"))
+    assertEquals("Deployment", YamlPath.root(text, "kind"))
+    assertEquals(null, YamlPath.root("metadata:\n  kind: Pod\n", "kind"))
+    assertEquals(null, YamlPath.root("kind:\n", "kind"))
+  }
 }

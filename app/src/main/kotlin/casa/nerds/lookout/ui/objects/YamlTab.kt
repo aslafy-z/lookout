@@ -54,6 +54,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.YamlFold
 import casa.nerds.lookout.kube.YamlLine
 import casa.nerds.lookout.kube.YamlLines
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FoldChevron
@@ -81,9 +82,12 @@ import casa.nerds.lookout.ui.theme.Mono
  * The occurrences of the search are marked, and the one in hand is brought into view when it is
  * not on screen. What is folded is not searched: it repeats the object, and every search would
  * land in it first. A [masked] form is shown until a person asks for the YAML.
+ *
+ * With [onExplain], a tap on a line opens what the schema of the kind says of its field
+ * ([FieldSheet]), and from there the page that explains the kind at that field.
  */
 @Composable
-internal fun YamlTab(yaml: String, masked: String? = null) {
+internal fun YamlTab(yaml: String, masked: String? = null, onExplain: ((ExplainKey) -> Unit)? = null) {
   var shown by rememberSaveable { mutableStateOf(masked == null) }
   var unfolded by rememberSaveable { mutableStateOf(false) }
   val text = if (shown || masked == null) yaml else masked
@@ -91,6 +95,20 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
   val folded = remember(lines, unfolded) { if (unfolded) emptyList() else lines.folds.map { it.keyEnd..lines.lines[it.last].end } }
   val find = rememberYamlFind(text, folded)
   val colored = highlightedYaml(text)
+  // A line that holds more than a comment opens what the schema says of its field, when the text names its kind.
+  val describes = onExplain != null && remember(text) { describedKind(text) != null }
+  var describing by rememberSaveable(text) { mutableStateOf<Int?>(null) }
+  describing?.let { at ->
+    // The kind's page opens in place of the sheet.
+    val open: ((ExplainKey) -> Unit)? =
+      onExplain?.let { explain ->
+        { key ->
+          describing = null
+          explain(key)
+        }
+      }
+    FieldSheet(text, at, onDismiss = { describing = null }, onExplain = open)
+  }
   val rows = remember(lines, unfolded) { lines.shown(if (unfolded) lines.folds.map { it.first }.toSet() else emptySet()) }
   val list = rememberLazyListState()
   val layouts = remember(text) { HashMap<Int, TextLayoutResult>() }
@@ -133,7 +151,8 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
             val line = lines.lines[index]
             val fold = lines.fold(index)?.takeIf { it.first == index }
             val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else clippedLine(colored, line.start, line.end)).leadUnbroken(line.lead) }
-            YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }) { layouts[index] = it }
+            val describe = if (describes && said.isNotBlank() && !said.trimStart().startsWith("#")) ({ describing = line.start }) else null
+            YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }, describe) { layouts[index] = it }
           }
         }
       }
@@ -144,10 +163,11 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
 /**
  * One line of the YAML: its number, then its text, [said], one row as tall as its text. The key
  * of a [fold] is a row to tap, with the chevron of a value that folds; folded, it is no text to
- * select, since its value is not there.
+ * select, since its value is not there. Any other line is a row to tap when it can [describe]
+ * its field.
  */
 @Composable
-private fun YamlRow(line: YamlLine, said: AnnotatedString, gutter: Dp, column: Float, style: TextStyle, find: YamlFind, fold: YamlFold?, unfolded: Boolean, toggle: () -> Unit, onLayout: (TextLayoutResult) -> Unit) {
+private fun YamlRow(line: YamlLine, said: AnnotatedString, gutter: Dp, column: Float, style: TextStyle, find: YamlFind, fold: YamlFold?, unfolded: Boolean, toggle: () -> Unit, describe: (() -> Unit)?, onLayout: (TextLayoutResult) -> Unit) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
   val rule = MaterialTheme.colorScheme.outlineVariant
   val held = remember { arrayOfNulls<TextLayoutResult>(1) }
@@ -180,7 +200,8 @@ private fun YamlRow(line: YamlLine, said: AnnotatedString, gutter: Dp, column: F
       Text(line.number.toString(), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 8.dp).width(gutter).clearAndSetSemantics {})
     }
   if (fold == null) {
-    Row(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+    val tap = describe?.let { Modifier.clickable(onClickLabel = stringResource(R.string.field_describe), onClick = it) } ?: Modifier
+    Row(Modifier.fillMaxWidth().then(tap).padding(end = 16.dp)) {
       NotSelectable(number)
       text()
     }

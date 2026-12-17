@@ -749,7 +749,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `resourceVersion`, `generation`, `creationTimestamp`) are dimmed, and a
   long `last-applied-configuration` annotation is folded under its key
   until tapped. Copy sits on the row of the find field and takes the whole
-  YAML.
+  YAML. On an object's page a tap on a line opens a sheet with what the
+  schema of the kind says of the field the line stands for (`kubectl
+  explain` of that path): its type, whether it is required, its
+  description, path, default, values and limits, and a way to the kind's
+  schema page at that field. A list item with no key, or a line of a block,
+  stands for the field above it. Nothing shows until a line is tapped.
   The YAML tab has a field that finds text in it, whatever the case: every
   occurrence on screen is marked, the one in hand is outlined and counted
   among all ("3 of 14"), and the two arrows, or the Search key of the
@@ -2510,7 +2515,10 @@ own tool does:
   numbers, and a line break keeps the indent of the line above (two spaces
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
-  selection), undo, redo and Review. The text is parsed on the device as it
+  selection), `?`, undo, redo and Review. `?`, and Describe in the menu of a
+  selection next to Copy and Paste, open the same sheet as a tap in the YAML
+  tab, for the line of the cursor (or the first line of the selection), in
+  the schema of the kind the text names at its root. The text is parsed on the device as it
   is typed: a syntax error, a character YAML does not allow (a control
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the

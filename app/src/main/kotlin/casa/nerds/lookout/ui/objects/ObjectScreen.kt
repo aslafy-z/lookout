@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
@@ -389,6 +390,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           },
           overview = list,
           admission = admissionTab(d.admission, navigate),
+          // A line of the YAML tab says what its field is, and opens the page of its kind at it.
+          explain = d.explain?.let { { key: ExplainKey -> navigate(key) } },
           banners = {
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->

@@ -184,7 +184,7 @@ private fun FieldRow(e: SchemaEntry, depth: Int, open: Boolean, first: Boolean, 
 
 /** All the schema says of a field, under its row once unfolded. */
 @Composable
-private fun FieldDetails(e: SchemaEntry) {
+internal fun FieldDetails(e: SchemaEntry) {
   Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (e.description.isNotEmpty()) Selectable { Text(e.description, style = MaterialTheme.typography.bodyMedium) }
     Labelled(stringResource(R.string.schema_path), e.path, trailing = { CopyButton(stringResource(R.string.schema_path_what)) { e.path } })
@@ -280,7 +280,7 @@ fun ExplainScreen(key: ExplainKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
  * cannot be read (offline), as the schemas kept on the device have it, with [failed] saying why.
  * [kind] is null when the cluster serves no such kind and none is kept.
  */
-private class Explained(val kind: String?, val group: String, val plural: String?, val versions: List<String>, val failed: ReadFailure? = null) {
+internal class Explained(val kind: String?, val group: String, val plural: String?, val versions: List<String>, val failed: ReadFailure? = null) {
   companion object {
     suspend fun of(data: ClusterData, key: ExplainKey): Explained {
       val group = key.group ?: ResourceTypes.forKind(key.kind)?.group

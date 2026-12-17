@@ -63,6 +63,21 @@ object YamlPath {
     return open.map { it.second }
   }
 
+  /**
+   * The value [key] has at the root of [text], plain or quoted on its own line (`kind: Pod`),
+   * where the text names its kind; null when no line at the root gives it one.
+   */
+  fun root(text: String, key: String): String? {
+    for (raw in text.lineSequence()) {
+      val line = raw.removeSuffix("\r")
+      if (line.isEmpty() || line[0] == ' ' || line[0] == '\t' || line[0] == '-' || marker(line)) continue
+      val found = key(line, 0)?.takeIf { it.first == key } ?: continue
+      val value = line.substring(found.second).substringBefore(" #").trim()
+      return value.removeSurrounding("\"").removeSurrounding("'").takeIf { it.isNotEmpty() }
+    }
+    return null
+  }
+
   /** Whether [line] is a document marker, `---` or `...` alone or before a space: `---x: 1` is a key. */
   private fun marker(line: String): Boolean =
     (line.startsWith("---") || line.startsWith("...")) && (line.length == 3 || line[3] == ' ' || line[3] == '\t')

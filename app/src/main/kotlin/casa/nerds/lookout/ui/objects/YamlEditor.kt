@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.Button
@@ -248,6 +250,8 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
   var finding by remember { mutableStateOf(false) }
+  // Where the field asked about stands in the text, while its sheet is open.
+  var describing by remember { mutableStateOf<Int?>(null) }
   // In a book the editor keeps to the half of the pane that opened it, the other half dimmed: no line bends over the hinge.
   val pane = LocalPane.current
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -314,7 +318,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           banner()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           val focus = remember { FocusRequester() }
-          Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, Modifier.weight(1f))
+          Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, { describing = it }, Modifier.weight(1f))
           if (problem == null && hint != null) {
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
           }
@@ -345,6 +349,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
                 Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
                 Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
                 listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+                Key("?", stringResource(R.string.field_describe)) { describing = draft.value.selection.start }
                 Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
                 Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
               }
@@ -355,6 +360,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
       fill?.let { StatusBarFill(it, dialogWindow, view) }
     }
+    describing?.let { at -> FieldSheet(draft.value.text, at, onDismiss = { describing = null }) }
     if (leaving && (keyboardDown || keyboardWaited)) {
       PaneDialog(
         onDismissRequest = { leaving = false },
@@ -368,7 +374,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
 
 /** The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay. */
 @Composable
-private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
+private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, onDescribe: (Int) -> Unit, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
   val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = scheme.onSurface)
@@ -387,6 +393,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
       }
     }
   val pad = 8.dp
+  val describe = stringResource(R.string.field_describe)
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()
   val padPx = with(LocalDensity.current) { pad.toPx() }
@@ -421,7 +428,20 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
           onTextLayout = { find.layout = it },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
           // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
-          modifier = Modifier.widthIn(min = width).heightIn(min = height).focusRequester(focus).onFocusChanged { focused = it.isFocused }.padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
+          modifier =
+            Modifier.widthIn(min = width)
+              .heightIn(min = height)
+              .focusRequester(focus)
+              .onFocusChanged { focused = it.isFocused }
+              // The menu of a selection says what the field of its first line is, next to Copy and Paste.
+              .appendTextContextMenuComponents {
+                item(DescribeItem, describe) {
+                  onDescribe(value.selection.min)
+                  close()
+                }
+              }
+              .padding(end = 24.dp, top = pad, bottom = pad)
+              .yamlFindMarks(find),
         )
       }
     }
@@ -467,6 +487,9 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
   }
 
 private const val READ_AFTER_MS = 250L
+
+/** The key of Describe in the menu of a selection. */
+private data object DescribeItem
 
 /** How long the YAML leave question waits for the keyboard to go before it opens anyway. */
 private const val KEYBOARD_WAIT_MS = 700L

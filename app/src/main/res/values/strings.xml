@@ -797,6 +797,10 @@
     <string name="schema_version_deprecated">%1$s, deprecated</string>
     <string name="explain_reading">Reading the schema of %1$s from the cluster…</string>
     <string name="explain_not_described">The cluster publishes no schema of %1$s at %2$s.</string>
+    <string name="field_describe">Describe the field</string>
+    <string name="field_at_root">Pick a line with a key to see its field.</string>
+    <string name="field_no_kind">This YAML names no kind at its root (apiVersion and kind), so no schema describes it.</string>
+    <string name="field_not_described">The schema of %2$s does not describe %1$s.</string>
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
