@@ -36,7 +36,11 @@ import casa.nerds.lookout.kube.NodeUsage
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +59,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
@@ -77,6 +82,7 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.settings.PoolLabelSheet
 
 /**
  * The machines of the cluster, grouped by site (their topology zone), or by pool when the label
@@ -93,6 +99,11 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
+  // The label that names the pools, asked from the menu of the view as from the cluster's page.
+  var labeling by rememberSaveable { mutableStateOf(false) }
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  // Only for the cluster on screen: right after a switch, the list may still be the one before.
+  selected?.takeIf { labeling && it.key == (state as? FleetUiState.Ready)?.key }?.let { cluster -> key(cluster.key) { PoolLabelSheet(app, cluster) { labeling = false } } }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val pane = LocalPane.current
@@ -105,7 +116,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
     // Beside the page of a machine its card would say the same twice: the list is flat rows, as a large cluster's.
-    val compact = machines != null && (FleetLayout.compact(machines.size) || pane.beside)
+    val compact = machines != null && (FleetLayout.compact(machines.size, s.view.shownAs) || pane.beside)
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
@@ -123,7 +134,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
+          if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::layout) { labeling = true } }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           // Nothing read of that list: a page of nothing tells it whole, one that shows machines (Talos alone, nodes without
           // pods) tells it as a part.
@@ -170,11 +181,11 @@ private fun usageSourceLine(usage: NodeUsages): String {
 
 /**
  * How many machines are ready, in how many sites, or how many values of the label chosen for the
- * cluster the machines carry while the list groups by it; in a large cluster ([compact]) the line ends with the
- * menu of its view ([ViewMenu]).
+ * cluster the machines carry while the list groups by it; the line ends with the menu of its view
+ * ([ViewMenu]).
  */
 @Composable
-private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
+private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
   val sum = s.summary ?: return
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
@@ -188,7 +199,7 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrou
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
     )
-    if (compact) ViewMenu(grouping, s.view.grid, onGroup, onGrid)
+    ViewMenu(compact, grouping, s.view.layout, onGroup, onLayout, onLabel)
   }
 }
 

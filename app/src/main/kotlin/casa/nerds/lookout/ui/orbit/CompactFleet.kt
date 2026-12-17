@@ -47,6 +47,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.FleetGroup
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.kube.GroupKind
@@ -85,53 +86,77 @@ private val CELL_GAP = 4.dp
 internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GAP)).toInt().coerceAtLeast(1)
 
 /**
- * The menu at the end of the summary line of a large cluster: what its machines are grouped by,
- * the one in use checked, and whether each is a row or a cell. Both are kept for the cluster.
+ * The menu at the end of the summary line: while the machines are rows ([compact]), what they
+ * are grouped by; how they are drawn (by their number, cards, rows or a grid); and the label
+ * that names the cluster's pools, which [onLabel] asks for. The choices in use are checked, and
+ * all are kept for the cluster.
  */
 @Composable
-internal fun ViewMenu(grouping: FleetGrouping, grid: Boolean, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
+internal fun ViewMenu(compact: Boolean, grouping: FleetGrouping, layout: FleetLayoutChoice, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
       Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.fleet_view_menu), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      Text(stringResource(R.string.fleet_group_by), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-      FleetGrouping.entries.forEach { g ->
-        val chosen = g == grouping
-        DropdownMenuItem(
-          text = {
-            Text(
-              stringResource(
-                when (g) {
-                  FleetGrouping.POOL -> R.string.fleet_group_pool
-                  FleetGrouping.ZONE -> R.string.fleet_group_zone
-                  FleetGrouping.ROLE -> R.string.fleet_group_role
-                  FleetGrouping.NONE -> R.string.fleet_group_none
-                }
-              )
-            )
-          },
-          // Every item keeps the room of the mark, so the names stay in one column.
-          leadingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) },
-          modifier = Modifier.semantics { selected = chosen },
-          onClick = {
+      if (compact) {
+        MenuTitle(stringResource(R.string.fleet_group_by))
+        FleetGrouping.entries.forEach { g ->
+          val name =
+            when (g) {
+              FleetGrouping.POOL -> R.string.fleet_group_pool
+              FleetGrouping.ZONE -> R.string.fleet_group_zone
+              FleetGrouping.ROLE -> R.string.fleet_group_role
+              FleetGrouping.NONE -> R.string.fleet_group_none
+            }
+          CheckedItem(stringResource(name), g == grouping) {
             open = false
             onGroup(g)
-          },
-        )
+          }
+        }
+        HorizontalDivider()
+      }
+      MenuTitle(stringResource(R.string.fleet_show_as))
+      FleetLayoutChoice.entries.forEach { c ->
+        val name =
+          when (c) {
+            FleetLayoutChoice.AUTOMATIC -> R.string.fleet_layout_automatic
+            FleetLayoutChoice.CARDS -> R.string.fleet_layout_cards
+            FleetLayoutChoice.ROWS -> R.string.fleet_rows
+            FleetLayoutChoice.GRID -> R.string.fleet_grid
+          }
+        CheckedItem(stringResource(name), c == layout) {
+          open = false
+          onLayout(c)
+        }
       }
       HorizontalDivider()
       DropdownMenuItem(
-        text = { Text(stringResource(if (grid) R.string.fleet_rows else R.string.fleet_grid)) },
+        text = { Text(stringResource(R.string.fleet_pool_label_menu)) },
         leadingIcon = { Spacer(Modifier.size(20.dp)) },
         onClick = {
           open = false
-          onGrid(!grid)
+          onLabel()
         },
       )
     }
   }
+}
+
+@Composable
+private fun MenuTitle(text: String) {
+  Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+}
+
+/** An item of the menu, checked when [chosen]: every item keeps the room of the mark, so the names stay in one column. */
+@Composable
+private fun CheckedItem(text: String, chosen: Boolean, onClick: () -> Unit) {
+  DropdownMenuItem(
+    text = { Text(text) },
+    leadingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) },
+    modifier = Modifier.semantics { selected = chosen },
+    onClick = onClick,
+  )
 }
 
 /**

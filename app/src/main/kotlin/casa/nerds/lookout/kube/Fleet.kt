@@ -133,6 +133,33 @@ enum class FleetGrouping {
   NONE,
 }
 
+/** How the Machines tab draws a cluster's machines, as its menu offers it: by their number, or as the person chose. */
+enum class FleetLayoutChoice {
+  AUTOMATIC,
+  CARDS,
+  ROWS,
+  GRID;
+
+  companion object {
+    /** The choice [list] and [grid] stand for: rows as a [grid] are the grid, no [list] is automatic. */
+    fun of(list: FleetList?, grid: Boolean): FleetLayoutChoice =
+      when (list) {
+        null -> AUTOMATIC
+        FleetList.CARDS -> CARDS
+        FleetList.ROWS -> if (grid) GRID else ROWS
+      }
+  }
+}
+
+/** How the Machines tab draws the machines when the person chose it: else it goes by their number ([FleetLayout.compact]). */
+enum class FleetList {
+  /** A card per machine, under its site. */
+  CARDS,
+
+  /** A row per machine, under folding groups. */
+  ROWS,
+}
+
 /** What a group of machines is: [FleetGroup.name] is then a pool, a zone or a role. */
 enum class GroupKind {
   CONTROL_PLANE,
@@ -187,7 +214,13 @@ object FleetLayout {
   /** A group in trouble with at most this many machines as expected shows them all. */
   private const val FEW = 3
 
-  fun compact(machines: Int): Boolean = machines > CARDS_UP_TO
+  /** Whether [machines] are rows under folding groups: as [list] says, else beyond [CARDS_UP_TO]. */
+  fun compact(machines: Int, list: FleetList? = null): Boolean =
+    when (list) {
+      FleetList.ROWS -> true
+      FleetList.CARDS -> false
+      null -> machines > CARDS_UP_TO
+    }
 
   /**
    * How much of [group] shows until the person folds or unfolds it, in a cluster of [machines].

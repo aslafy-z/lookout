@@ -194,6 +194,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               Column {
                 Section(stringResource(R.string.cluster_machines))
                 PoolLabelRow(app, cluster)
+                MachinesLayoutRow(app, cluster)
               }
             }
           ClusterPart.TALOS ->

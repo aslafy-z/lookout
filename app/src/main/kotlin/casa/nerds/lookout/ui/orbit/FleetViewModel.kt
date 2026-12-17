@@ -14,6 +14,7 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.navigation.MachineKey
@@ -236,11 +237,11 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     app.machinesViews.change(cluster) { it.copy(grouping = grouping) }
   }
 
-  /** Draws the machines of the cluster shown as a grid of cells, or back as rows. */
-  fun grid(on: Boolean) {
+  /** Draws the machines of the cluster shown as [layout] from now on: automatic lets their number choose again. */
+  fun layout(layout: FleetLayoutChoice) {
     val cluster = shown ?: return
     folds.value = emptyMap()
-    app.machinesViews.change(cluster) { it.copy(grid = on) }
+    app.machinesViews.change(cluster) { it.withLayout(layout) }
   }
 
   /** Shows [fold] of the group [key] until the grouping changes; null lets it fold by itself again. */

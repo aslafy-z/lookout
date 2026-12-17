@@ -1144,10 +1144,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pools tell the machines apart, else by zone when the zones do, else by
   pool when there is one, else by role. The menu at the end of the summary
   line (three dots, in place of a row of chips, which took a line of the
-  page) has **Group by** with Pool, Zone, Role and None, the one in use
-  checked, and under them **Grid** or **Rows**; both choices are kept per
-  cluster. The label that names the pools can be chosen on the cluster's
-  page (see Node pools); saving another label hands the grouping back to the tab, saving the same
+  page) has, while the machines are rows, **Group by** with Pool, Zone, Role
+  and None, the one in use checked; then **Show machines as** with
+  Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid
+  (beside the page of a machine the list is rows whatever is chosen);
+  and **Group nodes by label…**, which asks for the label that names the
+  pools, as the cluster's page does (see Node pools). Every choice is kept
+  per cluster, and the cluster's page offers the same Show machines as
+  under Machines; saving another label hands the grouping back to the tab, saving the same
   one keeps it. A group's header has the glyph of its
   worst machine, its name, how many of its machines are ready and, when
   some need a look, how many by rank ("2 down · 1 to look at"). The control
@@ -1162,7 +1166,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   a second tap shows again what it showed by itself, until the grouping
   changes or the app is closed. **Grid**, in that menu, draws each machine as a cell of 32 dp in place of a
   row, its glyph alone, every group open, and a tap on a cell opens its
-  machine; **Rows** goes back. The choice is kept per cluster.
+  machine.
 - **Node pools**: Kubernetes has no label for the pool of a node; each
   provider writes its own. `kube/NodePools.kt` holds the ones read in the
   providers' documentation or source, on the Node itself, tried in this
@@ -1214,8 +1218,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the control plane's), then its instance type
   (`node.kubernetes.io/instance-type`). OpenShift names the MachineSet on
   its Machine objects, not on the Node: its nodes are grouped by name. A cluster's page has **Group nodes by label** under
-  **Machines**: a label key typed there, or picked among the keys its nodes
-  carry that could group them, names the pools of this cluster alone once
+  **Machines**, and the menu of the Machines tab the same: a label key typed there, or picked among the keys its nodes
+  carry that could group them ("Found by Lookout", the first of them,
+  empties the field and gives the pools back to Lookout; the button is
+  **Save** whatever is chosen), names the pools of this cluster alone once
   a worker carries it, or any node of a cluster without workers (a node
   without it, or with an empty value, is of no pool); a label only the
   control planes carry leaves the pools to the table.
