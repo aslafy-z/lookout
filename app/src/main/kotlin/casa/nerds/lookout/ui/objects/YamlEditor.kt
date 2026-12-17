@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -362,12 +363,19 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
       fill?.let { StatusBarFill(it, dialogWindow, view) }
     }
+    // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone.
+    var refocus by remember { mutableStateOf(false) }
+    LaunchedEffect(refocus) {
+      if (!refocus) return@LaunchedEffect
+      withFrameNanos {}
+      val _ = runCatching { focus.requestFocus() }
+      keyboard?.show()
+      refocus = false
+    }
     describing?.let { keys ->
-      // The sheet takes the keyboard away; the text gets it back once the sheet closes.
       FieldSheet(keys, describedKind(draft.value.text), onDismiss = {
         describing = null
-        val _ = runCatching { focus.requestFocus() }
-        keyboard?.show()
+        refocus = true
       })
     }
     if (leaving && (keyboardDown || keyboardWaited)) {
@@ -442,7 +450,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
               .heightIn(min = height)
               .focusRequester(focus)
               .onFocusChanged { focused = it.isFocused }
-              // The menu of a selection says what the field of its first line is, next to Copy and Paste.
+              // The text menu says what the field of the cursor's line, or the selection's first, is, next to Copy and Paste.
               .appendTextContextMenuComponents {
                 item(DescribeItem, describe) {
                   onDescribe(value.selection.min)
@@ -497,7 +505,7 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
 
 private const val READ_AFTER_MS = 250L
 
-/** The key of Describe in the menu of a selection. */
+/** The key of Describe in the text menu. */
 private data object DescribeItem
 
 /** How long the YAML leave question waits for the keyboard to go before it opens anyway. */
