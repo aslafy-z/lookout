@@ -2566,13 +2566,15 @@ own tool does:
   `creationTimestamp`, `selfLink` and the deletion fields; pasted back in,
   they are dropped again. Strings of several lines are literal blocks (`|`),
   so a file in a ConfigMap reads as a file. The editor is monospace with
-  line numbers, keys and markers in the second text color on the lines on
-  screen and 150 around them (colored once the scroll rests, so a CRD of
-  thousands of lines types without lag), lines do not wrap and the text scrolls sideways under fixed
+  line numbers, keys and markers in the second text color, lines do not wrap and the text scrolls sideways under fixed
   numbers, the keyboard is asked for the one it shows for a visible password
   (no suggestions, corrections or learning of what is typed, as in the
   shell), and a line break keeps the indent of the line above, to where
-  its key starts under a list item (two spaces deeper under a `key:`). A row above the keyboard has outdent and indent
+  its key starts under a list item (two spaces deeper under a `key:`). A long text (a CRD of
+  thousands of lines) stays quick to type in and scroll: the field
+  holds the lines around the screen and around the cursor, 150 each side,
+  so text selection and Select all reach that far; scrolling more than 1,500
+  lines away from the cursor puts the keyboard away. A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
   (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML

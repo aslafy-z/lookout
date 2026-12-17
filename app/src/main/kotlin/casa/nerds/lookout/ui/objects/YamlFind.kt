@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,7 +27,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
@@ -224,30 +222,6 @@ fun Modifier.yamlFindMarks(find: YamlFind, start: Int, end: Int, layout: () -> T
       drawPath(path, mark)
       if (i == find.current) drawPath(path, hand, style = Stroke(HAND_STROKE.toPx()))
     }
-  }
-}
-
-/** Where the occurrence in hand is in the text, in the text's own pixels; null when there is none or the text is not laid out. */
-internal fun YamlFind.place(): Rect? {
-  val l = layout ?: return null
-  val start = found.starts.getOrNull(current)?.let(mapping::originalToTransformed) ?: return null
-  if (start >= l.layoutInput.text.length) return null
-  return l.getBoundingBox(start)
-}
-
-/**
- * Ties [find] to a text that scrolls both ways, [above] pixels under the top of what scrolls:
- * what is on screen is read from [vertical], and the occurrence in hand is brought into view,
- * sideways too when its line is longer than the screen.
- */
-@Composable
-fun YamlFindScroll(find: YamlFind, vertical: ScrollState, sideways: ScrollState, above: Float) {
-  LaunchedEffect(find, vertical, above) { find.visible = { (vertical.value - above)..(vertical.value - above + vertical.viewportSize) } }
-  LaunchedEffect(find.jump) {
-    val at = find.place() ?: return@LaunchedEffect
-    val part = find.visible()
-    if (at.top < part.start || at.bottom > part.endInclusive) vertical.scrollTo((at.top + above - vertical.viewportSize / 3).toInt())
-    if (at.left < sideways.value || at.right > sideways.value + sideways.viewportSize) sideways.scrollTo((at.left - sideways.viewportSize / 4).toInt())
   }
 }
 
