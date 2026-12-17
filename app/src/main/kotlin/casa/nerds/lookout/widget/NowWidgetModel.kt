@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -144,7 +145,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero, kopiur) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, certificate, velero, kopiur) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
         when (it) {
@@ -220,6 +221,7 @@ object NowWidgetModels {
       is AttentionItem.NodeGroupBackoff -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
       is AttentionItem.OomBelowTarget -> obj(Vpas.KIND, item.namespace, item.vpa, Vpas.GROUP)
       is AttentionItem.Scrape -> obj(item.kind, item.namespace, item.name, item.group)
+      is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
       // Ceph, etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.
       is AttentionItem.KubeconfigCertificate,

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.time.Duration
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -325,6 +326,53 @@ object Admission {
   fun operations(check: AdmissionCheck): List<String> {
     val named = check.scopes.first().rules.flatMap { it.operations }.toSet()
     return if ("*" in named) OPERATIONS else OPERATIONS.filter { it in named }
+  }
+
+  /**
+   * The items of Now for [read]: each webhook configuration with webhooks whose Service has no
+   * ready endpoint, by name. One that fails closed turns away every write it catches, whatever
+   * object it is: a page shows it on the objects it checks, Now on the cluster. A webhook called
+   * by URL or through an ExternalName is not known to be down and is left out.
+   */
+  fun attention(read: AdmissionRead): List<AttentionItem.Webhook> =
+    read.checks
+      .filter { it.kind.webhook }
+      .map { it to state(it, read.backends) }
+      .filter { (_, s) -> s == AdmissionState.BLOCKS || s == AdmissionState.SKIPPED }
+      .groupBy { (c, _) -> c.kind.configKind to c.config }
+      .toSortedMap(compareBy({ it.second }, { it.first }))
+      .map { (key, down) ->
+        fun services(state: AdmissionState?) = down.filter { (_, s) -> state == null || s == state }.mapNotNull { (c, _) -> c.service?.let { "${it.namespace}/${it.name}" } }.distinct()
+        val closed = services(AdmissionState.BLOCKS)
+        AttentionItem.Webhook(
+          kind = key.first,
+          name = key.second,
+          webhooks = down.map { (c, _) -> c.name }.distinct(),
+          services = closed.ifEmpty { services(null) },
+          failClosed = closed.isNotEmpty(),
+          skipped = if (closed.isEmpty()) emptyList() else services(AdmissionState.SKIPPED) - closed.toSet(),
+        )
+      }
+
+  /** A webhook down for less than this may be restarting: one replica rolled, its node drained. */
+  val DOWN_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** What [lasting] says: the configurations down past [DOWN_GRACE], and since when each one down is. */
+  data class Lasting(val items: List<AttentionItem.Webhook>, val since: Map<String, Long>)
+
+  /** A [lasting] read further back than this says nothing of what was down since: it starts again. A widget reads up to every 2 h. */
+  val SINCE_KEPT: Duration = Duration.ofHours(3)
+
+  /**
+   * Of [down], read at [now] (epoch milliseconds), the configurations down for [DOWN_GRACE] or
+   * more, by [since]: when each was first read down, by `kind|name`, as the read at [sinceAt]
+   * left it (null: none). A configuration read down for the first time starts its wait now; one
+   * no longer down is forgotten.
+   */
+  fun lasting(down: List<AttentionItem.Webhook>, since: Map<String, Long>, sinceAt: Long?, now: Long): Lasting {
+    val known = if (sinceAt != null && now - sinceAt <= SINCE_KEPT.toMillis()) since else emptyMap()
+    val seen = down.associate { w -> "${w.kind}|${w.name}".let { it to (known[it] ?: now) } }
+    return Lasting(down.filter { now - seen.getValue("${it.kind}|${it.name}") >= DOWN_GRACE.toMillis() }, seen)
   }
 
   /**

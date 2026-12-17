@@ -54,7 +54,8 @@ import kotlinx.coroutines.withTimeout
  * and the integrations Now lists items of), each once, with no watch, no log and no metric.
  * Talos, etcd and the volumes the kubelets measure are not asked, as they cost a call per
  * machine, nor the alerting rules: the snapshot keeps what Now last read of them, so the widget
- * counts what Now counts.
+ * counts what Now counts. The admission webhooks are read, and wait out their grace from one
+ * read to the next as Now's do.
  */
 object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
@@ -208,6 +209,13 @@ object NowRefresh {
     val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
     val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
+    // Not an integration: a failed read keeps what the last snapshot said of the webhooks.
+    val admission =
+      async {
+        val at = System.currentTimeMillis()
+        data.refresh(data.admission, priority = Priority.BACKGROUND)
+        runCatching { data.admission.fresh(at) }.getOrNull()
+      }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
     // Read last: the lists refused across the cluster are known once every read above was made.
@@ -233,6 +241,7 @@ object NowRefresh {
       scrapes = scrapes.await(),
       scrapeKind = scrapeKind,
       helm = helm.await(),
+      admission = admission.await(),
       velero = velero.await(),
       kopiur = kopiur.await(),
       failed = failed,

@@ -387,6 +387,20 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
+
+  /**
+   * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
+   * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
+   * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
+   * stalls: [services] are the Services of those, and [skipped] the Services of the ones down
+   * that fail open. Otherwise [services] are those of the ones down, whose writes go through
+   * unchecked, and [skipped] is empty.
+   */
+  @Serializable
+  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList()) : AttentionItem {
+    override val severity: Severity
+      get() = if (failClosed) Severity.FAIL else Severity.WARN
+  }
 }
 
 /** A node a node autoscaler is taking away ([by]: Karpenter, Cluster Autoscaler), told on the items of the pods it holds. */

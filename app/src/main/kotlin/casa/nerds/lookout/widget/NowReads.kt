@@ -7,6 +7,8 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
@@ -51,6 +53,8 @@ data class NowReads(
   /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
   val scrapeKind: IntegrationKind? = null,
   val helm: List<HelmRelease>? = null,
+  /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
+  val admission: AdmissionRead? = null,
   val velero: List<AttentionItem>? = null,
   val kopiur: List<AttentionItem>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
@@ -62,8 +66,8 @@ data class NowReads(
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
    * What a background read does not ask for (Talos, etcd, the volumes the kubelets measure, the
-   * alerting rules, the last log line of a failing pod) is kept from [previous]: the app reads it
-   * again when it opens.
+   * alerting rules, the last log line of a failing pod) is kept from [previous]: the app reads
+   * it again when it opens.
    */
   fun snapshot(previous: NowSnapshot?, now: Instant): NowSnapshot = kept(fresh(previous, now), previous)
 
@@ -95,6 +99,7 @@ data class NowReads(
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val cephLine = ceph?.let { Views.ceph(it) }
     val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
+    val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
     val summary =
       NowSummary(
         nodesReady = nodes.count { it.isReady }.takeUnless { NowTile.NODES in refused },
@@ -143,6 +148,9 @@ data class NowReads(
       vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
       volumes = previous?.volumes.orEmpty(),
+      webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),
+      webhooksSince = webhooks?.since ?: previous?.webhooksSince.orEmpty(),
+      webhooksAt = if (webhooks != null) now.toEpochMilli() else previous?.webhooksAt,
       alertRules = previous?.alertRules.orEmpty(),
     )
   }
