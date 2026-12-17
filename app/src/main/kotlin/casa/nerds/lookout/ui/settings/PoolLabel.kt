@@ -37,8 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.NodePools
 import casa.nerds.lookout.kube.PoolSubject
+import casa.nerds.lookout.store.MachinesView
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.InsetField
@@ -62,16 +64,46 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
     else Text(stringResource(R.string.cluster_pool_label_auto), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cluster_pool_label_change)) }
   }
-  if (editing) PoolLabelSheet(app, cluster, chosen, onSave = { key -> app.machinesViews.change(cluster.key) { it.withPoolLabel(key) } }) { editing = false }
+  if (editing) PoolLabelSheet(app, cluster) { editing = false }
 }
 
 /**
- * Asks for the label: typed, or picked among the keys the nodes of the cluster carry that could
- * group them. Nothing typed leaves the pools to Lookout; what is not a label key cannot be saved.
+ * How [cluster]'s Machines tab draws its machines: by their number, or as cards, rows or a grid,
+ * the same choice as the menu of the tab ([MachinesView.layout]).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MachinesLayoutRow(app: LookoutApplication, cluster: StoredCluster) {
+  val views by app.machinesViews.views.collectAsStateWithLifecycle()
+  val layout = (views[cluster.key] ?: MachinesView()).layout
+  Column(Modifier.fillMaxWidth().padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(stringResource(R.string.fleet_show_as), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FleetLayoutChoice.entries.forEach { c ->
+        val name =
+          when (c) {
+            FleetLayoutChoice.AUTOMATIC -> R.string.fleet_layout_automatic
+            FleetLayoutChoice.CARDS -> R.string.fleet_layout_cards
+            FleetLayoutChoice.ROWS -> R.string.fleet_rows
+            FleetLayoutChoice.GRID -> R.string.fleet_grid
+          }
+        FilterChip(selected = c == layout, onClick = { app.machinesViews.change(cluster.key) { it.withLayout(c) } }, label = { Text(stringResource(name)) })
+      }
+    }
+  }
+}
+
+/**
+ * Asks for the label that names the pools of [cluster]: typed, or picked among the keys its
+ * nodes carry that could group them, or none, which leaves the pools to Lookout. What is not a
+ * label key cannot be saved; saving another label hands the grouping back to the tab
+ * ([MachinesView.withPoolLabel]).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, current: String?, onSave: (String?) -> Unit, onDone: () -> Unit) {
+internal fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, onDone: () -> Unit) {
+  val current = app.machinesViews.of(cluster.key).poolLabel
+  val onSave = { key: String? -> app.machinesViews.change(cluster.key) { it.withPoolLabel(key) } }
   var typed by rememberSaveable { mutableStateOf(current.orEmpty()) }
   val nodes by app.data(cluster).nodes.collectOnPage()
   val carried = remember(nodes.value) { NodePools.candidates(nodes.value.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, controlPlane = it.isControlPlane) }) }
@@ -95,14 +127,15 @@ private fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, curr
         keyboardActions = KeyboardActions(onDone = { save() }),
       )
       if (!blank && key == null) Text(stringResource(R.string.cluster_pool_label_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      if (carried.isNotEmpty()) {
-        Text(stringResource(R.string.cluster_pool_label_carried), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          carried.forEach { k -> FilterChip(selected = k == key, onClick = { typed = k }, label = { Text(k, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
-        }
+      // The way back to Lookout's own pools is a choice of its own, before the labels the nodes carry.
+      Text(stringResource(R.string.cluster_pool_label_carried), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = blank, onClick = { typed = "" }, label = { Text(stringResource(R.string.cluster_pool_label_lookout), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        carried.forEach { k -> FilterChip(selected = k == key, onClick = { typed = k }, label = { Text(k, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
       }
+      // The button keeps its name, whatever is chosen: it does not shift under the thumb.
       Button(enabled = blank || key != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(if (key != null) stringResource(R.string.cluster_pool_label_save, key) else stringResource(R.string.cluster_pool_label_clear))
+        Text(stringResource(R.string.cluster_pool_label_save))
       }
     }
   }

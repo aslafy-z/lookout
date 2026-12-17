@@ -2,6 +2,8 @@ package casa.nerds.lookout.store
 
 import android.content.SharedPreferences
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
+import casa.nerds.lookout.kube.FleetList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,14 +12,27 @@ import kotlinx.coroutines.flow.asStateFlow
  * How the person looks at the machines of one cluster. [grouping] is null until they choose one
  * (the tab then picks, `Fleet.grouping`); [grid] draws a cell per machine in place of a row;
  * [poolLabel] is the node label that names the pools of this cluster, tried before the built-in
- * ones.
+ * ones; [list] is null until they choose cards or rows (the tab then goes by the number of machines).
  */
-data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean = false, val poolLabel: String? = null) {
+data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean = false, val poolLabel: String? = null, val list: FleetList? = null) {
   /** This view with [key] as the label of the pools: a new label hands the grouping back to the tab, which then groups by it. */
   fun withPoolLabel(key: String?): MachinesView = if (key == poolLabel) this else copy(poolLabel = key, grouping = null)
 
+  /** How the machines are drawn, as the menu of the Machines tab and the cluster's page offer it. */
+  val layout: FleetLayoutChoice
+    get() = FleetLayoutChoice.of(list, grid)
+
+  /** This view drawn as [choice]: automatic gives the choice back to the number of machines. */
+  fun withLayout(choice: FleetLayoutChoice): MachinesView =
+    when (choice) {
+      FleetLayoutChoice.AUTOMATIC -> copy(list = null, grid = false)
+      FleetLayoutChoice.CARDS -> copy(list = FleetList.CARDS, grid = false)
+      FleetLayoutChoice.ROWS -> copy(list = FleetList.ROWS, grid = false)
+      FleetLayoutChoice.GRID -> copy(list = FleetList.ROWS, grid = true)
+    }
+
   internal val stored: String
-    get() = listOf(grouping?.name.orEmpty(), if (grid) "grid" else "", poolLabel.orEmpty()).joinToString(SEPARATOR)
+    get() = listOf(grouping?.name.orEmpty(), if (grid) "grid" else "", poolLabel.orEmpty(), list?.name.orEmpty()).joinToString(SEPARATOR)
 
   companion object {
     /** No label key holds a line break. */
@@ -29,6 +44,7 @@ data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean =
         grouping = parts.getOrNull(0)?.let { name -> FleetGrouping.entries.firstOrNull { it.name == name } },
         grid = parts.getOrNull(1) == "grid",
         poolLabel = parts.getOrNull(2)?.takeIf { it.isNotEmpty() },
+        list = parts.getOrNull(3)?.let { name -> FleetList.entries.firstOrNull { it.name == name } },
       )
     }
   }

@@ -91,6 +91,9 @@ class FleetGroupsTest {
     assertEquals(false, FleetLayout.compact(6))
     assertEquals(false, FleetLayout.compact(12))
     assertTrue(FleetLayout.compact(13))
+    // The person's choice wins over the number of machines.
+    assertTrue(FleetLayout.compact(3, FleetList.ROWS))
+    assertEquals(false, FleetLayout.compact(40, FleetList.CARDS))
 
     val web = (1..30).map { node("web-$it", pool("web")) }
     val batch = (1..30).map { node("batch-$it", pool("batch"), ready = it != 4) }

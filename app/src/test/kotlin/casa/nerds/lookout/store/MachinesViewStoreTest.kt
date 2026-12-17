@@ -1,6 +1,8 @@
 package casa.nerds.lookout.store
 
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
+import casa.nerds.lookout.kube.FleetList
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,5 +24,22 @@ class MachinesViewStoreTest {
 
     store.change("c") { it.withPoolLabel(null) }
     assertEquals(MachinesView(grid = true), store.of("c"))
+  }
+
+  @Test
+  fun theLayoutIsOneChoiceKeptForTheCluster() {
+    val prefs = FakePrefs()
+    val store = MachinesViewStore(prefs)
+    assertEquals(FleetLayoutChoice.AUTOMATIC, store.of("c").layout)
+    store.change("c") { it.withLayout(FleetLayoutChoice.GRID) }
+    assertEquals(MachinesView(grid = true, list = FleetList.ROWS), store.of("c"))
+    assertEquals(FleetLayoutChoice.GRID, MachinesViewStore(prefs).of("c").layout)
+    store.change("c") { it.withLayout(FleetLayoutChoice.CARDS) }
+    assertEquals(FleetLayoutChoice.CARDS, MachinesViewStore(prefs).of("c").layout)
+    // Automatic gives the choice back to the number of machines: nothing is left to keep.
+    store.change("c") { it.withLayout(FleetLayoutChoice.AUTOMATIC) }
+    assertEquals(MachinesView(), store.of("c"))
+    // What an earlier version kept reads back the same.
+    assertEquals(MachinesView(FleetGrouping.ZONE, true, "team"), MachinesView.read("ZONE\ngrid\nteam"))
   }
 }

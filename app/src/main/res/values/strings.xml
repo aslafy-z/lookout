@@ -494,8 +494,8 @@
     <string name="cluster_pool_label_hint">The Machines tab finds the pool of each node: it knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a worker carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
     <string name="cluster_pool_label_carried">Labels the nodes carry</string>
     <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
-    <string name="cluster_pool_label_save">Group by %1$s</string>
-    <string name="cluster_pool_label_clear">Let Lookout find the pools</string>
+    <string name="cluster_pool_label_save">Save</string>
+    <string name="cluster_pool_label_lookout">Found by Lookout</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_connection">Connection</string>
     <string name="cluster_tls_server_name">TLS server name</string>
@@ -2249,6 +2249,10 @@
     <string name="fleet_loading">Reading the machines…</string>
     <string name="fleet_view_menu">Group and layout</string>
     <string name="fleet_group_by">Group by</string>
+    <string name="fleet_show_as">Show machines as</string>
+    <string name="fleet_layout_automatic">Automatic</string>
+    <string name="fleet_layout_cards">Cards</string>
+    <string name="fleet_pool_label_menu">Group nodes by label…</string>
     <string name="fleet_group_pool">Pool</string>
     <string name="fleet_group_zone">Zone</string>
     <string name="fleet_group_role">Role</string>

@@ -874,9 +874,13 @@ nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
 role), its count of ready machines and a chevron, down while folded and up
 once open; under the name, how many need a look, in the first text color.
-What a large cluster is grouped by, and rows or grid, are chosen in one menu
-behind the three dots at the end of the summary line, never in a row of
-chips above the list: the list is what the tab is for. The grid draws a
+What a large cluster is grouped by, how the machines are drawn (by their
+number, cards, rows or grid) and the label that names the pools are chosen
+in one menu behind the three dots at the end of the summary line, never in
+a row of chips above the list: the list is what the tab is for. The
+cluster's page offers the layout and the label too, and both write the
+same value. A button whose choice is made above it keeps one name (Save),
+so it does not shift under the thumb. The grid draws a
 machine as a square of 32 dp on `surfaceContainer` with its
 glyph alone: the shape and the color of the glyph tell the state, the
 square is the target, and a screen reader hears the name and the state.
