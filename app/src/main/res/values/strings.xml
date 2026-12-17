@@ -489,7 +489,6 @@
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_machines">Machines</string>
     <string name="cluster_pool_label">Group nodes by label</string>
-    <string name="cluster_pool_label_auto">found by itself</string>
     <string name="cluster_pool_label_change">Change</string>
     <string name="cluster_pool_label_hint">The Machines tab finds the pool of each node: it knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a worker carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
     <string name="cluster_pool_label_carried">Labels the nodes carry</string>

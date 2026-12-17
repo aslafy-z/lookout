@@ -58,11 +58,14 @@ internal fun PoolLabelRow(app: LookoutApplication, cluster: StoredCluster) {
   val views by app.machinesViews.views.collectAsStateWithLifecycle()
   val chosen = views[cluster.key]?.poolLabel
   var editing by rememberSaveable { mutableStateOf(false) }
-  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  // The name stands above the value, as the layout's below it: with large text the value keeps its line and Change its word.
+  Column(Modifier.fillMaxWidth().padding(start = 4.dp)) {
     Text(stringResource(R.string.cluster_pool_label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (chosen != null) Selectable(Modifier.weight(1f)) { Text(chosen, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    else Text(stringResource(R.string.cluster_pool_label_auto), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cluster_pool_label_change)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (chosen != null) Selectable(Modifier.weight(1f)) { Text(chosen, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      else Text(stringResource(R.string.cluster_pool_label_lookout), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+      TextButton(onClick = { editing = true }) { Text(stringResource(R.string.cluster_pool_label_change), maxLines = 1, softWrap = false) }
+    }
   }
   if (editing) PoolLabelSheet(app, cluster) { editing = false }
 }
