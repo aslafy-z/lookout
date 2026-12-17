@@ -2516,7 +2516,7 @@ own tool does:
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
-  next to Copy and Paste, open the same sheet as a tap in the YAML
+  (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML
   tab, for the line of the cursor (or the first line of the selection), in
   the schema of the kind the text names at its root. The text is parsed on the device as it
   is typed: a syntax error, a character YAML does not allow (a control

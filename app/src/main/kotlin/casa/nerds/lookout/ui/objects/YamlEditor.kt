@@ -363,7 +363,9 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
       fill?.let { StatusBarFill(it, dialogWindow, view) }
     }
-    // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone.
+    // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone, when it had it.
+    var keyboardWasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(describing != null) { if (describing != null) keyboardWasUp = !keyboardDown }
     var refocus by remember { mutableStateOf(false) }
     LaunchedEffect(refocus) {
       if (!refocus) return@LaunchedEffect
@@ -375,7 +377,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
     describing?.let { keys ->
       FieldSheet(keys, describedKind(draft.value.text), onDismiss = {
         describing = null
-        refocus = true
+        refocus = keyboardWasUp
       })
     }
     if (leaving && (keyboardDown || keyboardWaited)) {
@@ -450,7 +452,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
               .heightIn(min = height)
               .focusRequester(focus)
               .onFocusChanged { focused = it.isFocused }
-              // The text menu says what the field of the cursor's line, or the selection's first, is, next to Copy and Paste.
+              // The text menu says what the field of the cursor's line, or the selection's first, is.
               .appendTextContextMenuComponents {
                 item(DescribeItem, describe) {
                   onDescribe(value.selection.min)

@@ -1026,7 +1026,8 @@ editor names them for the person to set.
   of this kind", which opens that page at the field. Nothing marks the
   lines: the text stays the text, and the sheet opens only when asked. The
   YAML editor opens the same sheet from `?` in its row of keys and from
-  Describe in the text menu.
+  Describe in the text menu, without the way to the kind's page: that
+  page would open under the editor, which covers the screen.
 
 Rules this breaks, and why: a line of YAML takes a tap at the height of its
 text, not 48 dp, so the lines stay as dense as the text they show; a tap
