@@ -565,7 +565,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS && read.creates })
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS && read.creates }.also { admissionPods = it })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -602,6 +602,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       readWrites = maxOf(readWrites, seen)
     }
 
+  /** The labels of the pods the workload shown creates now, for the checks that turn them away; null for any other page. */
+  @Volatile private var admissionPods: Map<String, String>? = null
+
   /** The read of [followAdmission] on its way. */
   private var admissionFollow: Job? = null
 
@@ -624,7 +627,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         if (fresh == null || fresh === held) return@launch
         val shown = _state.value as? ObjectUiState.Ready ?: return@launch
-        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value) }
+        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods) }
         if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
       }
     }
