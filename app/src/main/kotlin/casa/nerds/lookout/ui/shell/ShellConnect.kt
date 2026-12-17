@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.NoImeLearning
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.layout.Arrangement

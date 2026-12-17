@@ -1,10 +1,9 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.NoImeLearning
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.LocalPane
 import android.content.Context
-import android.text.InputType
-import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,14 +45,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -269,29 +265,6 @@ internal fun NoShellNotice(onAdd: () -> Unit) {
     Text(stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
     Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
   }
-}
-
-/**
- * Text fields in [content] ask the keyboard to learn nothing from what is typed
- * (`IME_FLAG_NO_PERSONALIZED_LEARNING`) and to suggest and correct nothing, as it does for a
- * visible password: commands carry hostnames, paths and now and then a secret.
- */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-internal fun NoImeLearning(content: @Composable () -> Unit) {
-  InterceptPlatformTextInput(
-    interceptor = { request, nextHandler ->
-      nextHandler.startInputMethod(
-        PlatformTextInputMethodRequest { attributes ->
-          request.createInputConnection(attributes).also {
-            attributes.imeOptions = attributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            attributes.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-          }
-        }
-      )
-    },
-    content = content,
-  )
 }
 
 /** One row of the session as the list shows it: a block is its command, its lines, then how it ended. */

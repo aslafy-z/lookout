@@ -2512,7 +2512,9 @@ own tool does:
   they are dropped again. Strings of several lines are literal blocks (`|`),
   so a file in a ConfigMap reads as a file. The editor is monospace with
   line numbers, lines do not wrap and the text scrolls sideways under fixed
-  numbers, and a line break keeps the indent of the line above (two spaces
+  numbers, the keyboard is asked for the one it shows for a visible password
+  (no suggestions, corrections or learning of what is typed, as in the
+  shell), and a line break keeps the indent of the line above (two spaces
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
