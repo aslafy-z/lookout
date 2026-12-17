@@ -4,6 +4,7 @@ import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.page.pageColumns
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.PageTabItem
@@ -107,8 +108,9 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
- * handed to [browse]. The [tab] shown, one of [PageTab], is the screen's to keep: it outlives a
- * read that fails and the page that comes back after it.
+ * handed to [browse], and a field of the YAML tab opens its kind's page with [explain]. The
+ * [tab] shown, one of [PageTab], is the screen's to keep: it outlives a read that fails and the
+ * page that comes back after it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +131,7 @@ fun PageBody(
   browse: (String) -> Unit = {},
   seeAccess: (() -> Unit)? = null,
   admission: AdmissionTab? = null,
+  explain: ((ExplainKey) -> Unit)? = null,
   bottom: @Composable () -> Unit = {},
 ) {
   val collapsing = rememberCollapsingHeader()
@@ -153,7 +156,7 @@ fun PageBody(
             model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission)
+          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission, explain)
         }
         bottom()
       }
@@ -194,6 +197,7 @@ private fun ColumnScope.PageTabs(
   onPull: (() -> Unit)?,
   seeAccess: (() -> Unit)?,
   admission: AdmissionTab?,
+  explain: ((ExplainKey) -> Unit)?,
 ) {
   val events = model.events
   val keys = PageTab.keys(resources = resources != null, instances = objects != null, schema = schema != null, metrics = metrics != null, events = events != null, admission = admission != null)
@@ -225,7 +229,7 @@ private fun ColumnScope.PageTabs(
       PageTab.SCHEMA -> schema?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
-      PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
+      PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml, explain)
       PageTab.ADMISSION -> admission?.content?.invoke()
       else -> Overview(model, overview, top, browse)
     }

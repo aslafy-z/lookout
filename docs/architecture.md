@@ -451,7 +451,10 @@ package `casa.nerds.lookout`).
   of its `x-kubernetes-*` extensions; its children, read one level at a
   time as a row unfolds; the fields a path names (`locate`); and the field
   a line of YAML stands for (`at`, from the keys `kube/YamlPath.kt` reads
-  down to that line, list items stepped through). That
+  down to that line, list items stepped through), which the sheet of a
+  field shows (`ui/objects/FieldSheet.kt`: a tap on a line of the YAML tab,
+  `?` or Describe in the YAML editor) in the schema of the kind the text
+  names at its root (`YamlPath.root`), read as the kind's page reads it. That
   document weighs up to 1.6 MB (the core group): `kube/OpenApiIndex.kt`
   steps over its text once to find where each schema starts and ends, and
   parses only the ones asked for, off the main thread.
