@@ -85,7 +85,7 @@ object YamlComplete {
         if (marker(line)) break
         val keyAt = HEAD.find(line)?.groups?.get(1)?.value?.let(::keyColumn) ?: continue
         val lead = line.indexOfFirst { it != ' ' }
-        if (keyAt == column) KEY.find(line.substring(column))?.let { found += it.groups[1]!!.value }
+        if (keyAt == column) KEY.find(line.drop(column))?.let { found += it.groups[1]!!.value }
         if (item(line, column)) inItem = true
         if (lead < column || item(line, column)) break
       }
@@ -96,7 +96,7 @@ object YamlComplete {
       if (marker(line)) break
       val lead = line.indexOfFirst { it != ' ' }
       if (lead < column || item(line, column)) break
-      if (lead == column) KEY.find(line.substring(column))?.let { found += it.groups[1]!!.value }
+      if (lead == column) KEY.find(line.drop(column))?.let { found += it.groups[1]!!.value }
     }
     return found to inItem
   }
