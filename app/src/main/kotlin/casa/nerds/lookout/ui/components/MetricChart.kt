@@ -266,7 +266,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val reading =
       selected?.let { (a, b) ->
         if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
-      } ?: at?.let { stringResource(R.string.metrics_at_time, TIME.format(it.atZone(ZoneId.systemDefault()))) }
+      } ?: at?.let { stringResource(R.string.metrics_at_time, chartInstant(it, from, to)) }
     // While a finger is on the chart, the line says the instant read or what letting go will show, in the first text color.
     Text(reading ?: peak, style = MaterialTheme.typography.labelSmall, color = if (reading != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
     val band = LookoutTheme.colors.usage
@@ -420,7 +420,6 @@ private val MIN_DRAG = 12.dp
 /** The wash of a span selected on a chart, over its gray lines. */
 private const val BAND_ALPHA = 0.16f
 
-private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 private val BAR_HEIGHT = 56.dp
 
 /** What a drawn chart takes besides its plot: the line over it, and its value beside the title. */
@@ -432,6 +431,16 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float, from: F
   } else {
     drawLine(color, Offset(from, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
   }
+}
+
+/**
+ * [at] read on a chart that spans [from] to [to]: the time of day, "14:32", while the chart
+ * stays within one day, and with its day once it spans several, "Wed 16 Dec 14:32", since a
+ * time alone names several instants on such a chart.
+ */
+fun chartInstant(at: Instant, from: Instant, to: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.ENGLISH): String {
+  val oneDay = from.atZone(zone).toLocalDate() == to.atZone(zone).toLocalDate()
+  return DateTimeFormatter.ofPattern(if (oneDay) "HH:mm" else "EEE d MMM HH:mm", locale).format(at.atZone(zone))
 }
 
 /** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
