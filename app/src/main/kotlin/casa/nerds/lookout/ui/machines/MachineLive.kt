@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
@@ -133,7 +134,8 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
 private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
+      // A label keeps its word whole at a large font: the column widens rather than break "Memory".
+      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp).padding(top = 2.dp, end = 8.dp))
       Column {
         Selectable {
           Column {
