@@ -961,7 +961,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   carries its date, the buffer going back to the boot). On a phone every
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
-  chip (its count; a tap shows the error lines alone), the clock (live,
+  chip (its count of failures, an error and the lines written with it
+  being one; a tap shows them alone, each whole), the clock (live,
   previous run, or the store's history over 5 min to 7 d or a window
   picked, with a dot when a
   container ran before), the Log options menu (Copy the lines shown,
@@ -989,6 +990,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (time, level, logger and message, a tab between each), whose time is the
   line's when the API's is not there. Errors only, and the fill of an
   error line, take a line that says error, fatal, panic, exception or traceback; one that
+  names what was thrown (`RuntimeException:`, `[ONNXRuntimeError]`); one that
   starts, within its first three words, with a level word of a console
   logger in capitals (zerolog `ERR`, `FTL`, `PNC`; logrus `ERRO`, `FATA`,
   `PANI`; zap `DPANIC`; `CRIT`, `CRITICAL`, `EMERGENCY`, `SEVERE`); one with

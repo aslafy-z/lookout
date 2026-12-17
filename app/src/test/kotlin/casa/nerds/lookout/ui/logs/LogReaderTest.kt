@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -85,5 +86,24 @@ class LogReaderTest {
     assertEquals(listOf("controller\tslow", "late"), view.shown.map { it.text })
     // A regex across the level and the message, as the line reads.
     assertEquals(listOf("controller\tslow"), LogReader().view(lines, filter = "warn.*slow", raw = false, errorsOnly = false).shown.map { it.text })
+  }
+
+  @Test
+  fun anErrorAndItsTracebackAreOneFailureShownWholeWithErrorsOnly() {
+    val at = Instant.parse("2026-12-07T16:31:42.776Z")
+    fun failure(from: Instant) =
+      listOf(
+        LogLine("16:31:42", "[12/07/26 16:31:42] ERROR    Exception in ASGI application", instant = from),
+        LogLine("16:31:42", "  File \"/usr/src/app/main.py\", line 118, in predict", instant = from.plusMillis(1)),
+        LogLine("16:31:42", "onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException: [ONNXRuntimeError] : 6 : RUNTIME_EXCEPTION", instant = from.plusMillis(2)),
+        LogLine("16:31:42", "CUDA error: no kernel image is available for execution on the device", instant = from.plusMillis(2)),
+      )
+    val quiet = LogLine("16:31:43", "INFO     Loaded model", instant = at.plusSeconds(1))
+    val lines = failure(at) + quiet + failure(at.plusSeconds(3))
+    val reader = LogReader()
+    assertEquals(2, reader.view(lines, filter = "", raw = false, errorsOnly = false).errors)
+    val errors = reader.view(lines, filter = "", raw = false, errorsOnly = true)
+    assertEquals(2, errors.errors)
+    assertEquals(lines - quiet, errors.shown)
   }
 }

@@ -96,8 +96,7 @@ object LineLooks {
     var lastDay: LocalDate? = null
     var dayFrom = Long.MAX_VALUE
     var dayTo = Long.MIN_VALUE
-    // The error line that opened each source's block: what its source writes within BLOCK_MS of it belongs to it.
-    val blocks = HashMap<Pair<String?, String?>, Instant>()
+    val blocks = ErrorBlocks()
     return lines.map { line ->
       val minute = line.time?.let(::minuteOf)
       var newMinute = minute != null && minute != lastMinute
@@ -116,23 +115,16 @@ object LineLooks {
       if (day != null && minute != null) newMinute = true
       if (line.marker != null) {
         lastRun = NONE
-        blocks.keys.removeAll { it.first == line.source }
+        blocks.next(line)
         return@map LineLook(newMinute = newMinute, day = day, firstDay = firstDay)
       }
       val run = runKey?.invoke(line)
       val runStart = lastRun === NONE || run != lastRun
       lastRun = run
-      val key = line.source to line.container
-      val opened = blocks[key]
-      val inBlock = opened != null && line.instant != null && abs(line.instant.toEpochMilli() - opened.toEpochMilli()) <= BLOCK_MS
+      val place = blocks.next(line)
       // One failure, one mark: an error line inside its source's block (a `Traceback` under its `ERROR`) keeps the red lane only.
-      val error = line.isError && !inBlock
-      val block = error || inBlock
-      when {
-        // Every error line carries the block on: a traceback written over a few writes stays one block.
-        line.isError && line.instant != null -> blocks[key] = line.instant
-        !block -> blocks.remove(key)
-      }
+      val error = place == ErrorBlocks.Place.OPENS
+      val block = place != ErrorBlocks.Place.OUTSIDE
       val own = read?.getOrPut(line) { itself(line, match) } ?: itself(line, match)
       own.copy(runStart = runStart, newMinute = newMinute, day = day, firstDay = firstDay, block = block, closing = block && own.closing, error = error)
     }
@@ -179,9 +171,6 @@ object LineLooks {
   fun minuteOf(time: String): String = time.dropLast(3)
 
   private val NONE = Any()
-
-  /** Lines of one source within this many milliseconds of the last line of an error block belong to it: a stack is written at once. */
-  private const val BLOCK_MS = 20L
 
   /** A timestamp that says a line's time again by this much at most is left out. */
   private const val REPEAT_MS = 2_000L
@@ -324,3 +313,41 @@ const val FOLD_ROWS = 3
  * fold: the line is the filter's answer. A tap folds it again.
  */
 fun folds(opened: Boolean?, longer: Boolean, whole: Boolean, matchPastFold: Boolean): Boolean = longer && !whole && (opened?.not() ?: !matchPastFold)
+
+/**
+ * The error blocks of a log, told line after line: an error line outside its source's block opens
+ * one, a failure; what that source writes within [BLOCK_MS] of one of its error lines belongs to
+ * it. [LineLooks] draws them, [LogReader] counts the failures and keeps them whole with "errors only".
+ */
+internal class ErrorBlocks {
+  enum class Place { OPENS, INSIDE, OUTSIDE }
+
+  /** The last error line of each source's block. */
+  private val opened = HashMap<Pair<String?, String?>, Instant>()
+
+  /** Where [line], the next line of the log, stands. An event of the log ends its source's blocks. */
+  fun next(line: LogLine): Place {
+    if (line.marker != null) {
+      opened.keys.removeAll { it.first == line.source }
+      return Place.OUTSIDE
+    }
+    val key = line.source to line.container
+    val last = opened[key]
+    val inBlock = last != null && line.instant != null && abs(line.instant.toEpochMilli() - last.toEpochMilli()) <= BLOCK_MS
+    when {
+      // Every error line carries the block on: a traceback written over a few writes stays one block.
+      line.isError && line.instant != null -> opened[key] = line.instant
+      !line.isError && !inBlock -> opened.remove(key)
+    }
+    return when {
+      line.isError && !inBlock -> Place.OPENS
+      inBlock -> Place.INSIDE
+      else -> Place.OUTSIDE
+    }
+  }
+
+  private companion object {
+    /** Lines of one source within this many milliseconds of the last error line of a block belong to it: a stack is written at once. */
+    const val BLOCK_MS = 20L
+  }
+}
