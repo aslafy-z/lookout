@@ -1682,8 +1682,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   section on its own call and its own line of state (reading, the error in
   plain words, or the data). "Right now", on the Overview, shows the load averages, the share
   of CPU time spent working between the last two readings (so it appears with
-  the second one), memory in use with its cache ("3.1 GB used of 16 GB ·
-  6.2 GB cache": the page cache, buffers and reclaimable kernel memory,
+  the second one), memory in use with its cache ("3.1 GiB used of 16.0 GiB ·
+  6.2 GiB cache": the page cache, buffers and reclaimable kernel memory,
   mostly given back when asked; left out beside a store's memory, read at
   another time) and swap where the machine has some, read again every 10 s while the page
   shows. A 1 minute load above the CPU count is flagged under the averages,
