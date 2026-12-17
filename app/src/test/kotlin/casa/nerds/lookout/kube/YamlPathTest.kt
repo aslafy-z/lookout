@@ -88,6 +88,11 @@ class YamlPathTest {
     assertEquals(emptyList<String>(), at("a:\n  b: 1\n---^\n"))
     assertEquals(listOf("spec", "url"), at("spec:\n  url: http://x:80/^\n"))
     assertEquals(listOf("spec", "x"), at("spec:\r\n  \r\n  x:\t^1\r\n"))
+    // A marker stands alone on its line or before a space: `---x: 1` is a key.
+    assertEquals(listOf("spec", "y"), at("---x: 1\nspec:\n  y: ^2\n"))
+    assertEquals(listOf("kind"), at("--- # first\nkind: ^X\n"))
+    // A tab after the dash of a list item.
+    assertEquals(listOf("items", "b"), at("items:\n-\tb: ^1\n"))
   }
 
   @Test

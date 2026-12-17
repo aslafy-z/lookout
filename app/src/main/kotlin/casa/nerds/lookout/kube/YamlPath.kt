@@ -29,7 +29,7 @@ object YamlPath {
         continue
       }
       block = null
-      if (line.startsWith("---") || line.startsWith("...")) {
+      if (marker(line)) {
         open.clear()
         if (index == target) return emptyList()
         continue
@@ -42,7 +42,7 @@ object YamlPath {
       }
       var at = lead
       var dash: Int? = null
-      while (at < line.length && line[at] == '-' && (at + 1 == line.length || line[at + 1] == ' ')) {
+      while (at < line.length && line[at] == '-' && (at + 1 == line.length || line[at + 1] == ' ' || line[at + 1] == '\t')) {
         if (dash == null) dash = at
         at += 2
         while (at < line.length && (line[at] == ' ' || line[at] == '\t')) at++
@@ -62,6 +62,10 @@ object YamlPath {
     }
     return open.map { it.second }
   }
+
+  /** Whether [line] is a document marker, `---` or `...` alone or before a space: `---x: 1` is a key. */
+  private fun marker(line: String): Boolean =
+    (line.startsWith("---") || line.startsWith("...")) && (line.length == 3 || line[3] == ' ' || line[3] == '\t')
 
   /** The index of the line that holds [offset]. */
   private fun lineOf(text: String, offset: Int): Int {
