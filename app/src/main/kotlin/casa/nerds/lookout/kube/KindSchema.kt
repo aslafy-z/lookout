@@ -296,6 +296,27 @@ object KindSchemas {
     return out
   }
 
+  /**
+   * The field the [keys] of a YAML text lead to ([YamlPath.at]): `spec`, `template`, `spec`,
+   * `containers`, `image` is the image of a container. The key after a map is its own name, and
+   * keys under a field the schema says nothing inside of (labels, a free-form object) are that
+   * field. Null when a key names no field of the schema, or [keys] is empty.
+   */
+  fun at(schema: KindSchema, keys: List<String>): SchemaEntry? {
+    var level = fields(schema)
+    var found: SchemaEntry? = null
+    var i = 0
+    while (i < keys.size) {
+      val entry = level.firstOrNull { it.name == keys[i] } ?: return null
+      i++
+      repeat(entry.steps.split(".*").size - 1) { if (i < keys.size) i++ }
+      found = entry
+      if (entry.holder == null) return entry
+      level = children(schema, entry)
+    }
+    return found
+  }
+
   private fun JsonObject.obj(key: String) = this[key] as? JsonObject
 
   private fun JsonObject.list(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
