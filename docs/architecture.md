@@ -454,7 +454,9 @@ package `casa.nerds.lookout`).
   down to that line, list items stepped through), which the sheet of a
   field shows (`ui/objects/FieldSheet.kt`: a tap on a line of the YAML tab,
   `?` or Describe in the YAML editor) in the schema of the kind the text
-  names at its root (`YamlPath.root`), read as the kind's page reads it. That
+  names at its root (`YamlPath.root`), read as the kind's page reads it,
+  and the suggestions over the YAML editor's keys (`kube/YamlComplete.kt`:
+  the fields a line can add, the values a field allows). That
   document weighs up to 1.6 MB (the core group): `kube/OpenApiIndex.kt`
   steps over its text once to find where each schema starts and ends, and
   parses only the ones asked for, off the main thread.

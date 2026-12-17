@@ -39,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
@@ -48,6 +49,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -94,10 +96,12 @@ import androidx.core.view.WindowCompat
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EditHistory
 import casa.nerds.lookout.kube.Typed
+import casa.nerds.lookout.kube.YamlComplete
 import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.kube.YamlPath
 import casa.nerds.lookout.kube.YamlProblem
 import casa.nerds.lookout.kube.YamlRead
+import casa.nerds.lookout.kube.YamlSuggestion
 import casa.nerds.lookout.kube.YamlTyping
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.Selectable
@@ -347,6 +351,26 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
                   .padding(horizontal = 16.dp, vertical = 8.dp),
             )
           }
+          // What the schema of the text's kind allows at the cursor, one tap away. The row keeps its height while the schema is
+          // known, so the text does not jump as the cursor moves between places with and without suggestions.
+          val suggestions = rememberSuggestions(draft.value)
+          if (suggestions != null) {
+            Row(
+              Modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              suggestions.second.forEach { s ->
+                SuggestionChip(
+                  onClick = {
+                    // A tap on a chip of a text that changed since does nothing: its places are those of the old text.
+                    draft.key { t -> if (t.text != suggestions.first) t else Typed(t.text.replaceRange(s.start, s.end, s.insert), s.start + s.insert.length) }
+                  },
+                  label = { Text(s.label, fontFamily = Mono, maxLines = 1) },
+                )
+              }
+            }
+          }
           Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -471,6 +495,27 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
   }
 }
 
+/**
+ * The fields and values the schema of the kind [typed] names suggests at its cursor
+ * ([YamlComplete]), worked out off the main thread once the cursor rests, with the text they
+ * were worked out for; none while a selection is held, or while the text or the cursor moved
+ * since. Null while the schema is not read, or when nothing describes the kind.
+ */
+@Composable
+private fun rememberSuggestions(typed: TextFieldValue): Pair<String, List<YamlSuggestion>>? {
+  val named = remember(typed.text) { describedKind(typed.text) }
+  val schema = rememberKindSchema(named)
+  val found by
+    produceState(Triple("", -1, emptyList<YamlSuggestion>()), typed.text, typed.selection, schema) {
+      if (schema == null || !typed.selection.collapsed) return@produceState
+      delay(SUGGEST_AFTER_MS)
+      value = Triple(typed.text, typed.selection.start, withContext(Dispatchers.Default) { YamlComplete.at(typed.text, typed.selection.start, schema) })
+    }
+  if (schema == null) return null
+  val (text, cursor, list) = found
+  return typed.text to if (text == typed.text && cursor == typed.selection.start && typed.selection.collapsed) list else emptyList()
+}
+
 /** One key of the bar above the keyboard, [label] on it and [name] for a screen reader. Touching it leaves the keyboard up. */
 @Composable
 private fun RowScope.Key(label: String, name: String, enabled: Boolean = true, press: () -> Unit) {
@@ -510,6 +555,9 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
   }
 
 private const val READ_AFTER_MS = 250L
+
+/** How long the cursor rests before the suggestions at it are worked out. */
+private const val SUGGEST_AFTER_MS = 100L
 
 /** The key of Describe in the text menu. */
 private data object DescribeItem
