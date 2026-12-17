@@ -3,6 +3,9 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.WriteAction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,5 +36,17 @@ class WriteAdmissionTest {
     assertFalse(makesPods(WriteAction.Scale("Deployment", "shop", "web", 3, 2)))
     assertTrue(makesPods(WriteAction.RolloutPause("shop", "web", pause = false)))
     assertFalse(makesPods(WriteAction.RolloutPause("shop", "web", pause = true)))
+  }
+
+  @Test
+  fun aYamlEditMakesPodsWhenItRaisesTheReplicasOrChangesTheTemplate() {
+    fun deployment(replicas: Int, image: String) = Json.parseToJsonElement("""{"spec": {"replicas": $replicas, "template": {"spec": {"containers": [{"name": "web", "image": "$image"}]}}}}""").jsonObject
+    fun edit(from: JsonObject, to: JsonObject) = WriteAction.EditYaml("/apis/apps/v1/namespaces/shop/deployments/web", "shop", "web", from, to)
+    assertTrue(makesPods(edit(deployment(1, "web:1"), deployment(2, "web:1"))))
+    assertTrue(makesPods(edit(deployment(1, "web:1"), deployment(1, "web:2"))))
+    assertFalse(makesPods(edit(deployment(2, "web:1"), deployment(1, "web:1"))))
+    // An object with no pod template (a ConfigMap) makes none.
+    val cm = Json.parseToJsonElement("""{"data": {"a": "1"}}""").jsonObject
+    assertFalse(makesPods(edit(cm, Json.parseToJsonElement("""{"data": {"a": "2"}}""").jsonObject)))
   }
 }

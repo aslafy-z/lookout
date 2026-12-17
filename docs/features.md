@@ -2819,7 +2819,8 @@ quiet line. A webhook down is a row in a block, red when the write fails
 for it, amber when it goes through unchecked, the others named under it as
 "Checked by" (they answer) and "May be checked by" (their Service could not
 be told, or they only may apply). A restart, a scale up (from 0 too), a
-rollback or a rollout resumed also lists the webhooks down that turn its
+rollback, a rollout resumed or a YAML edit that raises the replicas or
+changes the pod template also lists the webhooks down that turn its
 new pods away, in red: none is created.
 Everything else is read-only.
 

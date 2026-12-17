@@ -29,6 +29,9 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * The write [action] makes on [target], the page's object, when no dry run gave its request (not
@@ -62,12 +65,20 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
   }
 }
 
-/** Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback, a rollout resumed. */
+/**
+ * Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback,
+ * a rollout resumed, or a YAML edit that raises the replicas or changes the pod template.
+ */
 internal fun makesPods(action: WriteAction): Boolean =
   when (action) {
     is WriteAction.Restart, is WriteAction.Rollback -> true
     is WriteAction.Scale -> action.to > action.from
     is WriteAction.RolloutPause -> !action.pause
+    is WriteAction.EditYaml -> {
+      val spec = { o: JsonObject -> o["spec"] as? JsonObject }
+      val replicas = { o: JsonObject -> ((spec(o)?.get("replicas") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()) ?: 1 }
+      spec(action.edited)?.get("template") != null && (spec(action.edited)?.get("template") != spec(action.base)?.get("template") || replicas(action.edited) > replicas(action.base))
+    }
     else -> false
   }
 
