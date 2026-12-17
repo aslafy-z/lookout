@@ -1,6 +1,7 @@
 package casa.nerds.lookout.demo
 
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -11,27 +12,28 @@ import kotlinx.serialization.json.JsonPrimitive
  * The schemas the demo cluster serves, as `dev/demo/schemas.py` wrote them from upstream: the
  * `openAPIV3Schema` of each version of its CRDs, put in the CRD as the API server serves it,
  * and the OpenAPI v3 document of each built-in group version, served at `/openapi/v3/...`.
- * [open] opens an asset of `demo/schemas/` by name, null when there is none. Each is read on
- * the first ask: a demo that never explains a kind never reads them.
+ * [open] opens an asset of `demo/schemas/` by name, null when there is none. A CRD's schemas
+ * are read the first time that CRD is read whole (a list of CRDs' metadata reads none) and kept;
+ * a document is read each time it is asked for, as Lookout asks for it seldom and keeps it.
  */
 class DemoSchemas(private val open: (String) -> InputStream?) {
 
-  /** By CRD name, the schema of each version, by version. */
-  private val crds: Map<String, JsonObject> by lazy {
-    open(CRDS)?.let { unzipped(it) }?.let { (Json.parseToJsonElement(it) as? JsonObject)?.mapValues { (_, v) -> v as? JsonObject ?: JsonObject(emptyMap()) } }.orEmpty()
-  }
+  /** By CRD name, the schema of each version read so far, by version; [NONE] for a CRD with no file. */
+  private val crds = ConcurrentHashMap<String, JsonObject>()
 
-  /** The CRDs given schemas, by name, with the one they were made from: a list read twice gives the same objects without a second pass. */
-  private val given = java.util.concurrent.ConcurrentHashMap<String, Pair<JsonObject, JsonObject>>()
+  private fun versions(name: String): JsonObject? =
+    crds.getOrPut(name) { open("crds/$name.json.gz")?.let { Json.parseToJsonElement(unzipped(it)) as? JsonObject } ?: NONE }.takeIf { it !== NONE }
 
   /**
    * [crd] with the schema of each of its versions, as the API server serves a CRD that has
    * them; [crd] itself when none is held. The note that calls it a schemaless stand-in goes.
+   * [crd] is as the demo moves it in time: the schemas are put in after, so a time a schema
+   * gives as a default stays as written.
    */
   fun withSchemas(crd: JsonObject): JsonObject {
     val name = ((crd["metadata"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: return crd
-    given[name]?.takeIf { it.first == crd }?.let { return it.second }
-    val versions = crds[name] ?: return crd
+    if (name.contains('/') || name.contains("..")) return crd
+    val versions = versions(name) ?: return crd
     val spec = crd["spec"] as? JsonObject ?: return crd
     val listed = spec["versions"] as? JsonArray ?: return crd
     val withVersions =
@@ -44,9 +46,7 @@ class DemoSchemas(private val open: (String) -> InputStream?) {
       )
     val metadata = crd["metadata"] as JsonObject
     val annotations = (metadata["annotations"] as? JsonObject)?.let { a -> JsonObject(a.filterValues { (it as? JsonPrimitive)?.content?.contains(STAND_IN) != true }) }
-    val served = JsonObject(crd + ("spec" to JsonObject(spec + ("versions" to withVersions))) + ("metadata" to JsonObject(metadata + listOfNotNull(annotations?.let { "annotations" to it }))))
-    given[name] = crd to served
-    return served
+    return JsonObject(crd + ("spec" to JsonObject(spec + ("versions" to withVersions))) + ("metadata" to JsonObject(metadata + listOfNotNull(annotations?.let { "annotations" to it }))))
   }
 
   /** The OpenAPI v3 document served at [path] (`/openapi/v3/apis/apps/v1`), as text; null when the demo holds none there. */
@@ -64,7 +64,7 @@ class DemoSchemas(private val open: (String) -> InputStream?) {
   companion object {
     /** Where the app keeps them, under its assets. */
     const val ASSETS = "demo/schemas/"
-    private const val CRDS = "crds.json.gz"
+    private val NONE = JsonObject(emptyMap())
     private const val OPENAPI = "/openapi/v3/"
 
     /** What the capture's stand-in CRDs say of themselves, untrue once their schemas are put in. */

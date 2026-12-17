@@ -56,6 +56,14 @@ class DemoSchemasTest {
   }
 
   @Test
+  fun aTimeASchemaGivesAsADefaultIsNotMovedWithTheDemo() = runBlocking {
+    val crd = kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/gatewayclasses.gateway.networking.k8s.io")
+    val status = KindSchemas.fromCrd(crd).single().schema!!.root["properties"]!!.jsonObject["status"]!!.jsonObject
+    val condition = status["default"]!!.jsonObject["conditions"]!!.jsonArray.first().jsonObject
+    assertEquals("1970-01-01T00:00:00Z", (condition["lastTransitionTime"] as JsonPrimitive).content)
+  }
+
+  @Test
   fun servesTheOpenApiDocumentOfABuiltInGroup() = runBlocking {
     val index = OpenApiIndex.of(kube.text("/openapi/v3/apis/apps/v1"))!!
     val deployment = KindSchemas.fromOpenApi(index, "apps", "v1", "Deployment")

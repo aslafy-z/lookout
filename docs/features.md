@@ -2135,8 +2135,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   crash-looping pod shows its error once a run. Its kinds are explained as
   on a cluster: its CRDs carry their upstream schemas and the built-in
   groups their OpenAPI v3 documents, so a kind's Schema page, a CRD's
-  Schema tab and the fields a new object starts with work in the demo. A "Demo" tag follows
-  its name on Now, in the cluster sheet, in Settings and on its page, whose
+  Schema tab and the fields a new object starts with work in the demo. A
+  "Demo" tag follows its name on Now, in the cluster sheet, in Settings and on its page, whose
   Remove takes it out of the list; importing a kubeconfig puts the new
   cluster in use in its place.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the

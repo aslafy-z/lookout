@@ -6,9 +6,9 @@ stand-ins) and without the OpenAPI v3 documents of its groups (see capture.py). 
 back from upstream, at the versions the homelab runs, so the pages that explain a kind, the
 Schema tab of a CRD and the skeleton of a new object can be tried in the demo:
 
-- app/src/main/assets/demo/schemas/crds.json.gz: for each CRD the demo holds, the
-  openAPIV3Schema of each of its versions, by CRD name and version. DemoSchemas puts it in the
-  CRD as the API server serves it.
+- app/src/main/assets/demo/schemas/crds/<name>.json.gz: for each CRD the demo holds, the
+  openAPIV3Schema of each of its versions, by version. DemoSchemas puts it in the CRD as the
+  API server serves it, reading only the CRDs asked for.
 - app/src/main/assets/demo/schemas/openapi/<api__v1>.json.gz: the OpenAPI v3 document of each
   built-in group version the demo holds a list of, as /openapi/v3/<api/v1> serves it, without
   its paths (Lookout reads the schemas alone).
@@ -25,7 +25,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import yaml
+try:
+    import yaml
+except ImportError:
+    sys.exit("PyYAML is needed to read the upstream CRDs: pip install pyyaml")
 
 ROOT = Path(__file__).resolve().parents[2]
 CLUSTER = ROOT / "app/src/main/assets/demo/cluster.json"
@@ -84,11 +87,15 @@ def main():
             versions = {v["name"]: v["schema"]["openAPIV3Schema"] for v in doc["spec"]["versions"] if v["name"] in held[name] and v.get("schema")}
             if versions:
                 schemas[name] = versions
-    missing = sorted(set(held) - set(schemas))
+    missing = sorted(f"{name} {version}" for name, versions in held.items() for version in versions if version not in schemas.get(name, {}))
     if missing:
         sys.exit("no upstream schema for " + ", ".join(missing) + ": add its source to CRD_SOURCES")
-    raw, zipped = written(OUT / "crds.json.gz", schemas)
-    print(f"crds.json.gz: {len(schemas)} CRDs, {raw} bytes, {zipped} gzipped")
+    for stale in glob.glob(str(OUT / "crds/*.json.gz")):
+        Path(stale).unlink()
+    total = 0
+    for name, versions in sorted(schemas.items()):
+        total += written(OUT / "crds" / f"{name}.json.gz", versions)[1]
+    print(f"crds/: {len(schemas)} CRDs, {total} bytes gzipped")
 
     custom = {crd["spec"]["group"] for crd in cluster["lists"][CRD_LIST]}
     group_versions = sorted({key.rsplit("/", 1)[0] for key in cluster["lists"]})

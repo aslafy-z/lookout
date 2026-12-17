@@ -115,7 +115,6 @@ class DemoApi(
     // The busy app is a day of its own: a story, the quiet day or the day the API is down keep theirs.
     val shown = if (busy() && story() == null && !quiet() && down() == null) DemoBusy.list(key, listed, data) else listed
     return when {
-      "$groupVersion/$plural" == CRDS && schemas != null -> shown.map(schemas::withSchemas)
       groupVersion == "v1" && plural == "nodes" -> shown + fleet()
       groupVersion == "v1" && plural == "services" -> shown + metrics.service()
       else -> shown
@@ -179,6 +178,7 @@ class DemoApi(
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
     if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift
     return when {
+      sub.isEmpty() && "$groupVersion/$plural" == CRDS && schemas != null -> Answer(OK, schemas.withSchemas(DemoData.shifted(obj, shift) as JsonObject).toString())
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
       plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (calm()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
@@ -210,6 +210,7 @@ class DemoApi(
     if (plural == "pods" && wanted.contains("as=Table")) return ok(table(picked), shift)
     if (wanted.contains("as=PartialObjectMetadataList")) return ok(listDoc("PartialObjectMetadataList", "meta.k8s.io/v1", picked.map(::partial)), shift)
     val kind = picked.firstOrNull()?.let { (it["kind"] as? JsonPrimitive)?.contentOrNull }?.let { it + "List" } ?: "List"
+    if ("$groupVersion/$plural" == CRDS && schemas != null) return Answer(OK, listDoc(kind, groupVersion, picked.map { schemas.withSchemas(DemoData.shifted(it, shift) as JsonObject) }).toString())
     return ok(listDoc(kind, groupVersion, picked), shift)
   }
 
