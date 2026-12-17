@@ -565,7 +565,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS && read.creates }.also { admissionPods = it })
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -602,8 +602,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       readWrites = maxOf(readWrites, seen)
     }
 
-  /** The labels of the pods the workload shown creates now, for the checks that turn them away; null for any other page. */
+  /** The labels of the pods the workload shown creates, for the checks that turn them away; null for any other page. */
   @Volatile private var admissionPods: Map<String, String>? = null
+
+  /** Whether the workload shown creates pods now, or only once a write makes it again. */
+  @Volatile private var admissionCreates: Boolean = true
 
   /** The read of [followAdmission] on its way. */
   private var admissionFollow: Job? = null
@@ -627,7 +630,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         if (fresh == null || fresh === held) return@launch
         val shown = _state.value as? ObjectUiState.Ready ?: return@launch
-        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods) }
+        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods, admissionCreates) }
         if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
       }
     }
@@ -637,7 +640,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * for an admission object ([obj]), its own page, with how the Services of its webhooks answer
    * and the kinds of [catalog] it catches.
    */
-  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?, podLabels: Map<String, String>? = null): ObjectDetail {
+  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?, podLabels: Map<String, String>? = null, creates: Boolean = true): ObjectDetail {
     if (obj != null) {
       val own = AdmissionPages.of(key.kind, obj, read, catalog?.kinds) ?: return detail
       return detail.copy(
@@ -648,14 +651,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels) })
+    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) })
   }
 
-  /** The checks of [read] that apply to this object, with its [labels], and for a workload those down that turn away its pods, which carry [podLabels]; null when none does. */
-  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?, podLabels: Map<String, String>?): AdmissionView? {
+  /**
+   * The checks of [read] that apply to this object, with its [labels], and for a workload those
+   * down that turn away its pods, which carry [podLabels], now or once it makes pods again when
+   * it [creates] none now; null when none does.
+   */
+  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?, podLabels: Map<String, String>?, creates: Boolean): AdmissionView? {
     val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
     val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, labels, served = served)
-    return read.view(target, podLabels).takeIf { it.shows }
+    return read.view(target, podLabels, creates).takeIf { it.shows || it.ahead.isNotEmpty() }
   }
 
   /**

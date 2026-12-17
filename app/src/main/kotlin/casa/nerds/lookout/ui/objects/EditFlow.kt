@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.compose.runtime.Composable
+import casa.nerds.lookout.kube.AdmissionView
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,8 @@ fun EditFlow(
   refresh: () -> Unit,
   /** The cluster [write] goes to, which the sheets name; null for the one in use when they open. */
   target: StoredCluster? = null,
+  /** What the object goes through at admission, which its confirmation tells. */
+  admission: AdmissionView? = null,
   onDone: (String?) -> Unit,
 ) {
   val id = "$cluster ${source.path}"
@@ -109,7 +112,7 @@ fun EditFlow(
     }
   }
   review?.let { action ->
-    ConfirmWrite(action, managed, send, sendTo) { message ->
+    ConfirmWrite(action, managed, send, sendTo, admission) { message ->
       review = null
       if (message == null) {
         refresh()

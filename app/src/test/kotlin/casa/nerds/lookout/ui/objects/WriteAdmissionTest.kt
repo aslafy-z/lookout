@@ -1,0 +1,52 @@
+package casa.nerds.lookout.ui.objects
+
+import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.WriteAction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WriteAdmissionTest {
+  private val web = AdmissionTarget("apps", "v1", "deployments", true, "shop", "web")
+
+  @Test
+  fun beforeItsCheckAnActionNamesItsWriteOnThePagesObject() {
+    assertEquals(AdmissionOp("UPDATE", "scale"), opBefore(WriteAction.Scale("Deployment", "shop", "web", 2, 3), web))
+    assertEquals(AdmissionOp("UPDATE"), opBefore(WriteAction.Restart("Deployment", "shop", "web"), web))
+    assertEquals(AdmissionOp("DELETE"), opBefore(WriteAction.Delete("/apis/apps/v1/namespaces/shop/deployments/web", "Deployment", "apps", "shop", "web", null), web))
+    // A write on another object, or on another page's object: nothing the page's checks tell.
+    assertNull(opBefore(WriteAction.RunCronJob("shop", "web", "web-manual-1"), web))
+    assertNull(opBefore(WriteAction.Restart("Deployment", "shop", "api"), web))
+    // The autoscaler of the same name is another object; a renewal writes the status.
+    assertNull(opBefore(WriteAction.AutoscalerRange("shop", "web", 1, 3, 2, 4), web))
+    val cert = AdmissionTarget("cert-manager.io", "v1", "certificates", true, "shop", "web")
+    assertEquals(AdmissionOp("UPDATE", "status"), opBefore(WriteAction.RenewCertificate("/apis/cert-manager.io/v1/namespaces/shop/certificates/web", "shop", "web"), cert))
+  }
+
+  @Test
+  fun aRestartAScaleUpOrARollbackMakesPods() {
+    assertTrue(makesPods(WriteAction.Restart("Deployment", "shop", "web")))
+    assertTrue(makesPods(WriteAction.Scale("Deployment", "shop", "web", 2, 3)))
+    assertFalse(makesPods(WriteAction.Scale("Deployment", "shop", "web", 3, 2)))
+    assertTrue(makesPods(WriteAction.RolloutPause("shop", "web", pause = false)))
+    assertFalse(makesPods(WriteAction.RolloutPause("shop", "web", pause = true)))
+  }
+
+  @Test
+  fun aYamlEditMakesPodsWhenItRaisesTheReplicasOrChangesTheTemplate() {
+    fun deployment(replicas: Int, image: String) = Json.parseToJsonElement("""{"spec": {"replicas": $replicas, "template": {"spec": {"containers": [{"name": "web", "image": "$image"}]}}}}""").jsonObject
+    fun edit(from: JsonObject, to: JsonObject) = WriteAction.EditYaml("/apis/apps/v1/namespaces/shop/deployments/web", "shop", "web", from, to)
+    assertTrue(makesPods(edit(deployment(1, "web:1"), deployment(2, "web:1"))))
+    assertTrue(makesPods(edit(deployment(1, "web:1"), deployment(1, "web:2"))))
+    assertFalse(makesPods(edit(deployment(2, "web:1"), deployment(1, "web:1"))))
+    // An object with no pod template (a ConfigMap) makes none.
+    val cm = Json.parseToJsonElement("""{"data": {"a": "1"}}""").jsonObject
+    assertFalse(makesPods(edit(cm, Json.parseToJsonElement("""{"data": {"a": "2"}}""").jsonObject)))
+  }
+}

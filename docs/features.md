@@ -750,7 +750,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   their Services are one shared read, every 2 min; a page shows the
   checks held and takes a newer read when it comes, its own read never
   waits for it (an admission object's page does). Now lists the
-  configurations with webhooks down. A workload, a Job or a CronJob lists its containers, init containers and
+  configurations with webhooks down, and a write sheet the checks its write
+  goes through. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
   for and may use: CPU and memory as request–limit, "no limit" or "not
@@ -2808,6 +2809,19 @@ request is out, its sheet closes with its button only, not with a swipe.
 A write or its dry run that cannot reach the server, or whose credentials
 are refused, says so in the same plain sentence a read would; what the API
 server refuses (a conflict, an invalid object, a webhook) keeps its words.
+A write on an object with an Admission tab, from its page or its machine's,
+says above its check line which of those checks catch it ("Through
+admission"), by the request its dry run gave, else by what the action is
+(a delete, a scale, a status for a renewal or a promotion, else an update;
+nothing for a write that makes another object, a Job, a backup, a restore,
+a copy, an autoscaler's range). While none is down they are named on one
+quiet line. A webhook down is a row in a block, red when the write fails
+for it, amber when it goes through unchecked, the others named under it as
+"Checked by" (they answer) and "May be checked by" (their Service could not
+be told, or they only may apply). A restart, a scale up (from 0 too), a
+rollback, a rollout resumed or a YAML edit that raises the replicas or
+changes the pod template also lists the webhooks down that turn its
+new pods away, in red: none is created.
 Everything else is read-only.
 
 An object that Argo CD manages (its tracking annotation or instance label)

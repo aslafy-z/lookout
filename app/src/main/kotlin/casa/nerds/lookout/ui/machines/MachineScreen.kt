@@ -404,13 +404,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
-    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target) { message ->
+    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target, detail?.admission) { message ->
       editing = false
       done(message)
     }
   }
   pending?.let { action ->
-    ConfirmWrite(action, null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
+    ConfirmWrite(action, null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, detail?.admission) { message ->
       pending = null
       done(message)
     }

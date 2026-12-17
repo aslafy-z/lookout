@@ -42,6 +42,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Sent
@@ -87,6 +88,8 @@ fun ConfirmDelete(
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   /** The cluster [write] goes to; null for the one in use when the sheet opens. */
   cluster: StoredCluster? = null,
+  /** What the object goes through at admission, which the sheet tells of the delete. */
+  admission: AdmissionView? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -164,6 +167,7 @@ fun ConfirmDelete(
             }
           }
         }
+        AdmissionThroughBlock(admission, action, request)
       }
       if (error == null) CheckLine(passed, checkNotice)
       if (typing) {

@@ -303,6 +303,59 @@ class AdmissionTest {
   }
 
   @Test
+  fun aRequestNamesTheWriteItMakesOnTheObject() {
+    val web = deployment()
+    assertEquals(AdmissionOp("UPDATE"), Admission.opOf("PATCH", "/apis/apps/v1/namespaces/shop/deployments/web?dryRun=All", web))
+    assertEquals(AdmissionOp("UPDATE", "scale"), Admission.opOf("PATCH", "/apis/apps/v1/namespaces/shop/deployments/web/scale", web))
+    assertEquals(AdmissionOp("DELETE"), Admission.opOf("DELETE", "/apis/apps/v1/namespaces/shop/deployments/web", web))
+    val pod = AdmissionTarget("", "v1", "pods", true, "shop", "web-1")
+    assertEquals(AdmissionOp("CREATE", "eviction"), Admission.opOf("POST", "/api/v1/namespaces/shop/pods/web-1/eviction", pod))
+    assertEquals(AdmissionOp("CONNECT", "exec"), Admission.opOf("POST", "/api/v1/namespaces/shop/pods/web-1/exec", pod))
+    // Another object (a Job a CronJob starts), another name, a read: nothing the page's checks tell.
+    assertEquals(null, Admission.opOf("POST", "/apis/batch/v1/namespaces/shop/jobs", web))
+    assertEquals(null, Admission.opOf("PATCH", "/apis/apps/v1/namespaces/shop/deployments/api", web))
+    assertEquals(null, Admission.opOf("GET", "/apis/apps/v1/namespaces/shop/deployments/web", web))
+  }
+
+  @Test
+  fun aWriteSheetTellsTheChecksItsWriteGoesThrough() {
+    val service = """, "clientConfig": {"service": {"namespace": "guard", "name": "guard-svc"}}"""
+    val updates = webhook("""{"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["UPDATE"], "resources": ["deployments"]}""", service)
+    val podsGuard = webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}""", service).map { it.copy(name = "pods.lookout.dev") }
+    val down = AdmissionRead(updates + podsGuard, mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(0, 1)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
+    val view = down.view(deployment(), podLabels = emptyMap())
+    // An update goes through the webhook down: a row of its own; a delete through none.
+    val update = view.through(AdmissionOp("UPDATE"), makesPods = false)!!
+    assertEquals(listOf("guard.lookout.dev"), update.down.map { it.match.check.name })
+    assertEquals(emptyList<AdmissionRow>(), update.answering + update.unsure)
+    assertEquals(emptyList<AdmissionRow>(), update.pods)
+    assertEquals(null, view.through(AdmissionOp("DELETE"), makesPods = false))
+    // A restart also makes pods, which the pods' webhook turns away.
+    assertEquals(listOf("pods.lookout.dev"), view.through(AdmissionOp("UPDATE"), makesPods = true)!!.pods.map { it.match.check.name })
+    // A write on another object: only its new pods, if any.
+    assertEquals(null, view.through(null, makesPods = false))
+    // Answering, the webhook is named on the line of the others.
+    val answers = down.copy(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(1, 1))).view(deployment()).through(AdmissionOp("UPDATE"), makesPods = false)!!
+    assertEquals(emptyList<AdmissionRow>(), answers.down)
+    assertEquals(listOf("guard.lookout.dev"), answers.answering.map { it.match.check.name })
+    // Scaled to 0, the pods' webhook is not on the tab, yet a scale up runs into it.
+    val idle = down.view(deployment(), podLabels = emptyMap(), creates = false)
+    assertEquals(emptyList<AdmissionRow>(), idle.pods)
+    assertEquals(listOf("pods.lookout.dev"), idle.through(AdmissionOp("UPDATE", "scale"), makesPods = true)!!.pods.map { it.match.check.name })
+    // A rule on every subresource catches a status write the tab does not list.
+    val any = webhook("""{"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["UPDATE"], "resources": ["deployments", "deployments/*"]}""", service)
+    val status = AdmissionRead(any, down.backends, down.namespaceLabels).view(deployment()).through(AdmissionOp("UPDATE", "status"), makesPods = false)!!
+    assertEquals(listOf("guard.lookout.dev"), status.down.map { it.match.check.name })
+  }
+
+  @Test
+  fun aNamespacesOwnPathsKeepTheirName() {
+    val ns = AdmissionTarget("", "v1", "namespaces", false, null, "shop")
+    assertEquals(AdmissionOp("UPDATE", "finalize"), Admission.opOf("PUT", "/api/v1/namespaces/shop/finalize", ns))
+    assertEquals(AdmissionOp("DELETE"), Admission.opOf("DELETE", "/api/v1/namespaces/shop", ns))
+  }
+
+  @Test
   fun anObjectSelectorPicksObjectsByTheirOwnLabels() {
     val hook = webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["*"], "resources": ["configmaps"]}""", """, "objectSelector": {"matchLabels": {"guarded": "yes"}}""")
     val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings", mapOf("guarded" to "yes"), mapOf("kubernetes.io/metadata.name" to "shop"))
