@@ -153,7 +153,13 @@ class DemoData(private val root: JsonObject) {
                 g["iso"] != null -> java.time.LocalDateTime.parse("${g["iso"]!!.value}T${g["isoTime"]!!.value}")
                 g["ymd"] != null -> java.time.LocalDateTime.parse("${g["ymd"]!!.value.replace('/', '-')}T${g["ymdTime"]!!.value}")
                 g["us"] != null -> java.time.LocalDateTime.parse("20${g["usY"]!!.value}-${g["usM"]!!.value}-${g["usD"]!!.value}T${g["usTime"]!!.value}")
-                else -> java.time.LocalDateTime.parse("${at.atZone(ZoneOffset.UTC).year}-${g["kM"]!!.value}-${g["kD"]!!.value}T${g["kTime"]!!.value}")
+                // klog prints no year: the one that puts the stamp nearest [at], so a line of 31 December read on 1 January is of the year before.
+                else -> {
+                  val year = at.atZone(ZoneOffset.UTC).year
+                  (year - 1..year + 1)
+                    .mapNotNull { y -> runCatching { java.time.LocalDateTime.parse("$y-${g["kM"]!!.value}-${g["kD"]!!.value}T${g["kTime"]!!.value}") }.getOrNull() }
+                    .minByOrNull { Duration.between(it.toInstant(ZoneOffset.UTC), at).abs() }
+                }
               }
             }
             .getOrNull() ?: return@replace m.value

@@ -86,9 +86,18 @@ object LineLooks {
    * follow [runKey], what tells the sources apart; with none, a log is one run. What a line shows
    * of itself is read once per filter and kept in [read], by line, so a followed log reads its
    * new lines only; the runs, minutes, days and blocks are worked out again, in one cheap pass.
-   * A line's day is that of its instant in [zone]; a line without one has none.
+   * A line's day is that of its instant in [zone]; a line without one has none. [places], one per
+   * line, are where each stands in the error blocks when they were told over more lines than shown
+   * (errors only); without them they are told over [lines].
    */
-  fun of(lines: List<LogLine>, filter: String, runKey: ((LogLine) -> Any?)?, read: MutableMap<LogLine, LineLook>? = null, zone: ZoneId = ZoneId.systemDefault()): List<LineLook> {
+  fun of(
+    lines: List<LogLine>,
+    filter: String,
+    runKey: ((LogLine) -> Any?)?,
+    read: MutableMap<LogLine, LineLook>? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+    places: List<ErrorBlocks.Place>? = null,
+  ): List<LineLook> {
     val match = filter.takeIf { it.isNotBlank() }?.let(::Match)
     var lastRun: Any? = NONE
     var lastMinute: String? = null
@@ -97,7 +106,7 @@ object LineLooks {
     var dayFrom = Long.MAX_VALUE
     var dayTo = Long.MIN_VALUE
     val blocks = ErrorBlocks()
-    return lines.map { line ->
+    return lines.mapIndexed { i, line ->
       val minute = line.time?.let(::minuteOf)
       var newMinute = minute != null && minute != lastMinute
       if (minute != null) lastMinute = minute
@@ -115,13 +124,13 @@ object LineLooks {
       if (day != null && minute != null) newMinute = true
       if (line.marker != null) {
         lastRun = NONE
-        blocks.next(line)
+        if (places == null) blocks.next(line)
         return@map LineLook(newMinute = newMinute, day = day, firstDay = firstDay)
       }
       val run = runKey?.invoke(line)
       val runStart = lastRun === NONE || run != lastRun
       lastRun = run
-      val place = blocks.next(line)
+      val place = places?.get(i) ?: blocks.next(line)
       // One failure, one mark: an error line inside its source's block (a `Traceback` under its `ERROR`) keeps the red lane only.
       val error = place == ErrorBlocks.Place.OPENS
       val block = place != ErrorBlocks.Place.OUTSIDE

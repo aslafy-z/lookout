@@ -10,8 +10,9 @@ internal object ErrorWords {
 
   /**
    * The error words: error, fatal, panic, exception and traceback anywhere, in any case; a name
-   * of what was thrown that ends in `Error` or `Exception` before a colon, a closing bracket or the
-   * end (`RuntimeException:`, `[ONNXRuntimeError]`, `ValueError`); the
+   * of what was thrown, capitalized, that ends in `Error` or `Exception` before a colon and a space,
+   * a closing bracket or the end (`RuntimeException: `, `[ONNXRuntimeError]`, `ValueError`), not a
+   * field (`lastError: null`, `LastError:<nil>`); the
    * short level words of console loggers in capitals, as a level is written, among the first
    * three words (zerolog `ERR`, `FTL`, `PNC`; logrus `ERRO`, `FATA`, `PANI`; zap `DPANIC`; Python
    * and Monolog `CRITICAL`, Monolog `EMERGENCY` after its channel; supervisord `CRIT`;
@@ -23,7 +24,7 @@ internal object ErrorWords {
   val REGEX =
     Regex(
       """\b(?i:error|fatal|panic|exception|traceback)\b""" +
-        """|[A-Za-z0-9](?:Error|Exception)(?:[:\]]|$)""" +
+        """|\b[A-Z]\w*(?:Error|Exception)(?::(?=\s|$)|]|$)""" +
         """|^(?:\S+\s+){0,2}(?:\w+\.)?(?:$LEVELS)\b""" +
         """|\[(?:\w+:)?(?:$LEVELS|(?i:crit|alert|emerg))]""" +
         """|^[EF]\d{4} \d\d:\d\d:\d\d\.\d+\s+\d+ """

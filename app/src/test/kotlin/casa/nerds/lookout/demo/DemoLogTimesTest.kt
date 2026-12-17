@@ -1,6 +1,7 @@
 package casa.nerds.lookout.demo
 
 import java.time.Duration
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,5 +32,11 @@ class DemoLogTimesTest {
       ),
       DemoData.shiftedLines(lines.joinToString("\n"), by).lines(),
     )
+  }
+
+  @Test
+  fun aKlogStampOfTheYearBeforeStillMoves() {
+    val at = Instant.parse("2027-01-01T00:00:01Z")
+    assertEquals("I0101 00:00:05.000000 1 x", DemoData.printedShifted("I1231 23:59:59.000000 1 x", at, Duration.ofSeconds(6)))
   }
 }

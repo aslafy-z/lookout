@@ -59,11 +59,12 @@ class LogReader {
     val blocks = ErrorBlocks()
     val places = matching.map(blocks::next)
     val errors = places.count { it == ErrorBlocks.Place.OPENS }
-    val shown = if (errorsOnly) matching.filterIndexed { i, _ -> places[i] != ErrorBlocks.Place.OUTSIDE } else matching
+    val alone = if (errorsOnly) matching.indices.filter { places[it] != ErrorBlocks.Place.OUTSIDE } else null
+    val shown = alone?.map { matching[it] } ?: matching
     // What a line shows of itself is kept while the filter is the same.
     if (filter != lookFilter) looked = IdentityHashMap()
     lookFilter = filter
-    val looks = LineLooks.of(shown, filter, runKey, looked)
+    val looks = LineLooks.of(shown, filter, runKey, looked, places = alone?.map { places[it] })
     // Only the lines still in the log are kept.
     if (looked.size > shown.size * 2) looked = IdentityHashMap<LogLine, LineLook>().also { kept -> shown.forEach { l -> looked[l]?.let { kept[l] = it } } }
     return LogView(lines, shown, errors, structured, looks = looks)
