@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -69,8 +70,8 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
 }
 
 /**
- * Load, CPU and memory as the machine itself counts them right now, under the title its page
- * gives them. CPU and memory come from [stored], the metrics store named [store], when it read
+ * Load, CPU, memory with its cache, and swap where there is some, as the machine itself counts
+ * them right now, under the title its page gives them. CPU and memory come from [stored], the metrics store named [store], when it read
  * this machine, so they agree with its charts; the load is only Talos's.
  */
 @Composable
@@ -105,14 +106,22 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
               cpu,
             )
           }
-          val used = stored?.memoryBytes?.takeIf { store != null } ?: s.memoryUsed.toDouble()
+          val storeUsed = stored?.memoryBytes?.takeIf { store != null }
+          val used = storeUsed ?: s.memoryUsed.toDouble()
           val fill = if (s.memoryTotal > 0) used / s.memoryTotal else null
           StatRow(
             stringResource(R.string.machine_memory),
             fill?.let { percent(it) } ?: "…",
-            stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
+            // The cache is Talos's count: beside a store's used memory it would be read from another time.
+            if (s.memoryCache > 0 && storeUsed == null) stringResource(R.string.machine_memory_cache, bytes(used), bytes(s.memoryTotal.toDouble()), bytes(s.memoryCache.toDouble()))
+            else stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
             fill,
           )
+          // Swap is told where the machine has some: Talos runs without it by default.
+          if (s.swapTotal > 0) {
+            val swapped = s.swapUsed.toDouble() / s.swapTotal
+            StatRow(stringResource(R.string.machine_swap), percent(swapped), stringResource(R.string.machine_used_of, bytes(s.swapUsed.toDouble()), bytes(s.swapTotal.toDouble())), swapped)
+          }
         }
       }
       if (store != null && stored != null) Text(stringResource(R.string.fleet_usage_source, store), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -125,7 +134,8 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
 private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
+      // The label column grows with the font, the same on every row, so a large font keeps "Memory" whole and the values in one column.
+      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(LABEL_WIDTH * LocalDensity.current.fontScale).padding(top = 2.dp, end = 8.dp))
       Column {
         Selectable {
           Column {
@@ -147,6 +157,9 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
 }
 
 private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
+
+/** The label column of a [StatRow] at the normal font: "Memory" and its gap. */
+private val LABEL_WIDTH = 72.dp
 
 /**
  * The title of a section that opens and closes; its rows are read only while it is open.
