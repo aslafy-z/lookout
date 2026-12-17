@@ -25,4 +25,12 @@ class NamesTest {
     val name = "vmselect-vm-stack-victoria-metrics-k8s-stack-1"
     assertEquals(name, breakable(name).replace(z, ""))
   }
+
+  @Test
+  fun aKindMayBreakBetweenItsWords() {
+    assertEquals("Persistent${z}Volume${z}Claim", breakableKind("PersistentVolumeClaim"))
+    assertEquals("Pod", breakableKind("Pod"))
+    // An initialism stays whole: only a lower-case letter then a capital starts a word.
+    assertEquals("CSIDriver", breakableKind("CSIDriver"))
+  }
 }
