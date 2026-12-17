@@ -23,8 +23,10 @@ data class LookoutColors(
   /** The warn and fail shapes of [casa.nerds.lookout.ui.components.HealthGlyph]. */
   val glyphWarn: Color,
   val glyphFail: Color,
-  /** The dot of a healthy row: gray, so only what needs a person carries a hue. */
+  /** The circle of a healthy row, green, its check drawn in [glyphMark]. */
   val glyphOk: Color,
+  /** The mark inside a filled state circle (check, "!", "×"): the page's lightest surface in light, the page in dark. */
+  val glyphMark: Color,
   /** The fill of a usage bar and the line of a chart; [usageSoft] is the second line of a chart. */
   val usage: Color,
   val usageSoft: Color,
@@ -119,6 +121,7 @@ private fun lookoutColors(p: Palette) =
     glyphWarn = p.glyphWarn,
     glyphFail = p.glyphFail,
     glyphOk = p.glyphOk,
+    glyphMark = if (p.dark) p.background else p.surfaceLowest,
     usage = p.usage,
     usageSoft = p.usageSoft,
     healthOkContainer = p.healthOkContainer,
