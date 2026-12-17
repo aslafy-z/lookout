@@ -177,6 +177,12 @@ The grammar, in the order a screen is checked against it:
    the chips. A finger that moves up or down first is the page's scroll.
    A swipe between tabs that starts on a chart scrubs instead: tabs swipe
    from anywhere else on the page.
+   A screen reader scrubs too: a chart is adjustable, its points those of
+   its first line within the window, the newest by default. Adjusting it
+   (the volume keys, or the reader's adjust gesture) moves every chart of
+   the panel one point before or after, and the chart says the instant and
+   each line's value there ("at 14:12: CPU 0.42, Memory no value"); its
+   action "Back to the latest values" lets go.
 
 Not colors of the interface:
 

@@ -2318,6 +2318,8 @@
     <string name="fleet_memory_pressure">Tasks wait on memory %1$d%% of the time</string>
     <string name="fleet_disk_full">A filesystem is %1$d%% full</string>
     <string name="metrics_at_time">at %1$s</string>
+    <string name="metrics_scrub_latest">Back to the latest values</string>
+    <string name="metrics_no_value">no value</string>
     <string name="metrics_zoom_hold">Drag across to zoom in</string>
     <string name="metrics_zoom_to">Zoom to %1$s</string>
     <string name="window_the_last">the last %1$s</string>

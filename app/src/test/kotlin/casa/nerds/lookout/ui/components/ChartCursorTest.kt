@@ -88,4 +88,12 @@ class ChartCursorTest {
     touch.during {}
     assertEquals(0, calls)
   }
+
+  @Test
+  fun aScreenReaderStandsOnTheNewestPointThenTheNearestToTheCursor() {
+    val times = points.map { it.time }
+    assertEquals(3, scrubStop(times, null))
+    assertEquals(1, scrubStop(times, t0.plusSeconds(70)))
+    assertEquals(0, scrubStop(times, t0.minusSeconds(600)))
+  }
 }
