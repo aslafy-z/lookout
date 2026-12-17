@@ -564,7 +564,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value)
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -633,7 +633,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * for an admission object ([obj]), its own page, with how the Services of its webhooks answer
    * and the kinds of [catalog] it catches.
    */
-  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?): ObjectDetail {
+  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?, podLabels: Map<String, String>? = null): ObjectDetail {
     if (obj != null) {
       val own = AdmissionPages.of(key.kind, obj, read, catalog?.kinds) ?: return detail
       return detail.copy(
@@ -644,14 +644,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog) })
+    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels) })
   }
 
-  /** The checks of [read] that apply to this object, with its [labels]; null when none does. */
-  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?): AdmissionView? {
+  /** The checks of [read] that apply to this object, with its [labels], and for a workload those down that turn away its pods, which carry [podLabels]; null when none does. */
+  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?, podLabels: Map<String, String>?): AdmissionView? {
     val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
     val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, labels, served = served)
-    return read.view(target).takeIf { it.rows.isNotEmpty() }
+    return read.view(target, podLabels).takeIf { it.shows }
   }
 
   /**
@@ -1335,6 +1335,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
+    private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")

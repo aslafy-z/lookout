@@ -417,18 +417,30 @@ data class AdmissionRead(
 /** A check that applies to an object, and how it answers. */
 data class AdmissionRow(val match: AdmissionMatch, val state: AdmissionState)
 
-/** The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead]. */
-data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList()) {
+/**
+ * The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead].
+ * For a workload, [pods] are the checks down that turn away the pods it creates, which its own
+ * writes go through without: a rollout or a restart stalls.
+ */
+data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList(), val pods: List<AdmissionRow> = emptyList()) {
   /**
    * The checks that apply for certain and whose webhook has no ready endpoint, writes turned down
-   * or not: the count of the Admission tab. A check that only may apply ("May apply") is left out.
+   * or not, with those on its pods that its own writes do not count already: the count of the
+   * Admission tab. A check that only may apply ("May apply") is left out.
    */
   val down: Int
-    get() = rows.count { it.match.certain && (it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED) }
+    get() = rows.count { it.match.certain && (it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED) } + podsOnly.size
 
   /** Whether a check counted [down] fails closed: writes it catches fail, so the count is red; else amber, they go through unchecked. */
   val blocking: Boolean
-    get() = rows.any { it.match.certain && it.state == AdmissionState.BLOCKS }
+    get() = pods.isNotEmpty() || rows.any { it.match.certain && it.state == AdmissionState.BLOCKS }
+
+  /** Whether the tab has anything to show. */
+  val shows: Boolean
+    get() = rows.isNotEmpty() || pods.isNotEmpty()
+
+  private val podsOnly: List<AdmissionRow>
+    get() = pods.filter { p -> rows.none { it.match.certain && it.state == AdmissionState.BLOCKS && it.match.check == p.match.check } }
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */
@@ -441,8 +453,21 @@ fun AdmissionRead.rows(target: AdmissionTarget): List<AdmissionRow> =
     .map { AdmissionRow(it, Admission.state(it.check, backends)) }
     .sortedWith(compareBy({ STATE_ORDER.indexOf(it.state) }, { !it.match.check.kind.mutating }, { !it.match.check.kind.webhook }, { it.match.check.config }, { it.match.check.name }, { it.match.check.binding }))
 
-/** The checks of this read that apply to [target], with the kinds it could not read. */
-fun AdmissionRead.view(target: AdmissionTarget): AdmissionView = AdmissionView(rows(target), unread)
+/**
+ * The checks of this read that apply to [target], with the kinds it could not read; for a
+ * workload whose pods carry [podLabels], the checks that turn its new pods away now.
+ */
+fun AdmissionRead.view(target: AdmissionTarget, podLabels: Map<String, String>? = null): AdmissionView =
+  AdmissionView(rows(target), unread, podLabels?.let { blockingPods(target.namespace ?: return@let emptyList(), it) }.orEmpty())
+
+/**
+ * The checks of this read that turn away a new pod of [namespace] with [labels] now: they catch
+ * its creation for certain, fail closed, and their webhook has no ready endpoint.
+ */
+fun AdmissionRead.blockingPods(namespace: String, labels: Map<String, String>): List<AdmissionRow> =
+  rows(AdmissionTarget("", "v1", "pods", true, namespace, "", labels)).filter { r ->
+    r.state == AdmissionState.BLOCKS && r.match.certain && r.match.ops.any { it.operation == "CREATE" && it.subresource.isEmpty() }
+  }
 
 private val STATE_ORDER = listOf(AdmissionState.BLOCKS, AdmissionState.SKIPPED, AdmissionState.UNKNOWN, AdmissionState.EXTERNAL, AdmissionState.ANSWERS)
 

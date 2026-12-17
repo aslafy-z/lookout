@@ -37,7 +37,7 @@ class AdmissionTab(val item: PageTabItem, val content: @Composable () -> Unit)
  */
 @Composable
 internal fun admissionTab(view: AdmissionView?, navigate: (NavKey) -> Unit): AdmissionTab? {
-  view?.takeIf { it.rows.isNotEmpty() } ?: return null
+  view?.takeIf { it.shows } ?: return null
   val down = view.down.takeIf { it > 0 }?.let { " · " + pluralStringResource(R.plurals.adm_down, it, it) }
   return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.rows.size), alert = down, alertFails = view.blocking)) { AdmissionChecks(view, navigate) }
 }
@@ -48,6 +48,11 @@ private fun AdmissionChecks(view: AdmissionView, navigate: (NavKey) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(16.dp)) {
     item(key = "line") { Text(stringResource(R.string.adm_tab_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp)) }
     rowList("admission-rows", view.rows) { r -> AdmissionRowView(r, navigate) }
+    // What its own writes go through without: the webhooks down that turn its new pods away.
+    if (view.pods.isNotEmpty()) {
+      item(key = "pods-line") { Text(stringResource(R.string.adm_pods_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) }
+      rowList("admission-pods", view.pods) { r -> AdmissionRowView(r, navigate) }
+    }
     if (view.unread.isNotEmpty()) item(key = "unread") { EmptyNote(stringResource(R.string.adm_unread)) }
   }
 }
