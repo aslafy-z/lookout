@@ -29,7 +29,7 @@ class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
     var start = 0
     for ((i, line) in lines.withIndex()) {
       val hint = hints[line.trimEnd()]
-      if (hint != null && !parent(line, lines.drop(i + 1))) shown += Ghost(i + 1, start + line.length, hint.field, hint.text)
+      if (hint != null && !parent(line, lines, i + 1)) shown += Ghost(i + 1, start + line.length, hint.field, hint.text)
       start += line.length + 1
     }
     return shown
@@ -86,9 +86,9 @@ class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
 
   private fun lineStart(text: String, end: Int): Int = text.lastIndexOf('\n', end - 1) + 1
 
-  /** Whether [line], a key or a dash with nothing after it, opens the lines under it: the next line that holds something is indented past its key (or its dash). */
-  private fun parent(line: String, rest: List<String>): Boolean {
-    val next = rest.firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("#") } ?: return false
+  /** Whether [line], a key or a dash with nothing after it, opens the lines under it: the next line of [lines] from [from] that holds something is indented past its key (or its dash). */
+  private fun parent(line: String, lines: List<String>, from: Int): Boolean {
+    val next = (from until lines.size).firstNotNullOfOrNull { j -> lines[j].takeIf { it.isNotBlank() && !it.trimStart().startsWith("#") } } ?: return false
     val body = line.trimStart()
     val dash = line.length - body.length
     val column = if (line.trimEnd().endsWith("-")) dash else dash + body.length - body.removePrefix("-").trimStart().length
