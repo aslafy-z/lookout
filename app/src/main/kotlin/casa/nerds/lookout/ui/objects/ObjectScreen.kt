@@ -283,7 +283,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
         // What a Flux Kustomization applied, from its inventory, each with what Lookout's index holds of it.
         val fluxManaged = d.kustomization?.let { rememberFluxManaged(it) }
-        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged
+        // What an object of a custom kind owns through ownerReferences: what its operator made for it.
+        val owned = if (argoApp == null && d.kustomization == null) rememberOwned(key, d.uid) else null
+        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged ?: owned
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -442,6 +444,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             designed?.items?.invoke(this)
+            owned?.let { m -> item(key = "owned") { ResourcesRow(m, "", openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),

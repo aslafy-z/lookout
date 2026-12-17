@@ -428,6 +428,22 @@ def homelab_policies(lists):
             held.sort(key=lambda o: (o["metadata"]["namespace"], o["metadata"]["name"]))
 
 
+def operated(lists):
+    """The ownerReferences the CloudNativePG operator writes on what it makes for a Cluster: its
+    pods, claims, Services and Secrets, named after it in its namespace. The homelab runs no
+    operator, so its objects are written by hand and nothing owns them: this does, the same at
+    every run, for the Resources tab of a Cluster's page."""
+    for cluster in lists.get("postgresql.cnpg.io/v1/clusters", []):
+        meta = cluster["metadata"]
+        owner = {"apiVersion": "postgresql.cnpg.io/v1", "blockOwnerDeletion": True, "controller": True, "kind": "Cluster", "name": meta["name"], "uid": meta["uid"]}
+        for kind in ("v1/pods", "v1/persistentvolumeclaims", "v1/services", "v1/secrets"):
+            for o in lists.get(kind, []):
+                m = o["metadata"]
+                if m.get("namespace") == meta["namespace"] and m["name"].startswith(meta["name"] + "-"):
+                    m["ownerReferences"] = [owner]
+    return lists
+
+
 def tracked(lists):
     """The tracking annotation of Argo CD on each resource an Application lists, as its controller
     writes it (`<app>:<group>/<kind>:<namespace>/<name>`). The homelab runs the controller without
@@ -716,7 +732,7 @@ def main():
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
+        data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
         data = vpa_discovery(data)
         write(data, [])
         return
@@ -734,7 +750,7 @@ def main():
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
+        data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
         data = vpa_discovery(data)
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"

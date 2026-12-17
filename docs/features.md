@@ -504,6 +504,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   such control. The host stays text to select and copy.
   A Node has no object page: it opens on the page of its machine (see
   "Machine page").
+  The page of an object of a custom kind has a Resources tab when it owns
+  objects in its namespace through ownerReferences, at any depth: what its
+  operator made for it (a CloudNativePG Cluster's pods, claims, Services
+  and Secrets), one row each, a pod that fails in the failing color with
+  its problem, and a row on the Overview counting them and those that need
+  a look. It reads the names and owners of the pods, Services, claims,
+  Secrets, ConfigMaps, ServiceAccounts, Deployments, StatefulSets,
+  ReplicaSets, Jobs and disruption budgets of the namespace (the pods
+  whole), once for the pages of the namespace, every 5 minutes while one
+  shows; a kind the credentials may not list there is left out. A kind of
+  Kubernetes' own has no such tab: a workload's page lists its pods,
+  ReplicaSets or runs itself.
   Kinds of integrations that have no screen get one too, told apart by API
   group: cert-manager Certificates (Ready, time to expiry and renewal, names,
   issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
