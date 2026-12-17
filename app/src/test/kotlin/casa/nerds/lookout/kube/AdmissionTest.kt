@@ -255,6 +255,29 @@ class AdmissionTest {
   }
 
   @Test
+  fun nowTellsEachConfigurationWithWebhooksDown() {
+    fun config(kind: String, name: String, hooks: String) = Admission.webhooks(Json.parseToJsonElement("""{"kind": "$kind", "metadata": {"name": "$name"}, "webhooks": [$hooks]}""").jsonObject)
+    fun hook(name: String, service: String, extra: String = "") = """{"name": "$name", "clientConfig": {"service": {"namespace": "guard", "name": "$service"}}, "rules": []$extra}"""
+    val checks =
+      config("ValidatingWebhookConfiguration", "volume-guard", hook("volumes.guard.dev", "guard-svc") + "," + hook("pods.guard.dev", "guard-svc")) +
+        config("MutatingWebhookConfiguration", "image-mirror", hook("mirror.guard.dev", "mirror-svc", """, "failurePolicy": "Ignore"""")) +
+        config("ValidatingWebhookConfiguration", "answers", hook("ok.guard.dev", "ok-svc")) +
+        config("ValidatingWebhookConfiguration", "by-url", """{"name": "url.guard.dev", "clientConfig": {"url": "https://guard.example"}, "rules": []}""")
+    val backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(0, 2), AdmissionService("guard", "mirror-svc") to AdmissionBackend(0, 1), AdmissionService("guard", "ok-svc") to AdmissionBackend(1, 1))
+    val items = Admission.attention(AdmissionRead(checks, backends))
+    assertEquals(
+      listOf(
+        AttentionItem.Webhook("MutatingWebhookConfiguration", "image-mirror", listOf("mirror.guard.dev"), listOf("guard/mirror-svc"), failClosed = false),
+        AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("volumes.guard.dev", "pods.guard.dev"), listOf("guard/guard-svc"), failClosed = true),
+      ),
+      items,
+    )
+    assertEquals(listOf(Severity.WARN, Severity.FAIL), items.map { it.severity })
+    // Endpoint slices that could not be read tell nothing down.
+    assertEquals(emptyList<AttentionItem>(), Admission.attention(AdmissionRead(checks, backends = null)))
+  }
+
+  @Test
   fun anObjectSelectorPicksObjectsByTheirOwnLabels() {
     val hook = webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["*"], "resources": ["configmaps"]}""", """, "objectSelector": {"matchLabels": {"guarded": "yes"}}""")
     val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings", mapOf("guarded" to "yes"), mapOf("kubernetes.io/metadata.name" to "shop"))

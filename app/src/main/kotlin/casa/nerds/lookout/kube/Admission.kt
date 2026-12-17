@@ -328,6 +328,29 @@ object Admission {
   }
 
   /**
+   * The items of Now for [read]: each webhook configuration with webhooks whose Service has no
+   * ready endpoint, by name. One that fails closed turns away every write it catches, whatever
+   * object it is: a page shows it on the objects it checks, Now on the cluster. A webhook called
+   * by URL or through an ExternalName is not known to be down and is left out.
+   */
+  fun attention(read: AdmissionRead): List<AttentionItem> =
+    read.checks
+      .filter { it.kind.webhook }
+      .map { it to state(it, read.backends) }
+      .filter { (_, s) -> s == AdmissionState.BLOCKS || s == AdmissionState.SKIPPED }
+      .groupBy { (c, _) -> c.kind.configKind to c.config }
+      .toSortedMap(compareBy({ it.second }, { it.first }))
+      .map { (key, down) ->
+        AttentionItem.Webhook(
+          kind = key.first,
+          name = key.second,
+          webhooks = down.map { (c, _) -> c.name }.distinct(),
+          services = down.mapNotNull { (c, _) -> c.service?.let { "${it.namespace}/${it.name}" } }.distinct(),
+          failClosed = down.any { (_, s) -> s == AdmissionState.BLOCKS },
+        )
+      }
+
+  /**
    * The writes a page asks [check] about: on the object, then on the subresources a person
    * reaches or its rules name, each with the operations it can take, so a rule that overlaps only
    * on a write that cannot happen (CREATE on `pods/exec`) catches nothing.

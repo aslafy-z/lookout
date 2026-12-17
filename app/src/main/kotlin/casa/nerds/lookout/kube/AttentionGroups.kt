@@ -44,6 +44,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
   const val SCRAPE = "scrape"
+  const val WEBHOOK = "webhook"
   const val ARGO_UNDER_WAY = "argo-under-way"
 }
 
@@ -70,6 +71,7 @@ object Reason {
   const val BLOCKED = "blocked"
   const val DOWN = "down"
   const val SELECTS_NOTHING = "selects-nothing"
+  const val SKIPPED = "skipped"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -120,6 +122,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
+      is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
 
@@ -188,6 +191,8 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
+      // Writes turned down is another trouble than writes that go through unchecked.
+      is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       // Apps that sync go together, apart from the ones Progressing once their sync is done.
       is AttentionItem.ArgoUnderWay -> if (stage != null) Reason.SYNC_RUNNING else Reason.PROGRESSING
     }

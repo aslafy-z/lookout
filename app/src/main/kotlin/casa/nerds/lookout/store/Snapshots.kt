@@ -101,6 +101,8 @@ data class NowSnapshot(
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),
   val scrapes: List<AttentionItem> = emptyList(),
+  /** The admission webhooks down, kept by a background read as Talos is. */
+  val webhooks: List<AttentionItem> = emptyList(),
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),

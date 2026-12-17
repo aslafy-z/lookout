@@ -958,6 +958,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_scrape_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         open()
       }
+    is AttentionItem.Webhook -> {
+      val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_webhook_detail, item.kind, item.webhooks.joinToString()) + "\n" + down, note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
       val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
@@ -1118,6 +1122,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         },
         n,
       )
+    ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

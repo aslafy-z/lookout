@@ -104,6 +104,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the VictoriaMetrics operator converted from a Prometheus operator object
   shows on that object's item, and an alert about a Service or Pod a down
   target scrapes (TargetDown names the Service) is one more line on it.
+  It lists each admission webhook configuration with webhooks whose
+  Service has no ready endpoint, from the same read as the Admission tab:
+  one item per configuration naming its webhooks and their Services,
+  failing when one of them fails closed (every write it catches is turned
+  down, whatever object it is) and amber when they all fail open (writes go
+  through unchecked), opening the configuration's page. A webhook called by
+  URL or through an ExternalName, or whose endpoint slices could not be
+  read, is not listed. The widget keeps what Now last read of them.
   With an Alertmanager in use it lists the alerts that page: firing with a
   severity of `critical` or `page`, neither silenced nor inhibited, one item
   per alert name with the count of its instances, opening the alert's page
@@ -736,7 +744,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   bindings, a binding's links its policy. The checks and the endpoints of
   their Services are one shared read, every 2 min; a page shows the
   checks held and takes a newer read when it comes, its own read never
-  waits for it (an admission object's page does). A workload, a Job or a CronJob lists its containers, init containers and
+  waits for it (an admission object's page does). Now lists the
+  configurations with webhooks down. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
   for and may use: CPU and memory as request–limit, "no limit" or "not

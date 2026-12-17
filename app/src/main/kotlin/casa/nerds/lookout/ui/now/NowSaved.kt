@@ -19,6 +19,7 @@ enum class NowPart {
   AUTOSCALER,
   VPAS,
   SCRAPES,
+  WEBHOOKS,
   VELERO,
   KOPIUR,
   VOLUMES,
@@ -59,6 +60,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.AUTOSCALER -> s.copy(autoscaler = emptyList(), summary = m.copy(autoscalerState = null, autoscalerGroups = null, autoscalerGroupsOk = null))
       NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
+      NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.VELERO -> s.copy(velero = emptyList())
       NowPart.KOPIUR -> s.copy(kopiur = emptyList())
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
