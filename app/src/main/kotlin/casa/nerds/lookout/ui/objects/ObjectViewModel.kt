@@ -434,7 +434,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
 
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
-  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null)
+  /** [creates] is whether a workload creates pods now: not scaled to 0, nor a Job suspended or ended. */
+  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null, val creates: Boolean = false)
 
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
@@ -564,7 +565,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS })
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS && read.creates })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -1146,7 +1147,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
       kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
-    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) })
+    // A workload scaled to 0, or a Job suspended or ended, creates no pod that a webhook could turn away.
+    val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    val creates =
+      when (key.kind) {
+        "Job" -> raw.path("spec", "suspend")?.str() != "true" && conditions.none { c -> c.path("type")?.str() in setOf("Complete", "Failed") && c.path("status")?.str() == "True" }
+        else -> raw.path("spec", "replicas")?.int() != 0
+      }
+    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates)
   }
 
   /**

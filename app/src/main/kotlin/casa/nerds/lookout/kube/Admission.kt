@@ -435,6 +435,10 @@ data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> 
   val blocking: Boolean
     get() = pods.isNotEmpty() || rows.any { it.match.certain && it.state == AdmissionState.BLOCKS }
 
+  /** The checks the tab lists, each once: what the label of the tab counts. */
+  val count: Int
+    get() = rows.size + podsOnly.size
+
   /** Whether the tab has anything to show. */
   val shows: Boolean
     get() = rows.isNotEmpty() || pods.isNotEmpty()

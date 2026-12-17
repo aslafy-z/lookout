@@ -726,7 +726,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   no ready endpoint and catches them for certain is listed under "On its
   pods", red, since new pods are turned away and a rollout or a restart
   stalls, even when no check applies to the workload's own writes; it
-  counts in "· N down" once. A webhook called
+  counts once in the tab's label and in "· N down". A workload scaled to 0,
+  or a Job suspended or ended, creates no pod: nothing is told. A webhook called
   by URL, or whose Service is an ExternalName (the API server calls that
   name, which no endpoint slice tells), is not checked, nor one whose
   endpoint slices could not be read. A webhook configuration's page lists its webhooks, each opening its Service, with

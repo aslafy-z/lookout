@@ -8,9 +8,9 @@ import kotlinx.serialization.json.JsonObject
  * Admission webhooks and policies for the demo cluster, so its pages have an Admission tab: a
  * policy engine whose webhooks catch pods, workloads, Services, ConfigMaps and Secrets outside the
  * system namespaces, cert-manager's own webhooks, a volume guard on the workloads and claims of
- * `media` whose Service has no ready endpoint and that fails closed (its tab says "1 down" in red; its
- * second webhook, on the pods of `media`, turns them away, which a workload's tab tells under
- * "On its pods"),
+ * `media` whose Service has no ready endpoint and that fails closed (a claim's tab says "1 down" in
+ * red; its second webhook, on the pods of `media`, turns them away, which a workload's tab tells
+ * under "On its pods": "2 down"),
  * an image mirror on the pods and workloads of `home` whose Service has no ready endpoint either
  * but that fails open (its tab says "1 down" in amber), and three policies (Argo CD apps, Nodes,
  * Deployments).

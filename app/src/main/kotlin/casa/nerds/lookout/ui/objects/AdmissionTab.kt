@@ -39,7 +39,7 @@ class AdmissionTab(val item: PageTabItem, val content: @Composable () -> Unit)
 internal fun admissionTab(view: AdmissionView?, navigate: (NavKey) -> Unit): AdmissionTab? {
   view?.takeIf { it.shows } ?: return null
   val down = view.down.takeIf { it > 0 }?.let { " · " + pluralStringResource(R.plurals.adm_down, it, it) }
-  return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.rows.size), alert = down, alertFails = view.blocking)) { AdmissionChecks(view, navigate) }
+  return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.count), alert = down, alertFails = view.blocking)) { AdmissionChecks(view, navigate) }
 }
 
 /** Every check of an object, those that stop writes first, each opening its configuration or policy. */

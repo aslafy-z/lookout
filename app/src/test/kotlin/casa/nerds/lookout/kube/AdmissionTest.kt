@@ -247,6 +247,7 @@ class AdmissionTest {
     assertTrue(view.shows)
     assertTrue(view.blocking)
     assertEquals(1, view.down)
+    assertEquals(1, view.count)
     // Pods it does not pick, a webhook that answers, or a page that is no workload: nothing to tell.
     assertEquals(emptyList<AdmissionRow>(), down.view(web, podLabels = mapOf("app" to "api")).pods)
     assertEquals(emptyList<AdmissionRow>(), down.copy(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(1, 2))).view(web, mapOf("app" to "web")).pods)
