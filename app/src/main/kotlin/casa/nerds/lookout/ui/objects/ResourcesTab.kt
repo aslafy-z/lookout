@@ -43,6 +43,7 @@ import casa.nerds.lookout.kube.ManagedKind
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.text.resolve
+import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.Hairline
@@ -171,7 +172,7 @@ private fun KindChip(kinds: List<Pair<ManagedKind, Int>>, kind: ManagedKind?, on
       )
       kinds.forEach { (k, n) ->
         DropdownMenuItem(
-          text = { Text(stringResource(R.string.managed_kind_count, name(k), n)) },
+          text = { Text(stringResource(R.string.managed_kind_count, breakableKind(name(k)), n)) },
           onClick = {
             onKind(k)
             open = false

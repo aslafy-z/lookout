@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.logs.CopiesWithoutBreaks
+import casa.nerds.lookout.ui.components.breakable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -187,7 +190,8 @@ private fun FieldRow(e: SchemaEntry, depth: Int, open: Boolean, first: Boolean, 
 internal fun FieldDetails(e: SchemaEntry) {
   Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (e.description.isNotEmpty()) Selectable { Text(e.description, style = MaterialTheme.typography.bodyMedium) }
-    Labelled(stringResource(R.string.schema_path), e.path, trailing = { CopyButton(stringResource(R.string.schema_path_what)) { e.path } })
+    // The path breaks after its dots and slashes, not inside a field's name; a selection copies it without the break places.
+    CopiesWithoutBreaks { Labelled(stringResource(R.string.schema_path), breakable(e.path), trailing = { CopyButton(stringResource(R.string.schema_path_what)) { e.path } }) }
     e.default?.let { Labelled(stringResource(R.string.schema_default), it) }
     if (e.values.isNotEmpty()) Labelled(stringResource(R.string.schema_values), e.values.joinToString(", "))
     e.pattern?.let { Labelled(stringResource(R.string.schema_pattern), it) }
@@ -210,7 +214,8 @@ private fun limitLabel(kind: SchemaLimit.Kind): Int =
 @Composable
 private fun Labelled(label: String, value: String, under: String? = null, trailing: (@Composable () -> Unit)? = null) {
   Row(verticalAlignment = if (trailing != null) Alignment.CenterVertically else Alignment.Top) {
-    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL).padding(top = 2.dp))
+    // The label column grows with the font, so "Format" stays on one line at a large font.
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(LABEL * LocalDensity.current.fontScale).padding(top = 2.dp))
     Column(Modifier.weight(1f)) {
       Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       under?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
