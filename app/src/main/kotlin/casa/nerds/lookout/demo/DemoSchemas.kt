@@ -22,7 +22,7 @@ class DemoSchemas(private val open: (String) -> InputStream?) {
   private val crds = ConcurrentHashMap<String, JsonObject>()
 
   private fun versions(name: String): JsonObject? =
-    crds.getOrPut(name) { open("crds/$name.json.gz")?.let { Json.parseToJsonElement(unzipped(it)) as? JsonObject } ?: NONE }.takeIf { it !== NONE }
+    crds.getOrPut(name) { text("crds/$name.json")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: NONE }.takeIf { it !== NONE }
 
   /**
    * [crd] with the schema of each of its versions, as the API server serves a CRD that has
@@ -56,10 +56,15 @@ class DemoSchemas(private val open: (String) -> InputStream?) {
     // `api/v1` and `apis/<group>/<version>`, as Kubernetes names its files: parts joined by two underscores.
     val valid = (parts.size == 2 && parts[0] == "api") || (parts.size == 3 && parts[0] == "apis")
     if (!valid || parts.any { it.isEmpty() || it.contains("..") }) return null
-    return open("openapi/" + parts.joinToString("__") + ".json.gz")?.let { unzipped(it) }
+    return text("openapi/" + parts.joinToString("__") + ".json")
   }
 
-  private fun unzipped(input: InputStream): String = GZIPInputStream(input).use { it.readBytes().decodeToString() }
+  /**
+   * The text of the file at [path], kept gzipped as `<path>.gz` in the sources. The APK build
+   * stores a `.gz` asset unzipped under its name without `.gz`, so that name is read as it is.
+   */
+  private fun text(path: String): String? =
+    open("$path.gz")?.let { input -> GZIPInputStream(input).use { it.readBytes().decodeToString() } } ?: open(path)?.use { it.readBytes().decodeToString() }
 
   companion object {
     /** Where the app keeps them, under its assets. */

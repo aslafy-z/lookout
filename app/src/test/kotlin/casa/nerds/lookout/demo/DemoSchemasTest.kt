@@ -91,6 +91,18 @@ class DemoSchemasTest {
   }
 
   @Test
+  fun readsTheFilesTheApkStoresUnzipped() {
+    // The APK build unzips a `.gz` asset and drops the `.gz` from its name.
+    val unzipped =
+      DemoSchemas { name ->
+        if (name.endsWith(".gz")) null else asset("schemas").resolve("$name.gz").takeIf { it.exists() }?.let { java.util.zip.GZIPInputStream(it.inputStream()) }
+      }
+    assertNotNull(unzipped.openApi("/openapi/v3/apis/batch/v1"))
+    val crd = Json.parseToJsonElement("""{"metadata":{"name":"certificates.cert-manager.io"},"spec":{"versions":[{"name":"v1"}]}}""").jsonObject
+    assertTrue(unzipped.withSchemas(crd).toString().contains("openAPIV3Schema"))
+  }
+
+  @Test
   fun takesOnlyThePathsOfADocument() {
     assertNull(schemas.openApi("/openapi/v3/apis/../crds"))
     assertNull(schemas.openApi("/openapi/v3/apis/apps"))
