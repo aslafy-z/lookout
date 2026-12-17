@@ -83,7 +83,7 @@ object YamlComplete {
         val line = lines[i].removeSuffix("\r")
         if (line.isBlank() || line.trimStart().startsWith("#")) continue
         if (marker(line)) break
-        val keyAt = HEAD.find(line)!!.groups[1]!!.value.length
+        val keyAt = HEAD.find(line)?.groups?.get(1)?.value?.length ?: continue
         val lead = line.indexOfFirst { it != ' ' }
         if (keyAt == column) KEY.find(line.substring(column))?.let { found += it.groups[1]!!.value }
         if (item(line, column)) inItem = true
@@ -109,8 +109,8 @@ object YamlComplete {
     return head.groups[1]!!.value.length == column && '-' in head.groups[1]!!.value
   }
 
-  /** The indent of a line and its list dashes, up to where its key starts. */
-  private val HEAD = Regex("""^((?: *- +)* *)(.*)$""")
+  /** The indent of a line and its list dashes (a dash alone at its end too), up to where its key starts. */
+  private val HEAD = Regex("""^((?: *-(?: +|$))* *)([\s\S]*)$""")
 
   /** A line from where its key starts, the key written and what is typed of its value after it. */
   private val KEYED = Regex("""^[^\s:#"'][^:#]*?: +(\S*)$""")

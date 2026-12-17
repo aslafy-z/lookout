@@ -71,6 +71,13 @@ class YamlCompleteTest {
   }
 
   @Test
+  fun anotherDocumentOrAnOddLineEndDoesNotCount() {
+    assertEquals(listOf("spec", "metadata", "status"), labels("apiVersion: apps/v1\nkind: Deployment\n---\napiVersion: apps/v1\nkind: Deployment\n^"))
+    assertEquals(listOf("selector", "template", "strategy"), labels("spec:\n  replicas: 2\r3\n  ^"))
+    assertEquals(listOf("imagePullPolicy", "ports", "resources"), labels(pod + "      -\n        name: a\n        image: x\n        ^"))
+  }
+
+  @Test
   fun aCommentOrAnUnknownPlaceGetsNothing() {
     assertEquals(emptyList<String>(), labels("spec:\n  # te^"))
     assertEquals(emptyList<String>(), labels("spec:\n  nothing:\n    ^"))
