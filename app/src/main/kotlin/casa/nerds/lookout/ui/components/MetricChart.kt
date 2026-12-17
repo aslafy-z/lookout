@@ -56,6 +56,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -266,7 +268,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val reading =
       selected?.let { (a, b) ->
         if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
-      } ?: at?.let { stringResource(R.string.metrics_at_time, chartInstant(it, from, to)) }
+      } ?: at?.let { stringResource(R.string.metrics_at_time, chartInstant(it, from, to, Instant.now()).text()) }
     // While a finger is on the chart, the line says the instant read or what letting go will show, in the first text color.
     Text(reading ?: peak, style = MaterialTheme.typography.labelSmall, color = if (reading != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
     val band = LookoutTheme.colors.usage
@@ -435,13 +437,14 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float, from: F
 
 /**
  * [at] read on a chart that spans [from] to [to]: the time of day, "14:32", while the chart
- * stays within one day, and with its day once it spans several, "Wed 16 Dec 14:32", since a
- * time alone names several instants on such a chart.
+ * stays within one day, and in the words of [clockOf] once it spans several ("yesterday 14:32",
+ * "Tue 14:32", "3 Dec 14:32"), since a time alone names several instants on such a chart.
  */
-fun chartInstant(at: Instant, from: Instant, to: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.ENGLISH): String {
-  val oneDay = from.atZone(zone).toLocalDate() == to.atZone(zone).toLocalDate()
-  return DateTimeFormatter.ofPattern(if (oneDay) "HH:mm" else "EEE d MMM HH:mm", locale).format(at.atZone(zone))
-}
+fun chartInstant(at: Instant, from: Instant, to: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): Txt =
+  if (from.atZone(zone).toLocalDate() == to.atZone(zone).toLocalDate()) raw(CLOCK.format(at.atZone(zone)))
+  else clockOf(at, now, zone, locale)
+
+private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 /** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
