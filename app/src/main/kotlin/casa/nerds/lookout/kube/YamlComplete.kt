@@ -52,11 +52,13 @@ object YamlComplete {
     // Right under a list, the line starts the first item: the field comes with its dash.
     val dash = holder != null && holder.type.startsWith("[]") && !dashed && !inItem
     val at0 = at - typed.length
+    // A new item goes at the column of the list's items below it, which may stand left of the line's indent (a list not indented under its key).
+    val itemAt = if (dash) itemColumn(text, lineStart, column) else column
     return level
       .filter { it.name !in set && it.name.startsWith(typed, ignoreCase = true) && it.name != typed }
       .sortedByDescending { it.required }
       .take(MOST)
-      .map { if (dash) YamlSuggestion(it.name, "- " + it.name + opening(it, column + 2), at0, at) else YamlSuggestion(it.name, it.name + opening(it, column), at0, at) }
+      .map { if (dash) YamlSuggestion(it.name, "- " + it.name + opening(it, itemAt + 2), if (itemAt < column) lineStart + itemAt else at0, at) else YamlSuggestion(it.name, it.name + opening(it, column), at0, at) }
   }
 
   /** What follows a field's name: `: ` for a value, a line break and the indent of its fields for an object, of its first item for a list. */
@@ -99,6 +101,16 @@ object YamlComplete {
       if (lead == column) KEY.find(line.drop(column))?.let { found += it.groups[1]!!.value }
     }
     return found to inItem
+  }
+
+  /**
+   * The column the dash of a new item stands at on the line at [lineStart], indented to
+   * [column]: that of the next item below, when it stands up to two columns left; else [column].
+   */
+  private fun itemColumn(text: String, lineStart: Int, column: Int): Int {
+    val next = text.substring(lineStart).split('\n').drop(1).map { it.removeSuffix("\r") }.firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("#") } ?: return column
+    val lead = next.indexOfFirst { it != ' ' }
+    return if (lead in column - 2 until column && next[lead] == '-' && (lead + 1 == next.length || next[lead + 1] == ' ')) lead else column
   }
 
   private fun marker(line: String): Boolean = (line.startsWith("---") || line.startsWith("...")) && (line.length == 3 || line[3] == ' ' || line[3] == '\t')

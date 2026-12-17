@@ -77,6 +77,10 @@ class YamlCompleteTest {
     assertEquals(listOf("imagePullPolicy", "ports", "resources"), labels(pod + "      -\n        name: a\n        image: x\n        ^"))
     // The item a dash alone opened has begun: no second dash.
     assertEquals("imagePullPolicy: ", suggest(pod + "      -\n        name: a\n        image: x\n        ^").first().insert)
+    // Over the items of a list not indented under its key, a new item stands at their column.
+    val first = suggest(pod + "        ^\n      - name: a\n").first { it.label == "name" }
+    assertEquals("- name: ", first.insert)
+    assertEquals(pod.length + 6, first.start)
   }
 
   @Test

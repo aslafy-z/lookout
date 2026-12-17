@@ -2526,7 +2526,9 @@ own tool does:
   does not set yet (the required ones first, those that start with what is
   typed), and after `key: ` the values the field allows (its enum, or
   `true` and `false`). A tap puts the suggestion in place of what was typed,
-  a field that holds an object or a list with its line break and indent. The text is parsed on the device as it
+  a field that holds an object or a list with its line break and indent,
+  the first field of a list item with its dash, at the column of the
+  list's other items. The text is parsed on the device as it
   is typed: a syntax error, a character YAML does not allow (a control
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
