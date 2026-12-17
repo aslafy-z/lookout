@@ -75,6 +75,8 @@ class YamlCompleteTest {
     assertEquals(listOf("spec", "metadata", "status"), labels("apiVersion: apps/v1\nkind: Deployment\n---\napiVersion: apps/v1\nkind: Deployment\n^"))
     assertEquals(listOf("selector", "template", "strategy"), labels("spec:\n  replicas: 2\r3\n  ^"))
     assertEquals(listOf("imagePullPolicy", "ports", "resources"), labels(pod + "      -\n        name: a\n        image: x\n        ^"))
+    // The item a dash alone opened has begun: no second dash.
+    assertEquals("imagePullPolicy: ", suggest(pod + "      -\n        name: a\n        image: x\n        ^").first().insert)
   }
 
   @Test

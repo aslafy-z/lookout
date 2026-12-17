@@ -83,7 +83,7 @@ object YamlComplete {
         val line = lines[i].removeSuffix("\r")
         if (line.isBlank() || line.trimStart().startsWith("#")) continue
         if (marker(line)) break
-        val keyAt = HEAD.find(line)?.groups?.get(1)?.value?.length ?: continue
+        val keyAt = HEAD.find(line)?.groups?.get(1)?.value?.let(::keyColumn) ?: continue
         val lead = line.indexOfFirst { it != ' ' }
         if (keyAt == column) KEY.find(line.substring(column))?.let { found += it.groups[1]!!.value }
         if (item(line, column)) inItem = true
@@ -106,8 +106,12 @@ object YamlComplete {
   /** Whether [line] starts a list item whose first key stands at [column]. */
   private fun item(line: String, column: Int): Boolean {
     val head = HEAD.find(line) ?: return false
-    return head.groups[1]!!.value.length == column && '-' in head.groups[1]!!.value
+    val lead = head.groups[1]!!.value
+    return keyColumn(lead) == column && '-' in lead
   }
+
+  /** Where the key of a line with [lead] stands: under a dash alone at the line's end, past the dash and its space. */
+  private fun keyColumn(lead: String): Int = if (lead.endsWith("-")) lead.length + 1 else lead.length
 
   /** The indent of a line and its list dashes (a dash alone at its end too), up to where its key starts. */
   private val HEAD = Regex("""^((?: *-(?: +|$))* *)([\s\S]*)$""")
