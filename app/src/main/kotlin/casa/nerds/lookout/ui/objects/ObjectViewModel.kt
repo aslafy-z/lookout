@@ -434,7 +434,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
 
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
-  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null)
+  /** [creates] is whether a workload creates pods now: not scaled to 0, nor a Job suspended or ended. */
+  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null, val creates: Boolean = false)
 
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
@@ -564,7 +565,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value)
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS && read.creates }.also { admissionPods = it })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -601,6 +602,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       readWrites = maxOf(readWrites, seen)
     }
 
+  /** The labels of the pods the workload shown creates now, for the checks that turn them away; null for any other page. */
+  @Volatile private var admissionPods: Map<String, String>? = null
+
   /** The read of [followAdmission] on its way. */
   private var admissionFollow: Job? = null
 
@@ -623,7 +627,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         if (fresh == null || fresh === held) return@launch
         val shown = _state.value as? ObjectUiState.Ready ?: return@launch
-        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value) }
+        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods) }
         if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
       }
     }
@@ -633,7 +637,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * for an admission object ([obj]), its own page, with how the Services of its webhooks answer
    * and the kinds of [catalog] it catches.
    */
-  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?): ObjectDetail {
+  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?, podLabels: Map<String, String>? = null): ObjectDetail {
     if (obj != null) {
       val own = AdmissionPages.of(key.kind, obj, read, catalog?.kinds) ?: return detail
       return detail.copy(
@@ -644,14 +648,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog) })
+    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels) })
   }
 
-  /** The checks of [read] that apply to this object, with its [labels]; null when none does. */
-  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?): AdmissionView? {
+  /** The checks of [read] that apply to this object, with its [labels], and for a workload those down that turn away its pods, which carry [podLabels]; null when none does. */
+  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?, podLabels: Map<String, String>?): AdmissionView? {
     val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
     val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, labels, served = served)
-    return read.view(target).takeIf { it.rows.isNotEmpty() }
+    return read.view(target, podLabels).takeIf { it.shows }
   }
 
   /**
@@ -1146,7 +1150,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
       kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
-    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) })
+    // A workload scaled to 0, or a Job suspended or ended, creates no pod that a webhook could turn away.
+    val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    val creates =
+      when (key.kind) {
+        "Job" -> raw.path("spec", "suspend")?.str() != "true" && conditions.none { c -> c.path("type")?.str() in setOf("Complete", "Failed") && c.path("status")?.str() == "True" }
+        else -> raw.path("spec", "replicas")?.int() != 0
+      }
+    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates)
   }
 
   /**
@@ -1335,6 +1346,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
+    private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")

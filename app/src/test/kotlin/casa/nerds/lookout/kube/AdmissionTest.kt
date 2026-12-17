@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -232,6 +233,26 @@ class AdmissionTest {
   /** One validating webhook on [rule], with [extra] fields (selectors, policies) as JSON. */
   private fun webhook(rule: String, extra: String = "") =
     Admission.webhooks(Json.parseToJsonElement("""{"kind": "ValidatingWebhookConfiguration", "metadata": {"name": "guard"}, "webhooks": [{"name": "guard.lookout.dev", "rules": [$rule]$extra}]}""").jsonObject)
+
+  @Test
+  fun aWorkloadTellsTheWebhooksDownThatTurnItsPodsAway() {
+    val service = """, "clientConfig": {"service": {"namespace": "guard", "name": "guard-svc"}}"""
+    val hook = webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}""", service + """, "objectSelector": {"matchLabels": {"app": "web"}}""")
+    val down = AdmissionRead(hook, mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(0, 2)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
+    val web = deployment()
+    // The Deployment's own writes do not go through it: its pods do, and none can be created.
+    val view = down.view(web, podLabels = mapOf("app" to "web"))
+    assertEquals(emptyList<AdmissionRow>(), view.rows)
+    assertEquals(listOf("guard.lookout.dev"), view.pods.map { it.match.check.name })
+    assertTrue(view.shows)
+    assertTrue(view.blocking)
+    assertEquals(1, view.down)
+    assertEquals(1, view.count)
+    // Pods it does not pick, a webhook that answers, or a page that is no workload: nothing to tell.
+    assertEquals(emptyList<AdmissionRow>(), down.view(web, podLabels = mapOf("app" to "api")).pods)
+    assertEquals(emptyList<AdmissionRow>(), down.copy(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(1, 2))).view(web, mapOf("app" to "web")).pods)
+    assertFalse(down.view(web).shows)
+  }
 
   @Test
   fun anObjectSelectorPicksObjectsByTheirOwnLabels() {

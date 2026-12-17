@@ -720,7 +720,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   not evaluated) or the namespace could not be read; the row opens the
   configuration or the policy. A webhook whose Service has no ready
   endpoint is red when it fails closed (the writes it catches fail) and
-  amber when it fails open (they go through unchecked). A webhook called
+  amber when it fails open (they go through unchecked). The page of a
+  Deployment, StatefulSet, DaemonSet, ReplicaSet or Job also matches its
+  pods (their template's labels, CREATE): a webhook that fails closed with
+  no ready endpoint and catches them for certain is listed under "On its
+  pods", red, since new pods are turned away and a rollout or a restart
+  stalls, even when no check applies to the workload's own writes; it
+  counts once in the tab's label and in "· N down". A workload scaled to 0,
+  or a Job suspended or ended, creates no pod: nothing is told. A webhook called
   by URL, or whose Service is an ExternalName (the API server calls that
   name, which no endpoint slice tells), is not checked, nor one whose
   endpoint slices could not be read. A webhook configuration's page lists its webhooks, each opening its Service, with

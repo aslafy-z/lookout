@@ -4394,6 +4394,7 @@
         <item quantity="other">May apply: depends on %1$d conditions</item>
     </plurals>
     <string name="adm_namespace_unread">May apply: its namespace could not be read</string>
+    <string name="adm_pods_line">On its pods: new pods are turned away while these are down, so a rollout or a restart stalls.</string>
     <string name="adm_unread">Some admission configurations could not be read: the list may be short.</string>
     <plurals name="adm_webhooks">
         <item quantity="one">%1$d webhook</item>
