@@ -117,13 +117,13 @@ fun StatusPill(text: String, health: Health?) {
 }
 
 /**
- * The fill and the label color of a [StatusPill]. A broken one is gray under the first text
- * color, and its red glyph alone marks it. An amber one keeps its fill.
+ * The fill and the label color of a [StatusPill]. Every pill is gray and its glyph alone tells
+ * its state, so a red one never reads quieter than an amber one beside it: a broken one under
+ * the first text color, one that needs a look under the second, as a healthy one.
  */
 internal fun pillColors(health: Health?, scheme: ColorScheme, colors: LookoutColors): Pair<Color, Color> =
   when (health) {
-    Health.OK, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
-    Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
+    Health.OK, Health.WARN, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
     Health.FAIL -> scheme.surfaceContainerHigh to scheme.onSurface
     Health.PENDING -> scheme.surfaceContainerHigh to colors.textTertiary
   }

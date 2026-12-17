@@ -81,7 +81,6 @@ import casa.nerds.lookout.ui.machines.Note
 import casa.nerds.lookout.ui.machines.StateLine
 import casa.nerds.lookout.ui.machines.loaded
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -201,7 +200,8 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
             }
             status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
           }
-          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+          // What the pill says in a sentence: no amber text on a row, its pill carries the state.
+          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) } }
         }
       }
       rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
