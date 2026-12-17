@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
@@ -106,7 +108,7 @@ import casa.nerds.lookout.kube.YamlSuggestion
 import casa.nerds.lookout.kube.YamlTyping
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.highlightYamlLines
+import casa.nerds.lookout.ui.components.highlightYamlRange
 import casa.nerds.lookout.ui.components.Edge
 import casa.nerds.lookout.ui.components.StatusBarFill
 import casa.nerds.lookout.ui.components.edgeLine
@@ -116,7 +118,6 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -418,53 +419,92 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   }
 }
 
-/** The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay. */
+/**
+ * The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay.
+ * A field lays out and draws every line it holds on each frame, the cursor's blink included: it holds the lines around
+ * those on screen ([LineWindow]), and the height of the others stands above and under it. The window follows the
+ * scroll, and the cursor while the field has it; a scroll too far from the cursor takes the keyboard away.
+ */
 @Composable
 private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, onDescribe: (Int) -> Unit, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
+  val density = LocalDensity.current
   val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = scheme.onSurface)
-  val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
-  val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
-  val numbers = remember(count) { (1..count).joinToString("\n") }
+  val lineHeight = with(density) { style.lineHeight.toPx() }
+  val measurer = rememberTextMeasurer()
+  // Every character of the font has the same width: the widest line and a place in a line are counted in it.
+  val column = remember(style, density) { measurer.measure("0".repeat(COLUMNS), style).size.width.toFloat() / COLUMNS }
+  val text = value.text
+  val lines = remember(text) { text.count { it == '\n' } + 1 }
+  val widest = remember(text) { text.splitToSequence('\n').maxOf { it.length } }
   val ghostStyle = SpanStyle(color = colors.textTertiary)
   val pad = 8.dp
+  val padPx = with(density) { pad.toPx() }
   val describe = stringResource(R.string.field_describe)
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()
-  val padPx = with(LocalDensity.current) { pad.toPx() }
-  // The lines colored: those on screen and some around them, moved once the scroll rests past them.
-  var colored by remember { mutableStateOf(0 until COLORED_AROUND * 2) }
+  val focusManager = LocalFocusManager.current
+  var focused by remember { mutableStateOf(false) }
+  val cursorLine = remember(text, value.selection.end) { lineAt(text, value.selection.end) }
+  var window by remember { mutableStateOf(LineWindow(0, WINDOW_AROUND * 2)) }
+  // A cursor put out of the window (a problem's line, an undo) brings it along.
+  val placed = remember { mutableIntStateOf(cursorLine) }
+  val moved = placed.intValue != cursorLine
+  val shown = window.within(lines).let { w -> if ((focused || moved) && cursorLine !in w) LineWindow.around(cursorLine, cursorLine + 1, WINDOW_AROUND, lines) else w }
+  SideEffect {
+    placed.intValue = cursorLine
+    if (shown != window) window = shown
+  }
+  val range = remember(text, shown, lines) { shown.range(text, lines) }
+  val part = remember(value, range) { windowOf(value, range) }
+  val topPx = shown.first * lineHeight
+  val top = with(density) { topPx.toDp() }
+  val under = with(density) { ((lines - shown.end) * lineHeight).toDp() }
+  val numbers = remember(shown) { (shown.first + 1..shown.end).joinToString("\n") }
+  val highlight =
+    remember(scheme, ghosts, ghostStyle, text, range) {
+      val held = text.substring(range.min, range.max)
+      val hints = ghosts?.of(text).orEmpty().filter { it.offset in range.min..range.max }.map { it.copy(offset = it.offset - range.min) }
+      val mapping = ghosts?.mapping(held, hints) ?: OffsetMapping.Identity
+      val lit = highlightYamlRange(text, scheme, range.min, range.max)
+      val drawn = TransformedText(ghosts?.drawn(lit, hints, ghostStyle) ?: lit, mapping)
+      // Find marks and the cursor's place are read on the drawn text of the window, hints included.
+      find.mapping = windowMapping(mapping, range.min, held.length)
+      VisualTransformation { t -> if (t.text == held) drawn else TransformedText(t, OffsetMapping.Identity) }
+    }
+  val following by rememberUpdatedState(Triple(lines, focused, cursorLine))
   LaunchedEffect(vertical, lineHeight, padPx) {
-    snapshotFlow { ((vertical.value - padPx) / lineHeight).toInt().coerceAtLeast(0) to ceil(vertical.viewportSize / lineHeight).toInt() }
-      .collectLatest { (first, shown) ->
-        if (first >= colored.first && first + shown <= colored.last + 1) return@collectLatest
-        delay(COLOR_AFTER_MS)
-        colored = (first - COLORED_AROUND).coerceAtLeast(0) until first + shown + COLORED_AROUND
+    snapshotFlow { ((vertical.value - padPx) / lineHeight).toInt().coerceAtLeast(0) to ceil((vertical.value - padPx + vertical.viewportSize) / lineHeight).toInt() }
+      .collect { (from, to) ->
+        val (count, hasFocus, cursor) = following
+        val w = window
+        val near = (from < w.first + WINDOW_EDGE && w.first > 0) || (to > w.end - WINDOW_EDGE && w.end < count)
+        if (!near) return@collect
+        var next = LineWindow.around(from, to, WINDOW_AROUND, count)
+        if (hasFocus) {
+          val withCursor = LineWindow.around(minOf(from, cursor), maxOf(to, cursor + 1), WINDOW_AROUND, count)
+          if (withCursor.count <= WINDOW_MOST) next = withCursor else focusManager.clearFocus()
+        }
+        window = next
       }
   }
-  val highlight =
-    remember(scheme, ghosts, ghostStyle, colored) {
-      // The field asks again on each move of the cursor: a text it was given already is not colored again.
-      var last: Pair<String, TransformedText>? = null
-      VisualTransformation { t ->
-        last?.takeIf { it.first == t.text }?.second?.let { return@VisualTransformation it }
-        val shown = ghosts?.of(t.text).orEmpty()
-        val mapping = ghosts?.mapping(t.text, shown) ?: OffsetMapping.Identity
-        // Find marks and the cursor's place are read on the drawn text, hints included.
-        find.mapping = mapping
-        val lit = highlightYamlLines(t.text, scheme, colored)
-        TransformedText(ghosts?.drawn(lit, shown, ghostStyle) ?: lit, mapping).also { last = t.text to it }
-      }
-    }
-  YamlFindScroll(find, vertical, sideways, padPx)
-  var focused by remember { mutableStateOf(false) }
+  LaunchedEffect(find, vertical, topPx) { find.visible = { (vertical.value - padPx - topPx)..(vertical.value - padPx - topPx + vertical.viewportSize) } }
+  // The occurrence in hand is brought into view, sideways too when its line is longer than the screen.
+  val current by rememberUpdatedState(text)
+  LaunchedEffect(find.jump) {
+    val at = find.found.starts.getOrNull(find.current) ?: return@LaunchedEffect
+    val t = current
+    val y = padPx + lineAt(t, at) * lineHeight
+    if (y < vertical.value || y + lineHeight > vertical.value + vertical.viewportSize) vertical.scrollTo((y - vertical.viewportSize / 3).toInt())
+    val x = (at - t.lastIndexOf('\n', at - 1) - 1) * column
+    if (x < sideways.value || x + column > sideways.value + sideways.viewportSize) sideways.scrollTo((x - sideways.viewportSize / 4).toInt())
+  }
   // The keyboard opening or a problem line showing shortens the editor after the cursor was put: the line typed on stays in view.
   LaunchedEffect(vertical.viewportSize, focused) {
-    val layout = find.layout
-    if (!focused || layout == null || vertical.viewportSize == 0) return@LaunchedEffect
-    val cursor = layout.getCursorRect(find.mapping.originalToTransformed(value.selection.end).coerceIn(0, layout.layoutInput.text.length))
-    scrollToShow(cursor.top + padPx, cursor.bottom + padPx, vertical.value, vertical.viewportSize)?.let { vertical.scrollTo(it) }
+    if (!focused || vertical.viewportSize == 0) return@LaunchedEffect
+    val y = padPx + cursorLine * lineHeight
+    scrollToShow(y, y + lineHeight, vertical.value, vertical.viewportSize)?.let { vertical.scrollTo(it) }
   }
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val width = maxWidth
@@ -477,22 +517,32 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
           if (badLine != null) drawRect(scheme.errorContainer, Offset(0f, pad.toPx() + (badLine - 1) * lineHeight), Size(size.width, lineHeight))
         }
     ) {
-      Text(numbers, style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad, bottom = pad))
+      Text(
+        numbers,
+        style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End),
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad + top, bottom = pad + under).widthIn(min = with(density) { (column * lines.toString().length).toDp() }),
+      )
       Box(Modifier.weight(1f).horizontalScroll(sideways)) {
         // A YAML object holds names, paths and keys: the keyboard suggests and learns none of them.
         NoImeLearning {
           BasicTextField(
-            value = value,
-            onValueChange = onChange,
+            value = part,
+            onValueChange = { typed ->
+              // The window keeps its first line and takes the lines the field now holds, so the text around it stays.
+              window = LineWindow(shown.first, typed.text.count { it == '\n' } + 1)
+              onChange(withWindow(value, range, typed))
+            },
             textStyle = style,
             cursorBrush = SolidColor(scheme.primary),
             visualTransformation = highlight,
             onTextLayout = { find.layout = it },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-            // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
+            // At least as wide as the screen and the widest line, and as high as the screen once the last line is in, so a tap
+            // right of a short line or under a short text lands in the field.
             modifier =
-              Modifier.widthIn(min = width)
-                .heightIn(min = height)
+              Modifier.padding(top = top, bottom = under)
+                .widthIn(min = maxOf(width, with(density) { (widest * column).toDp() } + 24.dp))
+                .heightIn(min = if (shown.end >= lines) height else 0.dp)
                 .focusRequester(focus)
                 .onFocusChanged { focused = it.isFocused }
                 // The text menu says what the field of the cursor's line, or the selection's first, is.
@@ -510,6 +560,14 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
     }
   }
 }
+
+/** [inside], the mapping of the drawn text of a window that starts at [start] of the text and holds [length] characters, from and to places of the whole text. */
+private fun windowMapping(inside: OffsetMapping, start: Int, length: Int): OffsetMapping =
+  object : OffsetMapping {
+    override fun originalToTransformed(offset: Int): Int = inside.originalToTransformed((offset - start).coerceIn(0, length))
+
+    override fun transformedToOriginal(offset: Int): Int = inside.transformedToOriginal(offset) + start
+  }
 
 /**
  * The fields and values the schema of the kind [typed] names suggests at its cursor
@@ -572,11 +630,17 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
 
 private const val READ_AFTER_MS = 250L
 
-/** How many lines above and under those on screen the editor colors. */
-private const val COLORED_AROUND = 150
+/** How many lines the editor's field holds above and under those on screen, and around the cursor. */
+private const val WINDOW_AROUND = 150
 
-/** How long the scroll rests out of the colored lines before others are colored, which lays the whole text out again. */
-private const val COLOR_AFTER_MS = 120L
+/** How close to the end of the window the screen comes before the window moves. */
+private const val WINDOW_EDGE = 50
+
+/** The most lines the field holds to keep both the screen and the cursor: past it, the keyboard goes. */
+private const val WINDOW_MOST = 1500
+
+/** How many characters measure the width of one. */
+private const val COLUMNS = 100
 
 /** How long the cursor rests before the suggestions at it are worked out. */
 private const val SUGGEST_AFTER_MS = 100L
