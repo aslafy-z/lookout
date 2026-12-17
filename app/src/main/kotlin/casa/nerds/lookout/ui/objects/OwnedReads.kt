@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.rememberRead
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,7 +27,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun rememberOwned(key: ObjectKey, uid: String): Managed? {
   val namespace = key.namespace
-  if (namespace == null || uid.isEmpty() || !Owned.reads(key.kind, key.group.orEmpty())) return null
+  if (namespace == null || uid.isEmpty() || !Owned.reads(key.kind, key.group)) return null
   val objects = rememberRead("owned|$namespace", ClusterData.SLOW_POLL) { ownedIndex(namespace) }?.collectOnPage()?.value?.value
   val owned by produceState<Managed?>(null, objects, uid) { value = objects?.let { withContext(Dispatchers.Default) { Owned.of(uid, it) } } }
   return owned
@@ -38,7 +39,15 @@ private suspend fun Clients.ownedIndex(namespace: String): List<IndexedObject> {
   val results =
     coroutineScope {
       Owned.CHILDREN.mapNotNull(ResourceTypes::forKind).map { type ->
-        async { runCatching { if (type.kind == "Pod") kube.listPods(namespace).items.map(Owned::pod) else kube.listMetadata(type, namespace) } }
+        async {
+          try {
+            Result.success(if (type.kind == "Pod") kube.listPods(namespace).items.map(Owned::pod) else kube.listMetadata(type, namespace))
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Result.failure(e)
+          }
+        }
       }.awaitAll()
     }
   // Every list failing is a failure of the read, not an object that owns nothing.

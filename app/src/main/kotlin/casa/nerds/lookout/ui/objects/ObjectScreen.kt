@@ -444,7 +444,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             designed?.items?.invoke(this)
-            if (designed == null) owned?.let { m -> item(key = "owned") { ResourcesRow(m, "", openResources) } }
+            owned?.let { m -> item(key = "owned") { ResourcesRow(m, "", openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),

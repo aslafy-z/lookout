@@ -41,8 +41,12 @@ class OwnedTest {
   @Test
   fun onlyACustomKindHasTheTab() {
     assertTrue(Owned.reads("Cluster", "postgresql.cnpg.io"))
-    assertFalse(Owned.reads("Deployment", "apps"))
+    // A page of a built-in kind names no group.
+    assertFalse(Owned.reads("Deployment", null))
     assertFalse(Owned.reads("Pod", ""))
+    assertFalse(Owned.reads("Deployment", "apps"))
+    assertFalse(Owned.reads("StorageClass", "storage.k8s.io"))
+    assertFalse(Owned.reads("ControllerRevision", "apps"))
     // A kind named like a built-in one in another group is custom.
     assertTrue(Owned.reads("Job", "example.com"))
   }

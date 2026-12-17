@@ -513,7 +513,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Secrets, ConfigMaps, ServiceAccounts, Deployments, StatefulSets,
   ReplicaSets, Jobs and disruption budgets of the namespace (the pods
   whole), once for the pages of the namespace, every 5 minutes while one
-  shows. A built-in workload has no such tab: its page lists its pods,
+  shows; a kind the credentials may not list there is left out. A kind of
+  Kubernetes' own has no such tab: a workload's page lists its pods,
   ReplicaSets or runs itself.
   Kinds of integrations that have no screen get one too, told apart by API
   group: cert-manager Certificates (Ready, time to expiry and renewal, names,

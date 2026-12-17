@@ -17,8 +17,11 @@ object Owned {
   /** The kinds a custom object's operator makes in its namespace: what its Resources tab reads. */
   val CHILDREN = listOf("Pod", "Service", "PersistentVolumeClaim", "Secret", "ConfigMap", "ServiceAccount", "Deployment", "StatefulSet", "ReplicaSet", "Job", "PodDisruptionBudget")
 
-  /** Whether the page of [kind] of [group] has the tab: a kind Lookout does not build in. */
-  fun reads(kind: String, group: String): Boolean = ResourceTypes.forKind(kind)?.group != group
+  /** Whether the page of [kind] of [group] has the tab: a custom kind, of no group of Kubernetes' own APIs. */
+  fun reads(kind: String, group: String?): Boolean = !group.isNullOrEmpty() && !group.endsWith(".k8s.io") && group !in KUBERNETES && ResourceTypes.forKind(kind)?.group != group
+
+  /** The groups of Kubernetes' own APIs not named `*.k8s.io`. */
+  private val KUBERNETES = setOf("apps", "batch", "policy", "autoscaling")
 
   /**
    * The objects of [objects] that the object of [uid] owns, at any depth, one row each, a pod
@@ -36,8 +39,9 @@ object Owned {
       found.map { o ->
         val group = o.group ?: ResourceTypes.forKind(o.kind)?.group.orEmpty()
         val target = ObjectKey(o.kind, o.namespace, o.name, o.group)
+        // Only a pod carries a problem here, read whole.
         val problem = o.problem
-        if (problem != null) ManagedRow(group, o.kind, o.namespace, o.name, if (o.kind == "Pod") RowHealth.FAIL else RowHealth.WARN, message = raw(problem), tags = setOf(ManagedFilter.LOOK), target = target)
+        if (problem != null) ManagedRow(group, o.kind, o.namespace, o.name, RowHealth.FAIL, message = raw(problem), tags = setOf(ManagedFilter.LOOK), target = target)
         else ManagedRow(group, o.kind, o.namespace, o.name, RowHealth.OK, target = target)
       }
     if (rows.isEmpty()) return null
