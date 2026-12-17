@@ -8,7 +8,9 @@ import kotlinx.serialization.json.JsonObject
  * Admission webhooks and policies for the demo cluster, so its pages have an Admission tab: a
  * policy engine whose webhooks catch pods, workloads, Services, ConfigMaps and Secrets outside the
  * system namespaces, cert-manager's own webhooks, a volume guard on the workloads and claims of
- * `media` whose Service has no ready endpoint and that fails closed (its tab says "1 down" in red),
+ * `media` whose Service has no ready endpoint and that fails closed (its tab says "1 down" in red; its
+ * second webhook, on the pods of `media`, turns them away, which a workload's tab tells under
+ * "On its pods"),
  * an image mirror on the pods and workloads of `home` whose Service has no ready endpoint either
  * but that fails open (its tab says "1 down" in amber), and three policies (Argo CD apps, Nodes,
  * Deployments).
@@ -66,7 +68,12 @@ object DemoAdmission {
         "failurePolicy": "Fail", "matchPolicy": "Equivalent", "sideEffects": "None", "timeoutSeconds": 5,
         "namespaceSelector": {"matchExpressions": [{"key": "kubernetes.io/metadata.name", "operator": "In", "values": ["media"]}]},
         "rules": [{"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["CREATE", "UPDATE", "DELETE"], "resources": ["deployments", "statefulsets"]},
-                  {"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE", "UPDATE", "DELETE"], "resources": ["persistentvolumeclaims"]}]}]}]
+                  {"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE", "UPDATE", "DELETE"], "resources": ["persistentvolumeclaims"]}]},
+       {"name": "validate-pods.volume-guard.lookout.dev", "admissionReviewVersions": ["v1"],
+        "clientConfig": {"service": {"name": "volume-guard", "namespace": "kube-system", "path": "/validate-pods", "port": 443}},
+        "failurePolicy": "Fail", "matchPolicy": "Equivalent", "sideEffects": "None", "timeoutSeconds": 5,
+        "namespaceSelector": {"matchExpressions": [{"key": "kubernetes.io/metadata.name", "operator": "In", "values": ["media"]}]},
+        "rules": [{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}]}]}]
     """
 
   private val POLICIES =
