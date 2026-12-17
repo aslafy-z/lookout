@@ -149,7 +149,7 @@ class ContrastTest {
       assertEquals("$theme: four tones, four fills", 4, fills.toSet().size)
       for (n in listOf(c.noticePositive, c.noticeCaution, c.noticeCritical)) assertTrue("$theme: a tone is not a card's gray", n.container != s.surfaceContainer)
     }
-    // In dark the caution fill is calmer than the warn container of a pill, which reads as olive brown: less saturated.
+    // In dark the caution fill is calmer than the palette's warn container, which reads as olive brown: less saturated.
     val chroma = { c: Color -> maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) }
     assertTrue("dark: a calm caution fill", chroma(DarkColors.noticeCaution.container) < chroma(DarkColors.healthWarnContainer) * 0.6f)
   }

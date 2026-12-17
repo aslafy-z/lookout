@@ -200,8 +200,9 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
             }
             status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
           }
-          // What the pill says in a sentence: no amber text on a row, its pill carries the state.
-          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) } }
+          // The operator's phase and message, never amber text: the first text color when it explains a pill that is not OK, else the second, as an under-way line.
+          val stateColor = if (status.ceph.health?.let { it != HEALTH_OK } == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = stateColor) } }
         }
       }
       rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
