@@ -32,6 +32,8 @@ import okhttp3.HttpUrl
  * more. With a [story], the answers are those of its day, and the one change of its journey is
  * played: answered as sent, and the day moves to its after ([DemoStory]). On the day of a
  * [down], no call is answered until the cluster is restored, then the quiet day's ([DemoDown]).
+ * The CRDs carry the schemas of [schemas], and the OpenAPI v3 documents of the built-in groups
+ * are served from it ([DemoSchemas]).
  */
 class DemoApi(
   private val data: DemoData,
@@ -41,6 +43,7 @@ class DemoApi(
   private val story: () -> DemoStory? = { null },
   private val down: () -> DemoDown? = { null },
   private val busy: () -> Boolean = { false },
+  private val schemas: DemoSchemas? = null,
 ) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
@@ -82,6 +85,7 @@ class DemoApi(
     }
     return when {
       path == listOf("version") -> ok(data.version)
+      path.take(2) == listOf("openapi", "v3") -> schemas?.openApi("/" + path.joinToString("/"))?.let { Answer(OK, it) } ?: notFound()
       path == listOf("api") || path == listOf("apis") -> discovery("/" + path.single(), accept)
       path.firstOrNull() == "api" && path.size >= 2 -> resource(path[1], path.drop(2), url, accept, shift)
       path.firstOrNull() == "apis" && path.size >= 3 -> resource("${path[1]}/${path[2]}", path.drop(3), url, accept, shift)
@@ -111,6 +115,7 @@ class DemoApi(
     // The busy app is a day of its own: a story, the quiet day or the day the API is down keep theirs.
     val shown = if (busy() && story() == null && !quiet() && down() == null) DemoBusy.list(key, listed, data) else listed
     return when {
+      "$groupVersion/$plural" == CRDS && schemas != null -> shown.map(schemas::withSchemas)
       groupVersion == "v1" && plural == "nodes" -> shown + fleet()
       groupVersion == "v1" && plural == "services" -> shown + metrics.service()
       else -> shown
@@ -376,6 +381,7 @@ class DemoApi(
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
     private const val RESOURCE_VERSION = "1"
+    private const val CRDS = "apiextensions.k8s.io/v1/customresourcedefinitions"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")
     private val LOGSQL = listOf("select", "logsql", "query")
 

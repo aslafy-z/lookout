@@ -42,6 +42,7 @@ import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
 import casa.nerds.lookout.demo.DemoDown
 import casa.nerds.lookout.demo.DemoHttp
+import casa.nerds.lookout.demo.DemoSchemas
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
 import casa.nerds.lookout.store.MachinesViewStore
@@ -564,7 +565,17 @@ class LookoutApplication : Application() {
   @Volatile var demoStory: DemoStory? = null
 
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }, { demoDown }) { demoBusy } } }
+  private val demo by lazy {
+    val schemas =
+      DemoSchemas { name ->
+        try {
+          assets.open(DemoSchemas.ASSETS + name)
+        } catch (e: java.io.FileNotFoundException) {
+          null
+        }
+      }
+    assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }, { demoDown }, { demoBusy }, schemas) }
+  }
 
   /**
    * The day the demo's Kubernetes API is down, if it is that day: set by the `demo_down` extra,

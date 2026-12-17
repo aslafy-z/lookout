@@ -2132,7 +2132,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   answer cannot). Its VictoriaLogs answers the history of a log from the
   lines held: those of the current run and of the run before, and of each
   earlier run of a container that restarted, so the history of the
-  crash-looping pod shows its error once a run. A "Demo" tag follows
+  crash-looping pod shows its error once a run. Its kinds are explained as
+  on a cluster: its CRDs carry their upstream schemas and the built-in
+  groups their OpenAPI v3 documents, so a kind's Schema page, a CRD's
+  Schema tab and the fields a new object starts with work in the demo. A "Demo" tag follows
   its name on Now, in the cluster sheet, in Settings and on its page, whose
   Remove takes it out of the list; importing a kubeconfig puts the new
   cluster in use in its place.
@@ -2583,7 +2586,7 @@ own tool does:
   Review"); Review stays on, and a tap on it with one left sends nothing:
   it shows that line as the problem, in red ("`image` needs a value"), and
   puts the cursor on it. A value that holds `<` is a value like any other.
-  When the schema cannot be read (the demo cluster, an API server that
+  When the schema cannot be read (an API server that
   serves neither document, access refused), the skeleton
   is the kind and an empty name, and a gray line over the text says so. A
   duplicate is the object without what the API
