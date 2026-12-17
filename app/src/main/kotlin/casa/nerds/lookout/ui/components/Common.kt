@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
@@ -108,10 +109,13 @@ fun ScrollEdge(list: LazyListState) {
 @Composable
 fun StatusPill(text: String, health: Health?) {
   val (bg, fg) = pillColors(health, MaterialTheme.colorScheme, LookoutTheme.colors)
+  // The glyph grows with the font, as its words do: it alone tells the state.
+  val glyph = 10.dp * LocalDensity.current.fontScale
   Surface(shape = Corners.pill, color = bg) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
-      Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = glyph, describe = false)
+      // One line: a pill is a word or two, never broken mid-word.
+      Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
     }
   }
 }
