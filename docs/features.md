@@ -107,11 +107,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   It lists each admission webhook configuration with webhooks whose
   Service has no ready endpoint for 5 minutes or more (a one-replica
   webhook restarting is not listed), from the same read as the Admission
-  tab, every 2 min: one item per configuration naming its webhooks and
-  their Services, failing when one of them fails closed (every write it
-  catches is turned down, whatever object it is; the Services of the ones
-  down that fail open are one more line) and amber when they all fail open
-  (writes go through unchecked), opening the configuration's page. A
+  tab, every 2 min: one item per configuration saying what becomes of the
+  writes and naming the Services down, then its kind, failing when one of
+  them fails closed (every write it catches fails, whatever object it is;
+  the Services of the ones down that fail open are one more line) and
+  amber when they all fail open (writes go through unchecked), opening the
+  configuration's page, which lists the webhooks. A
   webhook called by URL or through an ExternalName, or whose endpoint
   slices could not be read, is not listed. The widget's background read
   reads them too, and counts the 5 minutes from one read to the next (from
