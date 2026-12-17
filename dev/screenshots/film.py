@@ -153,7 +153,7 @@ def status_bar(on, clock="1200"):
 def start(now, *extras):
     """Lookout started with the demo's clock on [now] and the [extras] of its day."""
     set_clock(now)
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", now, *extras)
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", now, *extras)
 
 
 def open_demo(now=CAPTURED, *extras):

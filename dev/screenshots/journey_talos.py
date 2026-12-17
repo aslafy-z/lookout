@@ -212,4 +212,4 @@ with stage(clock=NOW[11:13] + NOW[14:16]):
         # The demo as a person explores it: the down day ends with the film.
         adb("shell", "am", "force-stop", PACKAGE)
         set_clock(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--ez", "demo_down", "false")
+        adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--ez", "demo_down", "false")

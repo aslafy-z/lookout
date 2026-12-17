@@ -362,4 +362,4 @@ with stage(clock=NOW[11:13] + NOW[14:16]), forge() if args.road == "revert" else
         # The demo as a person explores it: the story ends with the film.
         adb("shell", "am", "force-stop", PACKAGE)
         set_clock(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_story", "none")
+        adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_story", "none")
