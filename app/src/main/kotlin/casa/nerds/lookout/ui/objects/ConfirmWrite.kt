@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.DiffLine
 import casa.nerds.lookout.kube.DiffMark
@@ -83,11 +84,12 @@ import casa.nerds.lookout.ui.components.OnCluster
  * it. [managed] is the caution of an object Argo CD or Flux keeps as Git has it, if it is one:
  * what becomes of the change. A check or a send that does not go through is a notice of its kind
  * ([operationNotice]); when the next step is to read the live state again, the sheet's button
- * does it ("Check again"). [onDone] gets a message to show, or null when cancelled.
+ * does it ("Check again"). [admission] is what the page's object goes through, which the sheet
+ * tells of the change. [onDone] gets a message to show, or null when cancelled.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, admission: AdmissionView? = null, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -220,6 +222,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             }
           }
         }
+        // The webhooks and policies the change goes through: the one down shows here when the check fails on it.
+        AdmissionThroughBlock(admission, action, request)
       }
       CheckLine(passed, error ?: checkNotice)
       Button(

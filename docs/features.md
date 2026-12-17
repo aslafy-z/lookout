@@ -750,7 +750,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   their Services are one shared read, every 2 min; a page shows the
   checks held and takes a newer read when it comes, its own read never
   waits for it (an admission object's page does). Now lists the
-  configurations with webhooks down. A workload, a Job or a CronJob lists its containers, init containers and
+  configurations with webhooks down, and a write sheet the checks its write
+  goes through. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
   for and may use: CPU and memory as request–limit, "no limit" or "not
@@ -2808,6 +2809,15 @@ request is out, its sheet closes with its button only, not with a swipe.
 A write or its dry run that cannot reach the server, or whose credentials
 are refused, says so in the same plain sentence a read would; what the API
 server refuses (a conflict, an invalid object, a webhook) keeps its words.
+A write on an object with an Admission tab, from its page or its machine's,
+says above its check line which of those checks catch it ("Through
+admission"), by the request its dry run gave, else by what the action is
+(a delete, a scale, else an update; nothing for a write that makes another
+object, a Job, a backup, a copy): a webhook down is a row, red when the
+write fails for it, amber when it goes through unchecked, and the others
+are named on one line. A restart, a scale up, a rollback or a rollout
+resumed also lists the webhooks down that turn its new pods away, in red:
+the rollout stalls. A workload scaled to 0 tells no pods' checks.
 Everything else is read-only.
 
 An object that Argo CD manages (its tracking annotation or instance label)

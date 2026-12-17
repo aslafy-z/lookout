@@ -354,6 +354,35 @@ object Admission {
         )
       }
 
+  /**
+   * The write a request makes on [target], by its [method] and [path] as a dry run gave them:
+   * the operation, on the object or one of its subresources. Null for a request on another
+   * object (the Job a CronJob starts, the Backup Velero is asked for), or one admission never sees.
+   */
+  fun opOf(method: String, path: String, target: AdmissionTarget): AdmissionOp? {
+    val parts = path.substringBefore('?').trim('/').split('/')
+    // /api/v1/... or /apis/<group>/<version>/...
+    val rest =
+      when (parts.firstOrNull()) {
+        "api" -> parts.drop(2)
+        "apis" -> parts.drop(3)
+        else -> return null
+      }
+    val local = if (rest.firstOrNull() == "namespaces" && rest.size > 2) rest.drop(2) else rest
+    if (local.getOrNull(0) != target.resource || local.getOrNull(1) != target.name) return null
+    val sub = local.getOrNull(2).orEmpty()
+    val operation =
+      when (method.uppercase()) {
+        "POST" -> if (sub in CONNECTS) "CONNECT" else "CREATE"
+        "PUT", "PATCH" -> "UPDATE"
+        "DELETE" -> "DELETE"
+        else -> return null
+      }
+    return AdmissionOp(operation, sub)
+  }
+
+  private val CONNECTS = setOf("exec", "attach", "portforward", "proxy")
+
   /** A webhook down for less than this may be restarting: one replica rolled, its node drained. */
   val DOWN_GRACE: Duration = Duration.ofMinutes(5)
 
@@ -468,9 +497,10 @@ data class AdmissionRow(val match: AdmissionMatch, val state: AdmissionState)
 /**
  * The checks that apply to one object, what stops its writes first; [unread] as in [AdmissionRead].
  * For a workload, [pods] are the checks down that turn away the pods it creates, which its own
- * writes go through without: a rollout or a restart stalls.
+ * writes go through without: a rollout or a restart stalls. [target] is the object they were
+ * matched to.
  */
-data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList(), val pods: List<AdmissionRow> = emptyList()) {
+data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> = emptyList(), val pods: List<AdmissionRow> = emptyList(), val target: AdmissionTarget? = null) {
   /**
    * The checks that apply for certain and whose webhook has no ready endpoint, writes turned down
    * or not, with those on its pods that its own writes do not count already: the count of the
@@ -493,6 +523,32 @@ data class AdmissionView(val rows: List<AdmissionRow>, val unread: List<String> 
 
   private val podsOnly: List<AdmissionRow>
     get() = pods.filter { p -> rows.none { it.match.certain && it.state == AdmissionState.BLOCKS && it.match.check == p.match.check } }
+
+  /**
+   * What a write sheet tells of admission for a write of [op] on the object (null: a write on
+   * another object, which this view says nothing of): the checks that catch it, and when it makes
+   * new pods ([makesPods]: a restart, a scale up, a rollback) the checks down that turn them away
+   * and that the write itself does not go through. Null when there is nothing to tell.
+   */
+  fun through(op: AdmissionOp?, makesPods: Boolean): AdmissionThrough? {
+    val caught = op?.let { o -> rows.filter { o in it.match.ops } }.orEmpty()
+    val onPods = if (makesPods) pods.filter { p -> caught.none { it.match.check == p.match.check } } else emptyList()
+    return AdmissionThrough(caught, onPods).takeIf { caught.isNotEmpty() || onPods.isNotEmpty() }
+  }
+}
+
+/**
+ * The checks one write goes through ([rows], those that stop writes first) and the checks down
+ * that turn away the new pods it makes ([pods]).
+ */
+data class AdmissionThrough(val rows: List<AdmissionRow>, val pods: List<AdmissionRow> = emptyList()) {
+  /** The checks whose webhook has no ready endpoint: each is a row of its own on the sheet. */
+  val down: List<AdmissionRow>
+    get() = rows.filter { it.state == AdmissionState.BLOCKS || it.state == AdmissionState.SKIPPED }
+
+  /** The other checks, which answer or could not be told: named on one line. */
+  val others: List<AdmissionRow>
+    get() = rows.filter { it.state != AdmissionState.BLOCKS && it.state != AdmissionState.SKIPPED }
 }
 
 /** [target] with the labels of its namespace as this read has them (null when they were not read). */
@@ -510,7 +566,7 @@ fun AdmissionRead.rows(target: AdmissionTarget): List<AdmissionRow> =
  * workload whose pods carry [podLabels], the checks that turn its new pods away now.
  */
 fun AdmissionRead.view(target: AdmissionTarget, podLabels: Map<String, String>? = null): AdmissionView =
-  AdmissionView(rows(target), unread, podLabels?.let { blockingPods(target.namespace ?: return@let emptyList(), it) }.orEmpty())
+  AdmissionView(rows(target), unread, podLabels?.let { blockingPods(target.namespace ?: return@let emptyList(), it) }.orEmpty(), target)
 
 /**
  * The checks of this read that turn away a new pod of [namespace] with [labels] now: they catch

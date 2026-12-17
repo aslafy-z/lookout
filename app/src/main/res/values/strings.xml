@@ -4395,6 +4395,10 @@
     </plurals>
     <string name="adm_namespace_unread">May apply: its namespace could not be read</string>
     <string name="adm_pods_line">On its pods: new pods are turned away while these are down, so a rollout or a restart stalls.</string>
+    <string name="write_adm_title">Through admission</string>
+    <string name="write_adm_answering">Checked by %1$s</string>
+    <string name="write_adm_also">Also checked by %1$s</string>
+    <string name="write_adm_pods">Its new pods are turned away while these are down: the rollout stalls.</string>
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
