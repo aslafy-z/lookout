@@ -57,6 +57,9 @@ class YamlTypingTest {
   fun aNewLineUnderAKeyThatOpensABlockGoesDeeper() {
     assertEquals(Typed("spec:\n  ", 8), YamlTyping.newline(Typed("spec:", 5), Typed("spec:\n", 6)))
     assertEquals(Typed("a:\n  b:\n    \n  c: 1", 12), YamlTyping.newline(Typed("a:\n  b:\n  c: 1", 7), Typed("a:\n  b:\n\n  c: 1", 8)))
+    // Under a list item, the next line goes on with the item's keys.
+    assertEquals(Typed("  - name: web\n    ", 18), YamlTyping.newline(Typed("  - name: web", 13), Typed("  - name: web\n", 14)))
+    assertEquals(Typed("- - a:\n      ", 13), YamlTyping.newline(Typed("- - a:", 6), Typed("- - a:\n", 7)))
   }
 
   @Test

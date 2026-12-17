@@ -2514,8 +2514,8 @@ own tool does:
   line numbers, lines do not wrap and the text scrolls sideways under fixed
   numbers, the keyboard is asked for the one it shows for a visible password
   (no suggestions, corrections or learning of what is typed, as in the
-  shell), and a line break keeps the indent of the line above (two spaces
-  deeper under a `key:`). A row above the keyboard has outdent and indent
+  shell), and a line break keeps the indent of the line above, to where
+  its key starts under a list item (two spaces deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
   (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML
