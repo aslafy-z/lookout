@@ -44,7 +44,7 @@ object YamlPath {
       var dash: Int? = null
       while (at < line.length && line[at] == '-' && (at + 1 == line.length || line[at + 1] == ' ' || line[at + 1] == '\t')) {
         if (dash == null) dash = at
-        at += 2
+        at++
         while (at < line.length && (line[at] == ' ' || line[at] == '\t')) at++
       }
       // A list item belongs to the key above it, which may stand at the item's own column; a key closes the keys at its column and deeper.

@@ -2514,13 +2514,21 @@ own tool does:
   line numbers, lines do not wrap and the text scrolls sideways under fixed
   numbers, the keyboard is asked for the one it shows for a visible password
   (no suggestions, corrections or learning of what is typed, as in the
-  shell), and a line break keeps the indent of the line above (two spaces
-  deeper under a `key:`). A row above the keyboard has outdent and indent
+  shell), and a line break keeps the indent of the line above, to where
+  its key starts under a list item (two spaces deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
   (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML
   tab, for the line of the cursor (or the first line of the selection), in
-  the schema of the kind the text names at its root. The text is parsed on the device as it
+  the schema of the kind the text names at its root. Over the row of keys,
+  once that schema is read, a row of suggestions follows the cursor: on a
+  line with no key yet, the fields of the object it is in that the text
+  does not set yet (the required ones first, those that start with what is
+  typed), and after `key: ` the values the field allows (its enum, or
+  `true` and `false`). A tap puts the suggestion in place of what was typed,
+  a field that holds an object or a list with its line break and indent,
+  the first field of a list item with its dash, at the column of the
+  list's other items. The text is parsed on the device as it
   is typed: a syntax error, a character YAML does not allow (a control
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the

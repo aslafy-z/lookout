@@ -2036,7 +2036,10 @@ What stays out of the bar:
   stays.
   Its bottom is one row glued to the keyboard: the keys an on-screen keyboard
   hides, then Review, the editor's one action, at the end of that row where
-  the thumb is. What is wrong with the text shows in one line above the row.
+  the thumb is. Over it, once the schema of the text's kind is read, a row
+  of suggestions (chips in the monospace face) for the cursor's place; it
+  keeps its 48 dp while empty, so the text does not jump as the cursor
+  moves. What is wrong with the text shows in one line above the rows.
   When the keyboard opens or that line shows, the line with the cursor
   stays in view. Edit YAML and
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the

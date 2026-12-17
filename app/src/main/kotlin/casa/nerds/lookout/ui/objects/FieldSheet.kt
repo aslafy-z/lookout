@@ -96,3 +96,17 @@ internal fun describedKind(text: String): ExplainKey? {
   val api = YamlPath.root(text, "apiVersion") ?: return null
   return ExplainKey(kind, api.substringBeforeLast('/', "").takeIf { it.isNotEmpty() }, api.substringAfterLast('/'))
 }
+
+/**
+ * The schema of the kind [named], read as the page that explains it reads it (a schema read
+ * once is kept on the device); null while it reads, or when nothing describes the kind.
+ */
+@Composable
+internal fun rememberKindSchema(named: ExplainKey?): KindSchema? {
+  val data = rememberClusterData()
+  val found by produceState<Explained?>(null, data, named) { value = if (data != null && named != null) Explained.of(data, named) else null }
+  val f = found
+  val version = named?.version?.takeIf { f != null && it in f.versions }
+  val read = remember(data, f, version) { if (f?.kind != null && version != null) data?.kindSchema(f.group, version, f.kind, f.plural) else null }
+  return read?.collectOnPage()?.value?.value
+}
