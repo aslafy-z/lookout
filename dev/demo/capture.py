@@ -18,8 +18,9 @@ fake, but the release a Secret of Helm holds: that one keeps what the Helm scree
 (see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
 machine's own (see own_node): its capacity, its disk, its kernel and swap, and the processors
 Go programs count in their logs. Left out: leases (they change every few seconds), certificate
-signing requests, the schemas of CRDs, the warnings about the disk of the host, and the Service
-of the metric store, whose queries are bound to a time range that canned answers cannot follow
+signing requests, the schemas of CRDs (dev/demo/schemas.py writes them from
+upstream), the warnings about the disk of the host, and the Service of the metric
+store, whose queries are bound to a time range that canned answers cannot follow
 (the Service of the log store stays: the demo answers its queries from the lines held). The
 capture fails when it holds the name of this host or of the person running
 it, or one of the host's figures (see check).

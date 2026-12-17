@@ -32,6 +32,8 @@ import okhttp3.HttpUrl
  * more. With a [story], the answers are those of its day, and the one change of its journey is
  * played: answered as sent, and the day moves to its after ([DemoStory]). On the day of a
  * [down], no call is answered until the cluster is restored, then the quiet day's ([DemoDown]).
+ * The CRDs carry the schemas of [schemas], and the OpenAPI v3 documents of the built-in groups
+ * are served from it ([DemoSchemas]).
  */
 class DemoApi(
   private val data: DemoData,
@@ -41,6 +43,7 @@ class DemoApi(
   private val story: () -> DemoStory? = { null },
   private val down: () -> DemoDown? = { null },
   private val busy: () -> Boolean = { false },
+  private val schemas: DemoSchemas? = null,
 ) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
@@ -82,6 +85,7 @@ class DemoApi(
     }
     return when {
       path == listOf("version") -> ok(data.version)
+      path.take(2) == listOf("openapi", "v3") -> schemas?.openApi("/" + path.joinToString("/"))?.let { Answer(OK, it) } ?: notFound()
       path == listOf("api") || path == listOf("apis") -> discovery("/" + path.single(), accept)
       path.firstOrNull() == "api" && path.size >= 2 -> resource(path[1], path.drop(2), url, accept, shift)
       path.firstOrNull() == "apis" && path.size >= 3 -> resource("${path[1]}/${path[2]}", path.drop(3), url, accept, shift)
@@ -133,7 +137,11 @@ class DemoApi(
     val objects = objects(groupVersion, target.plural, shift) ?: return notFound()
     val held = target.name?.let { name -> objects.firstOrNull { meta(it, "name") == name && (target.namespace == null || meta(it, "namespace") == target.namespace) } }
     // Moved as the last read of the object was, so a diff of the two shows the change alone.
-    val now = held?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+    val now =
+      held
+        ?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+        // A CRD is changed as it was read: with its schemas, or the diff of the dry run would take them out.
+        ?.let { if ("$groupVersion/${target.plural}" == CRDS && schemas != null) schemas.withSchemas(it) else it }
     val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     val left =
       when {
@@ -174,6 +182,7 @@ class DemoApi(
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
     if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift
     return when {
+      sub.isEmpty() && "$groupVersion/$plural" == CRDS && schemas != null -> Answer(OK, schemas.withSchemas(DemoData.shifted(obj, shift) as JsonObject).toString())
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
       plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (calm()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
@@ -205,6 +214,7 @@ class DemoApi(
     if (plural == "pods" && wanted.contains("as=Table")) return ok(table(picked), shift)
     if (wanted.contains("as=PartialObjectMetadataList")) return ok(listDoc("PartialObjectMetadataList", "meta.k8s.io/v1", picked.map(::partial)), shift)
     val kind = picked.firstOrNull()?.let { (it["kind"] as? JsonPrimitive)?.contentOrNull }?.let { it + "List" } ?: "List"
+    if ("$groupVersion/$plural" == CRDS && schemas != null) return Answer(OK, listDoc(kind, groupVersion, picked.map { schemas.withSchemas(DemoData.shifted(it, shift) as JsonObject) }).toString())
     return ok(listDoc(kind, groupVersion, picked), shift)
   }
 
@@ -376,6 +386,7 @@ class DemoApi(
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
     private const val RESOURCE_VERSION = "1"
+    private const val CRDS = "apiextensions.k8s.io/v1/customresourcedefinitions"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")
     private val LOGSQL = listOf("select", "logsql", "query")
 
