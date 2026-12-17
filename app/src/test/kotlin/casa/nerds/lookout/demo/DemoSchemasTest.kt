@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +63,16 @@ class DemoSchemasTest {
     val status = KindSchemas.fromCrd(crd).single().schema!!.root["properties"]!!.jsonObject["status"]!!.jsonObject
     val condition = status["default"]!!.jsonObject["conditions"]!!.jsonArray.first().jsonObject
     assertEquals("1970-01-01T00:00:00Z", (condition["lastTransitionTime"] as JsonPrimitive).content)
+  }
+
+  @Test
+  fun aDryRunOfAChangeToACrdKeepsItsSchemas() {
+    val url = "${DemoHttp.SERVER}/apis/apiextensions.k8s.io/v1/customresourcedefinitions/httproutes.gateway.networking.k8s.io?dryRun=All".toHttpUrl()
+    val answer = DemoApi(data, schemas = schemas).answer("PATCH", url, null, """{"metadata":{"labels":{"team":"web"}}}""", upgrade = false, contentType = DemoPatch.MERGE)
+    assertEquals(200, answer.code)
+    val changed = Json.parseToJsonElement(answer.body).jsonObject
+    assertNotNull(KindSchemas.fromCrd(changed).single().schema)
+    assertEquals("web", (changed["metadata"]!!.jsonObject["labels"]!!.jsonObject["team"] as JsonPrimitive).content)
   }
 
   @Test

@@ -137,7 +137,11 @@ class DemoApi(
     val objects = objects(groupVersion, target.plural, shift) ?: return notFound()
     val held = target.name?.let { name -> objects.firstOrNull { meta(it, "name") == name && (target.namespace == null || meta(it, "namespace") == target.namespace) } }
     // Moved as the last read of the object was, so a diff of the two shows the change alone.
-    val now = held?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+    val now =
+      held
+        ?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+        // A CRD is changed as it was read: with its schemas, or the diff of the dry run would take them out.
+        ?.let { if ("$groupVersion/${target.plural}" == CRDS && schemas != null) schemas.withSchemas(it) else it }
     val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     val left =
       when {

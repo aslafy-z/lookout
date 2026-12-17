@@ -83,10 +83,11 @@ The schemas are not captured either: the homelab's CRDs are schemaless
 stand-ins, and the OpenAPI v3 documents weigh megabytes. `mise run
 dev:demo:schemas` (`dev/demo/schemas.py`) writes them from upstream into
 `app/src/main/assets/demo/schemas/`, gzipped and the same at every run: for
-each CRD the demo holds, a file with the `openAPIV3Schema` of each of its versions from
-the release the homelab runs (`CRD_SOURCES`; a CRD with no source stops the
-script), and for each built-in group version it holds a list of, the
-document Kubernetes publishes (`api/openapi-spec/v3`), without its paths.
+each CRD the demo holds, a file with the `openAPIV3Schema` of each of its
+versions from the release the homelab runs (`CRD_SOURCES`; a CRD with no
+source stops the script), and for each built-in group version it holds a
+list of, the document Kubernetes publishes (`api/openapi-spec/v3`), without
+its paths.
 `DemoSchemas` puts the schemas in the CRDs as the API server serves them
 and answers `/openapi/v3/...` from the documents, so explain pages, the
 Schema tab and the create skeleton can be tried in the demo

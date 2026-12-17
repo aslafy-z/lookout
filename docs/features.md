@@ -2136,9 +2136,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   on a cluster: its CRDs carry their upstream schemas and the built-in
   groups their OpenAPI v3 documents, so a kind's Schema page, a CRD's
   Schema tab and the fields a new object starts with work in the demo. A
-  "Demo" tag follows its name on Now, in the cluster sheet, in Settings and on its page, whose
-  Remove takes it out of the list; importing a kubeconfig puts the new
-  cluster in use in its place.
+  "Demo" tag follows its name on Now, in the cluster sheet, in Settings and
+  on its page, whose Remove takes it out of the list; importing a kubeconfig
+  puts the new cluster in use in its place.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.

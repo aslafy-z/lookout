@@ -25,9 +25,10 @@ The schemas under app/src/main/assets/demo/schemas/ come from the releases
 dev/demo/schemas.py names: the openAPIV3Schema of each version of the
 CustomResourceDefinitions of Argo CD, cert-manager, CloudNativePG, Rook,
 Gateway API, VictoriaMetrics operator, Cilium and Velero, unchanged, and the
-OpenAPI v3 documents of Kubernetes, without their paths. Copyright The Argo Authors, The cert-manager Authors,
-The CloudNativePG Contributors, The Rook Authors, The Kubernetes Authors,
-VictoriaMetrics, Inc., Authors of Cilium and the Velero contributors.
+OpenAPI v3 documents of Kubernetes, without their paths. Copyright The Argo
+Authors, The cert-manager Authors, The CloudNativePG Contributors, The Rook
+Authors, The Kubernetes Authors, VictoriaMetrics, Inc., Authors of Cilium and
+the Velero contributors.
 Licensed under the Apache License 2.0, the license of Lookout itself (see
 LICENSE).
 
