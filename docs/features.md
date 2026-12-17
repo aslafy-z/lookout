@@ -526,7 +526,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   only in a version it does not know opens on the plain page, with one gray
   line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source); the kinds of Velero: a Backup (its phase in
+  (Ready, revision, source; a Kustomization's inventory on a Resources tab,
+  one row per object it applied with the problem Lookout's search index
+  sees on it, or "Missing"); the kinds of Velero: a Backup (its phase in
   words, items backed up of the total, errors and warnings, how long it
   took, when it expires, the namespaces, resources and labels it takes, its
   storage and snapshot locations, snapshots, plugin operations and hooks,
@@ -1428,10 +1430,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     gzip of the release as JSON, in base64), read as one Secret when the
     page opens: chart name and version, app version, first and last
     deployment, description (for a failed release, a notice under the
-    headline: "Revision 2 failed", Helm's reason under it), the
-    objects the manifest names, the notes and the values. An object opens
-    its page where the cluster serves its kind, and is plain text where it
-    does not. The page has the Overview and YAML tabs of an object page:
+    headline: "Revision 2 failed", Helm's reason under it), the notes and
+    the values. The objects the manifest names are on the Resources tab,
+    one row each with what Lookout's search index holds of it: the problem
+    it sees (a Deployment whose pods fail), or "Missing" for an object of a
+    kind the index lists everywhere that is not in the cluster, in a
+    namespace it holds objects of that kind in, when the index was read in
+    this run after the release last changed (a Job or a Pod, which the
+    cluster deletes by itself, is never missing); the
+    Overview has a row counting them and those that need a look. An object
+    opens its page where the cluster serves its kind, and is plain text
+    where it does not. The page has the Overview, Resources and YAML tabs of
+    an object page:
     the status is the headline, and the YAML tab is the manifest of the
     latest revision, with the find and copy of any YAML tab. It holds the
     Secrets the chart renders, so it is masked like the values until Show,

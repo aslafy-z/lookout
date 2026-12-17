@@ -1283,6 +1283,7 @@
     <string name="managed_sync_failed">Failed last sync</string>
     <string name="managed_source_argo">Argo CD</string>
     <string name="managed_source_lookout">Lookout</string>
+    <string name="managed_missing">Missing</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
     <string name="argo_app_project">Project</string>
@@ -3300,7 +3301,6 @@
     <string name="helm_first_deployed">First deployed</string>
     <string name="helm_last_deployed">Last deployed</string>
     <string name="helm_description">Description</string>
-    <string name="helm_section_objects">Objects</string>
     <string name="helm_section_history">History</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>

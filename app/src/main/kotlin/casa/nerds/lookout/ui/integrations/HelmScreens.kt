@@ -45,7 +45,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmList
-import casa.nerds.lookout.integrations.HelmObject
+import casa.nerds.lookout.integrations.ManagedIndex
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.integrations.HelmPayload
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
@@ -84,6 +86,9 @@ import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.PageBody
 import casa.nerds.lookout.ui.objects.PageTab
+import casa.nerds.lookout.ui.objects.ResourcesRow
+import casa.nerds.lookout.ui.objects.rememberResourcesFilter
+import casa.nerds.lookout.ui.objects.resourcesTab
 import casa.nerds.lookout.ui.objects.Stats
 import casa.nerds.lookout.ui.objects.rowList
 import casa.nerds.lookout.ui.theme.Corners
@@ -221,12 +226,25 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       yaml = payload?.manifest.orEmpty(),
       maskedYaml = MASK,
     )
+  // The objects of the manifest, each with what Lookout's index holds of it, for the Resources tab: worked out off the main thread.
+  val index = rememberManagedIndex(data)
+  val managed by
+    produceState<Managed?>(null, payload?.objects, release.namespace, release.latest.modifiedAt, catalog, index) {
+      value = payload?.let { p -> withContext(Dispatchers.Default) { ManagedIndex.helm(p.objects, { helmObjectKey(it, release.namespace, catalog) }, index, release.latest.modifiedAt) } }
+    }
+  val resourcesFilter = rememberResourcesFilter()
+  val openResources = { filter: ManagedFilter ->
+    resourcesFilter.filter = filter
+    resourcesFilter.kind = null
+    onTab(PageTab.RESOURCES)
+  }
 
   PageBody(
     model,
     tab,
     onTab,
     Modifier.fillMaxSize(),
+    resources = resourcesTab(managed, resourcesFilter, release.namespace, navigate),
     // No action bar: the tabs end above the navigation bar themselves.
     bottom = { Spacer(Modifier.navigationBarsPadding()) },
     links = {
@@ -263,6 +281,9 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         if (rows.isNotEmpty()) item(key = "chart") { Facts(rows) }
       }
 
+      // The objects stand above the history, which may be long.
+      if (payload != null) managed?.let { m -> item(key = "objects") { ResourcesRow(m, stringResource(R.string.helm_objects_none), openResources) } }
+
       item(key = "history-title") { SectionTitle(stringResource(R.string.helm_section_history)) }
       rowList("revision", release.history) { revision ->
         val key = Helm.summaryKey(revision)
@@ -271,9 +292,6 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       }
 
       if (payload != null) {
-        item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
-        if (payload.objects.isEmpty()) item(key = "objects-none") { EmptyNote(stringResource(R.string.helm_objects_none)) }
-        rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
         payload.notes?.let { notes ->
           item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_notes_copy)) { notes } }) }
           item(key = "notes") {
@@ -308,12 +326,6 @@ private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSumma
     bad = revision.status == Helm.FAILED || unread,
     health = helmHealth(revision.status, stuck),
   )
-}
-
-/** An object the manifest names: with [target], it opens the object's page; without, the kind is not one the cluster serves and the row is data. */
-@Composable
-private fun ObjectRow(o: HelmObject, target: ObjectKey?, navigate: (NavKey) -> Unit) {
-  CephRow(name = o.name, detail = target?.namespace ?: o.namespace, kind = o.kind, onClick = target?.let { { navigate(it) } })
 }
 
 /**

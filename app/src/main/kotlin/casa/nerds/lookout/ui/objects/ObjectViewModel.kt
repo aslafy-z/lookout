@@ -221,6 +221,8 @@ data class ObjectDetail(
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
   val edits: ObjectEdits.Source? = null,
+  /** A Flux Kustomization as read, whose inventory lists what it applied, for its Resources tab; null on any other page. */
+  val kustomization: JsonObject? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
@@ -1142,6 +1144,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
+      kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
     Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) })
   }
