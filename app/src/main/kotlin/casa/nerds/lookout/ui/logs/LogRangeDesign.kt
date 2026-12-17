@@ -63,7 +63,7 @@ fun RunChip(time: LogTime, modifier: Modifier = Modifier) {
       onClick = { open = true },
       modifier = Modifier.semantics { role = Role.DropdownList },
       label = { Text(label, maxLines = 1) },
-      leadingIcon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null, modifier = Modifier.size(18.dp)) },
+      leadingIcon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null, modifier = Modifier.size(20.dp)) },
       trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp).rotate(90f)) },
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) { TimeItems(time) { open = false } }
