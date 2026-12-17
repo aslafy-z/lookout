@@ -953,8 +953,8 @@
     <string name="logs_history_of">History from %1$s</string>
     <string name="logs_choice_selected">Selected</string>
     <plurals name="logs_errors_described">
-        <item quantity="one">Errors only, %1$d line</item>
-        <item quantity="other">Errors only, %1$d lines</item>
+        <item quantity="one">Errors only, %1$d error</item>
+        <item quantity="other">Errors only, %1$d errors</item>
     </plurals>
     <plurals name="logs_errors_count">
         <item quantity="one">%1$d error</item>

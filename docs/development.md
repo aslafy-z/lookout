@@ -66,6 +66,11 @@ earlier runs of one that restarted are made (`history`): a stand-in writes
 the same lines at every run, and each earlier run is the run before the
 current one, written when the kubelet's restart delays (none, 10 s, 20 s,
 up to 5 min) say it started, never before its pod did.
+Each line is moved with the rest of the cluster, and so is the time the app
+printed in it when it is within a day of the line's own (`[12/07/26
+16:37:10]`, klog's `I1207 16:37:10`, ISO, `2026/12/07`; read as UTC): a
+line reads as written when the store says it was. A build date or an
+expiry printed in a line stays as written.
 The metrics store is not captured either (its answers too are bound to the
 time asked): `DemoMetrics` adds a Service `monitoring/vmsingle-homelab` and
 answers the range queries Lookout asks of it with made-up series. Each
