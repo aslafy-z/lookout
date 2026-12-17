@@ -185,6 +185,19 @@ class KindSchemasTest {
   }
 
   @Test
+  fun theKeysOfAYamlLineLeadToTheirField() {
+    assertEquals("spec.template.spec.containers[].image", KindSchemas.at(deployment, listOf("spec", "template", "spec", "containers", "image"))?.path)
+    assertEquals("spec.replicas", KindSchemas.at(deployment, listOf("spec", "replicas"))?.path)
+    // Keys under labels are names of their own: the line describes the labels.
+    assertEquals("metadata.labels", KindSchemas.at(deployment, listOf("metadata", "labels", "app.kubernetes.io/name"))?.path)
+    // The key after a map is its own name; the field under it is the map's item field.
+    assertEquals("spec.extra.*.value", KindSchemas.at(widget, listOf("spec", "extra", "mine", "value"))?.path)
+    assertEquals("spec.extra", KindSchemas.at(widget, listOf("spec", "extra", "mine"))?.path)
+    assertNull(KindSchemas.at(deployment, listOf("spec", "nothing")))
+    assertNull(KindSchemas.at(deployment, emptyList()))
+  }
+
+  @Test
   fun aSchemaOfSharedLoopsStaysFinite() {
     val loop =
       KindSchema(

@@ -449,7 +449,9 @@ package `casa.nerds.lookout`).
   OpenAPI v3 document, with the shared schemas its `$ref`s reach and no
   other (`KindSchemas.fromOpenApi`). A field's type, bounds and the meaning
   of its `x-kubernetes-*` extensions; its children, read one level at a
-  time as a row unfolds; and the fields a path names (`locate`). That
+  time as a row unfolds; the fields a path names (`locate`); and the field
+  a line of YAML stands for (`at`, from the keys `kube/YamlPath.kt` reads
+  down to that line, list items stepped through). That
   document weighs up to 1.6 MB (the core group): `kube/OpenApiIndex.kt`
   steps over its text once to find where each schema starts and ends, and
   parses only the ones asked for, off the main thread.
