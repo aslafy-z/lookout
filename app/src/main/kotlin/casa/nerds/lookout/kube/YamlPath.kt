@@ -4,33 +4,40 @@ package casa.nerds.lookout.kube
  * Where a place in a YAML text stands in the object it writes: the keys from the root down to
  * the key of its line, list items stepped through (`spec.template.spec.containers.image` for
  * the `image:` of a container). It reads the block style [YamlWrite] writes and plain YAML
- * typed or pasted: lists indented under their key or not, quoted keys, block scalars, comments.
- * A line still being typed is read as far as it goes.
+ * typed or pasted: lists indented under their key or not, quoted keys, block scalars, comments,
+ * tabs and CRLF line ends. A line still being typed is read as far as it goes.
  */
 object YamlPath {
 
   /**
    * The keys down to the line that holds [offset]: its own key last when it has one, else the
-   * keys it sits under (a list item with no key, a line of a block scalar). Empty at the root
-   * with no key, or on a comment, a blank line or a document marker at the root.
+   * keys it sits under (a list item with no key, a line of a block scalar, a comment or a blank
+   * line, under the keys left of where it starts). Empty at the root and on a document marker.
    */
   fun at(text: String, offset: Int): List<String> {
-    val lines = text.split('\n')
+    val lines = text.split('\n').map { it.removeSuffix("\r") }
     val target = lineOf(text, offset.coerceIn(0, text.length))
     // The keys open at each line, by the column each key starts at.
     val open = ArrayList<Pair<Int, String>>()
     // The column of the line that opened a block scalar: deeper lines are its text.
     var block: Int? = null
     for ((index, line) in lines.withIndex()) {
-      val lead = line.indexOfFirst { it != ' ' }
+      val lead = line.indexOfFirst { it != ' ' && it != '\t' }
       val under = block
       if (under != null && (lead < 0 || lead > under)) {
         if (index == target) return open.map { it.second }
         continue
       }
       block = null
-      if (lead < 0 || line[lead] == '#' || line.startsWith("---") || line.startsWith("...")) {
-        if (index == target) return open.map { it.second }
+      if (line.startsWith("---") || line.startsWith("...")) {
+        open.clear()
+        if (index == target) return emptyList()
+        continue
+      }
+      if (lead < 0 || line[lead] == '#') {
+        // A blank line stands where the cursor on it stands: past its last space.
+        val column = if (lead < 0) line.length else lead
+        if (index == target) return open.filter { it.first < column }.map { it.second }
         continue
       }
       var at = lead
@@ -38,7 +45,7 @@ object YamlPath {
       while (at < line.length && line[at] == '-' && (at + 1 == line.length || line[at + 1] == ' ')) {
         if (dash == null) dash = at
         at += 2
-        while (at < line.length && line[at] == ' ') at++
+        while (at < line.length && (line[at] == ' ' || line[at] == '\t')) at++
       }
       // A list item belongs to the key above it, which may stand at the item's own column; a key closes the keys at its column and deeper.
       if (dash != null) open.removeAll { it.first > dash } else open.removeAll { it.first >= lead }
@@ -46,7 +53,8 @@ object YamlPath {
       if (key != null) {
         open.removeAll { it.first >= at }
         open += at to key.first
-        if (BLOCK.matches(line.substring(key.second).trim())) block = dash ?: lead
+        // The lines of the block are those indented past its key, which in a list item stands right of the dash.
+        if (BLOCK.matches(line.substring(key.second).trim())) block = at
       } else if (dash != null && BLOCK.matches(line.substring(at).trim())) {
         block = dash
       }
@@ -70,7 +78,8 @@ object YamlPath {
       val name = StringBuilder()
       while (j < line.length) {
         val c = line[j]
-        // An escape in double quotes, a doubled quote in single ones: the character after it is the key's.
+        // An escape in double quotes, a doubled quote in single ones: the character after it is the key's. Escapes are not
+        // decoded (`\n` reads `n`): a key that holds one is a name of a map, which no schema looks up.
         if ((quote == '"' && c == '\\' || quote == '\'' && c == '\'' && line.getOrNull(j + 1) == '\'') && j + 1 < line.length) {
           name.append(line[j + 1])
           j += 2
@@ -82,19 +91,22 @@ object YamlPath {
       }
       if (j >= line.length) return null
       j++
-      while (j < line.length && line[j] == ' ') j++
-      return if (j < line.length && line[j] == ':' && (j + 1 == line.length || line[j + 1] == ' ')) name.toString() to j + 1 else null
+      while (j < line.length && (line[j] == ' ' || line[j] == '\t')) j++
+      return if (j < line.length && line[j] == ':' && ends(line, j + 1)) name.toString() to j + 1 else null
     }
     if (quote == '{' || quote == '[' || quote == '#') return null
     var j = from
     while (j < line.length) {
-      if (line[j] == ':' && (j + 1 == line.length || line[j + 1] == ' ')) return line.substring(from, j).trimEnd().takeIf { it.isNotEmpty() }?.let { it to j + 1 }
-      if (line[j] == ' ' && j + 1 < line.length && line[j + 1] == '#') return null
+      if (line[j] == ':' && ends(line, j + 1)) return line.substring(from, j).trimEnd().takeIf { it.isNotEmpty() }?.let { it to j + 1 }
+      if ((line[j] == ' ' || line[j] == '\t') && j + 1 < line.length && line[j + 1] == '#') return null
       j++
     }
     return null
   }
 
-  /** What opens a block scalar: literal or folded, with how it ends and its indent when it says them, and a comment after. */
-  private val BLOCK = Regex("""[|>][0-9+-]*(\s+#.*)?""")
+  /** Whether a key's colon at [at] - 1 ends it: the line ends there or a space follows. */
+  private fun ends(line: String, at: Int): Boolean = at == line.length || line[at] == ' ' || line[at] == '\t'
+
+  /** What opens a block scalar, as [YamlTokens] reads one: literal or folded, how it ends and its indent when it says them; a comment may follow. */
+  private val BLOCK = Regex("""([|>][-+]?[1-9]?|[|>][1-9][-+])(\s+#.*)?""")
 }

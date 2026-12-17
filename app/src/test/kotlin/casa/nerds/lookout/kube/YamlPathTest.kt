@@ -73,6 +73,9 @@ class YamlPathTest {
     assertEquals(listOf("data", "script"), at(text))
     assertEquals(listOf("data", "other"), at("data:\n  script: |\n    run: this\n  ^other: 1\n"))
     assertEquals(listOf("args"), at("args:\n- |\n  key: not a key^\n"))
+    // A block as the first key of a list item holds the lines past that key, not past the dash.
+    assertEquals(listOf("rules", "alert"), at("rules:\n- expr: |\n    up == 0\n  ^alert: Down\n"))
+    assertEquals(listOf("rules", "expr"), at("rules:\n- expr: |\n    up ^== 0\n  alert: Down\n"))
   }
 
   @Test
@@ -80,8 +83,11 @@ class YamlPathTest {
     assertEquals(listOf("metadata", "annotations", "a: b"), at("metadata:\n  annotations:\n    \"a: b\": ^x\n"))
     assertEquals(listOf("data", "it's"), at("data:\n  'it''s': ^1\n"))
     assertEquals(listOf("spec"), at("spec:\n  # a note^\n  x: 1"))
+    assertEquals(emptyList<String>(), at("spec:\n  x: 1\n# at the root^\n"))
     assertEquals(listOf("kind"), at("---\nkind: ^X\n"))
+    assertEquals(emptyList<String>(), at("a:\n  b: 1\n---^\n"))
     assertEquals(listOf("spec", "url"), at("spec:\n  url: http://x:80/^\n"))
+    assertEquals(listOf("spec", "x"), at("spec:\r\n  \r\n  x:\t^1\r\n"))
   }
 
   @Test
@@ -89,5 +95,7 @@ class YamlPathTest {
     assertEquals(listOf("spec", "rep"), at("spec:\n  rep:^"))
     assertEquals(listOf("spec"), at("spec:\n  rep^"))
     assertEquals(listOf("spec", "containers"), at("spec:\n  containers:\n  - ^"))
+    // A blank line being typed on is under the keys left of the cursor.
+    assertEquals(listOf("spec"), at("spec:\n  x: 1\n  ^"))
   }
 }
