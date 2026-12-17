@@ -139,3 +139,8 @@ internal val LightPalette =
     series = listOf(Color(0xFF1F52C0), Color(0xFF5A6800), Color(0xFFB0186A), Color(0xFF006C54), Color(0xFF7A3DC4), Color(0xFF8A5070)),
     ansiGreen = Color(0xFF33691E),
   )
+
+/** Design study D2 (`HealthDesign`), on a design branch only: green and blue glyphs, light then dark, and the mark inside a circle. */
+internal val DesignHealthGreen = Color(0xFF2E7D32) to Color(0xFF7BC67E)
+internal val DesignHealthBlue = Color(0xFF1F52C0) to Color(0xFF8AB4FF)
+internal val DesignMark = Color(0xFFFFFFFF)

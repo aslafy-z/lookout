@@ -42,8 +42,8 @@ object HealthDesign {
   @Volatile var option: String = "0"
 
   /** Green and blue of options 1 to 3, light then dark. */
-  internal val green = Color(0xFF2E7D32) to Color(0xFF7BC67E)
-  internal val blue = Color(0xFF1F52C0) to Color(0xFF8AB4FF)
+  internal val green = casa.nerds.lookout.ui.theme.DesignHealthGreen
+  internal val blue = casa.nerds.lookout.ui.theme.DesignHealthBlue
 }
 
 /** The color of the glyph of this state. */
@@ -88,7 +88,7 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
         return@Canvas
       }
       "3" -> {
-        drawMarkedCircle(health, color, if (dark) page else Color.White, Offset(s / 2, s / 2), s)
+        drawMarkedCircle(health, color, page, Offset(s / 2, s / 2), s)
         return@Canvas
       }
     }
@@ -114,7 +114,7 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFailGlyph(color: Color, center: Offset, size: Float) {
   when (HealthDesign.option) {
     "2" -> return drawCircle(color, radius = size * 0.36f, center = center)
-    "3" -> return drawMarkedCircle(Health.FAIL, color, Color.White, center, size)
+    "3" -> return drawMarkedCircle(Health.FAIL, color, casa.nerds.lookout.ui.theme.DesignMark, center, size)
   }
   rotate(45f, pivot = center) {
     drawRect(color, topLeft = Offset(center.x - size * 0.32f, center.y - size * 0.32f), size = androidx.compose.ui.geometry.Size(size * 0.64f, size * 0.64f))
