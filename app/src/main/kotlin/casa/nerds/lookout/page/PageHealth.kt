@@ -17,7 +17,7 @@ enum class PageHealth {
   /** Broken, needs a person: the red diamond. */
   FAIL,
 
-  /** Under way, not settled yet: the gray ring. */
+  /** Under way, not settled yet: the blue ring. */
   PENDING;
 
   companion object {

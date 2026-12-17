@@ -324,7 +324,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?, fixes: Map<Fix,
   }
 }
 
-/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the gray dot. */
+/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the green dot. */
 internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else Health.OK
 
 /** An OSD: its machine and device class next to its name, why it is down under it. It opens its pod, or its Deployment when it has none. */

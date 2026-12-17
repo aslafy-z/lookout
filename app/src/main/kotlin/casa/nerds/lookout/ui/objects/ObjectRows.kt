@@ -235,7 +235,7 @@ internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> 
 /**
  * A line of a kind's own list. One naming an object opens it; one with more to tell unfolds it.
  * One with the address of a published host has a control that hands it to [browse]. [glyphs]
- * says that the list tells health: an entry that says nothing of its own then has the gray ring
+ * says that the list tells health: an entry that says nothing of its own then has the blue ring
  * of what is not known yet (a Job that runs), so the names of the list stay in one column.
  */
 @Composable

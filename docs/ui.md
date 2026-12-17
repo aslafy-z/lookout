@@ -50,8 +50,8 @@ holds every pair, light and dark.
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
 | Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
 | Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
-| As expected | `glyphOk` | `#6B747D` | `#808991` | A gray dot |
-| Not known yet | `healthPending` | `#454C54` | `#A3ABB3` | A gray ring |
+| As expected | `glyphOk` | `#2E7D32` | `#7BC67E` | A green dot |
+| Not known yet | `healthPending` (the accent) | `#1F52C0` | `#8AB4FF` | A blue ring |
 | Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
 | It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
 
@@ -65,23 +65,25 @@ The grammar, in the order a screen is checked against it:
    so (a text button, a link in a sentence) and for what is selected (a
    tab, a chip, the pin, the navigation bar). A row or a card that opens
    something stays gray: its shape says it. A section title, a label or an
-   icon that cannot be tapped is not blue.
+   icon that cannot be tapped is not blue. The ring of what is under way
+   (rule 4) is the one blue that is neither: a ring, never filled, so it
+   does not read as a button.
 3. **Two status colors, ranked.** Amber says "needs a look", red says
    "broken, needs a person". They are far apart in hue so the eye ranks
    them, and each comes with its shape (`HealthGlyph`,
    `ui/components/HealthGlyph.kt`), so a state reads without color vision.
    The glyph colors are brighter than the text colors in light: a shape
    needs 3:1, text 4.5:1.
-4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
-   gray ring, on every list that tells health (the resources of an Argo CD
+4. **Every state has its color and its shape.** A healthy row has a green
+   dot and a pending one a blue ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
    setting (auto-sync) has no glyph. Every pill is gray and its glyph
    alone tells its state, so an amber pill beside a red one never reads
    louder: a broken pill's words take the first text color, any other
    pill's the second.
-   Green is kept for one thing: what a write answered (the notice above
-   the action bar, the result in a sheet).
+   The green of a dot is not the teal of what a write answered (the notice
+   above the action bar, the result in a sheet): a state, not a result.
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
@@ -403,7 +405,7 @@ From top to bottom, each part only when the page has it:
    `page/PageHealth.kt`): the amber triangle for what needs a look (a pod
    stuck terminating), the red diamond for what is broken (a problem line
    under it, a Node not ready, an Argo CD app Degraded or with an error
-   condition), the gray ring for what is under way (a pod starting, a
+   condition), the blue ring for what is under way (a pod starting, a
    rollout, an app Progressing, a claim Pending, an object being deleted
    until finalizers hold it past 10 min, then amber). A healthy headline
    has none. A headline with a notice under it that tells its failure (a
@@ -838,7 +840,7 @@ its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
 kind. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
-glyph, the gray ring to an item that does not say yet (a Job that runs), so
+glyph, the blue ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
 glyph and text line up with the section titles. A row
@@ -2144,7 +2146,7 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
 - **After every item, in no count.** The rows follow the items and "N
   snoozed", whatever the headline says: "Nothing needs you" stays true
   while a sync runs. They are not snoozed and the widget does not show them.
-- **Gray.** The gray ring of what is not known yet, the name in Mono, one
+- **Quiet.** The blue ring of what is not known yet, the name in Mono, one
   line in the secondary color: "Argo CD app · Syncing · PreSync hooks ·
   4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
   amber, no fill, no snooze. A tap opens the app, whose page tells the sync

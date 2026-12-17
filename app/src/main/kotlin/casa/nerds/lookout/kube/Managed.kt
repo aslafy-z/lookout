@@ -11,10 +11,10 @@ enum class RowHealth {
   /** Asks for a look (out of sync): the amber triangle. */
   WARN,
 
-  /** Under way (Progressing, Suspended): the gray ring. */
+  /** Under way (Progressing, Suspended): the blue ring. */
   PENDING,
 
-  /** As expected, or nothing told of it: the gray dot. */
+  /** As expected, or nothing told of it: the green dot. */
   OK,
 }
 
