@@ -125,7 +125,7 @@ object LineLooks {
       if (line.marker != null) {
         lastRun = NONE
         if (places == null) blocks.next(line)
-        return@map LineLook(newMinute = newMinute, day = day, firstDay = firstDay)
+        return@mapIndexed LineLook(newMinute = newMinute, day = day, firstDay = firstDay)
       }
       val run = runKey?.invoke(line)
       val runStart = lastRun === NONE || run != lastRun
@@ -328,7 +328,7 @@ fun folds(opened: Boolean?, longer: Boolean, whole: Boolean, matchPastFold: Bool
  * one, a failure; what that source writes within [BLOCK_MS] of one of its error lines belongs to
  * it. [LineLooks] draws them, [LogReader] counts the failures and keeps them whole with "errors only".
  */
-internal class ErrorBlocks {
+class ErrorBlocks {
   enum class Place { OPENS, INSIDE, OUTSIDE }
 
   /** The last error line of each source's block. */
