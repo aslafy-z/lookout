@@ -13,8 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,18 +40,17 @@ import casa.nerds.lookout.ui.machines.rememberClusterData
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * What the schema says of the field a place in a YAML [text] stands for, in a sheet: the field of
- * the line at [offset] ([YamlPath.at]) in the schema of the kind the text names at its root
- * ([describedKind]), read as the page that explains the kind reads it, so a schema read once
- * opens here offline too. [onExplain], when given, opens that page at the field.
+ * What the schema says of a field, in a sheet: the field [keys] lead to ([YamlPath.at] of a line)
+ * in the schema of the kind [named] ([describedKind] of the text), read as the page that explains
+ * the kind reads it, so a schema read once opens here offline too. [onExplain], when given, opens
+ * that page at the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FieldSheet(text: String, offset: Int, onDismiss: () -> Unit, onExplain: ((ExplainKey) -> Unit)? = null) {
-  val keys = remember(text, offset) { YamlPath.at(text, offset) }
-  val named = remember(text) { describedKind(text) }
+internal fun FieldSheet(keys: List<String>, named: ExplainKey?, onDismiss: () -> Unit, onExplain: ((ExplainKey) -> Unit)? = null) {
   val data = rememberClusterData()
-  val found by produceState<Explained?>(null, data, named) { value = if (data != null && named != null) Explained.of(data, named) else null }
+  var asked by remember { mutableIntStateOf(0) }
+  val found by produceState<Explained?>(null, data, named, asked) { value = if (data != null && named != null) Explained.of(data, named) else null }
   val f = found
   val version = named?.version?.takeIf { f != null && it in f.versions }
   val read = remember(data, f, version) { if (f?.kind != null && version != null) data?.kindSchema(f.group, version, f.kind, f.plural) else null }
@@ -73,8 +74,11 @@ internal fun FieldSheet(text: String, offset: Int, onDismiss: () -> Unit, onExpl
         }
         keys.isEmpty() -> EmptyNote(stringResource(R.string.field_at_root))
         named == null -> EmptyNote(stringResource(R.string.field_no_kind))
+        data == null -> EmptyNote(stringResource(R.string.load_no_cluster))
         f == null -> Reading(stringResource(R.string.explain_reading, named.kind))
-        read == null -> EmptyNote(stringResource(R.string.field_not_described, keys.joinToString("."), named.kind))
+        f.kind == null && f.failed != null -> ReadFailed(f.failed, onRetry = { asked++ })
+        f.kind == null -> EmptyNote(stringResource(R.string.instances_unknown_kind, named.kind))
+        read == null -> EmptyNote(stringResource(R.string.explain_not_described, named.kind, named.version.orEmpty()))
         schema == null && error != null -> ReadFailed(error, onRetry = { read.refresh(Priority.USER) })
         schema == null && loaded.fetchedAt == 0L -> Reading(stringResource(R.string.explain_reading, named.kind))
         else -> EmptyNote(stringResource(R.string.field_not_described, keys.joinToString("."), named.kind))

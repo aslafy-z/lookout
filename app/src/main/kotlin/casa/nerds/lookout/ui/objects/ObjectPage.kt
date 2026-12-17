@@ -108,8 +108,9 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
- * handed to [browse], and a field of the YAML tab opens its kind's page with [explain]. The [tab] shown, one of [PageTab], is the screen's to keep: it outlives a
- * read that fails and the page that comes back after it.
+ * handed to [browse], and a field of the YAML tab opens its kind's page with [explain]. The
+ * [tab] shown, one of [PageTab], is the screen's to keep: it outlives a read that fails and the
+ * page that comes back after it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -93,6 +93,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EditHistory
 import casa.nerds.lookout.kube.Typed
 import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.kube.YamlPath
 import casa.nerds.lookout.kube.YamlProblem
 import casa.nerds.lookout.kube.YamlRead
 import casa.nerds.lookout.kube.YamlTyping
@@ -250,8 +251,9 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
   var finding by remember { mutableStateOf(false) }
-  // Where the field asked about stands in the text, while its sheet is open.
-  var describing by remember { mutableStateOf<Int?>(null) }
+  // The keys of the line asked about, while the sheet of its field is open.
+  var describing by remember { mutableStateOf<List<String>?>(null) }
+  val describe = { at: Int -> describing = YamlPath.at(draft.value.text, at) }
   // In a book the editor keeps to the half of the pane that opened it, the other half dimmed: no line bends over the hinge.
   val pane = LocalPane.current
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
@@ -262,6 +264,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
     val view = LocalView.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val focus = remember { FocusRequester() }
     // The keyboard goes before the leave question opens, so the question opens where it stays.
     val density = LocalDensity.current
     val ime = WindowInsets.ime
@@ -317,8 +320,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           }
           banner()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-          val focus = remember { FocusRequester() }
-          Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, { describing = it }, Modifier.weight(1f))
+          Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, describe, Modifier.weight(1f))
           if (problem == null && hint != null) {
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
           }
@@ -349,7 +351,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
                 Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
                 Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
                 listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-                Key("?", stringResource(R.string.field_describe)) { describing = draft.value.selection.start }
+                Key("?", stringResource(R.string.field_describe)) { describe(draft.value.selection.min) }
                 Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
                 Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
               }
@@ -360,7 +362,14 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       }
       fill?.let { StatusBarFill(it, dialogWindow, view) }
     }
-    describing?.let { at -> FieldSheet(draft.value.text, at, onDismiss = { describing = null }) }
+    describing?.let { keys ->
+      // The sheet takes the keyboard away; the text gets it back once the sheet closes.
+      FieldSheet(keys, describedKind(draft.value.text), onDismiss = {
+        describing = null
+        val _ = runCatching { focus.requestFocus() }
+        keyboard?.show()
+      })
+    }
     if (leaving && (keyboardDown || keyboardWaited)) {
       PaneDialog(
         onDismissRequest = { leaving = false },

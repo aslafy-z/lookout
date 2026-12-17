@@ -1020,6 +1020,18 @@ editor names them for the person to set.
 - **A selection runs across the lines** and copies them as they are
   written; the numbers and a folded key are not part of it. Copy takes the
   whole YAML, what is folded included.
+- **A tap on a line describes its field** on an object's page: a sheet
+  (`FieldSheet`, `ui/objects/FieldSheet.kt`) with what the kind's schema
+  says of it, as its row unfolded on the kind's page shows it, and "Schema
+  of this kind", which opens that page at the field. Nothing marks the
+  lines: the text stays the text, and the sheet opens only when asked. The
+  YAML editor opens the same sheet from `?` in its row of keys and from
+  Describe in the text menu.
+
+Rules this breaks, and why: a line of YAML takes a tap at the height of its
+text, not 48 dp, so the lines stay as dense as the text they show; a tap
+that lands on the line above or below describes that line's field, which
+the sheet names.
 
 ### Loading, empty and failed
 

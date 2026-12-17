@@ -54,6 +54,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.YamlFold
 import casa.nerds.lookout.kube.YamlLine
 import casa.nerds.lookout.kube.YamlLines
+import casa.nerds.lookout.kube.YamlPath
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.components.CopyButton
@@ -96,9 +97,11 @@ internal fun YamlTab(yaml: String, masked: String? = null, onExplain: ((ExplainK
   val find = rememberYamlFind(text, folded)
   val colored = highlightedYaml(text)
   // A line that holds more than a comment opens what the schema says of its field, when the text names its kind.
-  val describes = onExplain != null && remember(text) { describedKind(text) != null }
-  var describing by rememberSaveable(text) { mutableStateOf<Int?>(null) }
-  describing?.let { at ->
+  val named = remember(text) { describedKind(text) }
+  val describes = onExplain != null && named != null
+  // The keys of the line asked about: a read of the object that changes its text leaves the sheet open.
+  var describing by remember { mutableStateOf<List<String>?>(null) }
+  describing?.let { keys ->
     // The kind's page opens in place of the sheet.
     val open: ((ExplainKey) -> Unit)? =
       onExplain?.let { explain ->
@@ -107,7 +110,7 @@ internal fun YamlTab(yaml: String, masked: String? = null, onExplain: ((ExplainK
           explain(key)
         }
       }
-    FieldSheet(text, at, onDismiss = { describing = null }, onExplain = open)
+    FieldSheet(keys, named, onDismiss = { describing = null }, onExplain = open)
   }
   val rows = remember(lines, unfolded) { lines.shown(if (unfolded) lines.folds.map { it.first }.toSet() else emptySet()) }
   val list = rememberLazyListState()
@@ -151,7 +154,7 @@ internal fun YamlTab(yaml: String, masked: String? = null, onExplain: ((ExplainK
             val line = lines.lines[index]
             val fold = lines.fold(index)?.takeIf { it.first == index }
             val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else clippedLine(colored, line.start, line.end)).leadUnbroken(line.lead) }
-            val describe = if (describes && said.isNotBlank() && !said.trimStart().startsWith("#")) ({ describing = line.start }) else null
+            val describe = if (describes && said.isNotBlank() && !said.trimStart().startsWith("#")) ({ describing = YamlPath.at(text, line.start) }) else null
             YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }, describe) { layouts[index] = it }
           }
         }
