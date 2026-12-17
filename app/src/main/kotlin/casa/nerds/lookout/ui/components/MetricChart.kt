@@ -280,12 +280,13 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
       } ?: at?.let { stringResource(R.string.metrics_at_time, chartInstant(it, from, to, Instant.now()).text()) }
     // A screen reader moves the cursor as a finger does, from point to point of the first line, and hears the instant and the values there.
-    val stops = drawn.first { it.second.size >= 2 }.second.map { it.time }
+    val stops = drawn.first { it.second.size >= 2 }.second.map { it.time }.filter { !it.isBefore(from) && !it.isAfter(to) }
+    val none = stringResource(R.string.metrics_no_value)
     val heard =
       at?.let { t ->
         val values =
           drawn.filter { it.second.size >= 2 }.joinToString(", ") { (line, points) ->
-            listOfNotNull(line.label ?: title, points.nearest(t, reach)?.value?.let(format) ?: "–").joinToString(" ")
+            listOfNotNull(line.label ?: title, points.nearest(t, reach)?.value?.let(format) ?: none).joinToString(" ")
           }
         "${stringResource(R.string.metrics_at_time, chartInstant(t, from, to, Instant.now()).text())}: $values"
       }
@@ -300,10 +301,19 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         .semantics {
           contentDescription = described
           stateDescription = heard ?: peak
-          progressBarRangeInfo = ProgressBarRangeInfo(scrubStop(stops, at).toFloat(), 0f..stops.lastIndex.toFloat(), steps = (stops.size - 2).coerceAtLeast(0))
-          setProgress { value ->
-            cursor.value = stops[value.roundToInt().coerceIn(0, stops.lastIndex)]
-            true
+          if (stops.size >= 2) {
+            val stop = scrubStop(stops, at)
+            progressBarRangeInfo = ProgressBarRangeInfo(stop.toFloat(), 0f..stops.lastIndex.toFloat(), steps = stops.size - 2)
+            // One point a move, whatever the step asked: with no steps between the ends a reader asks for a twentieth of the range.
+            setProgress { value ->
+              val next = when {
+                value > stop -> stop + 1
+                value < stop -> stop - 1
+                else -> stop
+              }.coerceIn(0, stops.lastIndex)
+              if (next != stop || at == null) cursor.value = stops[next]
+              next != stop || at == null
+            }
           }
           if (at != null) customActions = listOf(CustomAccessibilityAction(latest) { cursor.value = null; true })
         }
