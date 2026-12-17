@@ -69,8 +69,8 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
 }
 
 /**
- * Load, CPU and memory as the machine itself counts them right now, under the title its page
- * gives them. CPU and memory come from [stored], the metrics store named [store], when it read
+ * Load, CPU, memory with its cache, and swap where there is some, as the machine itself counts
+ * them right now, under the title its page gives them. CPU and memory come from [stored], the metrics store named [store], when it read
  * this machine, so they agree with its charts; the load is only Talos's.
  */
 @Composable
@@ -110,9 +110,16 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
           StatRow(
             stringResource(R.string.machine_memory),
             fill?.let { percent(it) } ?: "…",
-            stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
+            // The cache is Talos's count: beside a store's used memory it would be read from another time.
+            if (s.memoryCache > 0 && stored?.memoryBytes == null) stringResource(R.string.machine_memory_cache, bytes(used), bytes(s.memoryTotal.toDouble()), bytes(s.memoryCache.toDouble()))
+            else stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
             fill,
           )
+          // Swap is told where the machine has some: Talos runs without it by default.
+          if (s.swapTotal > 0) {
+            val swapped = s.swapUsed.toDouble() / s.swapTotal
+            StatRow(stringResource(R.string.machine_swap), percent(swapped), stringResource(R.string.machine_used_of, bytes(s.swapUsed.toDouble()), bytes(s.swapTotal.toDouble())), swapped)
+          }
         }
       }
       if (store != null && stored != null) Text(stringResource(R.string.fleet_usage_source, store), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

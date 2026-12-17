@@ -2116,6 +2116,8 @@
     <string name="machine_cpu_waiting">after the next reading, in 10 s</string>
     <string name="machine_memory">Memory</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
+    <string name="machine_memory_cache">%1$s used of %2$s · %3$s cache</string>
+    <string name="machine_swap">Swap</string>
     <string name="machine_fold">Close the section</string>
     <string name="machine_unfold">Open the section</string>
     <string name="machine_processes">Processes</string>

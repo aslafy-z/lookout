@@ -36,6 +36,21 @@ class TalosMachineTest {
   }
 
   @Test
+  fun statsReadTheCacheAndSwap() {
+    val s =
+      TalosMachine.stats(
+        null,
+        null,
+        Machine.MemInfo.newBuilder().setMemtotal(8_000_000).setMemavailable(6_000_000).setCached(3_000_000).setBuffers(100_000).setSreclaimable(200_000).setSwaptotal(2_000_000).setSwapfree(1_500_000).build(),
+      )
+    assertEquals(3_300_000L * 1024, s.memoryCache)
+    assertEquals(2_000_000L * 1024, s.swapTotal)
+    assertEquals(500_000L * 1024, s.swapUsed)
+    // Without swap nothing is used of it.
+    assertEquals(0L, TalosMachine.stats(null, null, null).swapUsed)
+  }
+
+  @Test
   fun aLoadAboveTheCpusIsHighAndOverTwiceThemOverloaded() {
     assertEquals(LoadLevel.OK, LoadLevel.of(32.0, 32))
     assertEquals(LoadLevel.HIGH, LoadLevel.of(32.01, 32))
