@@ -166,7 +166,9 @@ The grammar, in the order a screen is checked against it:
    a thin usage-gray line at the instant under the finger, its card's
    value (beside the title) and its legend give the value there ("–"
    where the series has no point within one and a half steps), and the
-   line over the chart says "at 14:12"; letting go, or picking another
+   line over the chart says "at 14:12", with its day in the words of
+   `clockOf` once the window spans more than one day ("at yesterday
+   14:12", "at Tue 14:12"); letting go, or picking another
    window, brings the latest values back. A refresh under the finger
    keeps the scrub going. Holding still for a long press selects: a drag from there
    washes the span in the usage gray ("Zoom to 14:05–14:20") and, let go,
