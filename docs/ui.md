@@ -84,7 +84,7 @@ The grammar, in the order a screen is checked against it:
    alone tells its state, so an amber pill beside a red one never reads
    louder: a broken pill's words take the first text color, any other
    pill's the second.
-   The green of a dot is not the teal of what a write answered (the notice
+   The green of a check is not the teal of what a write answered (the notice
    above the action bar, the result in a sheet): a state, not a result.
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
@@ -353,7 +353,10 @@ of the navigation bar stay as Material draws them.
   inline, the glyph color of its tone; on a row it stays gray, the row's
   glyph carrying its health. A list keeps its `HealthGlyph`: a shape for
   the state of a thing, beside its name; a notice's icon tells why a read
-  or a change did not go as it should.
+  or a change did not go as it should. The two never meet on one row:
+  a notice's exclamation in a circle (a failure, on its wash, 20 dp) is
+  not the amber "!" circle of a state (12 dp, beside a name), and a
+  notice's tick is a result, not the green check of a state.
 - Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
   icon is added when a screen needs it.
 
@@ -1677,7 +1680,7 @@ corners of a control:
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
   dp in a square, as in the action bar's menu. The error glyph
-  (`ic_log_errors`) is the fail diamond drawn with a stroke, as the chips
+  (`ic_log_errors`) is the fail circle and its "×" drawn with a stroke, as the chips
   beside it: the filled icons are a notice's. The clock (`ic_history`) is
   a stroke clock turned back, kept apart from the stale notice's filled
   clock: no stale notice shows on a log.

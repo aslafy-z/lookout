@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -64,6 +65,10 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
   }
 }
 
+/** The room a [HealthGlyph] of [size] takes at the current font, in a row without one: the names of a list stay in one column. */
+@Composable
+fun GlyphRoom(size: Dp = 12.dp) = Spacer(Modifier.size(size * LocalDensity.current.fontScale))
+
 /** The fail glyph of a [size] square centred on [center], as [HealthGlyph] draws it, for a glyph drawn among other marks: a red circle, its "×" in [mark]. */
 fun DrawScope.drawFailGlyph(color: Color, mark: Color, center: Offset, size: Float) = drawHealth(Health.FAIL, color, mark, center, size)
 
@@ -88,8 +93,8 @@ private fun DrawScope.drawHealth(health: Health, color: Color, mark: Color, cent
       drawCircle(mark, radius = w * 0.65f, center = p(0.5f, 0.73f))
     }
     else -> {
-      drawLine(mark, p(0.34f, 0.34f), p(0.66f, 0.66f), strokeWidth = w, cap = StrokeCap.Round)
-      drawLine(mark, p(0.66f, 0.34f), p(0.34f, 0.66f), strokeWidth = w, cap = StrokeCap.Round)
+      drawLine(mark, p(0.32f, 0.32f), p(0.68f, 0.68f), strokeWidth = w, cap = StrokeCap.Round)
+      drawLine(mark, p(0.68f, 0.32f), p(0.32f, 0.68f), strokeWidth = w, cap = StrokeCap.Round)
     }
   }
 }

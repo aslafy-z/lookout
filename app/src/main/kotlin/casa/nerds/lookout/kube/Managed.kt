@@ -14,7 +14,7 @@ enum class RowHealth {
   /** Under way (Progressing, Suspended): the blue ring. */
   PENDING,
 
-  /** As expected, or nothing told of it: the green dot. */
+  /** As expected, or nothing told of it: the green check. */
   OK,
 }
 

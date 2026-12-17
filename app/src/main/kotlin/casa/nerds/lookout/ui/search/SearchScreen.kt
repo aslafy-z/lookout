@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
@@ -376,7 +377,7 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
     edge = if (compact) 4.dp else 16.dp,
     gap = if (compact) COMPACT_GAP else 12.dp,
     inset = if (compact) COMPACT_INSET else 8.dp,
-    leading = if (compact) { { Spacer(Modifier.width(GLYPH)) } } else { { KindColumn(talos) } },
+    leading = if (compact) { { GlyphRoom(GLYPH) } } else { { KindColumn(talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -566,7 +567,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     inset = if (compact) COMPACT_INSET else 8.dp,
     // A compact row starts with its glyph, as a compact row of Now: a problem's, else its room.
     leading =
-      if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else Spacer(Modifier.width(GLYPH)) } }
+      if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else GlyphRoom(GLYPH) } }
       else if (showKind) { { KindColumn(kind) } }
       else null,
     trailing = problem?.takeIf { !compact }?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
