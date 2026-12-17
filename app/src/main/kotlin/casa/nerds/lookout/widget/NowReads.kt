@@ -99,7 +99,7 @@ data class NowReads(
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val cephLine = ceph?.let { Views.ceph(it) }
     val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
-    val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.savedAt, now.toEpochMilli()) }
+    val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
     val summary =
       NowSummary(
         nodesReady = nodes.count { it.isReady }.takeUnless { NowTile.NODES in refused },
@@ -150,6 +150,7 @@ data class NowReads(
       volumes = previous?.volumes.orEmpty(),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),
       webhooksSince = webhooks?.since ?: previous?.webhooksSince.orEmpty(),
+      webhooksAt = if (webhooks != null) now.toEpochMilli() else previous?.webhooksAt,
       alertRules = previous?.alertRules.orEmpty(),
     )
   }
