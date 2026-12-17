@@ -489,7 +489,9 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
         window = next
       }
   }
-  LaunchedEffect(find, vertical, topPx) { find.visible = { (vertical.value - padPx - topPx)..(vertical.value - padPx - topPx + vertical.viewportSize) } }
+  // Read through a state, so the marks drawn from it follow a window that moved.
+  val textTop by rememberUpdatedState(padPx + topPx)
+  LaunchedEffect(find, vertical) { find.visible = { (vertical.value - textTop)..(vertical.value - textTop + vertical.viewportSize) } }
   // The occurrence in hand is brought into view, sideways too when its line is longer than the screen.
   val current by rememberUpdatedState(text)
   LaunchedEffect(find.jump) {
