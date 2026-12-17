@@ -30,7 +30,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -126,6 +132,10 @@ val LocalChartCursor = compositionLocalOf<MutableState<Instant?>?> { null }
 /** The point nearest [at], when one stands [within] that of it ([MetricWindow.reach]): in a gap of the series, none. */
 fun List<Point>.nearest(at: Instant, within: Duration): Point? =
   minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }?.takeIf { abs(it.time.toEpochMilli() - at.toEpochMilli()) <= within.toMillis() }
+
+/** The index in [times] that a screen reader's cursor stands on: the time nearest [at], or the newest without one. */
+internal fun scrubStop(times: List<Instant>, at: Instant?): Int =
+  if (at == null) times.lastIndex else times.indices.minByOrNull { abs(times[it].toEpochMilli() - at.toEpochMilli()) } ?: times.lastIndex
 
 /**
  * What one gesture on a chart has shown, so that it is taken back however the gesture ends: the
@@ -269,6 +279,17 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
       selected?.let { (a, b) ->
         if (abs(b - a) < minDrag) stringResource(R.string.metrics_zoom_hold) else stringResource(R.string.metrics_zoom_to, MetricWindow.between(timeAt(minOf(a, b)), timeAt(maxOf(a, b))).label)
       } ?: at?.let { stringResource(R.string.metrics_at_time, chartInstant(it, from, to, Instant.now()).text()) }
+    // A screen reader moves the cursor as a finger does, from point to point of the first line, and hears the instant and the values there.
+    val stops = drawn.first { it.second.size >= 2 }.second.map { it.time }
+    val heard =
+      at?.let { t ->
+        val values =
+          drawn.filter { it.second.size >= 2 }.joinToString(", ") { (line, points) ->
+            listOfNotNull(line.label ?: title, points.nearest(t, reach)?.value?.let(format) ?: "–").joinToString(" ")
+          }
+        "${stringResource(R.string.metrics_at_time, chartInstant(t, from, to, Instant.now()).text())}: $values"
+      }
+    val latest = stringResource(R.string.metrics_scrub_latest)
     // While a finger is on the chart, the line says the instant read or what letting go will show, in the first text color.
     Text(reading ?: peak, style = MaterialTheme.typography.labelSmall, color = if (reading != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
     val band = LookoutTheme.colors.usage
@@ -276,7 +297,16 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
       Modifier.padding(top = 8.dp)
         .fillMaxWidth()
         .height(LINE_HEIGHT)
-        .semantics { contentDescription = described }
+        .semantics {
+          contentDescription = described
+          stateDescription = heard ?: peak
+          progressBarRangeInfo = ProgressBarRangeInfo(scrubStop(stops, at).toFloat(), 0f..stops.lastIndex.toFloat(), steps = (stops.size - 2).coerceAtLeast(0))
+          setProgress { value ->
+            cursor.value = stops[value.roundToInt().coerceIn(0, stops.lastIndex)]
+            true
+          }
+          if (at != null) customActions = listOf(CustomAccessibilityAction(latest) { cursor.value = null; true })
+        }
         .pointerInput(cursor, minDrag) {
           chartGestures(
             scrub = { x -> cursor.value = x?.let(currentTimeAt) },
