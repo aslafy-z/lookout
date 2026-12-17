@@ -53,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +106,7 @@ import casa.nerds.lookout.kube.YamlSuggestion
 import casa.nerds.lookout.kube.YamlTyping
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.highlightYaml
+import casa.nerds.lookout.ui.components.highlightYamlLines
 import casa.nerds.lookout.ui.components.Edge
 import casa.nerds.lookout.ui.components.StatusBarFill
 import casa.nerds.lookout.ui.components.edgeLine
@@ -115,6 +116,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -426,21 +428,35 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, gh
   val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
   val numbers = remember(count) { (1..count).joinToString("\n") }
   val ghostStyle = SpanStyle(color = colors.textTertiary)
-  val highlight =
-    remember(scheme, ghosts, ghostStyle) {
-      VisualTransformation { t ->
-        val shown = ghosts?.of(t.text).orEmpty()
-        val mapping = ghosts?.mapping(t.text, shown) ?: OffsetMapping.Identity
-        // Find marks and the cursor's place are read on the drawn text, hints included.
-        find.mapping = mapping
-        TransformedText(ghosts?.drawn(highlightYaml(t.text, scheme), shown, ghostStyle) ?: highlightYaml(t.text, scheme), mapping)
-      }
-    }
   val pad = 8.dp
   val describe = stringResource(R.string.field_describe)
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()
   val padPx = with(LocalDensity.current) { pad.toPx() }
+  // The lines colored: those on screen and some around them, moved once the scroll rests past them.
+  var colored by remember { mutableStateOf(0 until COLORED_AROUND * 2) }
+  LaunchedEffect(vertical, lineHeight, padPx) {
+    snapshotFlow { ((vertical.value - padPx) / lineHeight).toInt().coerceAtLeast(0) to ceil(vertical.viewportSize / lineHeight).toInt() }
+      .collectLatest { (first, shown) ->
+        if (first >= colored.first && first + shown <= colored.last + 1) return@collectLatest
+        delay(COLOR_AFTER_MS)
+        colored = (first - COLORED_AROUND).coerceAtLeast(0) until first + shown + COLORED_AROUND
+      }
+  }
+  val highlight =
+    remember(scheme, ghosts, ghostStyle, colored) {
+      // The field asks again on each move of the cursor: a text it was given already is not colored again.
+      var last: Pair<String, TransformedText>? = null
+      VisualTransformation { t ->
+        last?.takeIf { it.first == t.text }?.second?.let { return@VisualTransformation it }
+        val shown = ghosts?.of(t.text).orEmpty()
+        val mapping = ghosts?.mapping(t.text, shown) ?: OffsetMapping.Identity
+        // Find marks and the cursor's place are read on the drawn text, hints included.
+        find.mapping = mapping
+        val lit = highlightYamlLines(t.text, scheme, colored)
+        TransformedText(ghosts?.drawn(lit, shown, ghostStyle) ?: lit, mapping).also { last = t.text to it }
+      }
+    }
   YamlFindScroll(find, vertical, sideways, padPx)
   var focused by remember { mutableStateOf(false) }
   // The keyboard opening or a problem line showing shortens the editor after the cursor was put: the line typed on stays in view.
@@ -555,6 +571,12 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
   }
 
 private const val READ_AFTER_MS = 250L
+
+/** How many lines above and under those on screen the editor colors. */
+private const val COLORED_AROUND = 150
+
+/** How long the scroll rests out of the colored lines before others are colored, which lays the whole text out again. */
+private const val COLOR_AFTER_MS = 120L
 
 /** How long the cursor rests before the suggestions at it are worked out. */
 private const val SUGGEST_AFTER_MS = 100L
