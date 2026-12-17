@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
@@ -23,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -134,8 +134,8 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = nu
 private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
-      // A label keeps its word whole at a large font: the column widens rather than break "Memory".
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp).padding(top = 2.dp, end = 8.dp))
+      // The label column grows with the font, the same on every row, so a large font keeps "Memory" whole and the values in one column.
+      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(LABEL_WIDTH * LocalDensity.current.fontScale).padding(top = 2.dp, end = 8.dp))
       Column {
         Selectable {
           Column {
@@ -157,6 +157,9 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
 }
 
 private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
+
+/** The label column of a [StatRow] at the normal font: "Memory" and its gap. */
+private val LABEL_WIDTH = 72.dp
 
 /**
  * The title of a section that opens and closes; its rows are read only while it is open.
