@@ -43,13 +43,15 @@ fun FailureKind.tone(): Tone = toNotice().tone
 @Composable
 fun ReadFailed(message: String, modifier: Modifier = Modifier, tone: Tone = Tone.CAUTION, cause: String? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
   val line = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+  // The glyph grows with the font (HealthGlyph): its room here too.
+  val glyph = GLYPH * LocalDensity.current.fontScale
   Column(modifier) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GAP)) {
       Row(Modifier.weight(1f), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(GAP)) {
         when (tone) {
           // A fact of the credentials, not a health: the gray icon its notice has.
           Tone.NEUTRAL, Tone.POSITIVE -> NoticeIcon(Glyph.DENIED, Tone.NEUTRAL, ICON, Modifier.padding(top = ((line - ICON) / 2).coerceAtLeast(0.dp)))
-          else -> HealthGlyph(if (tone == Tone.CAUTION) Health.WARN else Health.FAIL, Modifier.padding(top = ((line - GLYPH) / 2).coerceAtLeast(0.dp)), size = GLYPH)
+          else -> HealthGlyph(if (tone == Tone.CAUTION) Health.WARN else Health.FAIL, Modifier.padding(top = ((line - glyph) / 2).coerceAtLeast(0.dp)), size = GLYPH)
         }
         // Only the words take a long press, not the room after them.
         Box(Modifier.weight(1f)) { Selectable { Text(message, style = MaterialTheme.typography.bodySmall, color = if (tone == Tone.CRITICAL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) } }
@@ -61,7 +63,7 @@ fun ReadFailed(message: String, modifier: Modifier = Modifier, tone: Tone = Tone
       }
       fix?.let { (label, onClick) -> TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).padding(start = 4.dp)) { Text(stringResource(label)) } }
     }
-    if (cause != null) Details(Modifier.padding(start = (if (tone <= Tone.POSITIVE) ICON else GLYPH) + GAP)) { Selectable { Text(cause, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    if (cause != null) Details(Modifier.padding(start = (if (tone <= Tone.POSITIVE) ICON else glyph) + GAP)) { Selectable { Text(cause, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
   }
 }
 

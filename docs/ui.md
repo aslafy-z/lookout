@@ -48,10 +48,10 @@ holds every pair, light and dark.
 | Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab, as Material draws a dimmed button (the first text color at 38 % on the page) |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
-| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
-| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
-| As expected | `glyphOk` | `#6B747D` | `#808991` | A gray dot |
-| Not known yet | `healthPending` | `#454C54` | `#A3ABB3` | A gray ring |
+| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: "!" in a circle |
+| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: "×" in a circle |
+| As expected | `glyphOk` | `#2E7D32` | `#7BC67E` | A check in a green circle |
+| Not known yet | `healthPending` (the accent) | `#1F52C0` | `#8AB4FF` | A blue ring |
 | Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
 | It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
 
@@ -65,23 +65,27 @@ The grammar, in the order a screen is checked against it:
    so (a text button, a link in a sentence) and for what is selected (a
    tab, a chip, the pin, the navigation bar). A row or a card that opens
    something stays gray: its shape says it. A section title, a label or an
-   icon that cannot be tapped is not blue.
+   icon that cannot be tapped is not blue. The ring of what is under way
+   (rule 4) is the one blue that is neither: a ring, never filled, so it
+   does not read as a button.
 3. **Two status colors, ranked.** Amber says "needs a look", red says
    "broken, needs a person". They are far apart in hue so the eye ranks
-   them, and each comes with its shape (`HealthGlyph`,
+   them, and each comes with its mark in a circle (`HealthGlyph`,
    `ui/components/HealthGlyph.kt`), so a state reads without color vision.
    The glyph colors are brighter than the text colors in light: a shape
    needs 3:1, text 4.5:1.
-4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
-   gray ring, on every list that tells health (the resources of an Argo CD
+4. **Every state has its color and its mark.** Every state is a circle the
+   size of the text beside it, growing with the font: a healthy row has a
+   check in a green circle, one that needs a look "!" in amber, a broken one
+   "×" in red, and a pending one a blue ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
    setting (auto-sync) has no glyph. Every pill is gray and its glyph
    alone tells its state, so an amber pill beside a red one never reads
    louder: a broken pill's words take the first text color, any other
    pill's the second.
-   Green is kept for one thing: what a write answered (the notice above
-   the action bar, the result in a sheet).
+   The green of a check is not the teal of what a write answered (the notice
+   above the action bar, the result in a sheet): a state, not a result.
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
@@ -349,7 +353,10 @@ of the navigation bar stay as Material draws them.
   inline, the glyph color of its tone; on a row it stays gray, the row's
   glyph carrying its health. A list keeps its `HealthGlyph`: a shape for
   the state of a thing, beside its name; a notice's icon tells why a read
-  or a change did not go as it should.
+  or a change did not go as it should. The two never meet on one row:
+  a notice's exclamation in a circle (a failure, on its wash, 20 dp) is
+  not the amber "!" circle of a state (12 dp, beside a name), and a
+  notice's tick is a result, not the green check of a state.
 - Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
   icon is added when a screen needs it.
 
@@ -400,10 +407,10 @@ From top to bottom, each part only when the page has it:
 3. **Headline**: the state of the thing in a few words ("0 of 1 containers
    ready", "Ready", "13 things need you"), in the Title slot. A state that
    is not as expected has its glyph before it (`PageModel.health`,
-   `page/PageHealth.kt`): the amber triangle for what needs a look (a pod
-   stuck terminating), the red diamond for what is broken (a problem line
+   `page/PageHealth.kt`): the amber "!" circle for what needs a look (a pod
+   stuck terminating), the red "×" circle for what is broken (a problem line
    under it, a Node not ready, an Argo CD app Degraded or with an error
-   condition), the gray ring for what is under way (a pod starting, a
+   condition), the blue ring for what is under way (a pod starting, a
    rollout, an app Progressing, a claim Pending, an object being deleted
    until finalizers hold it past 10 min, then amber). A healthy headline
    has none. A headline with a notice under it that tells its failure (a
@@ -838,7 +845,7 @@ its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
 kind. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
-glyph, the gray ring to an item that does not say yet (a Job that runs), so
+glyph, the blue ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
 glyph and text line up with the section titles. A row
@@ -1673,7 +1680,7 @@ corners of a control:
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
   dp in a square, as in the action bar's menu. The error glyph
-  (`ic_log_errors`) is the fail diamond drawn with a stroke, as the chips
+  (`ic_log_errors`) is the fail circle and its "×" drawn with a stroke, as the chips
   beside it: the filled icons are a notice's. The clock (`ic_history`) is
   a stroke clock turned back, kept apart from the stale notice's filled
   clock: no stale notice shows on a log.
@@ -2075,7 +2082,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
-| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now", with the memory's cache and swap where the machine has some when Talos counts them (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber triangle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now", with the memory's cache and swap where the machine has some when Talos counts them (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber "!" circle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
@@ -2144,7 +2151,7 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
 - **After every item, in no count.** The rows follow the items and "N
   snoozed", whatever the headline says: "Nothing needs you" stays true
   while a sync runs. They are not snoozed and the widget does not show them.
-- **Gray.** The gray ring of what is not known yet, the name in Mono, one
+- **Quiet.** The blue ring of what is not known yet, the name in Mono, one
   line in the secondary color: "Argo CD app · Syncing · PreSync hooks ·
   4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
   amber, no fill, no snooze. A tap opens the app, whose page tells the sync

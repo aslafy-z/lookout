@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -9,7 +10,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,36 +50,51 @@ val PageHealth.health: Health
     }
 
 /**
- * A state drawn as a shape first, color second, so it reads without color vision. Only the
- * triangle and the diamond carry a hue: a healthy dot and a pending ring are gray.
+ * A state drawn as a circle with its mark, color second, so it reads without color vision: a
+ * check for as expected, "!" for a look, "×" for broken, each filled in its color; a ring for
+ * what is under way. One outline for every state, so a row's glyph never changes its shape. It
+ * grows with the font, as the text beside it does.
  */
 @Composable
 fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp, describe: Boolean = true) {
   val colors = LookoutTheme.colors
   val label = stringResource(health.label)
-  Canvas(modifier.size(size).then(if (describe) Modifier.semantics { contentDescription = label } else Modifier)) {
-    val s = this.size.minDimension
-    when (health) {
-      Health.OK -> drawCircle(Health.OK.glyphColor(colors), radius = s * 0.36f)
-      Health.PENDING -> drawCircle(Health.PENDING.glyphColor(colors), radius = s * 0.30f, style = Stroke(width = s * 0.14f))
-      Health.WARN ->
-        drawPath(
-          Path().apply {
-            moveTo(s * 0.5f, s * 0.1f)
-            lineTo(s * 0.93f, s * 0.9f)
-            lineTo(s * 0.07f, s * 0.9f)
-            close()
-          },
-          Health.WARN.glyphColor(colors),
-        )
-      Health.FAIL -> drawFailGlyph(Health.FAIL.glyphColor(colors), Offset(s / 2, s / 2), s)
-    }
+  val scaled = size * LocalDensity.current.fontScale
+  Canvas(modifier.size(scaled).then(if (describe) Modifier.semantics { contentDescription = label } else Modifier)) {
+    drawHealth(health, health.glyphColor(colors), colors.glyphMark, Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension)
   }
 }
 
-/** The fail glyph of a [size] square centred on [center]: a diamond, as [HealthGlyph] draws it, for a glyph drawn among other marks. */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFailGlyph(color: Color, center: Offset, size: Float) {
-  rotate(45f, pivot = center) {
-    drawRect(color, topLeft = Offset(center.x - size * 0.32f, center.y - size * 0.32f), size = androidx.compose.ui.geometry.Size(size * 0.64f, size * 0.64f))
+/** The room a [HealthGlyph] of [size] takes at the current font, in a row without one: the names of a list stay in one column. */
+@Composable
+fun GlyphRoom(size: Dp = 12.dp) = Spacer(Modifier.size(size * LocalDensity.current.fontScale))
+
+/** The fail glyph of a [size] square centred on [center], as [HealthGlyph] draws it, for a glyph drawn among other marks: a red circle, its "×" in [mark]. */
+fun DrawScope.drawFailGlyph(color: Color, mark: Color, center: Offset, size: Float) = drawHealth(Health.FAIL, color, mark, center, size)
+
+/** [health] in a [s] square centred on [center]: a filled circle of [color] with its [mark] inside; under way, a ring. */
+private fun DrawScope.drawHealth(health: Health, color: Color, mark: Color, center: Offset, s: Float) {
+  if (health == Health.PENDING) {
+    drawCircle(color, radius = s * 0.36f, center = center, style = Stroke(width = s * 0.12f))
+    return
+  }
+  drawCircle(color, radius = s * 0.46f, center = center)
+  fun p(x: Float, y: Float) = Offset(center.x + s * (x - 0.5f), center.y + s * (y - 0.5f))
+  val w = s * 0.13f
+  when (health) {
+    Health.OK -> {
+      val a = p(0.29f, 0.52f)
+      val b = p(0.44f, 0.66f)
+      val c = p(0.71f, 0.37f)
+      drawPath(Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y) }, mark, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    Health.WARN -> {
+      drawLine(mark, p(0.5f, 0.27f), p(0.5f, 0.55f), strokeWidth = w, cap = StrokeCap.Round)
+      drawCircle(mark, radius = w * 0.65f, center = p(0.5f, 0.73f))
+    }
+    else -> {
+      drawLine(mark, p(0.32f, 0.32f), p(0.68f, 0.68f), strokeWidth = w, cap = StrokeCap.Round)
+      drawLine(mark, p(0.68f, 0.32f), p(0.32f, 0.68f), strokeWidth = w, cap = StrokeCap.Round)
+    }
   }
 }

@@ -419,7 +419,7 @@ enum class Severity {
   FAIL,
   WARN,
 
-  /** Under way and as expected: listed after every trouble, with a gray ring, and counted in no headline. */
+  /** Under way and as expected: listed after every trouble, with a blue ring, and counted in no headline. */
   UNDER_WAY,
 }
 

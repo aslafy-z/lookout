@@ -22,7 +22,7 @@ internal class Palette(
   val onKubeContainer: Color,
   val machine: Color,
   val onMachine: Color,
-  // Health colors pair with a shape (circle, triangle, diamond, hollow circle) so a state never depends on hue alone.
+  // Health colors pair with a mark (a check, "!", "×" in a filled circle; a ring) so a state never depends on hue alone.
   val healthOk: Color,
   val healthWarn: Color,
   val healthFail: Color,
@@ -30,7 +30,7 @@ internal class Palette(
   // The warn and fail shapes: a glyph needs 3:1, not the 4.5:1 of text, so it can be brighter than the text color.
   val glyphWarn: Color,
   val glyphFail: Color,
-  // The shape of "as expected": a gray dot, so a list of healthy rows shows no hue.
+  // The circle of "as expected", green, apart from the teal of what a write answered.
   val glyphOk: Color,
   // What is used of something, as a bar or a line of a chart, and the second line of a chart.
   val usage: Color,
@@ -89,7 +89,7 @@ internal val DarkPalette =
     onHealthFail = Color(0xFF2A1206),
     glyphWarn = Color(0xFFF2B544),
     glyphFail = Color(0xFFFF6B5E),
-    glyphOk = Color(0xFF808991),
+    glyphOk = Color(0xFF7BC67E),
     usage = Color(0xFFAEB6BE),
     usageSoft = Color(0xFF6B747D),
     healthOkContainer = Color(0xFF13303A),
@@ -126,7 +126,7 @@ internal val LightPalette =
     onHealthFail = Color(0xFFFFFFFF),
     glyphWarn = Color(0xFFB36F00),
     glyphFail = Color(0xFFD92D20),
-    glyphOk = Color(0xFF6B747D),
+    glyphOk = Color(0xFF2E7D32),
     usage = Color(0xFF4F5760),
     usageSoft = Color(0xFF7A838C),
     healthOkContainer = Color(0xFFCFEDF4),
