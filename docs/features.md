@@ -1123,7 +1123,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   twice the count, each with its shape. Where the store has node-exporter,
   a line says when tasks wait on memory 10 % of the time or more, and when
   a filesystem is 85 % full or more (two more queries in the usage read,
-  for every machine at once), and the machine takes the amber triangle and
+  for every machine at once), and the machine takes the amber "!" circle and
   sorts as one under kubelet pressure does, ahead of a load or failing
   pods; the machine's Metrics tab has both over time.
   A machine flagged for its load

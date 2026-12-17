@@ -6,7 +6,7 @@ import casa.nerds.lookout.ui.components.Health
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Every row of a list that tells health has a glyph: the green dot for what is as expected. */
+/** Every row of a list that tells health has a glyph: the green check for what is as expected. */
 class HealthRowsTest {
 
   @Test

@@ -11,10 +11,10 @@ import java.time.Instant
  * expected has one: a page that is fine shows its words alone.
  */
 enum class PageHealth {
-  /** Answers and asks for a look: the amber triangle. */
+  /** Answers and asks for a look: the amber "!" circle. */
   WARN,
 
-  /** Broken, needs a person: the red diamond. */
+  /** Broken, needs a person: the red "×" circle. */
   FAIL,
 
   /** Under way, not settled yet: the blue ring. */

@@ -5,10 +5,10 @@ import casa.nerds.lookout.text.Txt
 
 /** The glyph of a managed resource's row, worst first: the order of the Resources tab. */
 enum class RowHealth {
-  /** Broken, or the last sync failed on it: the red diamond. */
+  /** Broken, or the last sync failed on it: the red "×" circle. */
   FAIL,
 
-  /** Asks for a look (out of sync): the amber triangle. */
+  /** Asks for a look (out of sync): the amber "!" circle. */
   WARN,
 
   /** Under way (Progressing, Suspended): the blue ring. */

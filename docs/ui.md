@@ -48,9 +48,9 @@ holds every pair, light and dark.
 | Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab, as Material draws a dimmed button (the first text color at 38 % on the page) |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
-| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
-| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
-| As expected | `glyphOk` | `#2E7D32` | `#7BC67E` | A green dot |
+| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: "!" in a circle |
+| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: "×" in a circle |
+| As expected | `glyphOk` | `#2E7D32` | `#7BC67E` | A check in a green circle |
 | Not known yet | `healthPending` (the accent) | `#1F52C0` | `#8AB4FF` | A blue ring |
 | Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
 | It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
@@ -70,12 +70,14 @@ The grammar, in the order a screen is checked against it:
    does not read as a button.
 3. **Two status colors, ranked.** Amber says "needs a look", red says
    "broken, needs a person". They are far apart in hue so the eye ranks
-   them, and each comes with its shape (`HealthGlyph`,
+   them, and each comes with its mark in a circle (`HealthGlyph`,
    `ui/components/HealthGlyph.kt`), so a state reads without color vision.
    The glyph colors are brighter than the text colors in light: a shape
    needs 3:1, text 4.5:1.
-4. **Every state has its color and its shape.** A healthy row has a green
-   dot and a pending one a blue ring, on every list that tells health (the resources of an Argo CD
+4. **Every state has its color and its mark.** Every state is a circle the
+   size of the text beside it, growing with the font: a healthy row has a
+   check in a green circle, one that needs a look "!" in amber, a broken one
+   "×" in red, and a pending one a blue ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
    setting (auto-sync) has no glyph. Every pill is gray and its glyph
@@ -402,8 +404,8 @@ From top to bottom, each part only when the page has it:
 3. **Headline**: the state of the thing in a few words ("0 of 1 containers
    ready", "Ready", "13 things need you"), in the Title slot. A state that
    is not as expected has its glyph before it (`PageModel.health`,
-   `page/PageHealth.kt`): the amber triangle for what needs a look (a pod
-   stuck terminating), the red diamond for what is broken (a problem line
+   `page/PageHealth.kt`): the amber "!" circle for what needs a look (a pod
+   stuck terminating), the red "×" circle for what is broken (a problem line
    under it, a Node not ready, an Argo CD app Degraded or with an error
    condition), the blue ring for what is under way (a pod starting, a
    rollout, an app Progressing, a claim Pending, an object being deleted
@@ -2077,7 +2079,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
-| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now", with the memory's cache and swap where the machine has some when Talos counts them (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber triangle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), CPU and memory in use in "Right now", with the memory's cache and swap where the machine has some when Talos counts them (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber "!" circle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |

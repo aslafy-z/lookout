@@ -22,7 +22,7 @@ internal class Palette(
   val onKubeContainer: Color,
   val machine: Color,
   val onMachine: Color,
-  // Health colors pair with a shape (circle, triangle, diamond, hollow circle) so a state never depends on hue alone.
+  // Health colors pair with a mark (a check, "!", "×" in a filled circle; a ring) so a state never depends on hue alone.
   val healthOk: Color,
   val healthWarn: Color,
   val healthFail: Color,
@@ -30,7 +30,7 @@ internal class Palette(
   // The warn and fail shapes: a glyph needs 3:1, not the 4.5:1 of text, so it can be brighter than the text color.
   val glyphWarn: Color,
   val glyphFail: Color,
-  // The shape of "as expected": a green dot, apart from the teal of what a write answered.
+  // The circle of "as expected", green, apart from the teal of what a write answered.
   val glyphOk: Color,
   // What is used of something, as a bar or a line of a chart, and the second line of a chart.
   val usage: Color,
