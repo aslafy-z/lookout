@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.ui.logs.CopiesWithoutBreaks
 import casa.nerds.lookout.ui.components.breakable
+import casa.nerds.lookout.ui.components.breakableKind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -190,8 +191,8 @@ private fun FieldRow(e: SchemaEntry, depth: Int, open: Boolean, first: Boolean, 
 internal fun FieldDetails(e: SchemaEntry) {
   Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (e.description.isNotEmpty()) Selectable { Text(e.description, style = MaterialTheme.typography.bodyMedium) }
-    // The path breaks after its dots and slashes, not inside a field's name; a selection copies it without the break places.
-    CopiesWithoutBreaks { Labelled(stringResource(R.string.schema_path), breakable(e.path), trailing = { CopyButton(stringResource(R.string.schema_path_what)) { e.path } }) }
+    // The path breaks after its dots and slashes, and between the words of a long field name (`readiness|Probe`); a selection copies it without the break places.
+    CopiesWithoutBreaks { Labelled(stringResource(R.string.schema_path), breakable(breakableKind(e.path)), trailing = { CopyButton(stringResource(R.string.schema_path_what)) { e.path } }) }
     e.default?.let { Labelled(stringResource(R.string.schema_default), it) }
     if (e.values.isNotEmpty()) Labelled(stringResource(R.string.schema_values), e.values.joinToString(", "))
     e.pattern?.let { Labelled(stringResource(R.string.schema_pattern), it) }
