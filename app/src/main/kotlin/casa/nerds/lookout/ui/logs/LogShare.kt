@@ -110,7 +110,7 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, o
   Box {
     BarButton(painterResource(R.drawable.ic_more), stringResource(R.string.logs_menu), { open = true }, on = time?.notLive == true, dot = time?.previous != null, state = time?.let { runState(it) })
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      time?.let {
+      time?.takeIf { LogRangeDesign.clock }?.let {
         TimeItems(it) { open = false }
         HorizontalDivider()
       }

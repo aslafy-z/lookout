@@ -433,7 +433,7 @@ fun LogPane(
     @Composable { fieldModifier: Modifier ->
       field(fieldModifier)
       ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
-      if (tools.clock && !tools.clockInMenu && time != null) ClockButton(time)
+      if (tools.clock && !tools.clockInMenu && time != null && LogRangeDesign.clock) ClockButton(time)
       pauseButton()
       menu()
     }

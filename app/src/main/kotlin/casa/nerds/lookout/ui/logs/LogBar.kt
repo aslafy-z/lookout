@@ -357,7 +357,12 @@ fun TimeItems(time: LogTime, close: () -> Unit) {
     if (time.live) HorizontalDivider()
     Text(stringResource(R.string.logs_history_of, store), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
     // The same choices as the charts' window: the last 5 min to 7 d, then a day and its clock times.
-    RangeItems(time.window.takeIf { time.now == LogRun.HISTORY }, close = close, onPick = time.onHistory, onPickWindow = time.onPickWindow)
+    if (LogRangeDesign.windowsInClock) RangeItems(time.window.takeIf { time.now == LogRun.HISTORY }, close = close, onPick = time.onHistory, onPickWindow = time.onPickWindow)
+    else
+      Choice(windowName(time.window), selected = time.now == LogRun.HISTORY) {
+        close()
+        if (time.now != LogRun.HISTORY) time.onHistory(time.window)
+      }
   }
 }
 
