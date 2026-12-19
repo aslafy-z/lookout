@@ -109,7 +109,7 @@ class FleetTest {
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
     // Its Node may still say Ready while its Talos API is silent.
     assertEquals(MachineRank.DOWN, up.copy(talosError = raw("no answer in 10 s")).rank)
-    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED, failing = 4, degraded = 2, pending = 1))
+    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED))
   }
 
   @Test
@@ -117,8 +117,6 @@ class FleetTest {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24).rank)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 30.0, cpus = 24).rank)
-    assertEquals(MachineRank.LOOK, up.copy(failing = 200).rank)
-    assertEquals(MachineRank.LOOK, up.copy(degraded = 1).rank)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24, failing = 2, degraded = 2).rank)
     assertEquals(MachineRank.LOOK, up.copy(cordoned = true).rank)
     assertEquals(MachineRank.LOOK, up.copy(unhealthyServices = listOf("etcd")).rank)
@@ -130,9 +128,15 @@ class FleetTest {
   }
 
   @Test
-  fun pendingPodsAloneWaitAndNothingIsFine() {
+  fun podsInTroubleOnASoundMachineLeaveItFine() {
     val up = Fleet.machine(node("jupiter", "space"), now)
-    assertEquals(MachineRank.WAITING, up.copy(pending = 3).rank)
+    // A pod that fails, is degraded or waits is the pod's trouble, not the machine's.
+    assertEquals(MachineRank.FINE, up.copy(failing = 200).rank)
+    assertEquals(MachineRank.FINE, up.copy(degraded = 1).rank)
+    assertEquals(MachineRank.FINE, up.copy(pending = 3).rank)
+    assertEquals(false, up.copy(failing = 2, pending = 3).trouble)
+    // Its own trouble still shows, whatever its pods.
+    assertEquals(MachineRank.LOOK, up.copy(failing = 2, cordoned = true).rank)
     assertEquals(MachineRank.FINE, up.rank)
     assertEquals(MachineRank.FINE, up.copy(load1 = 3.0, cpus = 24, link = "up").rank)
   }

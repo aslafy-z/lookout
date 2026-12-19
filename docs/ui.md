@@ -85,8 +85,11 @@ The grammar, in the order a screen is checked against it:
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
-   silent, and amber when it is overloaded, cordoned, under pressure, or has
-   pods that fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A group
+   silent, and amber when it is overloaded, cordoned, under pressure, or
+   something else about the machine itself is off (`MachineRank`,
+   `kube/Fleet.kt`). Its pods never make it amber: a pod that fails on a
+   sound machine is the pod's trouble, counted on the machine without a
+   status. A group
    of machines takes the glyph of its worst machine. A load over
    twice the CPUs is a look, on the list and on the machine's page. The
    lines under the glyph say why in words: the line that explains it takes

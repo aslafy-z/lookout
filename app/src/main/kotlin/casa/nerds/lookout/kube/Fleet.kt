@@ -72,11 +72,12 @@ data class FleetMachine(
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
 
+  /** Something about the machine needs a look: [down], or a load above its CPUs. Its pods, however they fare, are theirs, not the machine's. */
   val trouble: Boolean
-    get() = down || failing > 0 || pending > 0 || load != LoadLevel.OK
+    get() = down || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = MachineRank.of(ready, talosError != null, down, load, failing, degraded, pending)
+    get() = MachineRank.of(ready, talosError != null, down, load)
 }
 
 /**
@@ -87,25 +88,22 @@ enum class MachineRank {
   /** It does not answer: its Node is not ready, or its Talos API is silent. */
   DOWN,
 
-  /** It is up and something about it needs a look. */
+  /** It is up and something about the machine itself needs a look. */
   LOOK,
-
-  /** It is up, and pods wait on it. */
-  WAITING,
   FINE;
 
   companion object {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
      * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
-     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short). A load however high, and pods
-     * however many that fail or are degraded, are a look: the machine still answers.
+     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short). A load however high is a
+     * look: the machine still answers. Pods that fail, are degraded or wait are not: a pod that breaks on a sound machine is
+     * the pod's trouble, shown on the pod and its workload, not a warning on the machine.
      */
-    fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel, failing: Int, degraded: Int, pending: Int): MachineRank =
+    fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel): MachineRank =
       when {
         !ready || talosSilent -> DOWN
-        flagged || load != LoadLevel.OK || failing > 0 || degraded > 0 -> LOOK
-        pending > 0 -> WAITING
+        flagged || load != LoadLevel.OK -> LOOK
         else -> FINE
       }
   }
@@ -347,7 +345,7 @@ object Fleet {
   /** [machines], the one that most needs a look first, whatever its group or site. */
   fun worstFirst(machines: List<FleetMachine>): List<FleetMachine> = machines.sortedWith(WORST_FIRST)
 
-  /** Machines that do not answer first, then by what is said of the machine, then pods in trouble, control planes, then by name. */
+  /** Machines that do not answer first, then by what is said of the machine, then a load above its CPUs, control planes, then by name. */
   private val WORST_FIRST = compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
 
   /**
