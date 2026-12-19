@@ -91,6 +91,9 @@ private enum class Category(@StringRes val title: Int, val kinds: List<String>) 
   ACCESS(R.string.search_types_access, listOf("ServiceAccount", "Role", "RoleBinding", "ClusterRole", "ClusterRoleBinding")),
 }
 
+/** The words of a kind: a run of capitals is one word (HTTPRoute is HTTP Route). */
+private val WORDS = Regex("[A-Z0-9]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+")
+
 /** The least width of a kind's cell at font 1.0: two to a phone's width, more on a wider page. */
 private val CELL = 160.dp
 
@@ -132,7 +135,8 @@ fun KindCatalog(kinds: List<Pair<String, Int>>, other: Int, talos: Boolean, onKi
 private fun KindCell(kind: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.heightIn(min = 48.dp)) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(kind, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+      // Its words apart, so a long kind breaks between them, never inside one.
+      Text(WORDS.findAll(kind).joinToString(" ") { it.value }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
       Text(count.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
   }
