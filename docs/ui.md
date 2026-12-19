@@ -363,7 +363,12 @@ of the navigation bar stay as Material draws them.
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
-  filling). Lines arriving in a followed log are what changed: each batch
+  filling). A tab's icon in the bar or the rail sinks a little under the
+  finger, and the icon of the tab just opened, by a tap or a swipe, plays
+  its own motion once in 560 ms and ends on its drawing: Now's trace draws
+  itself, the machines rise in turn, the events' lines fill in, the search
+  glass looks left and right. Only the tab that changed moves (`TabIcon`,
+  `TabMotion`, `navigation/`). Lines arriving in a followed log are what changed: each batch
   gets a tint of `surfaceContainerHighest` that fades in 800 ms, the batch
   together, so the log's pace reads as pulses (`Arrivals`,
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
