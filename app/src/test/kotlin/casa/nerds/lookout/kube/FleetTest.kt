@@ -61,6 +61,27 @@ class FleetTest {
   }
 
   @Test
+  fun aDaemonSetOrAStaticPodBreakingOnAMachineIsTheMachines() {
+    val up = Fleet.machine(node("jupiter", "space"), now)
+    fun owned(name: String, status: String, kind: String, owner: String) = pod(name, "jupiter", status).copy(meta = PodMeta(ownerReferences = listOf(OwnerReference(kind = kind, name = owner))))
+    val m =
+      Fleet.withPods(
+        up,
+        listOf(
+          owned("cilium-x7", "CrashLoopBackOff", "DaemonSet", "cilium"),
+          owned("kube-apiserver-jupiter", "Error", "Node", "jupiter"),
+          owned("web-1", "CrashLoopBackOff", "ReplicaSet", "web-5f"),
+          owned("csi-node-q2", "Running", "DaemonSet", "csi-node"),
+        ),
+      )
+    assertEquals(listOf("cilium", "kube-apiserver-jupiter"), m.nodePods)
+    assertEquals(MachineRank.LOOK, m.rank)
+    assertTrue(m.down)
+    // A Deployment's pod failing there alone leaves the machine fine.
+    assertEquals(MachineRank.FINE, Fleet.withPods(up, listOf(owned("web-1", "CrashLoopBackOff", "ReplicaSet", "web-5f"))).rank)
+  }
+
+  @Test
   fun aTerminatingPodIsOnItsMachineButNeitherPendingNorTrouble() {
     val m = Fleet.withPods(Fleet.machine(node("jupiter", "space"), now), listOf(pod("a", "jupiter", "Terminating"), pod("b", "jupiter", "ContainerCreating")))
     assertEquals(2, m.pods)

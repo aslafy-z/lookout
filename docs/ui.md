@@ -87,9 +87,10 @@ The grammar, in the order a screen is checked against it:
    count: a machine is red when its Node is not ready or its Talos API is
    silent, and amber when it is overloaded, cordoned, under pressure, or
    something else about the machine itself is off (`MachineRank`,
-   `kube/Fleet.kt`). Its pods never make it amber: a pod that fails on a
-   sound machine is the pod's trouble, counted on the machine without a
-   status. A group
+   `kube/Fleet.kt`). Its pods make it amber only when they run because of
+   it: a DaemonSet's pod or a static pod that fails or is degraded there
+   ("cilium failing here"). Any other pod that fails on a sound machine is
+   the pod's trouble, counted on the machine without a status. A group
    of machines takes the glyph of its worst machine. A load over
    twice the CPUs is a look, on the list and on the machine's page. The
    lines under the glyph say why in words: the line that explains it takes

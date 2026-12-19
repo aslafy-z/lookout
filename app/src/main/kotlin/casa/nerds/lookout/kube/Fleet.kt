@@ -58,6 +58,11 @@ data class FleetMachine(
   val pool: NodePool? = null,
   /** The pressure conditions its kubelet reports: MemoryPressure, DiskPressure, PIDPressure. */
   val pressures: List<String> = emptyList(),
+  /**
+   * What runs because of the machine and breaks on it: the DaemonSets and static pods whose pod on it fails or is degraded,
+   * by name ([Fleet.nodePod]). A CNI, a CSI driver or kube-proxy that breaks on one machine is most often the machine.
+   */
+  val nodePods: List<String> = emptyList(),
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -67,12 +72,15 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
 
-  /** Something about the machine needs a look: [down], or a load above its CPUs. Its pods, however they fare, are theirs, not the machine's. */
+  /**
+   * Something about the machine needs a look: [down], or a load above its CPUs. Its other pods, however they fare, are
+   * theirs, not the machine's; only those that run because of it count ([nodePods]).
+   */
   val trouble: Boolean
     get() = down || load != LoadLevel.OK
 
@@ -96,9 +104,9 @@ enum class MachineRank {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
      * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
-     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short). A load however high is a
-     * look: the machine still answers. Pods that fail, are degraded or wait are not: a pod that breaks on a sound machine is
-     * the pod's trouble, shown on the pod and its workload, not a warning on the machine.
+     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short, a DaemonSet or a static pod
+     * that breaks on it). A load however high is a look: the machine still answers. Other pods that fail, are degraded or
+     * wait are not: such a pod on a sound machine is the pod's trouble, shown on the pod and its workload.
      */
     fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel): MachineRank =
       when {
@@ -295,8 +303,15 @@ object Fleet {
       failing = mine.count { it.state == PodState.FAIL },
       pending = mine.count { it.state == PodState.PENDING },
       degraded = mine.count { it.state == PodState.WARN },
+      nodePods = mine.filter { (it.state == PodState.FAIL || it.state == PodState.WARN) && nodePod(it) }.map { p -> p.meta.ownerReferences.firstOrNull { it.kind == "DaemonSet" }?.name ?: p.name }.distinct().sorted(),
     )
   }
+
+  /**
+   * Whether [pod] runs because of its machine rather than on it by chance: a DaemonSet's pod, or a static pod the kubelet
+   * starts from a file (owned by its Node). Its trouble then says something of the machine.
+   */
+  fun nodePod(pod: PodSummary): Boolean = pod.meta.ownerReferences.any { it.kind == "DaemonSet" || it.kind == "Node" }
 
   /**
    * The pods of [pods] that run on the machine named [machine] (finished pods left out): those

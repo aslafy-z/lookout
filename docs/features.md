@@ -1165,7 +1165,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
   rest. Pods failing, degraded or pending are told in the second text
   color and leave the machine's glyph as expected: only what is about the
-  machine itself makes it need a look (asked by the owner, 2026-12-19). The rows are grouped, and the tab picks by what: by pool when a
+  machine itself makes it need a look (asked by the owner, 2026-12-19),
+  and a DaemonSet's or a static pod that fails or is degraded there is
+  (they run because of the machine: "cilium failing here"). The rows are grouped, and the tab picks by what: by pool when a
   label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by
   pool when there is one, else by role. The menu at the end of the summary

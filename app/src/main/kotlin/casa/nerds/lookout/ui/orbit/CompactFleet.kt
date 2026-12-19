@@ -322,6 +322,7 @@ private fun why(m: FleetMachine): Why? {
     m.talosError != null -> Why(m.talosError.text(), failing = true)
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
+    m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
     m.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, m.unhealthyServices.size, m.unhealthyServices.size))
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
     finding != null -> Why(finding.line(Instant.now()).text())
