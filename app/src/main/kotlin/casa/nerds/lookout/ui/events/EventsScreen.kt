@@ -137,9 +137,12 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val of = live?.key ?: (state as? EventsUiState.Failed)?.key
   OfferRest(of, settled = live != null || state is EventsUiState.Failed, live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-      Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
-      if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row {
+      Column(Modifier.weight(1f).padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+        Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+        if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      if (!compact && !LocalPane.current.clusterInRail) casa.nerds.lookout.ui.search.SearchAction(Modifier.padding(top = 12.dp, end = 8.dp))
     }
     // A compact list is its rows: the filters belong to the full width.
     if (state != EventsUiState.NoCluster && !compact) {

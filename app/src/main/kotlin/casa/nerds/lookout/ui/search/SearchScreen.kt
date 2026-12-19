@@ -148,7 +148,14 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         listed.mapNotNull { key -> shown[key.second]?.let { key to it } }.toMap()
       }
     }
-  LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
+  // Resources (design option 2) opens on its catalog: the keyboard comes with the magnifier or a tap on the field.
+  val wanted = SearchDesign.wantKeyboard
+  LaunchedEffect(active, beside, wanted) {
+    if (active && (!beside || wanted) && (!SearchDesign.resources || wanted || onBack != null)) {
+      focus.requestFocus()
+      SearchDesign.wantKeyboard = false
+    } else if (!active) focusManager.clearFocus()
+  }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
   OfferRest(state.key, settled = !state.indexing || state.problem != null, state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
     if (state.query.isBlank()) pins + recents + listOfNotNull(state.namespaces.maxByOrNull { it.second }?.let { ObjectKey("Namespace", null, it.first) })
@@ -242,7 +249,15 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
         if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
-        if (state.kinds.isNotEmpty() && !compact) {
+        if (state.kinds.isNotEmpty() && !compact && SearchDesign.catalog) {
+          item {
+            KindCatalog(state.kinds, state.otherKinds, state.talos, onKind = { kind ->
+              focusManager.clearFocus()
+              viewModel.query.value = "kind:${Search.short(kind)} "
+            }, onOther = { viewModel.query.value = "kind:" }, onTalos = { viewModel.query.value = "talos:" })
+          }
+        }
+        if (state.kinds.isNotEmpty() && !compact && !SearchDesign.catalog) {
           item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
           item {
             BrowseChips(state.kinds, allKinds, { kindsHidden = it }) { kind ->
