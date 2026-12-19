@@ -738,6 +738,36 @@ a Talos log open from a page only. In two panes the
 owner is the page beside the list: under a docked log, it shows beside
 the list at once; beside a compact list, Back gives it the right pane.
 
+### Back shows where it goes
+
+The system's back gesture shows what Back is about to do, as Material 3
+predictive back draws it and as Android does between apps
+(`navigation/BackPreview.kt`, values in `ui/theme/Motion.kt`, `BackMotion`):
+
+- **A page**: while the finger moves the page shrinks to 90 %, its corners
+  round to the screen's own (28 dp where the screen reports none), it
+  heads toward the side the swipe goes until it is 8 dp from the edge
+  (from the right edge it shrinks in place), and it follows the finger up
+  or down a little, never closer than 8 dp to the window's edge. The page
+  Back goes to shrinks with it from 96 dp to its left, under a black scrim
+  (20 % in light, 80 % in dark). Let go, the leaving page slides on and
+  fades, and the page under takes its place, in Material's emphasized
+  easing; the finger going back puts both where they were. Logs, a shell
+  and Search opened over a tab are pages like any other. A page shown under
+  the finger takes no keyboard until Back lands on it (Search's field).
+- **Two panes**: Back that leaves the list where it is plays in the right
+  pane alone: its page shrinks the same way within the pane, over what Back
+  shows there (the page under, or the list's page at rest), and the back
+  stack changes once the pane settled (450 ms). Back that changes the list
+  turns the whole window, as on a phone.
+- **The dock and sheets** narrow by at most 48 dp and lower by at most 24 dp
+  toward the window's foot, as Material's sheets do; let go, the dock
+  lowers out of the window and the panes take its place.
+- What asks before leaving keeps asking and previews nothing: a shell, a
+  YAML text typed in, a sheet that is sending. A button, a key, the
+  three-button bar and Android 10 to 13 go back at once, with a page's
+  slide ("Never": what moves is what changed).
+
 ### Section titles
 
 Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):

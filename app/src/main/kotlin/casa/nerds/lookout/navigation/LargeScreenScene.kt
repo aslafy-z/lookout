@@ -39,6 +39,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -96,6 +99,8 @@ class LargeScreenSceneStrategy(
   private val state: PaneState,
   private val dockExpanded: Boolean,
   private val dock: DockControls,
+  /** Takes the screen off the top of the back stack, if it is still there. */
+  private val popIfTop: (NavKey) -> Unit,
   private val rest: @Composable (NavKey) -> Unit,
 ) : SceneStrategy<NavKey> {
   override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
@@ -105,7 +110,10 @@ class LargeScreenSceneStrategy(
     if (panes.dock != null && dockExpanded) return null
     // The row the list marks is the page it opened, whatever that page opened over itself since.
     val opened = entries.getOrNull(panes.list + 1)?.takeIf { panes.detail != null }
-    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf), entries.dropLast(1), screen, state, dock, rest)
+    // Back that leaves the list where it is plays in the right pane or the dock, not across the page.
+    val pop = panePop(slots, { it.pane }, { it.docks }, screen.wide)
+    val backTo = (pop as? PanePop.Detail)?.under?.let(entries::get)
+    return LargeScene(entries[panes.list], panes.detail?.let(entries::get), panes.dock?.let(entries::get), opened?.let(::keyOf), entries.dropLast(1), screen, state, dock, rest, pop, backTo, keyOf(entries.last()), popIfTop, onBack)
   }
 
   /** What [largePanes] compares: two entries of the same content are the same screen. */
@@ -138,28 +146,36 @@ private data class LargeScene(
   val state: PaneState,
   val controls: DockControls,
   val rest: @Composable (NavKey) -> Unit,
+  /** What Back changes when it leaves the list: the right pane, then showing [backTo], or the dock. */
+  val pop: PanePop?,
+  val backTo: NavEntry<NavKey>?,
+  /** The top of the back stack: what Back leaves. */
+  val top: NavKey,
+  val popIfTop: (NavKey) -> Unit,
+  val onBack: () -> Unit,
 ) : Scene<NavKey> {
   // A window resized across the height where a log docks is another scene: the log's page changes pane, which Navigation does between scenes, not inside one.
   override val key: Any = Triple(LargeScene::class, list.contentKey, screen.wide)
   override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail, dock)
   override val content: @Composable () -> Unit = {
+    val back = rememberPaneBack(enabled = pop != null, top = top, pop = popIfTop, back = onBack)
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val area = maxHeight
       // In a book posture the dock keeps to the right half: a line of log does not bend around the fold.
       val underDetail = screen.foldHalfOpened
       Column(Modifier.fillMaxSize()) {
         // Over a dock the panes end above it: their action bars leave no room for the navigation bar, which the dock takes.
-        Panes(Modifier.weight(1f).then(if (dock != null && !underDetail) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier), docked = dock != null && underDetail) {
-          if (dock != null && underDetail) Docked(dock, area, pastFold = true)
+        Panes(Modifier.weight(1f).then(if (dock != null && !underDetail) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier), docked = dock != null && underDetail, back = back) {
+          if (dock != null && underDetail) Docked(dock, area, pastFold = true, back = back)
         }
-        if (dock != null && !underDetail) Docked(dock, area, pastFold = false)
+        if (dock != null && !underDetail) Docked(dock, area, pastFold = false, back = back)
       }
     }
   }
 
   /** The two panes, the divider between them and its handle; [under] goes at the foot of the right one, a dock when [docked]. */
   @Composable
-  private fun Panes(modifier: Modifier, docked: Boolean, under: @Composable () -> Unit) {
+  private fun Panes(modifier: Modifier, docked: Boolean, back: PaneBack, under: @Composable () -> Unit) {
     val density = LocalDensity.current
     val listKey = LargeScreenSceneStrategy.keyOf(list)
     val slot = PaneState.restSlot(listKey, state.tab)
@@ -219,11 +235,22 @@ private data class LargeScene(
             traversalIndex = 2f
           }
         ) {
-          Box(Modifier.weight(1f).fillMaxWidth().then(if (docked) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier)) {
-            when {
-              detail != null -> CompositionLocalProvider(LocalPane provides detailPane) { detail.Content() }
-              resting != null -> CompositionLocalProvider(LocalPane provides detailPane.copy(atRest = true)) { rest(resting) }
-              else -> RestSkeleton()
+          Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(if (docked) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier)) {
+            // While Back previews, the page it goes to lies under the one it leaves.
+            val previewing = pop is PanePop.Detail && back.active
+            val shown = listOfNotNull(if (previewing) RightPage.of(backTo, state.resting(slot)) else null, RightPage.of(detail, resting))
+            val looks = rememberBackLooks()
+            shown.forEach { page ->
+              key(page.key) {
+                val leaving = previewing && page === shown.last()
+                BackLayer(look = { size -> if (previewing) back.look(looks, this, size, leaving) else null }) {
+                  when {
+                    page.entry != null -> CompositionLocalProvider(LocalPane provides detailPane) { page.entry.Content() }
+                    page.rest != null -> CompositionLocalProvider(LocalPane provides detailPane.copy(atRest = true)) { rest(page.rest) }
+                    else -> RestSkeleton()
+                  }
+                }
+              }
             }
           }
           under()
@@ -318,9 +345,33 @@ private data class LargeScene(
    */
   @OptIn(ExperimentalLayoutApi::class)
   @Composable
-  private fun Docked(dock: NavEntry<NavKey>, area: Dp, pastFold: Boolean) {
+  private fun Docked(dock: NavEntry<NavKey>, area: Dp, pastFold: Boolean, back: PaneBack) {
     val key = LargeScreenSceneStrategy.keyOf(dock)
     val density = LocalDensity.current
+    // Back closing the dock previews it as a sheet: narrower and lower toward the window's foot, then it lowers away.
+    val closing = pop == PanePop.Dock
+    Column(
+      Modifier.fillMaxWidth()
+        .clipToBounds()
+        .layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          val kept = if (closing) back.dockKept() else 1f
+          layout(placeable.width, (placeable.height * kept).roundToInt()) { placeable.placeRelative(0, 0) }
+        }
+        .graphicsLayer {
+          val scales = if (closing) back.sheet(this, size) else null
+          scaleX = scales?.first ?: 1f
+          scaleY = scales?.second ?: 1f
+          transformOrigin = TransformOrigin(0.5f, 1f)
+        }
+    ) {
+      DockBody(dock, key, area, pastFold, density)
+    }
+  }
+
+  @OptIn(ExperimentalLayoutApi::class)
+  @Composable
+  private fun DockBody(dock: NavEntry<NavKey>, key: NavKey, area: Dp, pastFold: Boolean, density: Density) {
     Hairline()
     // With the keyboard up the dock is its strip: the keyboard has its place, and the page being typed in keeps the rest.
     var typedIn by remember { mutableStateOf(false) }
@@ -454,6 +505,15 @@ private fun anchorName(anchor: ListAnchor): Int =
     ListAnchor.FULL -> R.string.pane_full
     ListAnchor.HALF -> R.string.pane_half
   }
+
+/** What the right pane shows: a screen of the back stack, else the list's page at rest, else the shape of a page. */
+private class RightPage(val entry: NavEntry<NavKey>?, val rest: NavKey?) {
+  val key: Any = entry?.contentKey ?: rest?.let { "rest:$it" } ?: "skeleton"
+
+  companion object {
+    fun of(entry: NavEntry<NavKey>?, rest: NavKey?) = RightPage(entry, if (entry == null) rest else null)
+  }
+}
 
 /** The right pane while its list has not read what to show: the shape of a page. */
 @Composable
