@@ -166,9 +166,10 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
         if (screen.nav == NavPlace.RAIL) {
           Rail(current, onTab, switching, onSwitching, onSettings, label, fill)
         } else {
+          val interactions = remember { TopLevel.entries.associateWith { MutableInteractionSource() } }
           NavigationSuite(layoutType = type, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.TOP)) {
             TopLevel.entries.forEach { tab ->
-              val interaction = remember { MutableInteractionSource() }
+              val interaction = interactions.getValue(tab)
               item(selected = tab == current, onClick = { onTab(tab) }, icon = { TabIcon(tab, tab == current, interaction) }, label = { label(stringResource(tab.label)) }, interactionSource = interaction)
             }
           }
