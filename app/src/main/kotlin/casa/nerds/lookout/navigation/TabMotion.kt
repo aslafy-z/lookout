@@ -1,0 +1,54 @@
+package casa.nerds.lookout.navigation
+
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** Where a named part of a tab's icon stands at one moment of its motion; the defaults are its drawing at rest. */
+data class Pose(val trimEnd: Float = 1f, val translateY: Float = 0f, val rotation: Float = 0f)
+
+/**
+ * The motion each tab's icon plays once when its tab opens, by its parts named in `res/drawable`,
+ * at a time `t` from 0 to 1 over [MS]. Each says what the tab holds, and ends on the drawing at rest:
+ * Now's trace draws itself, the two machines rise in turn, the events' lines fill in from the top,
+ * the search glass looks left and right.
+ */
+object TabMotion {
+  const val MS = 560
+
+  /** How high a machine rises, in the icon's 24 units. */
+  private const val RISE = 2f
+
+  /** How far the glass turns at its widest, in degrees. */
+  private const val TURN = 16f
+
+  /** The parts of each icon that move. */
+  fun parts(tab: TopLevel): List<String> =
+    when (tab) {
+      TopLevel.NOW -> listOf("trace")
+      TopLevel.ORBIT -> listOf("top", "bottom")
+      TopLevel.EVENTS -> listOf("line0", "line1", "line2")
+      TopLevel.SEARCH -> listOf("glass")
+    }
+
+  fun pose(tab: TopLevel, part: String, t: Float): Pose =
+    when (tab) {
+      TopLevel.NOW -> Pose(trimEnd = easeOut(phase(t, 0f, 0.8f)))
+      TopLevel.ORBIT -> Pose(translateY = -RISE * bump(if (part == "top") phase(t, 0f, 0.55f) else phase(t, 0.3f, 0.85f)))
+      TopLevel.EVENTS -> {
+        val i = part.removePrefix("line").toIntOrNull() ?: 0
+        Pose(trimEnd = easeOut(phase(t, i * 0.15f, 0.5f + i * 0.15f)))
+      }
+      TopLevel.SEARCH -> {
+        val p = phase(t, 0f, 0.9f)
+        Pose(rotation = -TURN * sin(2 * PI.toFloat() * p) * (1 - p))
+      }
+    }
+
+  /** Where [t] stands between [from] and [to], held at 0 before and 1 after. */
+  private fun phase(t: Float, from: Float, to: Float): Float = ((t - from) / (to - from)).coerceIn(0f, 1f)
+
+  private fun easeOut(p: Float): Float = 1 - (1 - p) * (1 - p) * (1 - p)
+
+  /** Up and back down, smoothly: 0 at both ends, 1 in the middle. */
+  private fun bump(p: Float): Float = sin(PI.toFloat() * p)
+}
