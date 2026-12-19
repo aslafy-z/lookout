@@ -25,8 +25,9 @@ class TabMotionTest {
   }
 
   @Test
-  fun nowTraceAndEventLinesDrawFromNothing() {
-    assertEquals(0f, TabMotion.pose(TopLevel.NOW, "trace", 0f).trimEnd)
+  fun nowTraceStartsShownAndEventLinesDrawFromNothing() {
+    val start = TabMotion.pose(TopLevel.NOW, "trace", 0f).trimEnd
+    assertTrue(start.toString(), start > 0f && start < 0.5f)
     for (part in TabMotion.parts(TopLevel.EVENTS)) assertEquals(0f, TabMotion.pose(TopLevel.EVENTS, part, 0f).trimEnd)
   }
 

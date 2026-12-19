@@ -15,11 +15,14 @@ data class Pose(val trimEnd: Float = 1f, val translateY: Float = 0f, val rotatio
 object TabMotion {
   const val MS = 560
 
-  /** How high a machine rises, in the icon's 24 units. */
-  private const val RISE = 2f
+  /** How high a machine rises, in the icon's 24 units: less is lost at 24 dp. */
+  private const val RISE = 3.5f
 
-  /** How far the glass turns at its widest, in degrees. */
-  private const val TURN = 16f
+  /** How far the glass turns at its widest, in degrees: less is lost at 24 dp. */
+  private const val TURN = 24f
+
+  /** How much of Now's trace shows as it starts, so the icon never blinks out. */
+  private const val TRACE_START = 0.15f
 
   /** The parts of each icon that move. */
   fun parts(tab: TopLevel): List<String> =
@@ -32,7 +35,7 @@ object TabMotion {
 
   fun pose(tab: TopLevel, part: String, t: Float): Pose =
     when (tab) {
-      TopLevel.NOW -> Pose(trimEnd = easeOut(phase(t, 0f, 0.8f)))
+      TopLevel.NOW -> Pose(trimEnd = TRACE_START + (1 - TRACE_START) * easeOut(phase(t, 0f, 0.8f)))
       TopLevel.ORBIT -> Pose(translateY = -RISE * bump(if (part == "top") phase(t, 0f, 0.55f) else phase(t, 0.3f, 0.85f)))
       TopLevel.EVENTS -> {
         val i = part.removePrefix("line").toIntOrNull() ?: 0
