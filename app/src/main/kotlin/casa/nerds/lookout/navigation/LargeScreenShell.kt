@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import casa.nerds.lookout.ui.components.Edge
 import casa.nerds.lookout.ui.components.StatusBarFill
@@ -167,7 +168,8 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
         } else {
           NavigationSuite(layoutType = type, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.TOP)) {
             TopLevel.entries.forEach { tab ->
-              item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+              val interaction = remember { MutableInteractionSource() }
+              item(selected = tab == current, onClick = { onTab(tab) }, icon = { TabIcon(tab, tab == current, interaction) }, label = { label(stringResource(tab.label)) }, interactionSource = interaction)
             }
           }
         }
@@ -193,7 +195,8 @@ private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolea
   NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
     Spacer(Modifier.weight(1f))
     TopLevel.entries.forEach { tab ->
-      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+      val interaction = remember { MutableInteractionSource() }
+      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { TabIcon(tab, tab == current, interaction) }, label = { label(stringResource(tab.label)) }, interactionSource = interaction)
     }
     Spacer(Modifier.weight(1f))
     SettingsGear(onClick = onSettings)
