@@ -166,7 +166,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     // Lines held from an earlier visit, when the log could not be opened again: dated, with why, over them.
     StaleStrip(state.heldSince?.let { since -> state.error?.toNotice()?.stale(since) }, clusterFixes(navigate, viewModel::retry))
     // A history keeps its windows one tap away, as a chart does; the clock goes back to live.
-    if (state.history) RangeBar(state.window, { w -> viewModel.readRun(LogRun.HISTORY, w) }, back = null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), hint = false)
+    if (state.history && LogRangeDesign.chips) RangeBar(state.window, { w -> viewModel.readRun(LogRun.HISTORY, w) }, back = null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), hint = false)
+    if (LogRangeDesign.topChip && (time.store != null || time.previous != null || !time.live)) RunChip(time, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     LogPane(
       lines = state.fromPod,
       filter = state.filter,
