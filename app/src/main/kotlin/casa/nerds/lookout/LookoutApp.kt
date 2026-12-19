@@ -330,7 +330,15 @@ fun LookoutApp() {
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
-    CompositionLocalProvider(LocalClusterSwitch provides switchCluster) {
+    val openSearch: () -> Unit = {
+      if (casa.nerds.lookout.ui.search.SearchDesign.noTab) {
+        askingShell({ underDock(docked) { openFrom(Tabs, SearchKey()) } }) {
+          panes.dockExpanded = false
+          backStack.underDock(docked) { openFrom(Tabs, SearchKey()) }
+        }
+      } else openTab(TopLevel.SEARCH)
+    }
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, casa.nerds.lookout.ui.search.LocalOpenSearch provides openSearch) {
     Navigation(
       screen,
       current,
@@ -341,6 +349,8 @@ fun LookoutApp() {
           // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
           screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
           tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
+          // Resources tapped again while it shows: the field takes the keyboard.
+          tab == TopLevel.SEARCH && tab == current && backStack.size == 1 && casa.nerds.lookout.ui.search.SearchDesign.resources -> casa.nerds.lookout.ui.search.SearchDesign.wantKeyboard = true
           else -> openTab(tab)
         }
       },

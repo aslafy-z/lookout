@@ -107,7 +107,10 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val pane = LocalPane.current
-    Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
+      if (!pane.compact && !pane.clusterInRail) casa.nerds.lookout.ui.search.SearchAction(Modifier.padding(top = 12.dp, end = 8.dp))
+    }
     val s = state as? FleetUiState.Ready
     if (s == null) {
       if (state == FleetUiState.NoCluster) EmptyNote(stringResource(R.string.events_no_cluster), Modifier.padding(16.dp), stringResource(R.string.events_open_fleet)) { navigate(SettingsKey) }

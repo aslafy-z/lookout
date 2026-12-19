@@ -1,5 +1,7 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.ui.search.SearchAction
+import casa.nerds.lookout.ui.search.SearchDesign
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
@@ -166,8 +168,8 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
           Rail(current, onTab, switching, onSwitching, onSettings, label, fill)
         } else {
           NavigationSuite(layoutType = type, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.TOP)) {
-            TopLevel.entries.forEach { tab ->
-              item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+            TopLevel.entries.filter(SearchDesign::inBar).forEach { tab ->
+              item(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(SearchDesign.icon(tab)), contentDescription = null) }, label = { label(stringResource(SearchDesign.label(tab))) })
             }
           }
         }
@@ -191,9 +193,11 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
 @Composable
 private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, fill: Color?) {
   NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
+    // With a rail the top of the screen is the rail's: the magnifier stands under the cluster.
+    SearchAction()
     Spacer(Modifier.weight(1f))
-    TopLevel.entries.forEach { tab ->
-      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(tab.icon), contentDescription = null) }, label = { label(stringResource(tab.label)) })
+    TopLevel.entries.filter(SearchDesign::inBar).forEach { tab ->
+      NavigationRailItem(selected = tab == current, onClick = { onTab(tab) }, icon = { Icon(painterResource(SearchDesign.icon(tab)), contentDescription = null) }, label = { label(stringResource(SearchDesign.label(tab))) })
     }
     Spacer(Modifier.weight(1f))
     SettingsGear(onClick = onSettings)

@@ -111,6 +111,7 @@ class MainActivity : FragmentActivity() {
     // Screenshots (`mise run shots`) hold the demo's clock still, and show a quiet Now. Any app
     // may send these extras: they change what the read-only demo cluster answers, which a real
     // cluster never reads.
+    intent.getStringExtra("design_search")?.let { casa.nerds.lookout.ui.search.SearchDesign.option = it }
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
     if (intent.hasExtra(DEMO_BUSY)) app.demoBusy = intent.getBooleanExtra(DEMO_BUSY, false)
