@@ -74,7 +74,6 @@ internal val MachineRank.health: Health
     when (this) {
       MachineRank.DOWN -> Health.FAIL
       MachineRank.LOOK -> Health.WARN
-      MachineRank.WAITING -> Health.PENDING
       MachineRank.FINE -> Health.OK
     }
 
@@ -213,7 +212,6 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
     listOfNotNull(
         counts[MachineRank.DOWN]?.let { stringResource(R.string.fleet_group_down, it) },
         counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
-        counts[MachineRank.WAITING]?.let { stringResource(R.string.fleet_group_waiting, it) },
       )
       .joinToString(" · ")
   ListRow(
@@ -324,14 +322,16 @@ private fun why(m: FleetMachine): Why? {
     m.talosError != null -> Why(m.talosError.text(), failing = true)
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
+    m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
     m.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, m.unhealthyServices.size, m.unhealthyServices.size))
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
     finding != null -> Why(finding.line(Instant.now()).text())
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
     (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
     (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
-    m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing))
-    m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded))
+    // Its pods are told, quietly: they do not make the machine need a look ([MachineRank]).
+    m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing), look = false)
+    m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded), look = false)
     m.pending > 0 -> Why(stringResource(R.string.fleet_pending, m.pending), look = false)
     cpu != null && cpu >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_cpu_short, cpu), look = false)
     memory != null && memory >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_memory_short, memory), look = false)
