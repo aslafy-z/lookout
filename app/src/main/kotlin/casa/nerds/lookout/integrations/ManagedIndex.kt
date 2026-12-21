@@ -96,9 +96,9 @@ object ManagedIndex {
     }
   }
 
-  /** The built-in kinds Search's index lists, by group and kind, pods and ReplicaSets with them: an object of one of these it does not hold is not in the cluster. */
   /** Kinds the cluster deletes by itself, a finished Job after its time to live with its pods: one gone is not missing. */
   private val GONE = setOf("Job", "Pod")
 
+  /** The built-in kinds Search's index lists, by group and kind, pods and ReplicaSets with them: an object of one of these it does not hold is not in the cluster. */
   private val LISTED: Set<Pair<String, String>> = (ResourceTypes.searchable + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))).mapTo(HashSet()) { it.group to it.kind }
 }

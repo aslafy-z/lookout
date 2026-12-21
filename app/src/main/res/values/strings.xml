@@ -112,6 +112,7 @@
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="owned_claim_full">%1$d %% full</string>
     <string name="now_volume_inodes">inodes %1$d %% used</string>
     <string name="now_volume_pods">Mounted by %1$s</string>
     <string name="now_group_volumes">%1$d claims filling up</string>
@@ -1236,6 +1237,7 @@
     <string name="argo_rollback_busy">An operation is running on this application: wait for it to end, or terminate it.</string>
     <string name="argo_rollback_no_source">This deployment kept no source, so Argo CD cannot roll back to it. Sync to its revision instead.</string>
     <string name="argo_resources_none">This app lists no resource.</string>
+    <string name="flux_resources_none">Its inventory names no object.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
     <plurals name="managed_count">

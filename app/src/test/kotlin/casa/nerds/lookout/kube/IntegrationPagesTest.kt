@@ -268,10 +268,10 @@ class IntegrationPagesTest {
       IntegrationPages.kustomization(
         json(
           """{"metadata":{"namespace":"flux-system"},"spec":{"path":"./apps","interval":"10m","prune":true,"sourceRef":{"kind":"GitRepository","name":"homelab"},"dependsOn":[{"name":"infra"}]},
-          "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","inventory":{"entries":[{},{}]},"conditions":[{"type":"Ready","status":"True"}]}}"""
+          "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","conditions":[{"type":"Ready","status":"True"}]}}"""
         )
       ).en()
-    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision"), Stat("2", "objects")), ready.stats)
+    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision")), ready.stats)
     assertEquals(
       listOf("source" to Ref("GitRepository", "flux-system", "homelab", "source.toolkit.fluxcd.io"), "depends on" to Ref("Kustomization", "flux-system", "infra", "kustomize.toolkit.fluxcd.io")),
       ready.links,

@@ -521,8 +521,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   objects in its namespace through ownerReferences, at any depth: what its
   operator made for it (a CloudNativePG Cluster's pods, claims, Services
   and Secrets), one row each, a pod that fails in the failing color with
-  its problem, and a row on the Overview counting them and those that need
-  a look. It reads the names and owners of the pods, Services, claims,
+  its problem, a claim 85 % full or more with its fill (the kubelets' read
+  Now shares), and a row on the Overview counting them and those that need
+  a look. Each of them names its owner in a chip. It reads the names and owners of the pods, Services, claims,
   Secrets, ConfigMaps, ServiceAccounts, Deployments, StatefulSets,
   ReplicaSets, Jobs and disruption budgets of the namespace (the pods
   whole), once for the pages of the namespace, every 5 minutes while one
@@ -553,7 +554,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
   (Ready, revision, source; a Kustomization's inventory on a Resources tab,
   one row per object it applied with the problem Lookout's search index
-  sees on it, or "Missing"); the kinds of Velero: a Backup (its phase in
+  sees on it, or "Missing", and a row on the Overview counting them and
+  those that need a look); the kinds of Velero: a Backup (its phase in
   words, items backed up of the total, errors and warnings, how long it
   took, when it expires, the namespaces, resources and labels it takes, its
   storage and snapshot locations, snapshots, plugin operations and hooks,
