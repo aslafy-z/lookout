@@ -428,6 +428,40 @@ def homelab_policies(lists):
             held.sort(key=lambda o: (o["metadata"]["namespace"], o["metadata"]["name"]))
 
 
+# How long before the capture each revision of a release was deployed, by release and revision.
+HELM_AGES = {
+    "cloudflared": [timedelta(days=21, hours=3), timedelta(days=6, hours=4)],
+    "homepage": [timedelta(days=34, hours=2), timedelta(days=12, hours=7), timedelta(days=2, hours=3), timedelta(days=2, hours=2)],
+    # Installed this week: the quiet day, which leaves the failed upgrade out, still has it under "Changed lately".
+    "uptime-kuma": [timedelta(days=4, hours=5), timedelta(minutes=38)],
+}
+
+
+def helm_ages(lists, captured_at):
+    """Each Helm revision at the age HELM_AGES gives it, in its payload, its label and its Secret:
+    the homelab installs every release in one go right before the capture, so all of them would
+    read "1 min ago". Gives the releases as they read then, for the check of the capture."""
+    end = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
+    texts = []
+    for secret in lists.get("v1/secrets", []):
+        if secret.get("type") != HELM_RELEASE:
+            continue
+        release = json.loads(gzip.decompress(base64.b64decode(base64.b64decode(secret["data"]["release"]))))
+        ages = HELM_AGES.get(release["name"])
+        if ages is None or release["version"] > len(ages):
+            sys.exit(f"HELM_AGES has no age for revision {release['version']} of {release['name']}")
+        first, last = (end - ages[0]).strftime("%Y-%m-%dT%H:%M:%SZ"), end - ages[release["version"] - 1]
+        stamp = last.strftime("%Y-%m-%dT%H:%M:%SZ")
+        release["info"].update(first_deployed=first, last_deployed=stamp)
+        secret["metadata"]["creationTimestamp"] = stamp
+        secret["metadata"]["labels"]["modifiedAt"] = str(int(last.timestamp()))
+        text = json.dumps(release, separators=(",", ":"), sort_keys=True)
+        encoded = base64.b64encode(gzip.compress(text.encode(), mtime=0)).decode()
+        secret["data"]["release"] = base64.b64encode(encoded.encode()).decode()
+        texts.append(text)
+    return texts
+
+
 def operated(lists):
     """The ownerReferences the CloudNativePG operator writes on what it makes for a Cluster: its
     pods, claims, Services and Secrets, named after it in its namespace. The homelab runs no
@@ -761,6 +795,7 @@ def main():
 
 
 def write(data, releases):
+    releases = releases + helm_ages(data["lists"], data["capturedAt"])
     text = json.dumps(data, separators=(",", ":"), sort_keys=True)
     # The releases are checked as they read, not as they are encoded.
     check(text + "\n".join(releases), data["lists"]["v1/nodes"])
