@@ -2181,7 +2181,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   "The demo cluster is read-only", and nothing reaches the network. A
   change is refused after its dry run, which the demo answers: the sheet
   shows the request and what it would change, asks for the screen lock, and
-  then says the demo took nothing. What an Argo CD app manages names it, as
+  then says the demo took nothing. In `media`, where a webhook that fails
+  closed is down, the dry run of a change it checks (a Restart, a claim) is
+  refused in the API server's words, as on a cluster. What an Argo CD app manages names it, as
   on a cluster where Argo CD syncs. Its
   Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
   as Talos machines with their own talosconfig paired: Machines, each

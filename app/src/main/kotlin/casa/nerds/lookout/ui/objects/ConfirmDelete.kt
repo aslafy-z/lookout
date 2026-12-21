@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -59,6 +60,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
@@ -127,6 +129,7 @@ fun ConfirmDelete(
   }
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
+  val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
 
@@ -168,8 +171,9 @@ fun ConfirmDelete(
           }
         }
         AdmissionThroughBlock(admission, action, request)
+        if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
-      if (error == null) CheckLine(passed, checkNotice)
+      if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -182,7 +186,7 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      error?.let { NoticeView(it) }
+      error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
         enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
