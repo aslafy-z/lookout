@@ -461,9 +461,6 @@ object Attention {
   /** Argo CD assesses a new app within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
-  /** The severities that page a person; the others stay behind the alerts tile. */
-  val PAGING = setOf("critical", "page")
-
   /** The alert labels that name an object an item can be about, with its kind. */
   private val ALERT_KINDS =
     mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node", "service" to "Service")
@@ -653,10 +650,6 @@ object Attention {
       }
       .sortedWith(compareBy<AttentionItem.VolumeFilling>({ it.severity }, { -maxOf(it.percent, it.inodePercent ?: 0) }, { it.namespace }, { it.name }))
 
-  /**
-   * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
-   * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
-   */
   /** The alerting rules of [groups] that failed their last evaluation, as one item; null when none did. */
   fun alertRules(engine: String, groups: List<RuleGroup>): AttentionItem.AlertRules? {
     val rules = groups.flatMap { it.rules }.filter { it.type == "alerting" }
@@ -665,9 +658,10 @@ object Attention {
     return AttentionItem.AlertRules(engine, failing.size, rules.size, failing.firstNotNullOfOrNull { it.lastError.trim().ifEmpty { null } })
   }
 
+  /** The [AmAlert.critical] ones of [alerts], one item per alert name, by name, its instances the oldest first. The others stay behind the alerts tile. */
   fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
     alerts
-      .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
+      .filter { it.critical }
       .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
       .groupBy { it.name }
       .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it)) }) }

@@ -4,6 +4,9 @@ import kotlinx.serialization.Serializable
 
 // Alertmanager API v2 (also served by vmalertmanager).
 
+/** The severities that ask for someone now. */
+private val CRITICAL = setOf("critical", "page")
+
 @Serializable
 data class AmAlert(
   val labels: Map<String, String> = emptyMap(),
@@ -37,6 +40,10 @@ data class AmAlert(
    */
   val counted: Boolean
     get() = firing && severity != "none"
+
+  /** Firing and of a severity that asks for someone now: what red stands for wherever alerts are summed up. */
+  val critical: Boolean
+    get() = firing && status.state != "suppressed" && severity?.lowercase() in CRITICAL
 
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]

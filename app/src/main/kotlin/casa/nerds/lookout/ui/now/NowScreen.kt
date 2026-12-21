@@ -126,6 +126,7 @@ import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.ui.integrations.argoClock
 import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoUnderWayLine
@@ -453,7 +454,7 @@ private fun NowContent(
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {
-            Tile("$alerts", pluralStringResource(R.plurals.now_tile_alerts, alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
+            Tile("$alerts", alertsLabel(alerts, m.criticalAlerts).text(), Modifier.weight(1f), fail = m.criticalAlerts > 0) { navigate(AlertsKey) }
           } else {
             Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused) {
               openTab(TopLevel.EVENTS)
@@ -1265,18 +1266,18 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
  * tile says its list may not be read in place of the number.
  */
 @Composable
-private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, refused: Boolean = false, onClick: () -> Unit) {
+private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, fail: Boolean = false, refused: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
-    color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+    color = if (warn || fail) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     // In a short window of a large screen a tile keeps low: less padding, a smaller label.
     val large = LocalPane.current.large
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
-      val ink = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
+      val ink = if (fail) LookoutTheme.colors.healthFail else if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
       // On a large screen a narrow tile sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
       if (refused) {
         Text(stringResource(R.string.now_tile_not_allowed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)

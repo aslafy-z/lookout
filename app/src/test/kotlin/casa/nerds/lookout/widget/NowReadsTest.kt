@@ -82,6 +82,7 @@ class NowReadsTest {
     val silenced = AmAlert(labels = mapOf("alertname" to "Muted", "severity" to "critical"), fingerprint = "c", status = AmStatus(silencedBy = listOf("s")))
     val snapshot = reads.copy(alerts = listOf(paging, warn, silenced)).snapshot(null, now)
     assertEquals(2, snapshot.summary.firingAlerts)
+    assertEquals(1, snapshot.summary.criticalAlerts)
     assertEquals(listOf("Down"), snapshot.alerts.map { (it as AttentionItem.Alert).name })
   }
 

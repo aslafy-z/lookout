@@ -285,8 +285,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   kind, namespace, name and kind of trouble, and dropped once they end; an
   "until it changes" one holds while its item is not listed. An alert is
   snoozed by its name, every instance with it, and an alert told on an
-  object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
-  warnings when no Alertmanager is found; the pods tile counts the pods
+  object's card is set aside with that card. Tiles for nodes, pods and firing alerts (red when
+  some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
   running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed (the Argo CD tile is amber only while an
@@ -356,7 +356,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   each cluster in turn within a severity, tagged with their cluster.
   Sizes: small (the count, the worst item, the cluster), medium (the three
   worst items with their glyph, kind and namespace, five when it is a row
-  taller) and large (the tiles for nodes, pods and alerts, or one tile per
+  taller) and large (the tiles for nodes, pods and alerts, red when some are critical, or one tile per
   cluster, and five items). A tap opens Now; a tap on an item opens that
   item's page through its `lookout://` link, so the app lock asks first
   when it is on, and an item of another cluster than the one in use asks
@@ -811,8 +811,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
   its pod spec reads: volumes, projected volumes, env, envFrom, image pull
   secrets), never one the Overview lists: the pods of
-  a workload are under "Pods", once. An "alerts N" chip opens Alerts while
-  firing alerts name it.
+  a workload are under "Pods", once. The critical alerts
+  about it are under its headline, each opening its page; a node
+  exporter's alert is on the page of the machine it measured. An
+  "alerts N" chip opens Alerts while others name it.
   A CustomResourceDefinition's page has an Instances tab after the
   Overview: the objects of the kind it defines, in every namespace or
   cluster-scoped. Its count ("Instances 12") comes from a list of one
@@ -858,7 +860,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
-  severity. An "Inhibited N" chip shows while Alertmanager holds alerts back
+  severity, each with its glyph. An "Inhibited N" chip shows while Alertmanager holds alerts back
   under an inhibit rule: they are listed there, each with the alert that
   inhibits it, and count neither as firing (the Now tile, a view's line, an
   object's "alerts N" chip) nor as silenced; an alert both silenced and

@@ -26,6 +26,7 @@ class WidgetColorsTest {
       "widget_text_tertiary" to p.textTertiary,
       "widget_glyph_warn" to p.glyphWarn,
       "widget_glyph_fail" to p.glyphFail,
+      "widget_text_fail" to p.healthFail,
       "widget_glyph_mark" to if (p.dark) p.background else p.surfaceLowest,
     )
 

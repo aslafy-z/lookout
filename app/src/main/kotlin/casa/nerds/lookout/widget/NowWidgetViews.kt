@@ -15,6 +15,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.LayoutRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Tone
@@ -173,13 +174,16 @@ object NowWidgetViews {
       listOf(
         allowed(res, m, NowTile.NODES) { fraction(m.nodesReady, m.nodes) } to res.getQuantityString(R.plurals.now_tile_machines, m.nodes ?: 0),
         allowed(res, m, NowTile.PODS) { fraction(m.podsRunning, m.pods) } to res.getQuantityString(R.plurals.now_tile_pods, m.pods ?: 0),
-        if (alerts != null) "$alerts" to res.getQuantityString(R.plurals.now_tile_alerts, alerts)
+        if (alerts != null) "$alerts" to alertsLabel(alerts, m.criticalAlerts).resolve(res)
         else allowed(res, m, NowTile.WARNINGS) { m.warningsLastHour?.toString() ?: PENDING } to res.getQuantityString(R.plurals.now_tile_warnings, m.warningsLastHour ?: 0),
       )
     tiles.zip(TILES).forEach { (tile, ids) ->
       views.setTextViewText(ids.first, tile.first)
       views.setTextViewText(ids.second, tile.second)
     }
+    val ink = if (alerts != null && m.criticalAlerts > 0) R.color.widget_text_fail else R.color.widget_text
+    // By its name the color follows the launcher into the dark theme; before Android 12 it waits for the next drawing.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) views.setColor(TILES[2].first, "setTextColor", ink) else views.setTextColor(TILES[2].first, res.getColor(ink, null))
   }
 
   /** A tile's value, or that its list may not be read. */

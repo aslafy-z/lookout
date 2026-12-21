@@ -99,7 +99,9 @@ import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.kube.NodeOrigin
-import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.CriticalAlerts
+import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
+import casa.nerds.lookout.ui.integrations.shownCritical
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.DrainSheet
 import casa.nerds.lookout.ui.objects.EditFlow
@@ -292,14 +294,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             said?.let { NoticeView(it) }
             // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
             (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
-            val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
+            val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
+            CriticalAlerts(alerts, navigate)
+            val more = alerts.size - shownCritical(alerts)
             // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
             // A control plane's etcd member, read through this machine: it opens with no Node too.
             val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
             val links = listOfNotNull(etcd) + detail?.links.orEmpty()
-            if (alerts > 0 || links.isNotEmpty()) {
+            if (more > 0 || links.isNotEmpty()) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                if (more > 0) item { LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) } }
                 items(links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }

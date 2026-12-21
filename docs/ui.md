@@ -438,6 +438,10 @@ From top to bottom, each part only when the page has it:
    line. The line names what is wrong, never the data the page shows
    elsewhere: a monitor that selects nothing says "Selects no Service" and
    its selector stays in its row, once.
+   The critical alerts about the object come right under it, a row each in
+   the color of a critical notice (`ui/integrations/CriticalAlerts.kt`).
+   Red is for them alone: a warning keeps its amber on Alerts, as most
+   repeat what Now lists.
 5. **Links row**: chips that open the objects around this one, by name.
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
@@ -2102,7 +2106,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
-| Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
+| Alerts firing | Alerts | Now tile, which says how many are critical and is red then, gray otherwise; an object's or a machine's page shows the critical alerts about it under its headline and counts the others on a chip |
 | The cluster in use | Now's pill, or the rail's top beside the panes | Its color on the status bar and the tabs' edge, on every page; its name on each change sheet and in the unlock |
 | Who a cluster acts as (impersonation): its user, groups, UID and extra fields | The cluster's page, Act as | "as alice" after the cluster's name: Now's pill and compact line, the rail, the rows that pick a cluster, each change sheet ("On ● homelab as alice") and the unlock's subtitle; the user only |
 | The AWS role an EKS cluster's token is made with | The cluster's page, "Role assumed" under the cloud sign-in | The sign-in sheet's role field, where an access key's role is entered; the line of the credentials kept leaves it out |

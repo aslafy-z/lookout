@@ -76,7 +76,7 @@ data class NowReads(
     if (previous == null || failed.isEmpty()) return fresh
     val was = previous.summary
     var s = fresh
-    if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts))
+    if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
     if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
@@ -106,6 +106,7 @@ data class NowReads(
         nodes = nodes.size.takeUnless { NowTile.NODES in refused },
         warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size.takeUnless { NowTile.WARNINGS in refused },
         firingAlerts = alerts?.count { it.counted },
+        criticalAlerts = alerts.orEmpty().count { it.critical },
         appsSynced = argo?.synced,
         apps = argo?.total,
         appsWarn = argo != null && gitOps.isNotEmpty(),

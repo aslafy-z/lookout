@@ -46,7 +46,7 @@ class AlertTargetsTest {
   }
 
   @Test
-  fun countsTheFiringAlertsAboutAnObject() {
+  fun theAlertsAboutAnObjectCountAndTheCriticalOnesComeFirst() {
     val alerts =
       listOf(
         alert("pod" to "plex-0", "namespace" to "media"),
@@ -54,9 +54,38 @@ class AlertTargetsTest {
         alert("pod" to "plex-0", "namespace" to "media", silenced = true),
         alert("pod" to "plex-0", "namespace" to "other"),
         alert("deployment" to "plex-0", "namespace" to "media"),
+        alert("pod" to "plex-0", "namespace" to "media", "alertname" to "Always", "severity" to "none"),
+        alert("pod" to "plex-0", "namespace" to "media", "alertname" to "Down", "severity" to "critical"),
       )
-    assertEquals(2, AlertTargets.firingFor(alerts, ObjectKey("Pod", "media", "plex-0")))
-    assertEquals(0, AlertTargets.firingFor(alerts, ObjectKey("Node", null, "plex-0")))
+    val about = AlertTargets.about(alerts, ObjectKey("Pod", "media", "plex-0"))
+    assertEquals(3, about.size)
+    assertEquals("Down", about.first().name)
+    assertEquals(1, shownCritical(about))
+    assertEquals(0, AlertTargets.about(alerts, ObjectKey("Node", null, "plex-0")).size)
+  }
+
+  @Test
+  fun aNodeExportersAlertIsAboutItsMachine() {
+    val node = ObjectKey("Node", null, "worker-1")
+    val hosts = setOf("worker-1", "10.0.0.1", "2001:db8::1")
+    val full = "alertname" to "DiskFull"
+    fun about(vararg labels: Pair<String, String>) = AlertTargets.about(listOf(alert(full, *labels)), node, hosts).size
+    assertEquals(1, about("instance" to "10.0.0.1:9100"))
+    assertEquals(1, about("instance" to "worker-1"))
+    assertEquals(1, about("instance" to "[2001:db8::1]:9100"))
+    assertEquals(1, about("instance" to "10.0.0.1:9100", "job" to "node-exporter", "pod" to "node-exporter-x", "namespace" to "monitoring"))
+    // The same address, but the alert is about a pod; then another machine.
+    assertEquals(0, about("instance" to "10.0.0.1:8080", "pod" to "plex-0", "namespace" to "media"))
+    assertEquals(0, about("instance" to "10.0.0.2:9100"))
+  }
+
+  @Test
+  fun theCountOfAlertsSaysHowManyAreCritical() {
+    assertEquals("alerts firing", alertsLabel(4, 0).en())
+    assertEquals("alert firing", alertsLabel(1, 0).en())
+    assertEquals("alerts, 2 critical", alertsLabel(4, 2).en())
+    assertEquals("critical alerts", alertsLabel(2, 2).en())
+    assertEquals("critical alert", alertsLabel(1, 1).en())
   }
 
   @Test

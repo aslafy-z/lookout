@@ -57,6 +57,14 @@
         <item quantity="one">alert firing</item>
         <item quantity="other">alerts firing</item>
     </plurals>
+    <plurals name="now_tile_alerts_critical">
+        <item quantity="one">alerts, %1$d critical</item>
+        <item quantity="other">alerts, %1$d critical</item>
+    </plurals>
+    <plurals name="now_tile_alerts_all_critical">
+        <item quantity="one">critical alert</item>
+        <item quantity="other">critical alerts</item>
+    </plurals>
     <plurals name="now_tile_apps">
         <item quantity="one">app synced</item>
         <item quantity="other">apps synced</item>
@@ -2448,6 +2456,9 @@
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
+    <string name="link_alerts_more">more alerts</string>
+    <string name="alert_critical">Critical alert</string>
+    <string name="alert_critical_for">Critical alert for %1$s</string>
     <string name="link_member_of">member of</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
