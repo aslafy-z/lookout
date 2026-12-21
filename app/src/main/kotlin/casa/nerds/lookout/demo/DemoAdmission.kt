@@ -1,8 +1,17 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.AdmissionState
+import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.admissionBackends
+import casa.nerds.lookout.kube.placed
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Admission webhooks and policies for the demo cluster, so its pages have an Admission tab: a
@@ -141,4 +150,28 @@ object DemoAdmission {
     held ?: return null
     return parsed[key]?.let { held + it } ?: held
   }
+
+  /**
+   * What the API server says of the write [method] asks at [path] when a webhook of the demo turns
+   * it down: one that catches it, fails closed and has no ready endpoint, the mutating ones asked
+   * first; null when the write goes through. [target] is what is written, its name empty for a
+   * creation, and [lists] gives the objects of a list by `group/version/plural`.
+   */
+  fun refusal(method: String, path: String, target: AdmissionTarget, lists: (String) -> List<JsonObject>): String? {
+    val op = (if (target.name.isEmpty()) AdmissionOp("CREATE") else Admission.opOf(method, path, target)) ?: return null
+    val checks = listOf("mutatingwebhookconfigurations", "validatingwebhookconfigurations").flatMap { lists("${Admission.GROUP}/v1/$it") }.flatMap(Admission::webhooks)
+    val backends = admissionBackends(checks.mapNotNull { it.service }, lists("discovery.k8s.io/v1/endpointslices"))
+    val namespaces =
+      lists("v1/namespaces").associate { n ->
+        val meta = n["metadata"] as? JsonObject
+        val labels = meta?.get("labels") as? JsonObject
+        meta.text("name").orEmpty() to labels?.keys.orEmpty().associateWith { labels.text(it).orEmpty() }
+      }
+    val placed = AdmissionRead(namespaceLabels = namespaces).placed(target)
+    val down = checks.firstOrNull { Admission.state(it, backends) == AdmissionState.BLOCKS && Admission.match(it, placed, listOf(op))?.certain == true } ?: return null
+    val service = down.service ?: return null
+    return "Internal error occurred: failed calling webhook \"${down.name}\": failed to call webhook: Post \"https://${service.name}.${service.namespace}.svc:${service.port ?: 443}${service.path.orEmpty()}?timeout=${down.timeout ?: 10}s\": no endpoints available for service \"${service.name}\""
+  }
+
+  private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 }
