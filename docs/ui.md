@@ -2063,7 +2063,9 @@ What stays out of the bar:
   keeps its 48 dp while empty, so the text does not jump as the cursor
   moves. What is wrong with the text shows in one line above the rows.
   When the keyboard opens or that line shows, the line with the cursor
-  stays in view. Edit YAML and
+  stays in view, unless a person scrolled away from it: a scroll holds until
+  the cursor moves or the text changes. A tap on what is wrong brings its
+  line back into view each time. Edit YAML and
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.
