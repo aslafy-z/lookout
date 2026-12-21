@@ -82,7 +82,7 @@ sealed interface PageSection {
   data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null, val masked: Txt? = null) : PageSection
 
   /** What the object reports of its state, condition by condition. */
-  data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection
+  data class Conditions(override val title: Txt, val conditions: List<Condition>, val told: Set<String> = emptySet()) : PageSection
 }
 
 /** One copy of a thing, named by [what] it copies ("name", "image with digest"): its menu says "Copy name", its confirmation "Copied name". */

@@ -126,6 +126,8 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.joined
@@ -209,6 +211,8 @@ data class ObjectDetail(
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
+  /** The types of the [conditions] the page tells above their section ([ConditionReadings.told]). */
+  val toldConditions: Set<String> = emptySet(),
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
   /** A Service's addresses, with the pods behind them. */
@@ -1091,6 +1095,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
+    val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     if (key.kind != "Pod" && managedBy == null) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
@@ -1144,7 +1149,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
-      conditions = ObjectFacts.conditions(raw),
+      conditions = conditions,
+      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,

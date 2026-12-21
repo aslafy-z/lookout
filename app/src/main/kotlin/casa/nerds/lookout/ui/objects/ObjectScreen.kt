@@ -718,21 +718,6 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** One condition of an object. Its message is left out when the page already gives it in [problem] (under its headline, or in its notice as `reason: message`). */
-@Composable
-internal fun ConditionRow(c: Condition, problem: Txt?) {
-  val said = problem?.text()
-  Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
-    Selectable(Modifier.weight(1f)) {
-      Column {
-        Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-        c.message?.takeIf { m -> said == null || m.trim().let { it.isEmpty() || it !in said } }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      }
-    }
-  }
-}
-
 /** The big numbers of a kind, as tiles, four a row at most; the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {

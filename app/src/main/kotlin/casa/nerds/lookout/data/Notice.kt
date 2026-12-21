@@ -83,11 +83,6 @@ enum class Scope {
   /** A change asked from a sheet. */
   OPERATION,
 
-  /**
-   * A condition the owner of an object reports on it (an Argo CD app's), on a page that shows the
-   * object: a strip in the flow of its content, which stays readable under it.
-   */
-  CONDITION,
 }
 
 /** The footprints of one anatomy: three for what needs a look, [NOTE] for a fact or an expected result. */
@@ -188,7 +183,6 @@ data class Notice(
       when {
         informational && scope != Scope.ROW -> Presentation.NOTE
         scope == Scope.OPERATION -> Presentation.EXPANDED
-        scope == Scope.CONDITION -> Presentation.COMPACT
         scope == Scope.PAGE -> if (freshness is Freshness.Stale) Presentation.COMPACT else Presentation.EXPANDED
         else -> Presentation.INLINE
       }

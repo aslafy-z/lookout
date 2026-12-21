@@ -44,6 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.ui.objects.ConditionWay
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
@@ -130,15 +133,9 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         }
       }
       val orphans = managed?.counts?.get(ManagedFilter.ORPHANED) ?: 0
-      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c ->
-        val notice = ArgoConditions.notice(c, now)
-        // The orphan warning opens the orphans Lookout found, once it found some.
-        if (c.type == ArgoConditions.ORPHANED && orphans > 0) {
-          NoticeView(notice.copy(fixes = listOf(Fix.OPEN), source = Source("argo-orphans", plural(R.plurals.managed_orphans_open, orphans, orphans))), fixes = mapOf(Fix.OPEN to { openResources(ManagedFilter.ORPHANED) }))
-        } else {
-          NoticeView(notice)
-        }
-      }
+      // The orphan warning opens the orphans Lookout found, once it found some.
+      val ways = if (orphans > 0) mapOf(ArgoConditions.ORPHANED to ConditionWay(plural(R.plurals.managed_orphans_open, orphans, orphans)) { openResources(ManagedFilter.ORPHANED) }) else emptyMap()
+      conditionsSection("argo-c", txt(R.string.object_conditions), ArgoConditions.readings(v.conditions), ways = ways)
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
       managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       // While a sync runs, the block above tells it.

@@ -776,9 +776,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   rows with a hairline between two: the name in mono, a health glyph where
   the list tells health, the line under it, and a tap that opens what the
   row names, behind a chevron pointing right; a container's chevron points
-  down and unfolds it. Every kind also shows age, owner, conditions (a pod that
-  succeeded is no longer ready by design: its False conditions show
-  neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
+  down and unfolds it. Every kind also shows age, owner, conditions (one read for
+  every kind, Argo CD apps too: a row for each that asks for a look, worst
+  first, with what it means in plain words, for how long, its type and
+  reason as `kubectl` takes them and its message; the others fold into one
+  line; a type Lookout does not know shows as the cluster writes it; the
+  card comes first on the page when a condition is news no line above
+  tells), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
   The YAML tab shows the object as `kubectl get -o yaml` does, line by
