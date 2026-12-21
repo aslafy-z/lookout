@@ -1,6 +1,11 @@
 package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.AdmissionState
+import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.admissionBackends
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.txt
@@ -136,13 +141,16 @@ class DemoApi(
     if (!dryRun && !played) return refused()
     val objects = objects(groupVersion, target.plural, shift) ?: return notFound()
     val held = target.name?.let { name -> objects.firstOrNull { meta(it, "name") == name && (target.namespace == null || meta(it, "namespace") == target.namespace) } }
+    val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    // An object that is not there is not found before any webhook is called.
+    if (held != null || (method == "POST" && target.name == null)) blocked(method, groupVersion, target, held ?: sent, url, shift)?.let { return it }
+    if (target.sub == SCALE && target.plural in SCALES) return scaleChange(method, held, contentType, body, shift, played)
     // Moved as the last read of the object was, so a diff of the two shows the change alone.
     val now =
       held
         ?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
         // A CRD is changed as it was read: with its schemas, or the diff of the dry run would take them out.
         ?.let { if ("$groupVersion/${target.plural}" == CRDS && schemas != null) schemas.withSchemas(it) else it }
-    val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     val left =
       when {
         method == "POST" && target.name == null -> {
@@ -160,6 +168,80 @@ class DemoApi(
     if (played) told.played(clock())
     return Answer(if (method == "POST") CREATED else OK, left.toString())
   }
+
+  /**
+   * The API server's answer to a write that a webhook failing closed catches while its Service has
+   * no ready endpoint, as the demo's volume guard does in `media`: the call fails, so the write is
+   * turned down, a dry run too. Null when no such webhook catches the write.
+   */
+  private fun blocked(method: String, groupVersion: String, target: Target, obj: JsonObject?, url: HttpUrl, shift: Duration): Answer? {
+    val configs = listOf(MUTATING, VALIDATING).flatMap { objects(ADMISSION, it, shift).orEmpty() }
+    if (configs.isEmpty()) return null
+    val name = target.name ?: obj?.let { meta(it, "name") } ?: return null
+    val namespaceLabels =
+      target.namespace?.let { ns ->
+        val held = objects("v1", "namespaces", shift).orEmpty().firstOrNull { meta(it, "name") == ns }
+        // The API server labels every namespace with its name.
+        labels(held) + ("kubernetes.io/metadata.name" to ns)
+      }
+    val admitted =
+      AdmissionTarget(
+        group = groupVersion.substringBefore('/', ""),
+        version = groupVersion.substringAfter('/'),
+        resource = target.plural,
+        namespaced = target.namespace != null,
+        namespace = target.namespace,
+        name = name,
+        labels = labels(obj),
+        namespaceLabels = namespaceLabels,
+      )
+    val op = if (method == "POST" && target.name == null) AdmissionOp("CREATE") else Admission.opOf(method, url.encodedPath, admitted) ?: return null
+    val checks = configs.flatMap(Admission::webhooks)
+    val backends = admissionBackends(checks.mapNotNull { it.service }, objects("discovery.k8s.io/v1", "endpointslices", shift).orEmpty())
+    val down = checks.firstOrNull { Admission.match(it, admitted, listOf(op)) != null && Admission.state(it, backends) == AdmissionState.BLOCKS } ?: return null
+    val service = down.service ?: return null
+    val call = "https://${service.name}.${service.namespace}.svc:${service.port ?: HTTPS}${service.path.orEmpty()}?timeout=${down.timeout ?: WEBHOOK_TIMEOUT}s"
+    return status(INTERNAL, "Internal error occurred: failed calling webhook \"${down.name}\": failed to call webhook: Post \"$call\": no endpoints available for service \"${service.name}\"", "InternalError")
+  }
+
+  /**
+   * A change to the scale of a workload: made to the workload's replicas, and answered with the
+   * Scale it leaves.
+   */
+  private fun scaleChange(method: String, held: JsonObject?, contentType: String?, body: String?, shift: Duration, played: Boolean): Answer {
+    val workload = held ?: return notFound()
+    val now = scaleOf(DemoData.shifted(workload, shift) as JsonObject)
+    val left =
+      when (method) {
+        "PATCH" -> DemoPatch.apply(contentType, now, body.orEmpty()) ?: return status(UNPROCESSABLE, "the patch does not apply to the scale of \"${meta(workload, "name")}\"", "Invalid")
+        "PUT" -> body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
+        else -> return status(METHOD_NOT_ALLOWED, "the server does not allow this method on the requested resource", "MethodNotAllowed")
+      }
+    if (played) story()?.played(clock())
+    return Answer(OK, left.toString())
+  }
+
+  /** The `scale` subresource of a Deployment, StatefulSet or ReplicaSet: its replicas and the selector of its pods. */
+  private fun scaleOf(workload: JsonObject): JsonObject {
+    val spec = workload["spec"] as? JsonObject
+    val status = workload["status"] as? JsonObject
+    val selector = ((spec?.get("selector") as? JsonObject)?.get("matchLabels") as? JsonObject).orEmpty().entries.joinToString(",") { (k, v) -> "$k=${(v as? JsonPrimitive)?.contentOrNull.orEmpty()}" }
+    return buildJsonObject {
+      put("kind", "Scale")
+      put("apiVersion", "autoscaling/v1")
+      putJsonObject("metadata") {
+        listOf("name", "namespace", "uid", "resourceVersion", "creationTimestamp").forEach { field -> meta(workload, field)?.let { put(field, it) } }
+      }
+      putJsonObject("spec") { (spec?.get("replicas") as? JsonPrimitive)?.let { put("replicas", it) } }
+      putJsonObject("status") {
+        put("replicas", (status?.get("replicas") as? JsonPrimitive) ?: JsonPrimitive(0))
+        put("selector", selector)
+      }
+    }
+  }
+
+  private fun labels(obj: JsonObject?): Map<String, String> =
+    ((obj?.get("metadata") as? JsonObject)?.get("labels") as? JsonObject).orEmpty().mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() }
 
   /** A path under one group version: a list, an object, or a subresource of one. */
   private fun resource(groupVersion: String, rest: List<String>, url: HttpUrl, accept: String?, shift: Duration): Answer {
@@ -184,6 +266,7 @@ class DemoApi(
     return when {
       sub.isEmpty() && "$groupVersion/$plural" == CRDS && schemas != null -> Answer(OK, schemas.withSchemas(DemoData.shifted(obj, shift) as JsonObject).toString())
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
+      sub == SCALE && plural in SCALES -> Answer(OK, scaleOf(DemoData.shifted(obj, shift) as JsonObject).toString())
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
       plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (calm()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
       else -> notFound()
@@ -384,7 +467,18 @@ class DemoApi(
     private const val FORBIDDEN = 403
     private const val NOT_FOUND = 404
     private const val CONFLICT = 409
+    private const val METHOD_NOT_ALLOWED = 405
     private const val UNPROCESSABLE = 422
+    private const val INTERNAL = 500
+    private const val HTTPS = 443
+    /** The API server's default `timeoutSeconds` of a webhook. */
+    private const val WEBHOOK_TIMEOUT = 10
+    private const val ADMISSION = "admissionregistration.k8s.io/v1"
+    private const val MUTATING = "mutatingwebhookconfigurations"
+    private const val VALIDATING = "validatingwebhookconfigurations"
+    private val SCALE = listOf("scale")
+    /** The kinds whose `scale` subresource the demo serves. */
+    private val SCALES = setOf("deployments", "statefulsets", "replicasets")
     private const val RESOURCE_VERSION = "1"
     private const val CRDS = "apiextensions.k8s.io/v1/customresourcedefinitions"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")

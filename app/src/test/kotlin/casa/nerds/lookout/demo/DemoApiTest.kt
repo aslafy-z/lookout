@@ -219,6 +219,31 @@ class DemoApiTest {
   }
 
   @Test
+  fun aDownWebhookThatFailsClosedTurnsTheDryRunDown() = runBlocking {
+    // With the demo's admission objects: the volume guard of `media` fails closed and its Service has no ready endpoint.
+    val guarded = KubeClient(DemoHttp.SERVER, DemoHttp.client(base) { DemoApi(DemoData.parse(DATA.replace("\"lists\": {", ADMISSION_LISTS)), clock = { now }) })
+    val turned = runCatching { guarded.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true) }.exceptionOrNull() as KubeApiException
+    assertEquals(500, turned.code)
+    assertTrue(turned.message, turned.message.orEmpty().contains("failed calling webhook \"validate.volume-guard.lookout.dev\""))
+    assertTrue(turned.message, turned.message.orEmpty().contains("no endpoints available for service \"volume-guard\""))
+    // Its rules leave the scale out, and an object that is not there is not found first.
+    assertEquals("PATCH", guarded.writes.apply(WriteAction.Scale("Deployment", "media", "jellyfin", from = 0, to = 1), dryRun = true).method)
+    assertEquals(404, (runCatching { guarded.writes.apply(WriteAction.Restart("Deployment", "media", "sonarr"), dryRun = true) }.exceptionOrNull() as KubeApiException).code)
+    assertTrue(network.isEmpty())
+  }
+
+  @Test
+  fun servesTheScaleOfAWorkloadAndItsDryRun() = runBlocking {
+    val scale = kube.raw("/apis/apps/v1/namespaces/media/deployments/jellyfin/scale")
+    assertEquals("Scale", scale["kind"].string())
+    assertEquals("jellyfin", scale["metadata"]?.jsonObject?.get("name").string())
+    val sent = kube.writes.apply(WriteAction.Scale("Deployment", "media", "jellyfin", from = 0, to = 2), dryRun = true)
+    assertEquals("/apis/apps/v1/namespaces/media/deployments/jellyfin/scale", sent.path.substringBefore('?'))
+    assertEquals(404, (runCatching { kube.raw("/apis/apps/v1/namespaces/media/deployments/sonarr/scale") }.exceptionOrNull() as KubeApiException).code)
+    assertTrue(network.isEmpty())
+  }
+
+  @Test
   fun aShellGetsNoConnection() = runBlocking {
     val run = withTimeout(5_000) { runCatching { kube.exec.run("media", "jellyfin-1", "jellyfin", listOf("sh")).toList() } }
     assertTrue(run.isFailure)
@@ -250,6 +275,15 @@ class DemoApiTest {
           val zipped = java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(json.encodeToByteArray()) } }.toByteArray()
           java.util.Base64.getEncoder().encodeToString(java.util.Base64.getEncoder().encode(zipped))
         }
+
+    /** The opening of the lists with the lists the demo adds its admission objects to. */
+    const val ADMISSION_LISTS =
+      """
+      "lists": {
+          "admissionregistration.k8s.io/v1/mutatingwebhookconfigurations": [],
+          "admissionregistration.k8s.io/v1/validatingwebhookconfigurations": [],
+          "discovery.k8s.io/v1/endpointslices": [],
+      """
 
     val DATA =
       """
