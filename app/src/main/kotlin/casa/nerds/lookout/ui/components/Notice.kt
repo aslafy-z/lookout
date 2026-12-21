@@ -384,8 +384,11 @@ private const val EXCERPT_LINES = 3
 /** The fixes on the Technical details row; more wait under the details. */
 private const val ROW_FIXES = 2
 
-/** From this font scale the fix of a folded strip goes under its words: beside them it would leave the time no room. */
-private const val STACKED_FONT = 1.5f
+/**
+ * From this font scale the fix of a folded strip goes under its words, beside which it would leave the time no room, and the
+ * failure of a change sheet scrolls with the rest of it, over which it would leave a line or two.
+ */
+internal const val STACKED_FONT = 1.5f
 
 /** The share of the window's height the unfolded part of a strip takes at most before it scrolls. */
 private const val UNFOLDED_SHARE = 0.4f

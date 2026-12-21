@@ -966,7 +966,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   on its way, is "Change not confirmed", red, because it may or may not
   have been applied; a check with no answer is "Not checked", amber; a
   request that never left (no such name, nothing at the address) says
-  nothing was sent. In `ConfirmWrite` and `ConfirmDelete`, when reading
+  nothing was sent. The notice stands over the sheet's button, which stays in
+  view under the part that scrolls; from font scale 1.5, where its words would
+  leave that part no room, it is the last thing in it, and the sheet scrolls
+  to it. In `ConfirmWrite` and `ConfirmDelete`, when reading
   the live state again is the way on, the sheet's own button says "Check
   again" and runs a new dry run, so a blip never locks Confirm until the
   sheet is reopened, and the change is sent only from a check that passed;

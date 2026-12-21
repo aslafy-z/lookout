@@ -1,8 +1,12 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,10 +37,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -65,6 +71,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.operationNotice
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
@@ -129,6 +136,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   }
   // What the sheet's button does next: read the live state again when that is the way on, else send.
   val recheck = nextIsRecheck(error, checkNotice)
+  val failure = error ?: checkNotice
+  val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
@@ -224,8 +233,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         }
         // The webhooks and policies the change goes through: the one down shows here when the check fails on it.
         AdmissionThroughBlock(admission, action, request)
+        if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
-      CheckLine(passed, error ?: checkNotice)
+      if (failure == null || !failureScrolls) CheckLine(passed, failure)
       Button(
         enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
@@ -299,6 +309,19 @@ internal fun CheckLine(passed: Boolean?, failed: Notice?) {
     passed == true -> NoticeView(Notice(Cause.SUCCESS, txt(R.string.write_dry_run_ok), scope = Scope.OPERATION))
     else -> Reading(stringResource(R.string.write_checking))
   }
+}
+
+/** [failed] as the last thing of a sheet's scrolling part, brought into view when it shows. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ScrolledFailure(failed: Notice) {
+  val view = remember { BringIntoViewRequester() }
+  LaunchedEffect(failed) {
+    // It has a place to scroll to once the frame that adds it is laid out.
+    withFrameNanos {}
+    view.bringIntoView()
+  }
+  Box(Modifier.bringIntoViewRequester(view)) { NoticeView(failed) }
 }
 
 /**
