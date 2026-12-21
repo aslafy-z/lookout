@@ -882,8 +882,10 @@ lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
 says so under it ("The first 8,000 of 469,116 characters"); the YAML tab
 cuts a longer line the same way, ending it with " …"; a copy takes all of
 it. A compressed value (gzip, zstd, bzip2, xz, zip, raw or as base64:
-`Packing`) says what it is and its size in place of its text. Such values
-are not put in an edit field: the edit sheet shows their start (or a mask
+`Packing`) says what it is and its size in place of its text. A gzip one has
+Unpack at the end of its row (once shown, for a Secret's), which unfolds the
+text it holds under it, 1 MB of it at most, with a copy of its own; the copy
+menu of the row takes the value as it is written. Such values are not put in an edit field: the edit sheet shows their start (or a mask
 for a credential) and size, and clearing it opens an empty field whose
 value replaces the old one whole; the YAML editor is not offered. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.

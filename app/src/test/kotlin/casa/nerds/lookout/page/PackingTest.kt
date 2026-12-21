@@ -32,4 +32,29 @@ class PackingTest {
     assertNull(Packing.ofBase64("not base64 at all!"))
     assertNull(Packing.of(ByteArray(0), ""))
   }
+
+  private fun packed(text: String) = Base64.getEncoder().encodeToString(gzip(text))
+
+  @Test
+  fun aGzipValueGivesTheTextItHolds() {
+    assertEquals(Unpacked("global:\n  scrape_interval: 30s\n", whole = true), Packing.gunzip(packed("global:\n  scrape_interval: 30s\n")))
+    // As a manifest wraps it: lines in the base64 are not part of it.
+    assertEquals("a".repeat(200), Packing.gunzip(packed("a".repeat(200)).chunked(10).joinToString("\n"))?.text)
+  }
+
+  @Test
+  fun aValueThatUnpacksToTooMuchIsCut() {
+    assertEquals(Unpacked("0".repeat(100), whole = false), Packing.gunzip(packed("0".repeat(5_000_000)), most = 100))
+    assertEquals(Unpacked("0".repeat(100), whole = true), Packing.gunzip(packed("0".repeat(100)), most = 100))
+    // A character of two bytes cut in its middle goes.
+    assertEquals(Unpacked("é".repeat(49), whole = false), Packing.gunzip(packed("é".repeat(80)), most = 99))
+  }
+
+  @Test
+  fun brokenBytesAndBytesThatAreNoTextGiveNothing() {
+    val whole = packed("scrape_configs: []".repeat(50))
+    assertNull(Packing.gunzip(whole.dropLast(whole.length / 2 / 4 * 4)))
+    assertNull(Packing.gunzip(packed("a\u0000b")))
+    assertNull(Packing.gunzip("not gzip"))
+  }
 }

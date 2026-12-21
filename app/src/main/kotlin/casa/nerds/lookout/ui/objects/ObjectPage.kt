@@ -58,6 +58,12 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.page.Unpacked
+import casa.nerds.lookout.page.Packing
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.page.PageCopy
@@ -354,12 +360,15 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   val text = v.drawn
   val packing = v.packing
   val folds = value != null && shown && v.folds && packing == null
+  val gzip = v.gzip?.takeIf { shown }
+  var unpacked by rememberSaveable("$id|unpacked") { mutableStateOf(false) }
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(v.key, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           when {
+            // The detail of a binary key names its compression itself.
             value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // A hidden value still says its size, as a Secret's keys are listed with theirs.
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
@@ -375,6 +384,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
         }
       }
       if (folds) FoldChevron(open)
+      if (gzip != null) TextButton(onClick = { unpacked = !unpacked }) { Text(stringResource(if (unpacked) R.string.object_pack else R.string.object_unpack)) }
       if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
       if (value != null) {
         CopyMenu(
@@ -390,8 +400,39 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       }
       if (v.clipped) Clipped(v)
     }
+    if (gzip != null && unpacked) UnpackedValue(v.key, gzip, sensitive || v.hidden)
   }
 }
+
+/** What the gzip value of [key] holds, as text with a copy of its own; [gzip] is its bytes as base64. */
+@Composable
+private fun UnpackedValue(key: String, gzip: String, sensitive: Boolean) {
+  val read by produceState<Pair<Boolean, Unpacked?>>(false to null, gzip) { value = true to withContext(Dispatchers.Default) { Packing.gunzip(gzip) } }
+  val (done, held) = read
+  if (!done) return
+  if (held == null) {
+    Text(stringResource(R.string.object_unpack_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    return
+  }
+  val drawn = held.text.trimEnd('\n', '\r').take(KeyValue.SHOW_CHARS)
+  val yaml = remember(key) { YAML_NAME.containsMatchIn(key) }
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(start = 12.dp)) {
+      Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) { Text(if (yaml) highlightedYaml(drawn) else AnnotatedString(drawn), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+      CopyButton(stringResource(R.string.object_unpack_copy), sensitive = sensitive) { held.text }
+    }
+  }
+  val note =
+    when {
+      !held.whole -> stringResource(R.string.object_unpack_cut, drawn.length, held.text.length)
+      drawn.length < held.text.trimEnd('\n', '\r').length -> stringResource(R.string.object_value_clipped, drawn.length, held.text.length)
+      else -> return
+    }
+  Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A key named as a YAML file, packed or not: `prometheus.yaml.gz`. */
+private val YAML_NAME = Regex("\\.ya?ml(\\.|$)", RegexOption.IGNORE_CASE)
 
 /** Says a value is drawn only in part: the copy menu and the YAML tab's copy take all of it. */
 @Composable

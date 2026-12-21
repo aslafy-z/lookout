@@ -24,6 +24,8 @@ data class KeyValue(
   val yaml: Boolean = false,
   /** The value is compressed: the row says how in place of drawing it. */
   val packing: Packing? = null,
+  /** The gzip bytes of a compressed value as base64, when the row can show what they hold ([Packing.gunzip]). */
+  val gzip: String? = null,
 ) {
   /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
   val text: String?
