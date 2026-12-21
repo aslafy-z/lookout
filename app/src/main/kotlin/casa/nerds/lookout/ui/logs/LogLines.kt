@@ -256,6 +256,7 @@ private fun Line(
   val tint = MaterialTheme.colorScheme.surfaceContainerHighest
   val wash = palette.logErrorWash
   val fail = palette.glyphFail
+  val mark = palette.glyphMark
   val ink = if (look.closing) palette.healthFail else if (sidecar) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
   val shownText = remember(line, look) { look.shown(line.text) }
   val message = remember(line, look, palette, colors, whole) { message(line, look, palette, colors, breaks = whole) }
@@ -301,7 +302,7 @@ private fun Line(
             bar(lane, glyphY + GLYPH.toPx() / 2 + 2.dp.toPx(), size.height, dashed)
           } else bar(lane, from, size.height, dashed)
         }
-        if (look.error) drawFailGlyph(fail, Offset(BAR_X.toPx() + BAR_WIDTH.toPx() / 2, glyphY), GLYPH.toPx())
+        if (look.error) drawFailGlyph(fail, mark, Offset(BAR_X.toPx() + BAR_WIDTH.toPx() / 2, glyphY), GLYPH.toPx())
       }
       .onSizeChanged {
         if (toggled) keepTop(it.height - height)

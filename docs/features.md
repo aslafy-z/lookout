@@ -824,7 +824,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Ready condition (not ready while Issuing, Reconciling or Progressing is
   under way, not failing), else a condition named after a problem
   (Degraded, Stalled) or Available, else an Argo CD app's health, else its
-  phase, the gray ring for one that tells
+  phase, the blue ring for one that tells
   nothing when others do, and under it why it is not as expected in the
   cluster's words. Failing ones come first, then those under way, then by
   namespace and name. The line over the list says where they are ("All in
@@ -1123,7 +1123,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   twice the count, each with its shape. Where the store has node-exporter,
   a line says when tasks wait on memory 10 % of the time or more, and when
   a filesystem is 85 % full or more (two more queries in the usage read,
-  for every machine at once), and the machine takes the amber triangle and
+  for every machine at once), and the machine takes the amber "!" circle and
   sorts as one under kubelet pressure does, ahead of a load or failing
   pods; the machine's Metrics tab has both over time.
   A machine flagged for its load

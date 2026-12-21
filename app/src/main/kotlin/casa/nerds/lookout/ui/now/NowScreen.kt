@@ -1009,7 +1009,7 @@ private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
   return listOfNotNull(states, error).joinToString("\n")
 }
 
-/** The glyph of an item or a group: red for what fails, amber for a look, the gray ring for what is under way. */
+/** The glyph of an item or a group: red for what fails, amber for a look, the blue ring for what is under way. */
 private fun healthOf(severity: Severity): Health =
   when (severity) {
     Severity.FAIL -> Health.FAIL

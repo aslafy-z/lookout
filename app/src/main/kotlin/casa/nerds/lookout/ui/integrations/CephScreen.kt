@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.data.Fix
@@ -324,7 +325,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?, fixes: Map<Fix,
   }
 }
 
-/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the gray dot. */
+/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the green check. */
 internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else Health.OK
 
 /** An OSD: its machine and device class next to its name, why it is down under it. It opens its pod, or its Deployment when it has none. */
@@ -359,7 +360,7 @@ private fun FoldRow(label: String, unfolded: Boolean, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       // The room of a row's glyph, so the label starts where the names of the rows start.
-      Box(Modifier.size(12.dp))
+      GlyphRoom()
       Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (unfolded) 270f else 90f))
     }

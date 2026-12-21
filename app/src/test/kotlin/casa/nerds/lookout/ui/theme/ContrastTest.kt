@@ -87,7 +87,12 @@ class ContrastTest {
       check(theme, "OK glyph on $surface", c.glyphOk, bg, GLYPH)
       check(theme, "WARN glyph on $surface", c.glyphWarn, bg, GLYPH)
       check(theme, "FAIL glyph on $surface", c.glyphFail, bg, GLYPH)
+      check(theme, "PENDING ring on $surface", c.healthPending, bg, GLYPH)
     }
+    // The mark inside each filled circle (check, "!", "×") is a shape on its circle.
+    check(theme, "mark on the OK circle", c.glyphMark, c.glyphOk, GLYPH)
+    check(theme, "mark on the WARN circle", c.glyphMark, c.glyphWarn, GLYPH)
+    check(theme, "mark on the FAIL circle", c.glyphMark, c.glyphFail, GLYPH)
     // A usage bar on its track, neutral and warm, and the lines of a chart on the page and on a card.
     check(theme, "usage on its track", c.usage, s.surfaceContainerHighest, GLYPH)
     for ((surface, bg) in mapOf("background" to s.background, "surfaceContainer" to s.surfaceContainer)) {

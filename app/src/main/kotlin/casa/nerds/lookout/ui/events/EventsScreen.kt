@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
@@ -372,7 +373,7 @@ private fun target(row: EventRow): NavKey? {
 private fun EventCard(row: EventRow, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
   val target = target(row)
   if (LocalPane.current.compact) {
-    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
+    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else GlyphRoom() }) {
       Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
@@ -409,7 +410,7 @@ private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () 
   val tint = { c: Color -> if (marked) on else c }
   CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Spacer(Modifier.width(12.dp))
+      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom()
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(row.reason, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import androidx.compose.runtime.remember
 import casa.nerds.lookout.data.Priority
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +90,7 @@ internal fun CephRow(name: String, note: String? = null, detail: String? = null,
         when {
           kind != null -> KindColumn(kind)
           health != null -> HealthGlyph(health)
-          else -> Box(Modifier.size(12.dp))
+          else -> GlyphRoom()
         }
         Column(Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

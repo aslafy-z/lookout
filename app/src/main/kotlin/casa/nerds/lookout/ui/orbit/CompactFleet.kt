@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
@@ -258,7 +259,7 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
     ListRow(
       onClick = onClick,
       edge = listEdge(),
-      leading = { Spacer(Modifier.width(12.dp)) },
+      leading = { GlyphRoom() },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp).rotate(90f)) },
     ) {
       Text(pluralStringResource(R.plurals.fleet_group_rest, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
