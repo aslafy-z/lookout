@@ -1163,7 +1163,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   services, a KubeSpan link down, a finding of the fleet's health, a load
   above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
   pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
-  rest. The rows are grouped, and the tab picks by what: by pool when a
+  rest. Pods failing, degraded or pending are told in the second text
+  color and leave the machine's glyph as expected: only what is about the
+  machine itself makes it need a look (asked by the owner, 2026-12-19),
+  and a DaemonSet's or a static pod that fails or is degraded there is
+  (they run because of the machine: "cilium failing here"). The rows are grouped, and the tab picks by what: by pool when a
   label is chosen for the cluster and a worker carries it, or when the
   pools tell the machines apart, else by zone when the zones do, else by
   pool when there is one, else by role. The menu at the end of the summary
@@ -2566,11 +2570,15 @@ own tool does:
   `creationTimestamp`, `selfLink` and the deletion fields; pasted back in,
   they are dropped again. Strings of several lines are literal blocks (`|`),
   so a file in a ConfigMap reads as a file. The editor is monospace with
-  line numbers, lines do not wrap and the text scrolls sideways under fixed
+  line numbers, keys and markers in the second text color, lines do not wrap and the text scrolls sideways under fixed
   numbers, the keyboard is asked for the one it shows for a visible password
   (no suggestions, corrections or learning of what is typed, as in the
   shell), and a line break keeps the indent of the line above, to where
-  its key starts under a list item (two spaces deeper under a `key:`). A row above the keyboard has outdent and indent
+  its key starts under a list item (two spaces deeper under a `key:`). A long text (a CRD of
+  thousands of lines) stays quick to type in and scroll: the field
+  holds the lines around the screen and around the cursor, 150 each side,
+  so text selection and Select all reach that far; scrolling more than 1,500
+  lines away from the cursor puts the keyboard away. A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
   (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML

@@ -89,8 +89,12 @@ The grammar, in the order a screen is checked against it:
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
-   silent, and amber when it is overloaded, cordoned, under pressure, or has
-   pods that fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A group
+   silent, and amber when it is overloaded, cordoned, under pressure, or
+   something else about the machine itself is off (`MachineRank`,
+   `kube/Fleet.kt`). Its pods make it amber only when they run because of
+   it: a DaemonSet's pod or a static pod that fails or is degraded there
+   ("cilium failing here"). Any other pod that fails on a sound machine is
+   the pod's trouble, counted on the machine without a status. A group
    of machines takes the glyph of its worst machine. A load over
    twice the CPUs is a look, on the list and on the machine's page. The
    lines under the glyph say why in words: the line that explains it takes
@@ -366,7 +370,12 @@ of the navigation bar stay as Material draws them.
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
-  filling). Lines arriving in a followed log are what changed: each batch
+  filling). A tab's icon in the bar or the rail sinks a little under the
+  finger, and the icon of the tab just opened, by a tap or a swipe, plays
+  its own motion once in 560 ms and ends on its drawing: Now's trace draws
+  itself, the machines rise in turn, the events' lines fill in, the search
+  glass looks left and right. Only the tab that changed moves (`TabIcon`,
+  `TabMotion`, `navigation/`). Lines arriving in a followed log are what changed: each batch
   gets a tint of `surfaceContainerHighest` that fades in 800 ms, the batch
   together, so the log's pace reads as pulses (`Arrivals`,
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
