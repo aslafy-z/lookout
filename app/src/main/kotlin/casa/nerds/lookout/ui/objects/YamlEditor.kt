@@ -444,8 +444,9 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ju
   val colors = LookoutTheme.colors
   val density = LocalDensity.current
   val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = scheme.onSurface)
-  val lineHeight = with(density) { style.lineHeight.toPx() }
   val measurer = rememberTextMeasurer()
+  // As laid out, in whole pixels: the style's height has a fraction, which adds up to lines far down a long text.
+  val lineHeight = remember(style, density) { measurer.measure("0\n0\n0", style).let { it.getLineTop(2) - it.getLineTop(1) } }
   // Every character of the font has the same width: the widest line and a place in a line are counted in it.
   val column = remember(style, density) { measurer.measure("0".repeat(COLUMNS), style).size.width.toFloat() / COLUMNS }
   val text = value.text
