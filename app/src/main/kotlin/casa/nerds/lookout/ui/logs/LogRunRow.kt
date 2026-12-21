@@ -1,11 +1,12 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,14 +64,15 @@ private val WINDOWS = listOf(MetricWindow.HOUR, MetricWindow.HOURS_6, MetricWind
 fun RunRow(time: LogTime, modifier: Modifier = Modifier) {
   val history = time.now == LogRun.HISTORY
   val back = time.onLive.takeIf { time.live }
-  LazyRow(modifier, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  // Not a lazy row, which would keep the first window in place when the previous run, known after the store, joins before it: that chip would be out of view.
+  Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (time.live && (time.previous != null || time.now == LogRun.PREVIOUS))
-      item(key = "previous") { RunChip(stringResource(R.string.logs_previous), time.previous?.let { stringResource(R.string.logs_previous_of, it) }, time.now == LogRun.PREVIOUS, back, time.onPrevious) }
+      RunChip(stringResource(R.string.logs_previous), time.previous?.let { stringResource(R.string.logs_previous_of, it) }, time.now == LogRun.PREVIOUS, back, time.onPrevious)
     if (time.store != null) {
-      items(WINDOWS, key = { it.key }) { w -> RunChip(w.label, windowName(w), history && w == time.window, back) { time.onHistory(w) } }
+      WINDOWS.forEach { w -> RunChip(w.label, windowName(w), history && w == time.window, back) { time.onHistory(w) } }
       // The window picked, when it is on no chip of its own: its clock times, and a tap on it goes back as on the others.
       val own = history && time.window !in WINDOWS
-      item(key = "custom") { RunChip(if (own) time.window.label else stringResource(R.string.logs_custom), if (own) windowName(time.window) else stringResource(R.string.range_pick), own, back, time.onPickWindow) }
+      RunChip(if (own) time.window.label else stringResource(R.string.logs_custom), if (own) windowName(time.window) else stringResource(R.string.range_pick), own, back, time.onPickWindow)
     }
   }
 }
