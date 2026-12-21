@@ -381,7 +381,7 @@ fun LogPane(
   val following = onFollow != null && followEnabled
   // A wide dock shares its one row with the name and the selector: its tools are as short of room as a small phone's.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
-  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow, lines = shown.isNotEmpty())
+  val tools = logTools(follows = following, lines = shown.isNotEmpty())
   // The top of the lines: a followed log pauses as a scroll pauses it, and the source is read back to its start.
   val toOldest = {
     cause = pauseOnJump(follow && following, cause)
@@ -408,7 +408,6 @@ fun LogPane(
         onResult = { text, failed -> exported = text to failed },
         structured = if (structured) !raw else null,
         onStructured = { raw = !raw },
-        time = time.takeIf { tools.clockInMenu },
         oldest = toOldest,
       )
     }
@@ -422,18 +421,17 @@ fun LogPane(
           })
         } else FollowButton(held, onFollow)
       }
-      // Not followed: the way to the newest line, quiet, as the clock is the way back to live.
+      // Not followed: the way to the newest line, quiet, as the row over the lines has the way back to live.
       if (tools.newest) BarButton(painterResource(R.drawable.ic_follow), stringResource(R.string.logs_newest), {
         atOldest = false
         scope.launch { list.scrollToItem(0) }
       }, enabled = away)
     }
-  // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
+  // The filter, the errors chip, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
     @Composable { fieldModifier: Modifier ->
       field(fieldModifier)
       ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
-      if (tools.clock && !tools.clockInMenu && time != null) ClockButton(time)
       pauseButton()
       menu()
     }
@@ -474,6 +472,8 @@ fun LogPane(
       }
       notice()
     }
+    // What is read, over the lines; nothing while there is nothing to choose.
+    if (time?.choice == true) RunRow(time, Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.integrations.MetricWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,44 +48,30 @@ class LogBarTest {
   }
 
   @Test
-  fun theClockShowsWhereThereIsAnotherRunOrAStore() {
-    assertFalse(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f).clock)
-    assertTrue(logTools(store = true, previous = false, live = true, follows = true, fontScale = 1f).clock)
-    assertTrue(logTools(store = false, previous = true, live = true, follows = true, fontScale = 1f).clock)
-    // Reading a previous run, the clock is the way back to live.
-    assertTrue(logTools(store = false, previous = false, live = false, follows = false, fontScale = 1f).clock)
-  }
-
-  @Test
-  fun atALargeFontTheClockJoinsTheMenu() {
-    val tools = logTools(store = true, previous = true, live = true, follows = true, fontScale = 1.5f)
-    assertTrue(tools.clock)
-    assertTrue(tools.clockInMenu)
-    assertFalse(logTools(store = true, previous = true, live = true, follows = true, fontScale = 1.3f).clockInMenu)
-  }
-
-  @Test
-  fun onANarrowPhoneTheClockJoinsTheMenu() {
-    // The filter keeps its room beside the errors chip, Pause and the menu.
-    assertTrue(logTools(store = true, previous = false, live = true, follows = true, fontScale = 1f, narrow = true).clockInMenu)
+  fun theRowOfRunsShowsWhereThereIsAChoice() {
+    fun time(now: LogRun = LogRun.LIVE, previous: String? = null, store: String? = null) = LogTime(now, MetricWindow.DAY, previous, store, live = true, {}, {}, {}, {})
+    assertFalse(time().choice)
+    assertTrue(time(store = "Loki").choice)
+    assertTrue(time(previous = "app").choice)
+    // Reading a previous run, the row is the way back to live.
+    assertTrue(time(now = LogRun.PREVIOUS).choice)
   }
 
   @Test
   fun pauseShowsOnlyOnALogThatFollows() {
-    assertTrue(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f).pause)
-    assertFalse(logTools(store = false, previous = false, live = true, follows = false, fontScale = 1f).pause)
+    assertTrue(logTools(follows = true).pause)
+    assertFalse(logTools(follows = false).pause)
   }
 
   @Test
   fun aLogThatIsNotFollowedHasTheWayToItsNewestLine() {
     // A live pod's log or a Talos log: Pause, then Follow; no other square.
-    assertFalse(logTools(store = false, previous = false, live = true, follows = true, fontScale = 1f, lines = true).newest)
+    assertFalse(logTools(follows = true, lines = true).newest)
     // A previous run, a history, a file: the square, there while it has lines so the bar does not move as they scroll.
-    val previous = logTools(store = false, previous = true, live = false, follows = false, fontScale = 1f, lines = true)
+    val previous = logTools(follows = false, lines = true)
     assertTrue(previous.newest)
     assertFalse(previous.pause)
-    assertTrue(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = true).newest)
-    assertFalse(logTools(store = true, previous = false, live = false, follows = false, fontScale = 1f, lines = false).newest)
+    assertFalse(logTools(follows = false, lines = false).newest)
   }
 
   @Test

@@ -965,10 +965,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   control is in one bar at the foot of the screen, over the keyboard when
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count of failures, an error and the lines written with it
-  being one; a tap shows them alone, each whole), the clock (live,
-  previous run, or the store's history over 5 min to 7 d or a window
-  picked, with a dot when a
-  container ran before), the Log options menu (Copy the lines shown,
+  being one; a tap shows them alone, each whole), the Log options menu (Copy the lines shown,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
   wait ("↓ 42"). Oldest line goes to the top from anywhere, pausing a
@@ -976,7 +973,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   machine, the kernel's buffer or the store gives, 5,000 lines at most, then
   says that nothing is older or that the limit is reached; a scroll near the
   oldest line of a paused log or a previous run reads 1,000 more. A previous
-  run or a history has a square to its newest line. In a pane of a large screen the pods and containers end the title
+  run or a history has a square to its newest line. Over the
+  lines, one row of chips picks what is read in place of the live log:
+  "Previous" when a container ran before, then the store's last 1 h,
+  6 h, 24 h and 7 d, or a window picked; a second tap goes back to live,
+  and there is no row where there is nothing to choose. In a pane of a large screen the pods and containers end the title
   row; in the dock they share its header row, or two rows under it when
   the dock is narrow. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
@@ -1043,7 +1044,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   proxy's access log does not bury the application's. At most 30 streams
   are followed, a stream being one container of one pod: 24 pods of 2
   containers follow 15 pods, and the list of pods says so ("Following 15
-  of 24 pods, failing and newest first, 30 containers at most"). Previous run reads the run before of every container read that
+  of 24 pods, failing and newest first, 30 containers at most"). Previous reads the run before of every container read that
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.
@@ -1057,10 +1058,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
-  - **History**: with a log store (VictoriaLogs or Loki), the History chip
-    next to the live chips reads what the store kept instead of what the
-    kubelet still has: over a window of the same choices as the charts
-    (the last 24 h at first), or a day and two clock times picked,
+  - **History**: with a log store (VictoriaLogs or Loki), a tap on
+    a window reads what the store kept instead of what the
+    kubelet still has: the last 1 h, 6 h, 24 h or 7 d,
+    or a day and two clock times picked with Custom…,
     the newest 500 lines first and older ones 500 at a time as the reader
     scrolls up, to 5000 lines. Same filter, same errors chip, same structured
     reading; fields a collector already read apart (vlagent does for JSON)
