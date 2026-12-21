@@ -218,6 +218,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
         managed?.let { NoticeView(it) }
         request?.diff?.let { DiffBlock(it) }
+        // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
+        // length (a Job's whole template) would leave it out of view.
+        AdmissionThroughBlock(admission, action, request)
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -231,8 +234,6 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             }
           }
         }
-        // The webhooks and policies the change goes through: the one down shows here when the check fails on it.
-        AdmissionThroughBlock(admission, action, request)
         if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
       if (failure == null || !failureScrolls) CheckLine(passed, failure)
