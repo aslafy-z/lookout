@@ -157,6 +157,7 @@ fun ConfirmDelete(
         }
         managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
+        AdmissionThroughBlock(admission, action, request)
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -170,7 +171,6 @@ fun ConfirmDelete(
             }
           }
         }
-        AdmissionThroughBlock(admission, action, request)
         if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
       if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)

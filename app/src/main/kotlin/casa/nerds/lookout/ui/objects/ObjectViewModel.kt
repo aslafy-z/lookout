@@ -434,7 +434,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
 
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
-  /** [creates] is whether a workload creates pods now: not scaled to 0, nor a Job suspended or ended. */
+  /** [creates] is whether a workload creates pods now ([TemplateRefs.createsPods]): no other has a pod that a webhook could turn away. */
   private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null, val creates: Boolean = false)
 
   /** The last read found a rollout that runs. */
@@ -874,7 +874,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         // The Services in front of the pods are found by the labels of the template: they show with the pods refused too.
         if ((selected != null || read?.refused != null) && ns != null) {
-          podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+          podLabels = TemplateRefs.podLabels(raw, key.kind)
           servicesAt = links.size
         }
         replicas = raw.path("spec", "replicas")?.int()
@@ -993,6 +993,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
+        podLabels = TemplateRefs.podLabels(raw, key.kind)
+        servicesAt = links.size
         links += templateLinks(raw, key.kind, ns)
       }
       "Service" -> {
@@ -1173,14 +1175,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
       kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
-    // A workload scaled to 0, or a Job suspended or ended, creates no pod that a webhook could turn away.
-    val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-    val creates =
-      when (key.kind) {
-        "Job" -> raw.path("spec", "suspend")?.str() != "true" && conditions.none { c -> c.path("type")?.str() in setOf("Complete", "Failed") && c.path("status")?.str() == "True" }
-        else -> raw.path("spec", "replicas")?.int() != 0
-      }
-    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates)
+    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates = TemplateRefs.createsPods(raw, key.kind))
   }
 
   /**
@@ -1371,7 +1366,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
     /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
-    private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+    private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob")
 
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")

@@ -36,6 +36,9 @@ class WriteAdmissionTest {
     assertFalse(makesPods(WriteAction.Scale("Deployment", "shop", "web", 3, 2)))
     assertTrue(makesPods(WriteAction.RolloutPause("shop", "web", pause = false)))
     assertFalse(makesPods(WriteAction.RolloutPause("shop", "web", pause = true)))
+    assertTrue(makesPods(WriteAction.RunCronJob("shop", "sweep", "sweep-manual-1")))
+    assertTrue(makesPods(WriteAction.CronSuspend("shop", "sweep", suspend = false)))
+    assertFalse(makesPods(WriteAction.CronSuspend("shop", "sweep", suspend = true)))
   }
 
   @Test

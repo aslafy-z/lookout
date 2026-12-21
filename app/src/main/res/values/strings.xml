@@ -4401,6 +4401,7 @@
     </plurals>
     <string name="adm_namespace_unread">May apply: its namespace could not be read</string>
     <string name="adm_pods_line">On its pods: new pods are turned away while these are down, so a rollout or a restart stalls.</string>
+    <string name="adm_pods_line_cron">On its pods: new pods are turned away while these are down, so its runs start none.</string>
     <string name="write_adm_title">Through admission</string>
     <string name="write_adm_quiet">Through admission: %1$s</string>
     <string name="write_adm_answering">Checked by %1$s</string>
