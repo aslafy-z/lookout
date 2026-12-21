@@ -49,8 +49,11 @@ once, and what the snapshot held of a part not read again since (nearly
 full volumes, from the kubelets, say) goes until that part's read answers.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
-  failing workloads (with the last log line, and the Argo CD app that
-  lists the workload among its resources as a line that opens the app), CronJobs with failed runs (one
+  failing workloads (the first one told in full: what is wrong, when the
+  kubelet tries again, the last log line or, for a container that cannot
+  start, what the kubelet says, how the last run ended and after how long,
+  and the Argo CD app that lists the workload among its resources as a line
+  that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
   one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an
@@ -277,15 +280,16 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   24 h, or until its trouble or its severity changes (a crash loop that
   becomes a pull failure, an app that goes from out of sync to degraded or
   from one error to another);
-  on a group it snoozes every item of the group. A failing workload, or
-  the group of them, is a red card; every other item is a flat row, with
-  hairlines between rows, and so are the items of an open group. A snoozed item leaves the
+  on a group it snoozes every item of the group. Every item, every group
+  and the items of an open group are flat rows with hairlines between them.
+  A tap on the log line of the first failing workload, or on its Logs, opens
+  the log. A snoozed item leaves the
   list and the count, and the "N snoozed" line at the end of the list opens
   them, each with Unsnooze. Snoozes are kept on the device per cluster, by
   kind, namespace, name and kind of trouble, and dropped once they end; an
   "until it changes" one holds while its item is not listed. An alert is
   snoozed by its name, every instance with it, and an alert told on an
-  object's card is set aside with that card. Tiles for nodes, pods and firing alerts (red when
+  object's item is set aside with that item. Tiles for nodes, pods and firing alerts (red when
   some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
   running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd

@@ -89,10 +89,17 @@
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
-    <plurals name="now_failing_detail">
-        <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
-        <item quantity="other">%1$s · %2$d restarts · %3$s in %4$s</item>
-    </plurals>
+    <string name="now_failing_crash">Keeps crashing</string>
+    <string name="now_failing_crashed">Crashed</string>
+    <string name="now_failing_image">Cannot pull its image</string>
+    <string name="now_failing_config">Cannot start a container</string>
+    <!-- When the kubelet starts a crashed container again, in whole minutes rounded up: "next try within 4 min". -->
+    <string name="now_failing_retry">next try within %1$d min</string>
+    <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
+    <string name="now_failing_exit">Exit %1$d</string>
+    <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- What the failing workload is: "Deployment in media". -->
+    <string name="now_failing_what">%1$s in %2$s</string>
     <plurals name="now_cronjob_detail">
         <item quantity="one">%1$d failed run · %2$s, %3$s · CronJob in %4$s</item>
         <item quantity="other">%1$d failed runs · %2$s, last %3$s · CronJob in %4$s</item>
@@ -197,9 +204,6 @@
     <string name="now_snoozed_until_change">until it changes</string>
     <string name="now_unsnooze">Unsnooze</string>
     <string name="now_logs">Logs</string>
-    <string name="now_open">Open</string>
-    <!-- The owner of a failing workload on its item of Now: "In Argo CD app shop". -->
-    <string name="now_owner">In %1$s</string>
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
