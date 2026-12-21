@@ -16,8 +16,17 @@ object ObjectLists {
   /** Rows a list shows before "See all", as Search shows its recent objects. */
   const val CAP = 5
 
-  /** A pod's health on its row: failing, starting or not ready, or ready. */
-  fun health(p: KubePod): Health = if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING
+  /** The glyph of a pod: red for what fails, amber for one no node takes, the ring for one that starts, stops or is not ready yet. */
+  fun health(p: KubePod): Health =
+    when {
+      p.problem != null -> Health.FAIL
+      p.status.phase == "Succeeded" -> Health.OK
+      p.isUnschedulable -> Health.WARN
+      p.status.phase != "Running" || p.metadata.deletionTimestamp != null -> Health.PENDING
+      // A container that ended well beside one that runs is as expected.
+      p.status.containerStatuses.all { it.ready || it.completed } -> Health.OK
+      else -> Health.PENDING
+    }
 
   /** [pods] failing first, then those not ready, then the ready ones, by name within each. */
   fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { RANK.getValue(health(it)) }.thenBy { it.metadata.name })
