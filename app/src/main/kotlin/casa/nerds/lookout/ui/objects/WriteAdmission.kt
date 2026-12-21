@@ -67,11 +67,13 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
 
 /**
  * Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback,
- * a rollout resumed, or a YAML edit that raises the replicas or changes the pod template.
+ * a rollout or a CronJob resumed, a CronJob run now, or a YAML edit that raises the replicas or
+ * changes the pod template.
  */
 internal fun makesPods(action: WriteAction): Boolean =
   when (action) {
-    is WriteAction.Restart, is WriteAction.Rollback -> true
+    is WriteAction.Restart, is WriteAction.Rollback, is WriteAction.RunCronJob -> true
+    is WriteAction.CronSuspend -> !action.suspend
     is WriteAction.Scale -> action.to > action.from
     is WriteAction.RolloutPause -> !action.pause
     is WriteAction.EditYaml -> {

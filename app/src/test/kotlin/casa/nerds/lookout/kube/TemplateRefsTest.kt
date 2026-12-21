@@ -65,4 +65,22 @@ class TemplateRefsTest {
     assertEquals(true, Ref("PersistentVolumeClaim", "media", "app-data") in byPod.getValue("web-1"))
     assertEquals(emptyList<Ref>(), byPod.getValue("bare"))
   }
+
+  @Test
+  fun aWorkloadTellsTheLabelsOfThePodsItMakes() {
+    fun obj(text: String) = Json.parseToJsonElement(text) as JsonObject
+    val template = """{"template": {"metadata": {"labels": {"app": "sweep"}}}}"""
+    assertEquals(mapOf("app" to "sweep"), TemplateRefs.podLabels(obj("""{"spec": $template}"""), "Deployment"))
+    assertEquals(mapOf("app" to "sweep"), TemplateRefs.podLabels(obj("""{"spec": {"jobTemplate": {"spec": $template}}}"""), "CronJob"))
+    assertEquals(emptyMap<String, String>(), TemplateRefs.podLabels(obj("""{"spec": {"jobTemplate": {"spec": {"template": {}}}}}"""), "CronJob"))
+  }
+
+  @Test
+  fun aWorkloadStoppedOrEndedMakesNoPods() {
+    fun makes(kind: String, text: String) = TemplateRefs.createsPods(Json.parseToJsonElement(text) as JsonObject, kind)
+    assertEquals(listOf(true, false, true), listOf("""{"spec": {"replicas": 2}}""", """{"spec": {"replicas": 0}}""", """{"spec": {}}""").map { makes("Deployment", it) })
+    assertEquals(listOf(true, false), listOf("""{"spec": {"suspend": false}}""", """{"spec": {"suspend": true}}""").map { makes("CronJob", it) })
+    val ended = """{"spec": {}, "status": {"conditions": [{"type": "Complete", "status": "True"}]}}"""
+    assertEquals(listOf(true, false, false), listOf("""{"spec": {}}""", """{"spec": {"suspend": true}}""", ended).map { makes("Job", it) })
+  }
 }

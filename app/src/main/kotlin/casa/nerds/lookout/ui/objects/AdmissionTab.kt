@@ -50,7 +50,7 @@ private fun AdmissionChecks(view: AdmissionView, navigate: (NavKey) -> Unit) {
     rowList("admission-rows", view.rows) { r -> AdmissionRowView(r, navigate) }
     // What its own writes go through without: the webhooks down that turn its new pods away.
     if (view.pods.isNotEmpty()) {
-      item(key = "pods-line") { Text(stringResource(R.string.adm_pods_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) }
+      item(key = "pods-line") { Text(stringResource(if (view.target?.resource == "cronjobs") R.string.adm_pods_line_cron else R.string.adm_pods_line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) }
       rowList("admission-pods", view.pods) { r -> AdmissionRowView(r, navigate) }
     }
     if (view.unread.isNotEmpty()) item(key = "unread") { EmptyNote(stringResource(R.string.adm_unread)) }
