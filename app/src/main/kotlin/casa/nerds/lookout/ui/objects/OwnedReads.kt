@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.IndexedObject
@@ -22,7 +23,7 @@ import kotlinx.coroutines.withContext
 /**
  * What the object of [key], of a custom kind, owns in its namespace ([Owned]), for its Resources
  * tab: one read of the namespace shared by the pages of its objects, every 5 minutes while one
- * shows. Null for a built-in kind, a cluster-wide object, while it is read, or when it owns none.
+ * shows, and with a claim among them the fill of the cluster's volumes, the read Now shares. Null for a built-in kind, a cluster-wide object, while it is read, or when it owns none.
  */
 @Composable
 fun rememberOwned(key: ObjectKey, uid: String): Managed? {
@@ -30,7 +31,8 @@ fun rememberOwned(key: ObjectKey, uid: String): Managed? {
   if (namespace == null || uid.isEmpty() || !Owned.reads(key.kind, key.group)) return null
   val objects = rememberRead("owned|$namespace", ClusterData.SLOW_POLL) { ownedIndex(namespace) }?.collectOnPage()?.value?.value
   val owned by produceState<Managed?>(null, objects, uid) { value = objects?.let { withContext(Dispatchers.Default) { Owned.of(uid, it) } } }
-  return owned
+  val use = if (owned?.let(Owned::hasClaim) == true) rememberVolumeUse()?.collectOnPage()?.value?.value else null
+  return remember(owned, use) { owned?.let { o -> use?.let { Owned.filled(o, it) } ?: o } }
 }
 
 /** The objects of [namespace] of the kinds an operator makes, the pods whole; a kind the credentials may not list there is left out. */

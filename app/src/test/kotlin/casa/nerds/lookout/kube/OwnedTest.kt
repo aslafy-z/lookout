@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.en
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,5 +52,27 @@ class OwnedTest {
     assertFalse(Owned.reads("ControllerRevision", "apps"))
     // A kind named like a built-in one in another group is custom.
     assertTrue(Owned.reads("Job", "example.com"))
+  }
+
+  @Test
+  fun aClaimThatFillsUpAsksForALookAsOnNow() {
+    fun fill(claim: String, percent: Int, shared: Boolean = false) = "db/$claim" to ClaimFill("db", claim, percent.toLong(), 100, null, null, "worker-1", "pg-0", listOf("pg-0"), shared)
+    val claims = listOf("full", "filling", "fine", "local").map { IndexedObject("PersistentVolumeClaim", "db", it, uid = it, owners = listOf("c")) }
+    val m = Owned.of("c", claims)!!
+    assertTrue(Owned.hasClaim(m))
+    val filled = Owned.filled(m, VolumeUse(mapOf(fill("full", 97), fill("filling", 91), fill("fine", 40), fill("local", 99, shared = true))))
+    assertEquals(listOf("full" to RowHealth.FAIL, "filling" to RowHealth.WARN, "fine" to RowHealth.OK, "local" to RowHealth.OK), filled.rows.map { it.name to it.health })
+    assertEquals("97 % full", filled.rows.first().message?.en())
+    assertEquals(2, filled.counts[ManagedFilter.LOOK])
+  }
+
+  @Test
+  fun anObjectNamesTheOwnerThatControlsIt() {
+    fun owned(refs: String) = Json.parseToJsonElement("""{"metadata": {"ownerReferences": [$refs]}}""").jsonObject
+    val cluster = """{"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster", "name": "pg", "controller": true}"""
+    assertEquals(ObjectFacts.Owner("Cluster", "postgresql.cnpg.io", "pg"), ObjectFacts.controller(owned("""{"apiVersion": "v1", "kind": "ConfigMap", "name": "x"}, $cluster""")))
+    assertNull(ObjectFacts.controller(owned("""{"apiVersion": "v1", "kind": "ConfigMap", "name": "x"}""")))
+    // An owner with its chip on the page has no row.
+    assertEquals(listOf("ConfigMap/x"), ObjectFacts.general(owned("""{"apiVersion": "v1", "kind": "ConfigMap", "name": "x"}, $cluster"""), linked = setOf("Cluster/pg")).map { it.second.en() })
   }
 }

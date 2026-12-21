@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
@@ -39,7 +40,7 @@ object Owned {
       found.map { o ->
         val group = o.group ?: ResourceTypes.forKind(o.kind)?.group.orEmpty()
         val target = ObjectKey(o.kind, o.namespace, o.name, o.group)
-        // Only a pod carries a problem here, read whole.
+        // Only a pod carries a problem here, read whole; a claim's fill comes from the kubelets ([filled]).
         val problem = o.problem
         if (problem != null) ManagedRow(group, o.kind, o.namespace, o.name, RowHealth.FAIL, message = raw(problem), tags = setOf(ManagedFilter.LOOK), target = target)
         else ManagedRow(group, o.kind, o.namespace, o.name, RowHealth.OK, target = target)
@@ -47,6 +48,28 @@ object Owned {
     if (rows.isEmpty()) return null
     return Managed(Managed.sorted(rows), txt(R.string.managed_source_lookout))
   }
+
+  /**
+   * [managed] with the claims of [use] that fill up as Now tells them ([Attention.volumes]): amber
+   * from [Attention.VOLUME_WARN] %, red once writes are about to fail, their fill under the name.
+   */
+  fun filled(managed: Managed, use: VolumeUse): Managed {
+    val filling = Attention.volumes(use).filterIsInstance<AttentionItem.VolumeFilling>().associateBy { it.namespace to it.name }
+    if (managed.rows.none { it.claim && (it.namespace to it.name) in filling }) return managed
+    val rows =
+      managed.rows.map { r ->
+        val f = filling[r.namespace to r.name]?.takeIf { r.claim } ?: return@map r
+        val inodes = f.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { txt(R.string.now_volume_inodes, it) }
+        r.copy(health = if (f.severity == Severity.FAIL) RowHealth.FAIL else RowHealth.WARN, message = listOfNotNull(txt(R.string.owned_claim_full, f.percent), inodes).joined(" · "), tags = r.tags + ManagedFilter.LOOK)
+      }
+    return managed.copy(rows = Managed.sorted(rows))
+  }
+
+  /** Whether [managed] holds a claim, whose fill [filled] tells. */
+  fun hasClaim(managed: Managed): Boolean = managed.rows.any { it.claim }
+
+  private val ManagedRow.claim: Boolean
+    get() = kind == "PersistentVolumeClaim" && group.isEmpty()
 
   /** A pod as [of] reads it: its owners and the problem Lookout sees on it. */
   fun pod(p: KubePod): IndexedObject = IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, problem = p.problem, uid = p.metadata.uid, owners = p.metadata.ownerReferences.map { it.uid })

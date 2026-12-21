@@ -552,7 +552,6 @@ object IntegrationPages {
         stat(txt(if (headline == R.string.state_reconciling) R.string.word_busy else headline), R.string.stat_status, headline != R.string.state_ready),
         // The commit alone fits a tile; the branch is in the row below.
         applied?.let { stat(shortRevision(it).substringAfter('@'), R.string.stat_applied_revision, attempted != null && attempted != it) },
-        (status?.at("inventory", "entries") as? JsonArray)?.let { stat("${it.size}", R.string.stat_objects) },
       )
     val rows =
       listOfNotNull(

@@ -1089,6 +1089,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
+    // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
+    if (key.kind != "Pod" && managedBy == null) {
+      ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
+        val served = runCatching { data?.kindOf(o.kind, o.group.orEmpty()) }.getOrNull()?.type
+        // A page of a built-in kind is keyed without its group.
+        links.add(0, Link(raw(o.kind.lowercase()), o.name, ObjectKey(o.kind, ns.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })))
+      }
+    }
     if (app.integrations.active(IntegrationKind.HELM) != null) {
       Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
       // A Secret or ConfigMap Helm keeps a revision in links to its release, whose page tells the revisions.
@@ -1125,7 +1133,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
-      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null),
+      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
