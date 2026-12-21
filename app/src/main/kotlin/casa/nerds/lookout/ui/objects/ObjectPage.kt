@@ -58,6 +58,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.page.Unpacked
 import casa.nerds.lookout.page.Packing
@@ -362,6 +363,9 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   val folds = value != null && shown && v.folds && packing == null
   val gzip = v.gzip?.takeIf { shown }
   var unpacked by rememberSaveable("$id|unpacked") { mutableStateOf(false) }
+  // At a large font, beside Hide and the copy, it would leave the words of the row a few letters.
+  val stacked = LocalDensity.current.fontScale >= STACKED_FONT
+  val unpack = @Composable { if (gzip != null) TextButton(onClick = { unpacked = !unpacked }) { Text(stringResource(if (unpacked) R.string.object_pack else R.string.object_unpack)) } }
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
@@ -384,7 +388,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
         }
       }
       if (folds) FoldChevron(open)
-      if (gzip != null) TextButton(onClick = { unpacked = !unpacked }) { Text(stringResource(if (unpacked) R.string.object_pack else R.string.object_unpack)) }
+      if (!stacked) unpack()
       if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
       if (value != null) {
         CopyMenu(
@@ -400,6 +404,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       }
       if (v.clipped) Clipped(v)
     }
+    if (stacked) unpack()
     if (gzip != null && unpacked) UnpackedValue(v.key, gzip, sensitive || v.hidden)
   }
 }

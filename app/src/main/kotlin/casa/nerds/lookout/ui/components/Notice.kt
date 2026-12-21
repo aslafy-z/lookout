@@ -386,7 +386,8 @@ private const val ROW_FIXES = 2
 
 /**
  * From this font scale the fix of a folded strip goes under its words, beside which it would leave the time no room, and the
- * failure of a change sheet scrolls with the rest of it, over which it would leave a line or two.
+ * failure of a change sheet scrolls with the rest of it, over which it would leave a line or two. The Unpack of a value goes
+ * under its row.
  */
 internal const val STACKED_FONT = 1.5f
 
