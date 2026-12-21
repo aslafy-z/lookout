@@ -1381,12 +1381,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   its actions, and its Overview says why it is not synced or healthy, in
   the order a person asks: the health message, its conditions
   (ComparisonError, SyncError, InvalidSpecError,
-  OrphanedResourceWarning...), errors first, each a strip of one line, red
-  for an error and amber for a warning, that a tap unfolds to the whole
-  message (an error's under Technical details), a row that counts the
+  OrphanedResourceWarning...), errors first, a row each with a red glyph
+  for an error and an amber one for a warning: what is wrong, for how
+  long, and the cause without the steps and the Helm command Argo CD
+  writes before it; a tap unfolds the type and the whole message, with
+  Copy, a row that counts the
   resources it manages and those that need a look, opening its Resources
   tab, how the last sync ended under "Last sync" (its phase, when, the
-  start of Argo CD's message, Copy on the title when it failed, and "2
+  cause in Argo CD's message, Copy on the title when it failed, and "2
   objects failed" (resources and hooks), which opens the tab on them), every source with the
   revision last compared under "Source" (an app with several sources has
   one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
@@ -1412,8 +1414,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `*`, `?`, `[abc]`, `{a,b}`) and what the API server or a controller makes
   (pods, events, endpoints, leases, ReplicaSets, Jobs, the root CA
   ConfigMap, the default ServiceAccount, the `kubernetes` Service of
-  `default`). They stay out of All, the warning opens them ("Open 8
-  orphans"), the tab says they are Lookout's finding, and when Argo CD
+  `default`). They stay out of All, the warning opens them ("8
+  orphaned resources"), the tab says they are Lookout's finding, and when Argo CD
   counts another number it says which way and why it may: fewer found, Argo
   CD reads kinds Lookout does not; more found, the project's ignore list
   could not be read, or Argo CD's settings (resource exclusions) leave out

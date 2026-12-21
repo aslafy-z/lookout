@@ -24,7 +24,7 @@ class DesignedObjectsTest {
   fun anArgoAppIsReadWithItsViewAndHeadline() {
     val designed = DesignedObjects.of("argoproj.io", "Application", app) as DesignedObject.Application
     assertEquals("shop", designed.app.metadata.name)
-    assertEquals(listOf("ComparisonError"), designed.view.conditions.map { it.type })
+    assertEquals(listOf("ComparisonError"), designed.app.status.conditions.map { it.type })
     assertEquals(1, ArgoManaged.of(designed.app, designed.view).rows.size)
     assertEquals("OutOfSync · Degraded", DesignedObjects.argoHeadline(designed.app).en())
   }

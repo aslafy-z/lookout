@@ -1263,14 +1263,20 @@
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
     <string name="argo_auto_sync">auto-sync</string>
-    <string name="argo_condition_comparison">Argo CD cannot compare the app with its source</string>
+    <string name="argo_condition_comparison">Cannot compare with the source</string>
     <string name="argo_condition_invalid_spec">The app\'s spec is not valid</string>
-    <string name="argo_condition_sync">Argo CD cannot sync the app</string>
-    <string name="argo_condition_deletion">Argo CD cannot delete the app</string>
-    <string name="argo_condition_shared">A resource of the app is managed by another app too</string>
-    <string name="argo_condition_repeated">A resource is listed more than once in the app</string>
-    <string name="argo_condition_orphaned">Resources in the app\'s namespace belong to no app</string>
-    <string name="argo_condition_excluded">Some resources of the app are excluded from Argo CD</string>
+    <string name="argo_condition_sync">Cannot sync</string>
+    <string name="argo_condition_deletion">Cannot delete the app</string>
+    <string name="argo_condition_shared">Shares a resource with another app</string>
+    <string name="argo_condition_repeated">Lists a resource more than once</string>
+    <string name="argo_condition_orphaned">Orphaned resources</string>
+    <string name="argo_condition_excluded">Has resources Argo CD excludes</string>
+    <plurals name="argo_orphaned">
+        <item quantity="one">%1$d orphaned resource</item>
+        <item quantity="other">%1$d orphaned resources</item>
+    </plurals>
+    <string name="argo_orphaned_line">In the app\'s namespace, managed by no app</string>
+    <string name="argo_condition_copy">condition message</string>
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
     <string name="argo_none_match">No applications match.</string>
@@ -1336,10 +1342,6 @@
     <plurals name="managed_orphans_unread">
         <item quantity="one">Argo CD counts %1$d. Lookout could not read the project\'s ignore list.</item>
         <item quantity="other">Argo CD counts %1$d. Lookout could not read the project\'s ignore list.</item>
-    </plurals>
-    <plurals name="managed_orphans_open">
-        <item quantity="one">%1$d orphan</item>
-        <item quantity="other">%1$d orphans</item>
     </plurals>
     <string name="managed_filter_kind">Kind</string>
     <string name="managed_kind_every">Every kind</string>

@@ -32,13 +32,11 @@ data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
 /**
- * An app's page, worked out once per read: its sources, its conditions with errors first, what
- * the last sync did to each object with the [failed] ones first, and its history, the latest
- * sync first. Its resources are the rows of its Resources tab ([ArgoManaged]).
+ * An app's page, worked out once per read: its sources, what the last sync did to each object
+ * with the [failed] ones first, and its history, the latest sync first. Its resources are the rows of its Resources tab ([ArgoManaged]).
  */
 data class ArgoAppView(
   val sources: List<ArgoSourceLine>,
-  val conditions: List<ArgoCondition>,
   val results: List<ArgoSyncResource>,
   val failed: Int,
   val history: List<ArgoHistory>,
@@ -49,7 +47,7 @@ object Argo {
 
   fun view(app: ArgoApp): ArgoAppView {
     val results = syncResults(app.status.operationState)
-    return ArgoAppView(sources(app), conditions(app), results, results.count(::failed), history(app))
+    return ArgoAppView(sources(app), results, results.count(::failed), history(app))
   }
 
   /** The message of the last operation to copy, only when it failed: "successfully synced" is nothing to paste. */

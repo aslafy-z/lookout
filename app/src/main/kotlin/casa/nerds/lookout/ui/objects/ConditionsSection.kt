@@ -32,30 +32,25 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
 
-/** What a condition leads to: the words of its button and what a tap does. */
-class ConditionWay(val label: Txt, val open: () -> Unit)
-
 /**
  * The Conditions section of a page: a card with a row for each of [readings] that asks for a
  * person, and one last row that folds the others, those as expected and those the page tells
- * above ([told], by type). [ways] are the conditions that lead somewhere, by type. [key] tells
- * the sections of a page apart.
+ * above ([told], by type). [key] tells the sections of a page apart.
  */
-fun LazyListScope.conditionsSection(key: String, title: Txt, readings: List<ConditionReading>, told: Set<String> = emptySet(), ways: Map<String, ConditionWay> = emptyMap()) {
+fun LazyListScope.conditionsSection(key: String, title: Txt, readings: List<ConditionReading>, told: Set<String> = emptySet()) {
   if (readings.isEmpty()) return
   item(key = "$key-title") { SectionTitle(title.text()) }
-  item(key = "$key-card") { ConditionsCard(key, readings, told, ways) }
+  item(key = "$key-card") { ConditionsCard(key, readings, told) }
 }
 
 @Composable
-private fun ConditionsCard(key: String, readings: List<ConditionReading>, told: Set<String>, ways: Map<String, ConditionWay>) {
+private fun ConditionsCard(key: String, readings: List<ConditionReading>, told: Set<String>) {
   val now = Instant.now()
   val (folded, asking) = readings.partition { it.verdict == Verdict.FINE || it.type in told }
   var open by rememberSaveable("$key-open") { mutableStateOf(false) }
@@ -63,14 +58,14 @@ private fun ConditionsCard(key: String, readings: List<ConditionReading>, told: 
     Column(Modifier.padding(horizontal = 12.dp)) {
       asking.forEachIndexed { i, r ->
         if (i > 0) Hairline()
-        ConditionRow(r, now, "$key-${r.type}", ways[r.type])
+        ConditionRow(r, now, "$key-${r.type}")
       }
       if (folded.isNotEmpty()) {
         if (asking.isNotEmpty()) Hairline()
         FoldedRow(folded, open) { open = !open }
         if (open) folded.forEach { r ->
           Hairline()
-          ConditionRow(r, now, "$key-${r.type}", ways[r.type])
+          ConditionRow(r, now, "$key-${r.type}")
         }
       }
     }
@@ -88,7 +83,7 @@ private val Verdict.health: Health
 
 /** What the condition means and for how long, then its type as the cluster writes it with its reason, then its message. */
 @Composable
-private fun ConditionRow(r: ConditionReading, now: Instant, key: String, way: ConditionWay?) {
+private fun ConditionRow(r: ConditionReading, now: Instant, key: String) {
   Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     HealthGlyph(r.verdict.health, Modifier.padding(top = 4.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -99,7 +94,6 @@ private fun ConditionRow(r: ConditionReading, now: Instant, key: String, way: Co
       val raw = listOfNotNull(r.written.takeIf { r.words != null }, r.reason).joinToString(" · ")
       if (raw.isNotEmpty()) Selectable { Text(raw, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       r.message?.let { ConditionMessage(it, key) }
-      way?.let { w -> TextButton(onClick = w.open, modifier = Modifier.heightIn(min = 48.dp)) { Text(w.label.text()) } }
     }
   }
 }

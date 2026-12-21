@@ -25,17 +25,15 @@ enum class Verdict {
  * for a type Lookout does not know, which shows as the cluster writes it), and since when.
  */
 data class ConditionReading(val type: String, val status: String, val verdict: Verdict, val words: Txt?, val reason: String?, val message: String?, val since: Instant?) {
-  /** As `kubectl wait --for=condition=` takes it; the type alone for a condition that has no status (Argo CD's). */
+  /** As `kubectl wait --for=condition=` takes it. */
   val written: String
-    get() = if (status.isEmpty()) type else "$type=$status"
+    get() = "$type=$status"
 }
 
 /** The conditions of any object, read the same way whatever its kind. */
 object ConditionReadings {
   /** [conditions] worst first, the newest change first within a rank. */
-  fun of(conditions: List<Condition>): List<ConditionReading> = sorted(conditions.map(::read))
-
-  fun sorted(readings: List<ConditionReading>): List<ConditionReading> = readings.sortedWith(compareBy<ConditionReading> { it.verdict }.thenByDescending { it.since ?: Instant.EPOCH })
+  fun of(conditions: List<Condition>): List<ConditionReading> = conditions.map(::read).sortedWith(compareBy<ConditionReading> { it.verdict }.thenByDescending { it.since ?: Instant.EPOCH })
 
   fun read(c: Condition): ConditionReading = ConditionReading(c.type, c.status, verdict(c), words(c)?.let(::txt), c.reason, c.message, c.since)
 

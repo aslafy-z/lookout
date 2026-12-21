@@ -840,8 +840,17 @@ no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
 where Argo CD warns of them: they stay out of All and of the tab's count,
 keep their own chip, their summary line names Lookout as their source, and
 a line over them says what they are, and Argo CD's count when it differs
-with the likely cause, picked by which way it differs. Argo CD's warning on the Overview opens
-them ("Open 8 orphans").
+with the likely cause, picked by which way it differs. Argo CD's warning on the Overview,
+"8 orphaned resources", opens them.
+
+What Argo CD says is wrong with an app (`integrations/ArgoConditions.kt`,
+`ui/integrations/ArgoProblems.kt`) is no Conditions card: its conditions have
+no status, one is there while something is wrong. They come first on the
+Overview, under the state line and without a title, a row each: what is wrong,
+for how long, and the cause alone. Argo CD writes the steps it went through
+and Helm its whole command before the cause, so `ArgoConditions.cause` cuts
+them here, under "Last sync" and on Now. A tap unfolds the type and the whole
+message, with Copy.
 
 The objects of one kind (the Instances tab of a CustomResourceDefinition,
 the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
@@ -2116,7 +2125,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
 | Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
-| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`), an Argo CD app's included: a row for each that asks for a look, one last row that folds the others. The card comes first on the Overview when one of them is told nowhere above, else after the details | The headline, its problem line and the rollout block tell what stops the object; those conditions are counted "told above" in the folded row |
+| What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
+| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look, one last row that folds the others. The card comes first on the Overview when one of them is told nowhere above, else after the details | The headline, its problem line and the rollout block tell what stops the object; those conditions are counted "told above" in the folded row |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
