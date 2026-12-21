@@ -1092,7 +1092,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     if (key.kind != "Pod" && managedBy == null) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
-        val served = runCatching { data?.kindOf(o.kind, o.group.orEmpty()) }.getOrNull()?.type
+        // Without the catalog (offline, say) the owner is taken to be in the object's namespace, as nearly all are.
+        val served =
+          try {
+            data?.kindOf(o.kind, o.group.orEmpty())?.type
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
         // A page of a built-in kind is keyed without its group.
         links.add(0, Link(raw(o.kind.lowercase()), o.name, ObjectKey(o.kind, ns.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })))
       }
