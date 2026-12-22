@@ -19,8 +19,8 @@ class RestartMarkerTest {
     val at = restartAt(started = second, finished = second, lastOld = second.plusMillis(600), now = now)
     val marker = LogMarker.line("web", LogMarker.Restarted(1), at, "app")
     // The new run's first line can be shown before the read of the pods that finds the restart.
-    assertEquals(listOf("panic: nil map", "exit status 2", "", "starting"), LogLine.insert(old + fresh, marker).map { it.text })
-    assertEquals(listOf("panic: nil map", "exit status 2", ""), LogLine.insert(old, marker).map { it.text })
+    assertEquals(listOf("panic: nil map", "exit status 2", "", "starting"), LogLine.insertAll(old + fresh, listOf(marker)).map { it.text })
+    assertEquals(listOf("panic: nil map", "exit status 2", ""), LogLine.insertAll(old, listOf(marker)).map { it.text })
   }
 
   @Test

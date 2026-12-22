@@ -197,6 +197,9 @@ fun LogPane(
   head: (@Composable () -> Unit)? = null,
   held: Int = 0,
 ) {
+  // One list while the lines are the same: a caller that filters its lines makes a new, equal one at each recomposition,
+  // which starts no work below and must not count as lines still to work out.
+  val given = remember(lines) { lines }
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // The filter has the focus.
   var typing by remember { mutableStateOf(false) }
@@ -210,8 +213,8 @@ fun LogPane(
   // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
   var viewFor by remember { mutableStateOf<Any?>(null) }
   val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
-  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly, sources) {
-    val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly, runKey = sources?.label) }
+  val view by produceState(LogView.EMPTY, given, filter, raw, errorsOnly, sources) {
+    val worked = withContext(Dispatchers.Default) { reader.view(given, filter, raw, errorsOnly, runKey = sources?.label) }
     viewFor = listOf(filter, raw, errorsOnly, logNow)
     value = worked
   }
@@ -222,7 +225,7 @@ fun LogPane(
   val keys = view.keys
   val looks = view.looks
   // Lines that are there but not worked out yet are still loading, not an empty log.
-  val pending = view.source !== lines && lines.isNotEmpty()
+  val pending = view.source !== given && given.isNotEmpty()
   val newestFirst = shown.asReversed()
   val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
   val longestTime = remember(shown) { timeChars(shown) }
@@ -474,7 +477,7 @@ fun LogPane(
     // What is read, over the lines; nothing while there is nothing to choose.
     if (time?.choice == true) RunRow(time, Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = given.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it; where the newest line would be.

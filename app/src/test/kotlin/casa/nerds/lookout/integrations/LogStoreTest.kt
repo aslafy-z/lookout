@@ -47,6 +47,29 @@ class LogStoreTest {
     assertFalse(matches("DaemonSet", "kindnet", "kindnet-agent-hx95s"))
     assertTrue(matches("Job", "backup", "backup-m5k2x"))
     assertTrue(matches("ReplicaSet", "web-7d4b9c6f5", "web-7d4b9c6f5-x2x7q"))
+    // An Indexed Job puts the index before the random end.
+    assertTrue(matches("Job", "train", "train-12-m5k2x"))
+    assertFalse(matches("Job", "train", "train-data-m5k2x"))
+  }
+
+  /** The API server cuts a generated name's start to 58 characters. */
+  @Test
+  fun thePodsOfAWorkloadWithALongNameAreFound() {
+    fun pod(start: String) = start.take(58) + "x2x7q"
+    for (length in 40..63) {
+      val name = "a".repeat(length)
+      fun found(kind: String, start: String) = assertTrue("$kind of $length", Regex(LogQueries.podPattern(kind, name)).matches(pod(start)))
+      found("Deployment", "$name-7d4b9c6f5-")
+      found("Deployment", "$name-7d4b9c6f54-")
+      found("DaemonSet", "$name-")
+      found("Job", "$name-")
+      if (length <= 52) found("CronJob", "$name-29400000-")
+      // The Job controller cuts the name of the Job, not the index.
+      for (index in listOf("0", "12", "345")) assertTrue("index $index of $length", Regex(LogQueries.podPattern("Job", name)).matches(name.take(58 - 2 - index.length) + "-$index-x2x7q"))
+    }
+    // Still not the pods of another workload whose name starts the same.
+    val long = "a".repeat(50)
+    assertFalse(Regex(LogQueries.podPattern("Deployment", long)).matches("$long-api-7d4b-x2x7q"))
   }
 
   @Test

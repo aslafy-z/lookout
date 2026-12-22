@@ -280,7 +280,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
-   * second, so lines of that second come again). Over HTTP/1.1, which has no ping, a stream
+   * second, so lines of that second come again), the last [tailLines] of them when it is more than 0. Over HTTP/1.1, which has no ping, a stream
    * quiet for [idleMs] ends with [StreamIdleException]: its connection may be gone without a word.
    */
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}, idleMs: Long = STREAM_IDLE_MS): Flow<String> = callbackFlow {
@@ -311,7 +311,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun logPath(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int, follow: Boolean, since: java.time.Instant? = null) =
     buildString {
       append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/log?timestamps=true")
-      if (since != null) append("&sinceTime=").append(enc(since.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString())) else append("&tailLines=$tailLines")
+      if (since != null) append("&sinceTime=").append(enc(since.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()))
+      if (since == null || tailLines > 0) append("&tailLines=$tailLines")
       if (container != null) append("&container=").append(enc(container))
       if (previous) append("&previous=true")
       if (follow) append("&follow=true")

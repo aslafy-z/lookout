@@ -5,6 +5,8 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.kube.StreamIdleException
@@ -40,7 +42,7 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, most: Int = 0) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
@@ -63,7 +65,57 @@ class LiveTailTest {
           screen += it
         },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
+        most = { most },
       )
+  }
+
+  /** The screen after a stream that showed `a` at 1 s came back with [missed], asking for the last three lines at most. */
+  private fun cameBackWith(vararg missed: LogLine): List<LogLine> {
+    var screen = emptyList<LogLine>()
+    runTest {
+      val f = Fixture(this, t0, most = 3)
+      f.tail.start(listOf("web/app"))
+      runCurrent()
+      f.opens[0].send(line(1, "a"))
+      advanceTimeBy(LiveTail.SETTLE_MS + 200)
+      f.tail.stop()
+      f.tail.reopen(all = true)
+      runCurrent()
+      missed.forEach { f.opens[1].send(it) }
+      advanceTimeBy(LiveTail.SETTLE_MS + 200)
+      screen = LogLine.insertAll(emptyList(), f.screen)
+    }
+    return screen
+  }
+
+  @Test
+  fun linesLeftOutOfALongAbsenceAreSaidWhereTheyWouldBe() {
+    val cut = cameBackWith(line(7, "x"), line(8, "y"), line(9, "z"))
+    assertEquals(listOf("a", "", "x", "y", "z"), cut.map { it.text })
+    assertEquals(LogMarker.Skipped, cut[1].marker)
+    assertEquals("web" to "app", cut[1].source to cut[1].container)
+  }
+
+  @Test
+  fun anAbsenceReadWholeSaysNothing() {
+    // Fewer lines than it asked for: they are all it missed.
+    assertEquals(listOf("a", "x", "y"), cameBackWith(line(7, "x"), line(8, "y")).map { it.text })
+    // The last line shown is among them: nothing is between.
+    assertEquals(listOf("a", "x", "y"), cameBackWith(line(1, "a"), line(7, "x"), line(8, "y")).map { it.text })
+  }
+
+  @Test
+  fun aPodMadeAgainUnderItsNameIsFollowedOnceItRuns() {
+    fun pod(uid: String) = KubePod(metadata = PodMeta(name = "db-0", uid = uid))
+    assertTrue(madeAgain(pod("1"), pod("2")))
+    assertFalse(madeAgain(pod("1"), pod("1")))
+    assertFalse("the first read", madeAgain(null, pod("1")))
+    val deleted = TailState.Ended(TailEnd.Deleted)
+    val pulling = ContainerStatus(name = "app", state = ContainerState(waiting = StateWaiting("ContainerCreating")))
+    val running = ContainerStatus(name = "app", state = ContainerState(running = StateRunning("2026-12-09T05:52:00Z")))
+    assertFalse(reopens(deleted, pulling, null, madeAgain = true))
+    assertTrue(reopens(deleted, running, null, madeAgain = true))
+    assertFalse(reopens(deleted, running, null))
   }
 
   @Test
@@ -570,7 +622,7 @@ class LiveTailTest {
   fun markersTakeTheirPlaceAmongTheLinesByTime() {
     val lines = listOf(LogLine(null, "a", t0.plusSeconds(1), source = "web-1"), LogLine(null, "b", t0.plusSeconds(5), source = "web-1"))
     val joined = LogMarker.line("web-2", LogMarker.Joined, t0.plusSeconds(3))
-    val merged = LogLine.insert(lines, joined)
+    val merged = LogLine.insertAll(lines, listOf(joined))
     assertEquals(listOf("a", "", "b"), merged.map { it.text })
     assertEquals(LogMarker.Joined, merged[1].marker)
     // Copy and share take what pods wrote only.

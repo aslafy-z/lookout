@@ -8,16 +8,11 @@ import kotlinx.serialization.json.contentOrNull
 /** A structured log line read apart: its level, its message and the other fields in order. */
 data class Structured(val level: String?, val message: String?, val fields: List<Pair<String, String>>) {
   val severe: Boolean
-    get() = level?.lowercase() in SEVERE
+    get() = level?.let(::toneOf) == LevelTone.ERROR
 
   /** One line to read: `ERROR message  key=value key=value`. */
   fun render(): String =
     listOfNotNull(level?.uppercase(), message, fields.joinToString(" ") { (k, v) -> "$k=$v" }.ifEmpty { null }).joinToString("  ")
-
-  companion object {
-    // Long and short forms: zerolog writes err, ftl and pnc, logrus erro, fata and pani, java.util.logging severe.
-    private val SEVERE = setOf("error", "err", "erro", "fatal", "ftl", "fata", "panic", "pnc", "pani", "dpanic", "crit", "critical", "alert", "emerg", "emergency", "severe")
-  }
 }
 
 /** Reads JSON and logfmt log lines, the two structured formats most services write, and the level of zap's console lines. */
@@ -43,7 +38,7 @@ object StructuredLog {
 
   /** A line whose collector already read it apart: [message], and its level among [fields]. */
   fun ofFields(message: String, fields: List<Pair<String, String>>): Structured =
-    Structured(LEVEL.firstNotNullOfOrNull { key -> fields.firstOrNull { it.first == key }?.second }, message, fields.filter { it.first !in SKIP })
+    Structured(LEVEL.firstNotNullOfOrNull { key -> fields.firstOrNull { it.first == key }?.second }?.let(::word), message, fields.filter { it.first !in SKIP })
 
   /**
    * [line] read apart when it is structured: message as text, level and fields beside it. The
@@ -63,10 +58,15 @@ object StructuredLog {
     return line.copy(text = message.text, styles = message.runs, level = level, fields = s.fields.map { (k, v) -> k to Ansi.strip(v) }, severe = line.severe || s.copy(level = level).severe)
   }
 
+  /** The levels pino and bunyan write as numbers, in words. */
+  private val NUMBERED = mapOf("10" to "trace", "20" to "debug", "30" to "info", "40" to "warn", "50" to "error", "60" to "fatal")
+
+  private fun word(level: String): String = NUMBERED[level] ?: level
+
   private fun fromJson(t: String): Structured? {
     val obj = runCatching { json.parseToJsonElement(t) as? JsonObject }.getOrNull() ?: return null
     fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
-    val level = LEVEL.firstNotNullOfOrNull { obj[it] }?.let(::text)
+    val level = LEVEL.firstNotNullOfOrNull { obj[it] }?.let(::text)?.let(::word)
     val message = MESSAGE.firstNotNullOfOrNull { obj[it] }?.let(::text)
     return Structured(level, message, obj.filterKeys { it !in SKIP }.map { (k, v) -> k to text(v) })
   }
@@ -76,7 +76,7 @@ object StructuredLog {
     val pairs = PAIR.findAll(t).toList()
     if (pairs.size < 2 || pairs.sumOf { it.value.length } + pairs.size - 1 < t.length) return null
     val map = pairs.associate { it.groupValues[1] to it.groupValues[2].removeSurrounding("\"").replace("\\\"", "\"") }
-    val level = LEVEL.firstNotNullOfOrNull { map[it] }
+    val level = LEVEL.firstNotNullOfOrNull { map[it] }?.let(::word)
     val message = MESSAGE.firstNotNullOfOrNull { map[it] }
     if (level == null && message == null) return null
     return Structured(level, message, pairs.map { it.groupValues[1] to map.getValue(it.groupValues[1]) }.filter { it.first !in SKIP }.distinctBy { it.first })

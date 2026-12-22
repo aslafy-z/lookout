@@ -500,7 +500,7 @@ private fun DrawScope.bar(color: Color, from: Float, to: Float, dashed: Boolean)
 
 /**
  * A marker among the lines: a pod that joined, left (and why) or whose container restarted, a
- * replay shown whole, at its time in the time column, in the pod's color, quieter than a line.
+ * replay shown whole or lines left out, at its time in the time column, in the pod's color, quieter than a line.
  * Read whole by a screen reader, which hears the pod's whole name and its container's. The
  * marker of a restart opens the run before it on a tap ([onRestart]), which its end says in the
  * accent.
@@ -515,6 +515,7 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
       is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
       is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed)
+      LogMarker.Skipped -> stringResource(R.string.logs_marker_skipped, name)
     }
   val described =
     when (marker) {
@@ -526,6 +527,7 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
         line.container?.let { c -> stringResource(R.string.logs_marker_restarted_container_described, c, line.source.orEmpty(), marker.attempt, line.time.orEmpty()) }
           ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
+      LogMarker.Skipped -> stringResource(R.string.logs_marker_skipped_described, pod, line.time.orEmpty())
     }
   val opens = onRestart.takeIf { marker is LogMarker.Restarted }
   val openLabel = stringResource(R.string.logs_marker_open_previous)
