@@ -490,6 +490,8 @@ package `casa.nerds.lookout`).
   builds one from a COSI resource, with `TalosGate`'s masking. Both are
   drawn by `PageHeader` and `PageBody` in `ui/objects/ObjectPage.kt`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
+  `DraftStore` holds the YAML texts typed and not sent (`YamlDrafts`), one
+  encrypted file each in `drafts` of `noBackupFilesDir`.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session, when an open
   of the app starts it (`InstallOnOpen`), the daily job, and the notice

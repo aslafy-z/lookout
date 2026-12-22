@@ -2396,8 +2396,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   them. A Talos file or resource type that needs
   the device unlock reopens locked, its unlock waiting for a tap on
   Preview or Show. Views come back, not dialogs, sheets,
-  filters, scroll positions or what was typed and not sent (a YAML edit, a
-  confirmation), and nothing revealed comes back revealed. A newer release also shows a toast over every screen but Settings, with
+  filters, scroll positions or a confirmation, and nothing revealed comes
+  back revealed; a YAML text typed and not sent is kept for the next Edit. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
@@ -2808,6 +2808,11 @@ own tool does:
   next diff then shows what the text would undo of the other change) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
+  text typed and not sent outlives the app: it is kept encrypted on the
+  device for a day after it was last typed in, and Edit (or the same Create)
+  opens on it, saying when it was typed. Sending it, discarding it or
+  removing the cluster deletes it. One that names a kind that may hold a
+  credential in clear (a Secret, a VMUser) is kept in memory only. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text

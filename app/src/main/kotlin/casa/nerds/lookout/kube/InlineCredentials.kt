@@ -39,6 +39,9 @@ object InlineCredentials {
   /** Whether [obj] is of a kind whose fields may hold a credential in clear. */
   fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty()
 
+  /** Whether [text], a YAML being typed that may not parse yet, names a kind that may hold a credential, a Secret included, at any depth. */
+  fun named(text: String): Boolean = NAMED.containsMatchIn(text)
+
   /** The paths of the credentials [obj] sets. */
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
 
@@ -86,6 +89,8 @@ object InlineCredentials {
 
   /** The kinds of the VictoriaMetrics operator Lookout knows that take a license key. */
   private val LICENSED = setOf("VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMAlertmanager", "VMAuth")
+
+  private val NAMED = Regex("""\bkind["']?\s*:\s*["']?(${(LICENSED + "VMUser" + "Secret").joinToString("|")})\b""")
 
   private val MANIFESTS = listOf(listOf("spec", "forProvider", "manifest"), listOf("status", "atProvider", "manifest"))
 

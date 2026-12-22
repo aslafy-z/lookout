@@ -76,6 +76,9 @@ import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
+import casa.nerds.lookout.store.DraftStore
+import casa.nerds.lookout.store.KeystoreBox
+import casa.nerds.lookout.ui.objects.YamlDrafts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.store.ThemeSetting
@@ -410,6 +413,9 @@ class LookoutApplication : Application() {
     talos = TalosStore(this)
     recents = RecentStore(this)
     snoozes = SnoozeStore(this)
+    val drafts = DraftStore(File(noBackupFilesDir, "drafts"), KeystoreBox())
+    YamlDrafts.store = drafts
+    appScope.launch(Dispatchers.IO) { drafts.prune() }
     machinesViews = MachinesViewStore(getSharedPreferences("machines", MODE_PRIVATE))
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
@@ -544,6 +550,7 @@ class LookoutApplication : Application() {
     }
     recents.forget(gone)
     snoozes.forget(gone)
+    YamlDrafts.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)
     nowSnapshots.forget(gone)
