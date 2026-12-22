@@ -187,7 +187,9 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
         }
       Box(Modifier.consumeWindowInsets(taken)) { content() }
     }
-    fill?.let { StatusBarFill(it, LocalActivity.current?.window, LocalView.current) }
+    // The first run covers the shell, so the status bar is its own.
+    val firstRun by (LocalContext.current.applicationContext as LookoutApplication).onboarding.showing.collectAsStateWithLifecycle()
+    fill?.takeIf { firstRun == false }?.let { StatusBarFill(it, LocalActivity.current?.window, LocalView.current) }
     }
   }
 }

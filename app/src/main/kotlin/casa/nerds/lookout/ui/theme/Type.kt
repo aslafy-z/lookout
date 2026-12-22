@@ -37,7 +37,7 @@ private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
 private val pageTitle = title(28, 34)
 private val sheetTitle = title(22, 28)
 
-/** Five sizes: 28, 22, 16, 14, 12. The display slots repeat the page title, so no screen can reach a sixth. */
+/** Five sizes: 28, 22, 16, 14, 12. The display slots repeat the page title, so no screen but the first ([welcome]) can reach a sixth. */
 val Typography =
   Typography(
     displayLarge = pageTitle,
@@ -56,6 +56,10 @@ val Typography =
     labelMedium = text(12, 16, FontWeight.Medium),
     labelSmall = text(12, 16, FontWeight.Medium),
   )
+
+/** The one line of the welcome that says what Lookout does. */
+val Typography.welcome: TextStyle
+  get() = title(40, 46)
 
 /** A number worth a glance (a tile value): the title size with figures of one width, so a value does not shift as it changes. */
 val Typography.number: TextStyle

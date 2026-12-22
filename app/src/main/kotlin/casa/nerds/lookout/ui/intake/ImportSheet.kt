@@ -50,10 +50,11 @@ import casa.nerds.lookout.store.TalosImport
 
 /**
  * The config that came from another app or a scan and waits, shown to its owner once the app is
- * [open] to them: what it holds, then Add. Closing the sheet forgets it.
+ * [open] to them: what it holds, then Add. Closing the sheet forgets it. The [firstRun] shows a
+ * kubeconfig on a page of its own.
  */
 @Composable
-fun IncomingConfig(open: Boolean) {
+fun IncomingConfig(open: Boolean, firstRun: Boolean) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val incoming by app.intake.pending.collectAsStateWithLifecycle()
   val waiting = incoming ?: return
@@ -62,7 +63,7 @@ fun IncomingConfig(open: Boolean) {
   }
   val shown = preview ?: return
   // Keyed by what came in: a config that comes while the sheet of the last one is open gets a sheet of its own.
-  if (open) key(waiting) { ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) } }
+  if (open && !(firstRun && shown is ConfigPreview.Kube)) key(waiting) { ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

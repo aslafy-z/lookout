@@ -80,11 +80,9 @@ def shown(text):
 def forgotten():
     """The demo cluster in use with nothing kept of it, and Lookout stopped: its next start reads everything anew."""
     start(NOW, *DOWN)
-    screen = wait(until=lambda s: any(t in ("Explore", "Settings") for t, _ in s))
+    screen = wait(until=lambda s: any(t in ("Explore a demo cluster", "Settings") for t, _ in s))
     if not any(t == "Settings" for t, _ in screen):
-        tap("Explore", "lookout-demo", "Next")
-        tap("Next", "Open Lookout")
-        tap("Open Lookout", IN_USE)
+        tap("Explore a demo cluster", IN_USE)
     else:
         adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
         if not any(t.startswith(IN_USE) for t, _ in wait("Settings")):

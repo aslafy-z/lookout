@@ -424,16 +424,51 @@
     <string name="lock_5m">5 min</string>
     <string name="lock_15m">15 min</string>
 
-    <string name="onboarding_next">Next</string>
-    <string name="onboarding_skip">Skip</string>
-    <string name="onboarding_progress">%1$d of %2$d</string>
-    <string name="onboarding_pick">Cluster to open first</string>
-    <string name="onboarding_phone_title">Lock and updates</string>
+    <string name="welcome_title">See what needs you.</string>
+    <string name="welcome_text">Lookout opens on what fails in your Kubernetes and Talos clusters, worst first, with the last log line. From your pocket, at 2 a.m.</string>
+    <string name="welcome_pod">immich-machine-learning</string>
+    <string name="welcome_pod_why">Keeps crashing · CUDA error</string>
+    <string name="welcome_job">library-backup</string>
+    <string name="welcome_job_why">1 failed run · CronJob in media</string>
+    <string name="welcome_certificate">mqtt</string>
+    <string name="welcome_certificate_why">Certificate · expires in 2 d, not renewed</string>
+    <string name="welcome_no_install">Nothing to install in the cluster</string>
+    <string name="welcome_no_account">No account. Configs stay on this device, encrypted.</string>
+    <string name="welcome_dry_run">Every change behind a dry run and your screen lock</string>
+    <string name="first_run_source_text">Lookout reads a kubeconfig. It stays on this device, encrypted.</string>
+    <string name="first_run_file">Kubeconfig file</string>
+    <string name="first_run_file_text">From Downloads, a drive or another app</string>
+    <string name="first_run_paste_text">A kubeconfig you copied</string>
+    <string name="first_run_scan">Scan QR codes</string>
+    <string name="first_run_scan_text">Shown on your computer by lookout-qr.sh</string>
+    <string name="first_run_demo_text">A homelab held in the app, read-only and offline</string>
+    <string name="first_run_sign_in_text">AWS, Google Cloud, Azure or an OIDC sign-in? Lookout asks for what the config needs once it is added.</string>
+    <plurals name="first_run_found">
+        <item quantity="one">%1$d cluster found</item>
+        <item quantity="other">%1$d clusters found</item>
+    </plurals>
+    <string name="first_run_not_added">Not added</string>
+    <string name="first_run_read_only">Start read-only</string>
+    <string name="first_run_read_only_text">Lookout sends no change and opens no shell. Turn it off per cluster in its settings.</string>
+    <plurals name="first_run_add">
+        <item quantity="one">Add %1$d cluster</item>
+        <item quantity="other">Add %1$d clusters</item>
+    </plurals>
+    <string name="first_run_edit_title">Name and color</string>
+    <string name="first_run_context">Context %1$s</string>
+    <plurals name="first_run_added">
+        <item quantity="one">%1$d cluster added</item>
+        <item quantity="other">%1$d clusters added</item>
+    </plurals>
+    <string name="first_run_pick">Pick the one to open first. The others are in the cluster menu.</string>
+    <string name="first_run_trying">Connecting…</string>
+    <string name="first_run_answers">Answers · Kubernetes %1$s</string>
+    <string name="first_run_talos">Talos machines on %1$s</string>
+    <string name="first_run_talos_text">Add its talosconfig to see them.</string>
+    <string name="first_run_open">Open %1$s</string>
     <string name="onboarding_updates_stable">Tagged releases from GitHub, on Wi-Fi.</string>
     <string name="onboarding_updates_edge">The edge release from GitHub, on Wi-Fi.</string>
     <string name="config_file">File</string>
-    <string name="config_kube">Kubeconfig</string>
-    <string name="config_talos">Talosconfig</string>
     <string name="config_optional">Optional</string>
     <string name="onboarding_open">Open Lookout</string>
     <string name="copy_value">value</string>
@@ -3577,7 +3612,6 @@
     <string name="cloud_role_assumed">Role assumed</string>
     <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>
     <string name="cloud_token_next_read">Token made on the next read</string>
-    <string name="onboarding_pick_text">Lookout opens this one when it starts. Now switches to another at any time.</string>
     <string name="context_cloud_sign_in">%1$s sign-in needed</string>
     <string name="context_sign_in">Sign-in needed</string>
     <string name="context_unknown_plugin">Sign-in needed: Lookout cannot run %1$s</string>

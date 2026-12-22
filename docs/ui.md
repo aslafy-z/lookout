@@ -269,7 +269,8 @@ Two families, each with one job (`ui/theme/Type.kt`).
 
 | Role | Style | Slot of `MaterialTheme.typography` |
 |---|---|---|
-| Page title: the name of a tab screen, the headline of Now, a step of the introduction | Inter 600, 28/34 | `headlineMedium` |
+| The welcome's one line, on no other screen | Inter 600, 40/46 | `welcome` |
+| Page title: the name of a tab screen, the headline of Now, a page of the first run | Inter 600, 28/34 | `headlineMedium` |
 | Title: a pushed screen, a sheet, the headline of an object | Inter 600, 22/28 | `headlineSmall`, `titleLarge` |
 | Number: the value of a tile | Inter 600, 22/28, figures of one width | `number` |
 | Row title | Inter 500, 16/22 | `titleMedium` |
@@ -278,7 +279,7 @@ Two families, each with one job (`ui/theme/Type.kt`).
 | Label: a button, a chip, a tab | Inter 500, 14/20 | `labelLarge` |
 | Caption: the second line of a row, a hint, a time | Inter 400 or 500, 12/16 | `bodySmall`, `labelMedium`, `labelSmall` |
 
-Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
+Five sizes: 28, 22, 16, 14, 12, and 40 on the welcome alone. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal sets its own size because the person changes it, a
 tile shrinks a value that does not fit, a tab of the navigation bar
@@ -720,7 +721,7 @@ A sheet never crosses a fold: with a vertical fold the panes part on, flat
 or in a book, it opens in the half that holds the pane that asked, at most
 as wide as that half (`foldHalf`), the import sheets too; a config from
 another app opens in the right half.
-No screen calls `ModalBottomSheet` itself. The introduction
+No screen calls `ModalBottomSheet` itself. The first run
 keeps a sheet's width, in the middle of the window. Every dialog is a
 `PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
 `AlertDialog` anywhere else): in the middle of the window, and on a
@@ -2362,10 +2363,15 @@ with `Txt.text()`. `TxtGuardTest` and `StringsTest` hold the rule;
   "The image one container runs" under it.
 - **No paragraph on a sheet**: one consequence line, the rest behind
   `Details`.
-- **No tour.** The introduction (`ui/onboarding/OnboardingScreen.kt`) is
-  what stands between an install and a cluster: a kubeconfig and, for a
-  Talos cluster, an optional talosconfig, then the app lock and automatic updates. A screen
-  explains itself by what is on it.
+- **No tour.** The first run (`ui/onboarding/`) is what stands between an
+  install and a cluster. A welcome says what Lookout does, once, with a
+  picture of Now and the two ways in: a cluster or the demo. Then where the
+  kubeconfig comes from; the clusters found in it, ticked, each with its
+  name and color behind a pencil, and one read-only switch for all of them;
+  the clusters added, the one in use tried, with a talosconfig, the app
+  lock and automatic updates under "Optional". What is unticked is not
+  stored, credentials included. A cluster that cannot open says why in its
+  row and cannot be ticked. A screen explains itself by what is on it.
 - **The cluster's own words stay raw**: a reason, a message, a condition,
   a kind are shown as the cluster wrote them, in mono when they are a name
   or a value. People search for those words.

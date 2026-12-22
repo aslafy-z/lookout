@@ -2091,7 +2091,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster says why: its row reads "Sign-in needed: Lookout cannot run
   <program>", and the whole sentence (a token or a client certificate
   embedded in the kubeconfig works) waits under Details. The cluster's page
-  and the introduction link to the recipe for an identity of the device's
+  and the first run link to the recipe for an identity of the device's
   own, opened in the browser
   ([An identity for the device](reaching-a-cluster.md#an-identity-for-the-device)).
   - **Device grant** when the issuer's discovery document has a
@@ -2138,11 +2138,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `AWS_DEFAULT_REGION`, its endpoint or its ARN, then the profile's
   `region`. A Rancher kubeconfig that holds its token
   (Rancher's default) needs nothing of this.
-  - **When it asks**: importing a kubeconfig opens the sheet of each of its
+  - **When it asks**: importing a kubeconfig, once past the first run, opens the sheet of each of its
     clusters that signs in at a cloud and has no credentials yet, one after
     the other. Cancel leaves it for later: the cluster's row says "AWS
     sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
-    button, in the introduction and in the cluster switcher of Now, and Now
+    button, in the first run and in the cluster switcher of Now, and Now
     and the cluster's page show a card "Sign in to AWS to reach this
     cluster" with the cluster and its region. How Lookout does it, the
     program the kubeconfig runs and where the credentials are kept, is under
@@ -2195,18 +2195,25 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     laptop gets the form, its role filled in. Settings lists the imported
     profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
     has every shape.
-- **Introduction**: a first start with no cluster opens on two steps: add a
-  kubeconfig, and an optional talosconfig once the cluster's nodes report
-  Talos or none could be read yet, the API down or their list refused (or
-  explore the demo cluster), then
-  the app lock and, on a build
-  that follows a release channel, automatic updates. Both can be skipped,
-  and the second ends on Now. It is not shown again: each of its choices
-  has its own place in Settings. Once a kubeconfig holds more than one
-  cluster that opens, its list asks for the "Cluster to open first", with
-  a radio button each; with one, the list only tells.
-- **Demo cluster**: "Explore a demo cluster", in the introduction under the
-  configs and in Settings under **Add a kubeconfig**, adds `lookout-demo` and
+- **First run**: a first start with no cluster opens on a welcome, which
+  says what Lookout does and offers **Add a cluster** or **Explore a demo
+  cluster**. It is not shown again: each of its choices has its own place
+  in Settings.
+  - **Add a cluster**: a kubeconfig from a file, the clipboard or QR codes,
+    or shared from another app.
+  - **Clusters found**: every cluster of the kubeconfig, ticked. What is
+    unticked is not stored, credentials included. The pencil gives a name
+    (a cloud's long context starts with the cluster's own) and a color. One
+    that cannot open says why and cannot be ticked. **Start read-only** is
+    on for all of them; each has its switch on its page afterwards.
+  - **Clusters added**: Lookout tries the one in use and shows its
+    Kubernetes version and nodes, or why it does not answer. Another can be
+    picked to open first, and one that signs in has its **Sign in** button.
+    Under "Optional": the talosconfig, once the cluster's nodes report Talos
+    or could not be read, the app lock and, on a build that follows a
+    release channel, automatic updates.
+- **Demo cluster**: "Explore a demo cluster", on the welcome of the first
+  run and in Settings under **Add a kubeconfig**, adds `lookout-demo` and
   puts it in use: a small homelab held in the app (six machines, media, home
   automation, monitoring, PostgreSQL, Argo CD, cert-manager, a Gateway, Rook
   Ceph) with its problems to find: a crash-looping pod, a pod nothing can
