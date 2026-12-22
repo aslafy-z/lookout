@@ -2,7 +2,7 @@ package casa.nerds.lookout
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,13 +26,22 @@ class DemoWalkTest {
 
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+  private val hasText = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+
   private val app
     get() = rule.activity.application as LookoutApplication
 
   /** Waits until [text] shows, whatever places to break a long name has in it. */
   private fun waitFor(text: String) {
-    val shows = SemanticsMatcher("shows $text") { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text.replace("\u200B", "") } }
-    rule.waitUntil(40_000) { rule.onAllNodes(shows).fetchSemanticsNodes().isNotEmpty() }
+    var seen = emptyList<String>()
+    try {
+      rule.waitUntil(40_000) {
+        seen = rule.onAllNodes(hasText).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text.replace("\u200B", "") }
+        seen.any { text in it }
+      }
+    } catch (e: ComposeTimeoutException) {
+      throw AssertionError("No \"$text\" among $seen", e)
+    }
   }
 
   /** The tabs come after the page in the tree: a title of the same word is before. */
@@ -64,7 +73,7 @@ class DemoWalkTest {
     open("Events")
     scrolls("Fold repeats")
     open("Browse")
-    scrolls("Deployment")
+    scrolls("Workloads")
   }
 
   @Test
