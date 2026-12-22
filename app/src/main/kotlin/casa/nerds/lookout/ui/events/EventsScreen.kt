@@ -355,11 +355,11 @@ internal fun markedRow(rows: List<EventRow>, shown: List<String>, tapped: String
   return (rows.firstOrNull { it.key == tapped && about(it) } ?: rows.firstOrNull(about))?.key
 }
 
-/** The page an event opens: the object it is about, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
-private fun target(row: EventRow): NavKey? {
+/** The page an event opens: the object it is about, in its API group, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
+internal fun target(row: EventRow): NavKey? {
   val name = row.objectName ?: return null
   val kind = row.objectKind ?: return null
-  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED && row.objectGroup.let { it == null || it.endsWith(".k8s.io") } }, name, row.objectGroup)
 }
 
 @Composable

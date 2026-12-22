@@ -55,7 +55,15 @@ data class ObjectReference(
   val name: String? = null,
   val namespace: String? = null,
   val uid: String? = null,
-)
+  val apiVersion: String? = null,
+) {
+  /**
+   * The API group of the object where its kind alone does not tell it: null for a built-in kind and for a reference that
+   * names no version. Several groups share a kind: a Service of serving.knative.dev is not the core one.
+   */
+  val group: String?
+    get() = apiVersion?.substringBefore('/', "")?.takeIf { it.isNotEmpty() && it != ResourceTypes.forKind(kind.orEmpty())?.group }
+}
 
 @Serializable data class EventSeries(val count: Int? = null, val lastObservedTime: String? = null)
 

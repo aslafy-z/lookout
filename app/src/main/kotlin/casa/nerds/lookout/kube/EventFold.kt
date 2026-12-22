@@ -14,6 +14,8 @@ data class EventRow(
   val occurrences: Int,
   val firstSeen: Instant?,
   val lastSeen: Instant?,
+  /** The API group of the object, null for a built-in kind ([ObjectReference.group]). */
+  val objectGroup: String? = null,
   /** For an event of a Talos machine, where the Talos API reaches that machine. */
   val talosNode: String? = null,
 )
@@ -29,7 +31,7 @@ object EventFold {
   /** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
   fun lastPodWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> =
     events
-      .filter { it.isWarning && it.involvedObject.kind == "Pod" }
+      .filter { it.isWarning && it.involvedObject.kind == "Pod" && it.involvedObject.group == null }
       .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
       .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
 
@@ -40,7 +42,7 @@ object EventFold {
    */
   fun lastWorkloadWarnings(events: Collection<KubeEvent>): Map<WorkloadRef, WorkloadWarning> =
     events
-      .filter { it.isWarning && it.involvedObject.kind in Replicas.PLURALS }
+      .filter { it.isWarning && it.involvedObject.kind in Replicas.PLURALS && it.involvedObject.group == null }
       .groupBy { WorkloadRef(it.involvedObject.kind.orEmpty(), it.involvedObject.namespace.orEmpty(), it.involvedObject.name.orEmpty()) }
       .mapValues { (_, list) ->
         val last = list.maxBy { it.lastSeen ?: Instant.MIN }
@@ -60,7 +62,7 @@ object EventFold {
 
   private fun foldKey(event: KubeEvent): String {
     val o = event.involvedObject
-    val target = o.uid?.takeIf { it.isNotEmpty() } ?: "${o.kind}/${o.namespace}/${o.name}"
+    val target = o.uid?.takeIf { it.isNotEmpty() } ?: "${o.kind}/${o.group}/${o.namespace}/${o.name}"
     return "$target|${event.reason}|${event.type}"
   }
 
@@ -80,6 +82,7 @@ object EventFold {
       occurrences = group.sumOf { it.occurrences },
       firstSeen = group.mapNotNull { it.firstSeen }.minOrNull(),
       lastSeen = newest.lastSeen,
+      objectGroup = o.group,
     )
   }
 }
