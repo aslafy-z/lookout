@@ -15,6 +15,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import kotlin.math.roundToInt
 
 /**
@@ -65,6 +66,14 @@ class CollapsingHeader {
     val shown = (placeable.height + offset).roundToInt().coerceIn(0, minOf(placeable.height, room))
     layout(placeable.width, shown) { placeable.place(0, offset.roundToInt()) }
   }
+}
+
+/** The padding of what stands between a page's name and its tabs: none when nothing does, so the tabs follow the name. */
+fun Modifier.headerPadding(): Modifier = layout { measurable, constraints ->
+  val side = 16.dp.roundToPx()
+  val edge = 8.dp.roundToPx()
+  val placeable = measurable.measure(constraints.offset(horizontal = -2 * side, vertical = -2 * edge))
+  if (placeable.height == 0) layout(constraints.minWidth, 0) {} else layout(placeable.width + 2 * side, placeable.height + 2 * edge) { placeable.place(side, edge) }
 }
 
 @Composable
