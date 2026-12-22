@@ -1,0 +1,86 @@
+package casa.nerds.lookout
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The lists of the app over the demo cluster, scrolled: a list whose rows share a key ends the
+ * app when they are laid out, which no unit test sees.
+ */
+class DemoWalkTest {
+
+  @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+  private val hasText = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+
+  private val app
+    get() = rule.activity.application as LookoutApplication
+
+  /** Waits until [text] shows, whatever places to break a long name has in it. */
+  private fun waitFor(text: String) {
+    var seen = emptyList<String>()
+    try {
+      rule.waitUntil(40_000) {
+        seen = rule.onAllNodes(hasText).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text.replace("\u200B", "") }
+        seen.any { text in it }
+      }
+    } catch (e: ComposeTimeoutException) {
+      throw AssertionError("No \"$text\" among $seen", e)
+    }
+  }
+
+  /** The tabs come after the page in the tree: a title of the same word is before. */
+  private fun open(tab: String) = rule.onAllNodesWithText(tab).onLast().performClick()
+
+  /** Scrolls the page a few screens down, [shows] being what tells that its rows are there. */
+  private fun scrolls(shows: String) {
+    waitFor(shows)
+    repeat(4) {
+      rule.onAllNodesWithText("Now").onFirst().assertExists()
+      rule.onRoot().performTouchInput { swipeUp() }
+      rule.waitForIdle()
+    }
+  }
+
+  @Before
+  fun setup() {
+    app.onboarding.finish()
+    runBlocking { app.clusters.addDemo() }
+    rule.setContent { LookoutTheme(dark = true) { LookoutApp() } }
+    waitFor("immich-machine-learning")
+  }
+
+  @Test
+  fun theTabsScroll() {
+    scrolls("immich-machine-learning")
+    open("Machines")
+    scrolls("worker-1")
+    open("Events")
+    scrolls("Fold repeats")
+    open("Browse")
+    scrolls("Workloads")
+  }
+
+  @Test
+  fun thePagesOfIntegrationsScroll() {
+    for ((link, shows) in listOf("alerts" to "KubePodCrashLooping", "object/Application.argoproj.io/argocd/media" to "media", "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0")) {
+      app.links.send("lookout://$link")
+      scrolls(shows)
+    }
+  }
+}

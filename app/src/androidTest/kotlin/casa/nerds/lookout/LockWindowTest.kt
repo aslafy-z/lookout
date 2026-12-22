@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import casa.nerds.lookout.ui.components.PaneDialog
+import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.lock.LockWindow
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import org.junit.Rule
@@ -25,7 +27,7 @@ class LockWindowTest {
 
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-  /** How many of the screen's pixels, one in ten each way, are of the dialog. */
+  /** How many of the screen's pixels, one in ten each way, are of the dialog or the sheet. */
   private fun dialogPixels(): Int {
     rule.waitForIdle()
     val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
@@ -39,6 +41,26 @@ class LockWindowTest {
       LookoutTheme(dark = true) {
         Box(Modifier.fillMaxSize()) {
           PaneDialog(onDismissRequest = {}, confirmButton = {}, text = { Box(Modifier.size(200.dp).background(Color.Magenta)) })
+          if (locked) LockWindow({}) {}
+        }
+      }
+    }
+    rule.waitUntil(5_000) { dialogPixels() > 0 }
+    locked = true
+    rule.waitUntil(5_000) { dialogPixels() == 0 }
+    locked = false
+    rule.waitUntil(5_000) { dialogPixels() > 0 }
+  }
+
+  /** A sheet is a window of its own, as the editor and every change asked from one are. */
+  @OptIn(ExperimentalMaterial3Api::class)
+  @Test
+  fun theLockStandsOverASheetThatWasOpen() {
+    var locked by mutableStateOf(false)
+    rule.setContent {
+      LookoutTheme(dark = true) {
+        Box(Modifier.fillMaxSize()) {
+          Sheet(onDismissRequest = {}) { Box(Modifier.size(200.dp).background(Color.Magenta)) }
           if (locked) LockWindow({}) {}
         }
       }
