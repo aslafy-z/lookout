@@ -34,7 +34,11 @@ fun com.android.build.api.dsl.ApplicationBuildType.channel(name: String) {
   buildConfigField("String", "CHANNEL", "\"$name\"")
 }
 
+/** The NDK that strips the native libraries, when the machine names one. */
+val ndkHome: String? = providers.environmentVariable("ANDROID_NDK_HOME").orNull
+
 android {
+  ndkHome?.let { ndkPath = it }
   namespace = "casa.nerds.lookout"
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
@@ -112,10 +116,11 @@ android {
       // Bouncy Castle jars each ship the same license and version files.
       excludes += "/META-INF/{LICENSE.md,NOTICE.md,versions/9/OSGI-INF/MANIFEST.MF}"
     }
-    // These libraries come stripped from their AARs; the build has no NDK to strip them again.
+    // These libraries come stripped from their AARs. The terminal's does not: 10 of its 12 MB are debug symbols, which
+    // the NDK named by ANDROID_NDK_HOME takes out, as on the runners of CI. Without one it is packaged as it comes.
     jniLibs {
       keepDebugSymbols +=
-        listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libjni_cb_term.so", "libsurface_util_jni.so").map { "**/$it" }
+        (listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libsurface_util_jni.so") + listOfNotNull("libjni_cb_term.so".takeIf { ndkHome == null })).map { "**/$it" }
     }
   }
 }
