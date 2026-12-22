@@ -2689,8 +2689,12 @@ own tool does:
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
-  the text reads and differs from the object. A plain `yes`, `no`, `on` or
-  `off` is a string, as YAML 1.2 has it. Find, in the header, opens the
+  the text reads and differs from the object. A word or a number without
+  quotes is what kubectl makes of it, here and in Create: `yes`, `no`, `on`,
+  `off`, `y` and `n` are booleans, `0755` is octal (493), `0x1F` and `1_000`
+  are numbers, and so are those of a key, which is their value as text. In
+  quotes each is a string, and Lookout writes a string that reads as one of
+  them in quotes. Find, in the header, opens the
   same search field as the YAML tab over the text being edited: the marks
   follow what is typed, a step scrolls sideways too when the line is longer
   than the screen, and the cursor and the selection stay where they were.

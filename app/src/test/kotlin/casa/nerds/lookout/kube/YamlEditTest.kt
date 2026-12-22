@@ -130,7 +130,47 @@ class YamlEditTest {
   @Test
   fun typedScalarsAreTypedAndQuotedOnesAreStrings() {
     val read = ok("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\nspec:\n  a: 3\n  b: \"3\"\n  c: true\n  d: 'true'\n  e:\n  f: ~\n  g: 1.50\n  h: yes\n  i: |\n    4\n  j: [1, \"2\", x]\n  k: {a: 1}\n")
-    assertEquals(obj("""{"a":3,"b":"3","c":true,"d":"true","e":null,"f":null,"g":1.50,"h":"yes","i":"4\n","j":[1,"2","x"],"k":{"a":1}}"""), read["spec"])
+    assertEquals(obj("""{"a":3,"b":"3","c":true,"d":"true","e":null,"f":null,"g":1.50,"h":true,"i":"4\n","j":[1,"2","x"],"k":{"a":1}}"""), read["spec"])
+  }
+
+  private fun spec(fields: String) = ok("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\nspec:\n$fields")["spec"]!!.jsonObject
+
+  /** What kubectl 1.37 made of each, asked with `kubectl label --local -o json`. */
+  @Test
+  fun aScalarWithoutQuotesIsWhatKubectlMakesOfIt() {
+    val read =
+      mapOf(
+        "true" to listOf("y", "Y", "yes", "Yes", "YES", "on", "On", "ON", "TRUE"),
+        "false" to listOf("n", "N", "no", "No", "NO", "off", "Off", "OFF", "False"),
+        "null" to listOf("~", "Null", "NULL"),
+        "493" to listOf("0755", "0o755", "0O755", "+0755", "493"),
+        "-493" to listOf("-0755"),
+        "31" to listOf("0x1F", "0X1f", "0x_1F"),
+        "5" to listOf("0b101", "+5"),
+        "7" to listOf("0_7", "007"),
+        "8" to listOf("08"),
+        "18" to listOf("018"),
+        "0" to listOf("00", "-0"),
+        "1000" to listOf("1_000", "1e3", "1E3", "1e+3"),
+        "1" to listOf("1.", "1.0"),
+        "0.5" to listOf(".5", "+.5"),
+        "-0.5" to listOf("-.5"),
+        "755.5" to listOf("0755.5"),
+        "10.5" to listOf("1_0.5"),
+        "18446744073709551615" to listOf("18446744073709551615"),
+      )
+    for ((expected, written) in read) for (w in written) assertEquals(w, KubeClient.json.parseToJsonElement(expected), spec("  v: $w\n")["v"])
+    for (s in listOf("yEs", "tRue", "nULL", "_1", "0x", "0o8", "0b2", "1e", "1e400", "0x1p4", "1:30", "1,000", "2001-01-01", "2001-12-14T21:59:43Z", "v1", "1.2.3", "100m")) assertEquals(s, JsonPrimitive(s), spec("  v: $s\n")["v"])
+  }
+
+  @Test
+  fun quotesAndTagsSayWhatAScalarIs() {
+    assertEquals(obj("""{"a":"no","b":"on","c":"0755","d":"no","e":"0755","f":12,"g":true,"h":"yes\n"}"""), spec("  a: \"no\"\n  b: 'on'\n  c: \"0755\"\n  d: !!str no\n  e: !!str 0755\n  f: !!int \"12\"\n  g: !!bool \"yes\"\n  h: |\n    yes\n"))
+  }
+
+  @Test
+  fun aKeyWithoutQuotesIsReadAsKubectlReadsIt() {
+    assertEquals(obj("""{"true":"a","false":"b","493":"c","1.5":"d","off":"e","1000":"f","name":"g"}"""), spec("  on: a\n  no: b\n  0755: c\n  1.50: d\n  \"off\": e\n  1_000: f\n  name: g\n"))
   }
 
   @Test
