@@ -33,6 +33,51 @@ Licensed under the Apache License 2.0, the license of Lookout itself (see
 LICENSE).
 
 ------------------------------------------------------------------------------
+Talos Linux (https://github.com/siderolabs/talos)
+------------------------------------------------------------------------------
+
+The definitions of the Talos API are copied unchanged from the api/ directory
+of Talos v1.14.7:
+
+- app/src/main/proto/machine/machine.proto
+- app/src/main/proto/machine/debug.proto
+- app/src/main/proto/machine/image.proto
+- app/src/main/proto/common/common.proto
+
+These files are subject to the terms of the Mozilla Public License, v. 2.0. A
+copy is in app/src/main/assets/licenses/talos-MPL-2.0.txt, which the app
+carries, and at https://mozilla.org/MPL/2.0/. Their source is in this
+repository and at the address above.
+
+------------------------------------------------------------------------------
+COSI specification (https://github.com/cosi-project/specification)
+------------------------------------------------------------------------------
+
+app/src/main/proto/v1alpha1/resource.proto and state.proto are copied
+unchanged from proto/v1alpha1/ of the repository above, which holds no license
+file. The runtime of the same project, which Talos serves this API with
+(https://github.com/cosi-project/runtime), is under the Mozilla Public
+License, v. 2.0.
+
+------------------------------------------------------------------------------
+Google APIs (https://github.com/googleapis/googleapis)
+------------------------------------------------------------------------------
+
+app/src/main/proto/google/rpc/status.proto. Copyright Google LLC. Licensed
+under the Apache License 2.0, as its first lines say.
+
+------------------------------------------------------------------------------
+Fonts and the terminal
+------------------------------------------------------------------------------
+
+- Inter (app/src/main/res/font/inter.ttf), under the SIL Open Font License
+  1.1: app/src/main/assets/licenses/inter-OFL.txt
+- JetBrains Mono (app/src/main/res/font/jetbrains_mono.ttf), under the SIL
+  Open Font License 1.1: app/src/main/assets/licenses/jetbrains-mono-OFL.txt
+- libvterm, in native code inside the terminal library of the shell, under the
+  MIT License: app/src/main/assets/licenses/libvterm-MIT.txt
+
+------------------------------------------------------------------------------
 kubenav (https://github.com/kubenav/kubenav)
 ------------------------------------------------------------------------------
 

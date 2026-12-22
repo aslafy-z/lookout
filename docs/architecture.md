@@ -433,7 +433,7 @@ package `casa.nerds.lookout`).
   one or several clusters into what a widget shows, names left out while
   the app lock is on; `NowWidgets.follow` draws every widget again when a
   snapshot is saved or what they show changes. `NowRefresh.kt` is the
-  background read (below), `NowReads.kt` the snapshot it derives with
+  background read (see Rules, above), `NowReads.kt` the snapshot it derives with
   Now's own functions, `WidgetPlan.kt` the schedule and its back-off. A
   process started for a widget or its job runs no discovery: that waits
   for a screen of the app (`LookoutApplication.screenShown`).
@@ -490,7 +490,7 @@ package `casa.nerds.lookout`).
   check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
-  both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`,
+  both palettes to WCAG contrast). The licences of the fonts and of the Talos API's definitions are in `app/src/main/assets/licenses/`,
   with the licence of libvterm, which the shell's terminal library carries in native code.
   `ui/components/ActionBar.kt` is the bottom action bar every page uses; its
   rule is in [`ui.md`](ui.md).
