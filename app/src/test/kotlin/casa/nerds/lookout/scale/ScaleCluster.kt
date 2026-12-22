@@ -86,7 +86,7 @@ class ScaleCluster(val size: ScaleSize) {
     repeat((this@ScaleCluster.size.deployments * 3 / 4).coerceAtLeast(1)) { i -> add(Workload("Job", namespaces[(i * 5) % namespaces.size], "backup-${i / 5}-29${(400000 + i).toString()}")) }
   }
 
-  /** The CronJob of each Job, as `ClusterData.cronJobsOfJobs` reads it. */
+  /** The CronJob of each Job, as `ClusterData.jobRuns` reads it. */
   val cronJobs: Map<Pair<String, String>, String> = workloads.filter { it.kind == "Job" }.associate { (it.namespace to it.name) to it.name.substringBeforeLast('-') }
 
   private class PodLine(val namespace: String, val name: String, val node: String?, val status: String, val ready: String, val restarts: String, val ip: String?, val uid: String, val owner: Workload, val hash: String?)

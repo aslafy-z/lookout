@@ -85,6 +85,7 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
@@ -982,20 +983,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
         underWay = ready < want
-        // A Job that ended has no pod to be ready: its headline is how it ended.
+        // A Job is no number of pods to be ready: its headline is how it ended, or what it does.
         if (key.kind == "Job") {
-          val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
+          val ended = Jobs.ended(raw)
+          headline = Jobs.headline(raw)
           // A suspended Job waits for a person, not for itself: no ring.
           underWay = ended == null && raw.path("spec", "suspend")?.str() != "true"
           when (ended?.path("type")?.str()) {
-            "Complete" -> {
-              headline = txt(R.string.object_job_complete)
-              // A try that failed before the one that completed is no problem of the Job any more.
-              problem = null
-            }
-            "Failed" -> {
-              headline = txt(R.string.state_failed)
+            // A try that failed before the one that completed is no problem of the Job any more.
+            Jobs.COMPLETE -> problem = null
+            Jobs.FAILED -> {
               health = PageHealth.FAIL
               problem = problem ?: ended.path("message")?.str()?.let(::raw)
             }
@@ -1321,10 +1318,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
    */
   private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
-    val shared = data?.cronJobsOfJobs?.last?.value?.takeIf { it.value != null }?.let { Runs(it.value!!, it.fetchedAt) }
+    val shared = data?.jobRuns?.last?.value?.let { l -> l.value?.let { Runs(it.cronJobs, l.fetchedAt) } }
     val owners =
       listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
-        ?: client.cronJobsOfJobs(namespace).also { knownRuns = Runs(it, System.currentTimeMillis()) }
+        ?: client.jobRuns(namespace).cronJobs.also { knownRuns = Runs(it, System.currentTimeMillis()) }
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()

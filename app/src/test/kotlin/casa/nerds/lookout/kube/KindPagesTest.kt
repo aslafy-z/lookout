@@ -159,7 +159,7 @@ class KindPagesTest {
           """{"metadata":{"namespace":"mb"},"spec":{"schedule":"0 * * * *"},
           "status":{"lastScheduleTime":"2026-12-04T10:00:00Z","lastSuccessfulTime":"2026-12-04T08:00:00Z"}}"""
         ),
-        listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1}}""")),
+        listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1,"conditions":[{"type":"Failed","status":"True"}]}}""")),
         Instant.parse("2026-12-04T10:30:00Z"),
       ).en()
     assertEquals(Stat("30 min ago", "last run", true), page.stats[2])

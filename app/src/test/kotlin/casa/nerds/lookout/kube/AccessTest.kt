@@ -145,7 +145,7 @@ class AccessTest {
     // The reviews fail, so only the 403 tells.
     serve(reviewsWork = false) { target -> if (target.startsWith("/apis/batch/v1/namespaces/media/jobs")) MockResponse(body = """{"items":[{"metadata":{"namespace":"media","name":"run-1","ownerReferences":[{"kind":"CronJob","name":"run"}]}}]}""") else null }
     val kube = client("media", "shop")
-    suspend fun read() = kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }
+    suspend fun read() = kube.access.perScope(Listed.JOBS) { kube.jobRuns(it).cronJobs }
     assertEquals("shop refuses the list and is left out", mapOf("media" to mapOf(("media" to "run-1") to "run")), read())
     assertEquals("GET /apis/batch/v1/jobs?resourceVersion=0", asked.first())
     asked.clear()

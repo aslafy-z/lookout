@@ -4,6 +4,7 @@ import android.content.Context
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Saved
 import casa.nerds.lookout.integrations.HelmSummary
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.WorkloadRef
@@ -73,10 +74,10 @@ data class NowSummary(
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
    * Succeeded, "Completed") is in neither number, nor is one that was replaced
-   * ([KubePod.replaced]), so "pods running" counts only what runs.
+   * ([KubePod.replaced]) or whose Job is over ([jobsOver]), so "pods running" counts only what runs.
    */
-  fun withPods(pods: List<KubePod>): NowSummary {
-    val toRun = pods.filter { it.status.phase != "Succeeded" && !it.replaced }
+  fun withPods(pods: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): NowSummary {
+    val toRun = pods.filter { it.status.phase != "Succeeded" && !it.replaced && !Attention.ofJobOver(it, jobsOver) }
     return copy(podsRunning = toRun.count { it.status.phase == "Running" }, podsFailing = toRun.count { it.problem != null || it.isUnschedulable }, pods = toRun.size)
   }
 }

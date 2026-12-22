@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -47,7 +48,7 @@ class NowReadsTest {
     NowReads(
       nodes = listOf(node("w1", ready = true), node("w2", ready = false)),
       pods = listOf(running("web-1"), crashing("api-1"), KubePod(PodMeta(name = "migrate-1", namespace = "shop"), status = PodStatus(phase = "Succeeded"))),
-      cronJobs = emptyMap(),
+      jobs = JobHistory(),
       warnings = listOf(warning("2026-12-07T11:30:00Z"), warning("2026-12-07T09:00:00Z")),
       claims = emptyList(),
     )

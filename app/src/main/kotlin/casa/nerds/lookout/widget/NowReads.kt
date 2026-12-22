@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -46,7 +47,7 @@ enum class CoreList {
 data class NowReads(
   val nodes: List<KubeNode>,
   val pods: List<KubePod>,
-  val cronJobs: Map<Pair<String, String>, String>,
+  val jobs: JobHistory,
   val warnings: List<KubeEvent>,
   val claims: List<AttentionItem>,
   val replicas: List<ReplicaCount> = emptyList(),
@@ -112,8 +113,8 @@ data class NowReads(
    * unless its counts, when read, say it is whole, or an item of this read tells of it.
    */
   private fun core(previous: NowSnapshot?, now: Instant): List<AttentionItem> {
-    val jobs = if (CoreList.CRON_JOBS in unread) jobsByName() else cronJobs
-    val items = Attention.items(pods, nodes, now, jobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings))
+    val cronJobs = if (CoreList.CRON_JOBS in unread) jobsByName() else jobs.cronJobs
+    val items = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings), jobs.over)
     val short = previous?.core.orEmpty().filterIsInstance<AttentionItem.ShortWorkload>()
     val held =
       when {
@@ -161,7 +162,7 @@ data class NowReads(
         refused = refused,
         limited = limited,
       )
-        .withPods(pods)
+        .withPods(pods, jobs.over)
     return NowSnapshot(
       core = core,
       gitOps = gitOps,
