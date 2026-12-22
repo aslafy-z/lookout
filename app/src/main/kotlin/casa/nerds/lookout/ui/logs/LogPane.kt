@@ -441,16 +441,15 @@ fun LogPane(
   // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
   val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
   // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
-  val notice =
-    @Composable {
-      exported?.let { (text, failed) ->
-        LaunchedEffect(exported) {
-          delay(NOTICE_MS)
-          exported = null
-        }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+  val notice: @Composable () -> Unit = {
+    exported?.let { (text, failed) ->
+      LaunchedEffect(exported) {
+        delay(NOTICE_MS)
+        exported = null
       }
+      Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
+  }
   Column(Modifier.fillMaxSize()) {
     if (dock != null && head != null) {
       // The dock is the foot of the window already: its header row, which it is dragged by, holds the controls.

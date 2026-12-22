@@ -408,7 +408,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
-    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target, detail?.admission) { message ->
+    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target, detail.admission) { message ->
       editing = false
       done(message)
     }

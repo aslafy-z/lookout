@@ -169,7 +169,7 @@ class ObjectPageModelTest {
     val page = detail(key, "{}").copy(problem = raw(said), health = PageHealth.FAIL).model(null)
     assertNull(page.problem)
     assertEquals("What the cluster says", page.failure!!.title.en())
-    assertEquals(said, page.failure!!.detail!!.en())
+    assertEquals(said, page.failure.detail!!.en())
     // The notice tells the failure: the headline keeps no glyph.
     assertNull(page.glyph)
     // A short one stays the red line under the glyph.

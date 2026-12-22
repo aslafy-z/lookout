@@ -323,6 +323,8 @@ class TalosClient(private val grpc: Grpc) {
    * `talosctl etcd snapshot` takes it: nothing is asked before the flow is collected, and
    * dropping the collection drops the call.
    */
+  // Deprecated in the proto, and still where a machine says why the stream failed.
+  @Suppress("DEPRECATION")
   fun etcdSnapshot(node: String?): Flow<ByteArray> =
     grpc.follow("machine.MachineService/EtcdSnapshot", Machine.EtcdSnapshotRequest.getDefaultInstance().toByteArray(), headersFor(node)).map {
       val data = dev.talos.api.common.Common.Data.parseFrom(it)

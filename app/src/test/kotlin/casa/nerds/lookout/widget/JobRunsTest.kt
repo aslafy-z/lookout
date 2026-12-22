@@ -1,5 +1,6 @@
 package casa.nerds.lookout.widget
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class JobRunsTest {
   @Test
   fun stoppingOneJobLeavesTheRunOfTheOtherJob() = runTest {

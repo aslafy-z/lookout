@@ -200,12 +200,12 @@ fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab:
     }
   }
   // A tab the screen picks itself (a row of the Overview that opens the Resources tab) moves the pager there.
-  LaunchedEffect(tab) { follow.pick(tab, current.pages, pager.currentPage, pager.isScrollInProgress)?.let(go) }
+  LaunchedEffect(tab) { follow.pick(tab, current.pages, pager.currentPage, pager.isScrollInProgress)?.let { val _ = go(it) } }
   // By index alone: a list that just changed is read once the pager has placed its pages again.
   LaunchedEffect(pager.currentPage, restoring, ended) { if (!restoring) follow.report(current.pages.getOrNull(pager.currentPage))?.let(onTab) }
   LaunchedEffect(pager.settledPage) { held = current.pages.getOrNull(pager.settledPage) }
   if (keys.size > 1) {
-    PageTabRow(items, pages.tabOf(pager.currentPage)) { i -> pages.pageOf(i).takeIf { it >= 0 }?.let(go) }
+    PageTabRow(items, pages.tabOf(pager.currentPage)) { i -> pages.pageOf(i).takeIf { it >= 0 }?.let { val _ = go(it) } }
   }
   // The pager draws the tab next to the one shown.
   HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { current.pages.getOrElse(it) { it } }) { i ->

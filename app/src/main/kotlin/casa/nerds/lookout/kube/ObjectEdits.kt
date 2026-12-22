@@ -156,7 +156,6 @@ object ObjectEdits {
       is JsonObject -> obj.values.any(::tooLongForYaml)
       is JsonArray -> obj.any(::tooLongForYaml)
       is JsonPrimitive -> obj.isString && obj.content.lineSequence().any { it.length > KeyValue.SHOW_CHARS }
-      else -> false
     }
 
   /** [text] as a Secret holds it: its UTF-8 bytes in base64. */

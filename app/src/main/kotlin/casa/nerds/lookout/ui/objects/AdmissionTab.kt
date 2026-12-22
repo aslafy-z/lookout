@@ -37,7 +37,7 @@ class AdmissionTab(val item: PageTabItem, val content: @Composable () -> Unit)
  */
 @Composable
 internal fun admissionTab(view: AdmissionView?, navigate: (NavKey) -> Unit): AdmissionTab? {
-  view?.takeIf { it.shows } ?: return null
+  if (view == null || !view.shows) return null
   val down = view.down.takeIf { it > 0 }?.let { " · " + pluralStringResource(R.plurals.adm_down, it, it) }
   return AdmissionTab(PageTabItem(stringResource(R.string.adm_tab, view.count), alert = down, alertFails = view.blocking)) { AdmissionChecks(view, navigate) }
 }

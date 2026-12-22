@@ -6,7 +6,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -52,7 +53,7 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberBottomSheetState(SheetValue.Hidden), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
   val pane = LocalPane.current
   val span = pane.span
   val fill = fillOf(marked)

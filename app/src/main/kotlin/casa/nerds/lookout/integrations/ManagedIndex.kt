@@ -67,7 +67,7 @@ object ManagedIndex {
     val status = obj["status"] as? JsonObject
     val entries = (status?.get("inventory") as? JsonObject)?.get("entries") as? JsonArray ?: return null
     val since =
-      (status?.get("conditions") as? JsonArray)
+      (status["conditions"] as? JsonArray)
         ?.mapNotNull { c -> ((c as? JsonObject)?.get("lastTransitionTime") as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it) }.getOrNull() } }
         ?.maxOrNull()
     val rows =

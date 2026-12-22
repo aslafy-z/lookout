@@ -174,7 +174,7 @@ class ImpersonationTest {
     val targets = generateSequence { server.takeRequest(100, java.util.concurrent.TimeUnit.MILLISECONDS) }.map { it.target }.toList()
     assertEquals(6, targets.size)
     assertEquals("/api/v1/pods", targets.last())
-    assertTrue(targets.none { it?.contains("/namespaces/shop/") == true })
+    assertTrue(targets.none { it.contains("/namespaces/shop/") })
   }
 
   @Test

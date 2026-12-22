@@ -60,7 +60,7 @@ object ArgoManaged {
               txt(R.string.managed_prune).takeIf { r.requiresPruning },
               txt(R.string.managed_sync_failed).takeIf { failed },
             ),
-          message = (if (failed) result?.message else r.health?.message)?.takeIf { it.isNotBlank() }?.let(::raw),
+          message = (if (failed) result.message else r.health?.message)?.takeIf { it.isNotBlank() }?.let(::raw),
           tags =
             setOfNotNull(
               ManagedFilter.LOOK.takeIf { glyph == RowHealth.FAIL || glyph == RowHealth.WARN },

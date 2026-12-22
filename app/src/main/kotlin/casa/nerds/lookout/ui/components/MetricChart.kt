@@ -245,9 +245,9 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
   val to = window.end ?: drawn.flatMap { it.second }.maxOfOrNull { it.time }
   val from = to?.minus(window.duration)
   // A cursor outside the span (left from another window, or from before a refresh moved it) reads nothing.
-  val at = cursor.value?.takeIf { from != null && to != null && !it.isBefore(from) && !it.isAfter(to) }
+  val at = cursor.value?.takeIf { from != null && !it.isBefore(from) && !it.isAfter(to) }
   val reach = window.reach()
-  if (all.isEmpty() || from == null || to == null) {
+  if (all.isEmpty() || from == null) {
     Text(stringResource(R.string.metrics_no_data, phrase), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   } else {
     val max = all.max()
