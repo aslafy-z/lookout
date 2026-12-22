@@ -1951,7 +1951,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `~/.aws/config` and `~/.aws/credentials` (see Cloud sign-in), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the device reaches
   the API server, which kubeconfig fields are read and the format of the
-  codes). Importing a file with the same contexts replaces it. A stored file
+  codes). A context stored already under the same name for the same server
+  takes the credentials of an imported file and keeps its settings (name,
+  color, read-only switch, pins, Talos pairing), whatever else either file
+  holds; the others are added, and the sheet says which is which. A stored file
   Lookout can no longer open (the Keystore key that sealed it is gone, as
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,

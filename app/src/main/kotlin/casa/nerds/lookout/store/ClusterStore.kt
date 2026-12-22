@@ -50,6 +50,8 @@ data class StoredCluster(
   val certificate: CertificateEnd? = null,
   /** Who the kubeconfig's user acts as (`as`, `as-groups`, `as-uid`, `as-user-extra`): the Act as setting until the person changes it. */
   val kubeconfigActAs: Impersonation = Impersonation.NONE,
+  /** The server its kubeconfig names, known for a context with a [problem] too. */
+  val address: String? = server,
 ) {
   /** True when [problem] is an exec plugin Lookout does not know. */
   val execPlugin: Boolean
@@ -195,23 +197,24 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
   /**
    * Validates and stores [text]; returns the contexts found. Selects one if none or the demo is in use. A
-   * file with the same contexts on the same servers is replaced in place (new credentials), so
-   * what is kept per cluster stays.
+   * context stored already for the same server takes its new credentials where it is, whatever
+   * else either file holds ([KubeImport]), so what is kept per cluster stays.
    */
   suspend fun import(text: String): List<String> =
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
-      val shape = config.contexts.map { it.name to runCatching { config.resolve(it.name).server }.getOrNull() }.toSet()
-      val id =
-        _clusters.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.server }.toSet() == shape }?.key
-          ?: UUID.randomUUID().toString()
-      File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
+      val plan = KubeImport.plan(_clusters.value, config.servers)
+      // Every text is made before any is written: a file that cannot be read again leaves all as they are.
+      val written =
+        plan.taken.mapValues { (id, names) -> Kubeconfig.taking(open(id), text, if (id == plan.home) names + plan.added else names) } +
+          (if (plan.added.isNotEmpty() && plan.home == null) mapOf(UUID.randomUUID().toString() to Kubeconfig.keeping(text, plan.added)) else emptyMap())
+      written.forEach { (id, kept) -> File(dir, "$id.enc").writeBytes(box.seal(kept.toByteArray())) }
       refresh()
       // An imported cluster takes over from the demo in use.
       if (_selected.value?.demo != false) {
         // current-context when it opens, else the first context of the file that does.
-        val usable = _clusters.value.filter { it.fileId == id && it.problem == null }
+        val usable = _clusters.value.filter { it.fileId in written && it.context in config.servers && it.problem == null }
         (usable.firstOrNull { it.context == config.currentContext } ?: usable.firstOrNull())?.let(::select)
       }
       config.contexts.map { it.name }
@@ -265,8 +268,10 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun resolve(cluster: StoredCluster): ResolvedContext =
     withContext(Dispatchers.IO) { read(cluster.fileId).resolve(cluster.context) }
 
-  private fun read(fileId: String): Kubeconfig =
-    Kubeconfig.parse(box.open(File(dir, "$fileId.enc").readBytes()).decodeToString())
+  private fun read(fileId: String): Kubeconfig = Kubeconfig.parse(open(fileId))
+
+  /** The text of the stored file [fileId]. */
+  private fun open(fileId: String): String = box.open(File(dir, "$fileId.enc").readBytes()).decodeToString()
 
   private fun refresh() {
     val unreadable = mutableListOf<UnreadableFile>()
@@ -296,6 +301,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
             proxy = resolved.getOrNull()?.proxy?.shown,
             certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
             kubeconfigActAs = resolved.getOrNull()?.impersonation ?: Impersonation.NONE,
+            address = config.servers[named.name],
           )
         }
       } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })

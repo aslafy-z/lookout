@@ -744,7 +744,8 @@
     <string name="import_title_kube">Add this kubeconfig?</string>
     <string name="import_title_talos">Add this talosconfig?</string>
     <string name="import_title_refused">Nothing to add</string>
-    <string name="import_replaces_kube">It replaces the kubeconfig stored for these contexts.</string>
+    <string name="import_replaces_kube">These contexts are on this device already: they take the new credentials and keep their settings.</string>
+    <string name="import_replaces_some_kube">On this device already: %1$s. They take the new credentials and keep their settings, the read-only switch included. The others are added.</string>
     <string name="import_replaces_talos">It replaces what is stored for the contexts already on this device.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>

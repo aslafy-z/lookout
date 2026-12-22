@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 /** The subset of a kubeconfig file that Lookout reads. */
 @Serializable
@@ -40,6 +42,10 @@ data class Kubeconfig(
       if (contexts.any { it.name == current }) return null
       return ConfigYaml.at(ConfigYaml.line(node as? YamlMap, "current-context"), txt(R.string.kubeconfig_current_context, current))
     }
+
+  /** The server each context names, null where the file has none for it: known whether or not the context can be opened. */
+  val servers: Map<String, String?>
+    get() = contexts.associate { c -> c.name to clusters.firstOrNull { it.name == c.context.cluster }?.cluster?.server?.trimEnd('/')?.ifBlank { null } }
 
   /** Resolves a context into what is needed to open a connection. */
   fun resolve(contextName: String): ResolvedContext {
@@ -166,6 +172,42 @@ data class Kubeconfig(
           }
         )
         .toString()
+    }
+
+    /**
+     * The kubeconfig [stored] with [contexts] as [incoming] has them, its other contexts as they
+     * are. Both files may give one name to two clusters or two users: the stored one is then
+     * renamed, so no context changes what it signs in with.
+     */
+    fun taking(stored: String, incoming: String, contexts: Set<String>): String {
+      val over = keeping(incoming, contexts)
+      val left = parse(stored).contexts.map { it.name }.toSet() - contexts
+      if (left.isEmpty()) return over
+      val new = json(parse(over).node ?: return over).jsonObject
+      val old = json(parse(keeping(stored, left)).node ?: return over).jsonObject
+      fun named(from: JsonObject, section: String) = (from[section] as? JsonArray).orEmpty().map { it.jsonObject }
+      fun name(entry: JsonObject) = (entry["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+      val renamed = mutableMapOf<Pair<String, String>, String>()
+      val merged =
+        listOf("clusters" to "cluster", "users" to "user").associate { (section, key) ->
+          val taken = named(new, section)
+          val names = (taken + named(old, section)).map(::name).toMutableSet()
+          val kept =
+            named(old, section).filter { it !in taken }.map { entry ->
+              if (taken.none { name(it) == name(entry) }) return@map entry
+              val free = generateSequence(2) { it + 1 }.map { "${name(entry)}-$it" }.first { it !in names }
+              names += free
+              renamed[key to name(entry)] = free
+              JsonObject(entry + ("name" to JsonPrimitive(free)))
+            }
+          section to JsonArray(taken + kept)
+        }
+      val leaves =
+        named(old, "contexts").map { entry ->
+          val context = entry["context"] as? JsonObject ?: return@map entry
+          JsonObject(entry + ("context" to JsonObject(context.mapValues { (key, value) -> renamed[key to (value as? JsonPrimitive)?.contentOrNull.orEmpty()]?.let { JsonPrimitive(it) } ?: value })))
+        }
+      return JsonObject(new + merged + ("contexts" to JsonArray(named(new, "contexts") + leaves))).toString()
     }
 
     /** [node] as JSON. Every scalar is a string there: YAML does not tell, and the reader takes `"true"` for a boolean. */
