@@ -77,6 +77,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
@@ -250,7 +251,7 @@ private fun AlertWriteSheet(
   val pinned by rememberUpdatedState(busy)
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(title, style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(title)
       OnCluster(target)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {

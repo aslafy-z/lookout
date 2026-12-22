@@ -13,20 +13,29 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * Text a person reads, as data: code outside the UI says which string of `strings.xml` and with
  * which arguments, and the UI puts it in words. An argument may be a [Txt] itself. What the
- * cluster says (a reason, a kind, a name, a quantity) is [Raw] and shown as it came.
+ * cluster says (a reason, a kind, a name, a quantity) is [Raw] and shown as it came. Put into a
+ * string by mistake, it is its words ([Words.say]), in the language of that moment.
  */
 @Serializable(with = TxtSerializer::class)
 sealed interface Txt {
   /** Words that are not Lookout's: shown as they are in every language. */
-  data class Raw(val value: String) : Txt
+  data class Raw(val value: String) : Txt {
+    override fun toString(): String = value
+  }
 
-  data class Res(@param:StringRes val id: Int, val args: List<Any> = emptyList()) : Txt
+  data class Res(@param:StringRes val id: Int, val args: List<Any> = emptyList()) : Txt {
+    override fun toString(): String = Words.say(this)
+  }
 
   /** [count] picks the form; it is also among [args] when the string shows it. */
-  data class Plural(@param:PluralsRes val id: Int, val count: Int, val args: List<Any> = emptyList()) : Txt
+  data class Plural(@param:PluralsRes val id: Int, val count: Int, val args: List<Any> = emptyList()) : Txt {
+    override fun toString(): String = Words.say(this)
+  }
 
   /** [parts] one after the other with [separator] between them, itself not words (" · ", ": "). */
-  data class Join(val parts: List<Txt>, val separator: String = "") : Txt
+  data class Join(val parts: List<Txt>, val separator: String = "") : Txt {
+    override fun toString(): String = Words.say(this)
+  }
 }
 
 fun txt(@StringRes id: Int, vararg args: Any): Txt = Txt.Res(id, args.toList())
@@ -58,12 +67,20 @@ private fun List<Any>.resolved(resources: Resources): Array<Any> = map { (it as?
 /**
  * Puts a [Txt] in words where no screen is at hand to do it: the message of a [TxtException],
  * and a snapshot written to disk. The application sets [resources] when it starts; without them
- * (a unit test) a text that is not [Txt.Raw] is its data, as [Txt.toString] prints it.
+ * (a unit test) a text that is not [Txt.Raw] is its data.
  */
 object Words {
   @Volatile var resources: Resources? = null
 
-  fun say(txt: Txt): String = resources?.let(txt::resolve) ?: (txt as? Txt.Raw)?.value ?: txt.toString()
+  fun say(txt: Txt): String = resources?.let(txt::resolve) ?: data(txt)
+
+  private fun data(txt: Txt): String =
+    when (txt) {
+      is Txt.Raw -> txt.value
+      is Txt.Res -> "Res(id=${txt.id}, args=${txt.args})"
+      is Txt.Plural -> "Plural(id=${txt.id}, count=${txt.count}, args=${txt.args})"
+      is Txt.Join -> txt.parts.joinToString(txt.separator, transform = ::data)
+    }
 }
 
 /**

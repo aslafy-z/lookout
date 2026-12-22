@@ -32,7 +32,7 @@ fun rememberVolumeFiles(volume: ClaimVolume?): VolumeFilesAction? {
   val read = rememberRead("volume|$name") { runCatching { kube().get("/api/v1/persistentvolumes/$name", PersistentVolume.serializer()) }.getOrNull() }
   val found = loaded(read)
   val users = volume.users
-  val user = users?.firstNotNullOfOrNull { u -> nodes.firstOrNull { it.metadata.name == u.node && it.runsTalos }?.internalIp?.let { u to it } }
+  val user = users?.firstNotNullOfOrNull { u -> nodes.firstOrNull { it.metadata.name == u.node && it.runsTalos }?.address?.let { u to it } }
   return when {
     !VolumeFiles.hasFiles(found.value) -> VolumeFilesAction(null, stringResource(R.string.claim_files_block))
     users == null -> VolumeFilesAction(null, stringResource(R.string.claim_files_pods_refused))

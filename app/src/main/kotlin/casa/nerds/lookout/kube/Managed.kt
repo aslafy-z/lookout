@@ -97,8 +97,11 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrph
   companion object {
     private val ORDER = compareBy<ManagedRow> { it.health.ordinal }.thenBy { it.kind }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }
 
-    /** The rows worst first: failing, then asking for a look, under way, the rest; by kind, namespace and name within each. */
-    fun sorted(rows: List<ManagedRow>): List<ManagedRow> = rows.sortedWith(ORDER)
+    /**
+     * The rows worst first: failing, then asking for a look, under way, the rest; by kind, namespace
+     * and name within each. An object named twice, as by a chart and its subchart, is one row, the worst.
+     */
+    fun sorted(rows: List<ManagedRow>): List<ManagedRow> = rows.sortedWith(ORDER).distinctBy { it.id }
 
     /** [rows] as lines to paste: kind, namespace, name, then each state and the message, tab-separated, with [words] for a [Txt]. */
     fun text(rows: List<ManagedRow>, words: (Txt) -> String): String =

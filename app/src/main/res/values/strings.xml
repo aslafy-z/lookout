@@ -260,6 +260,7 @@
     <string name="notice_untrusted">Certificate not trusted</string>
     <string name="notice_wrong_name">Certificate for another name</string>
     <string name="notice_server_expired">Server certificate expired</string>
+    <string name="notice_clock_late">This device\'s clock is late</string>
     <string name="notice_tls">Secure connection failed</string>
     <string name="notice_client_refused">Client certificate refused</string>
     <string name="notice_certificate_ended">Client certificate ended</string>
@@ -339,6 +340,7 @@
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
+    <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>
     <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
     <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
     <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
@@ -622,7 +624,17 @@
     <string name="cluster_safety">Safety</string>
     <string name="cluster_connection">Connection</string>
     <string name="cluster_tls_server_name">TLS server name</string>
-    <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
+    <string name="way_unchecked">The server\'s certificate is not checked: anyone on the way can read what is sent, credentials included.</string>
+    <string name="way_issuer_unchecked">The issuer\'s certificate is not checked: anyone on the way can read the sign-in.</string>
+    <string name="way_proxy">Goes through the proxy %1$s</string>
+    <string name="way_acts_as">Acts as %1$s</string>
+    <string name="way_changes">Not as stored on this device: %1$s.</string>
+    <string name="way_part_check">the check of the server\'s certificate</string>
+    <string name="way_part_issuer_check">the check of the issuer\'s certificate</string>
+    <string name="way_part_proxy">the proxy</string>
+    <string name="way_part_ca">the CA</string>
+    <string name="way_part_server_name">the TLS server name</string>
+    <string name="way_part_identity">who it acts as</string>
     <string name="cluster_proxy">Proxy</string>
     <string name="cluster_certificate">Client certificate</string>
     <string name="cluster_not_read">Not read</string>
@@ -951,6 +963,8 @@
     <string name="logs_marker_restarted_container_described">Container %1$s of pod %2$s restarted, attempt %3$d, at %4$s</string>
     <string name="logs_marker_replayed">↺ replayed after reconnect</string>
     <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
+    <string name="logs_marker_skipped">⋯ %1$s · lines skipped</string>
+    <string name="logs_marker_skipped_described">Lines of %1$s before %2$s were skipped: more were written while the log was closed than it reads again</string>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>
@@ -993,6 +1007,7 @@
     <string name="tail_pod_deleted_short">%1$s deleted</string>
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
+    <string name="copy_too_long">Too long to copy: %1$s</string>
     <string name="copied_what">Copied %1$s</string>
     <string name="copy_yaml_pair">key: value</string>
     <string name="copy_image_name">image name</string>
@@ -1072,6 +1087,7 @@
     <string name="logs_top_machine">No older lines from the machine.</string>
     <string name="logs_top_kernel">No older messages in the kernel\'s buffer.</string>
     <string name="logs_filter_short">Filter</string>
+    <string name="logs_copy_too_long">These lines are too long for the clipboard. Share or Save to… keeps them all, in a file.</string>
     <string name="logs_copy">Copy the lines shown</string>
     <string name="logs_errors_many">%1$d+</string>
     <string name="logs_container_shown">Shown</string>
@@ -1157,6 +1173,14 @@
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_reading_now">Reading what it uses now…</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
+    <string name="metrics_shared">%1$d clusters in one %2$s</string>
+    <string name="metrics_shared_pick">Objects of the same name are added up. Pick this cluster on its page, under Integrations.</string>
+    <string name="store_cluster">Cluster</string>
+    <string name="store_cluster_every">All %1$d, added up</string>
+    <string name="store_cluster_title">Cluster in the metrics store</string>
+    <string name="store_cluster_hint">%1$d clusters write to this store. The charts and the use of the machines count the one picked here.</string>
+    <string name="store_cluster_unlabelled">Series without the label %1$s</string>
+    <string name="store_cluster_own">Has nodes of this cluster</string>
     <string name="mimir_tenant">Tenant</string>
     <string name="mimir_tenant_change">Change</string>
     <string name="mimir_tenant_title">Mimir tenant</string>
@@ -1667,6 +1691,13 @@
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
+    <!-- What a screen reader calls the buttons of a count. -->
+    <string name="write_replicas_fewer">One replica fewer</string>
+    <string name="write_replicas_more">One more replica</string>
+    <string name="write_range_min_lower">Lower the minimum</string>
+    <string name="write_range_min_raise">Raise the minimum</string>
+    <string name="write_range_max_lower">Lower the maximum</string>
+    <string name="write_range_max_raise">Raise the maximum</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>
@@ -2018,6 +2049,9 @@
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
     <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
     <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
+    <string name="talos_target_no_address">Nothing was sent: no address is known for %1$s, and the call would reach the machine of the talosconfig\'s endpoint.</string>
+    <string name="talos_target_other">Nothing was sent: the machine at %1$s answers as %2$s, and this page is about %3$s.</string>
+    <string name="talos_target_unnamed">Nothing was sent: the machine at %1$s does not give its name, so it cannot be told that it is %2$s.</string>
     <string name="talos_op_no_dry_run">The Talos API has no dry run: nothing checks this call before it is sent.</string>
     <string name="talos_op_quorum_reading">Reading etcd, to see what this does to its quorum…</string>
     <string name="talos_op_refused">Refused: %1$s</string>
@@ -2262,6 +2296,7 @@
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_resources">Resources</string>
+    <string name="machine_talos_no_address">Its Node gives no address, so nothing is read or changed through the Talos API here.</string>
     <string name="machine_talos_unknown">Talos</string>
     <string name="node_distribution">%1$s %2$s</string>
     <string name="node_distribution_unknown">Distribution unknown</string>
@@ -2481,6 +2516,7 @@
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
     <string name="fleet_link">link %1$s, handshake %2$s</string>
+    <string name="fleet_talos_no_address">Its Node gives no address</string>
     <string name="fleet_talos_silent">Talos API not answering</string>
     <string name="fleet_talos_alone">Kubernetes is not read: these machines are from the Talos API alone.</string>
     <string name="fleet_etcd_member">etcd member</string>
@@ -3247,6 +3283,7 @@
 
     <!-- Talos: what a reboot or a restart of etcd does to quorum (talos/Quorum.kt) -->
     <string name="quorum_no_voter">etcd lists no voting member, so what this would do to its quorum cannot be told.</string>
+    <string name="quorum_member_unknown">etcd\'s members were read, and none could be told to be the one of this machine: it may hold a vote.</string>
     <string name="quorum_not_a_voter">This machine holds no voting etcd member: etcd\'s quorum does not depend on it.</string>
     <string name="quorum_already_without">etcd already counts without this member (%1$s): stopping it takes nothing more away. %2$d of %3$d voting members are healthy, quorum is %4$d.</string>
     <string name="quorum_whole_cluster">etcd has one member, and it is on this machine: until it is back the Kubernetes API does not answer and nothing in the cluster can change.</string>

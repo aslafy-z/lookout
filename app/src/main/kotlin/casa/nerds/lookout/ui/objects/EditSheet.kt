@@ -26,6 +26,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -61,6 +63,7 @@ import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -160,7 +163,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
       val form = kind
       if (form == null) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.edit), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.edit))
           source.kinds.forEach { k ->
             val reason =
               when {
@@ -213,7 +216,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { kind = null }, modifier = Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.edit_back)) }
-            Text(stringResource(titleOf(form)), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.offset(x = (-8).dp))
+            SheetTitle(stringResource(titleOf(form)), Modifier.offset(x = (-8).dp))
           }
           if (form in ON_CONTAINER && containers.size > 1) {
             Label(R.string.edit_container)
@@ -421,19 +424,22 @@ private fun Field(
  */
 @Composable
 private fun SecretField(value: TextFieldValue, revealed: Boolean, error: String?, onReveal: () -> Unit, onChange: (TextFieldValue) -> Unit) {
-  Row(verticalAlignment = Alignment.Top) {
-    OutlinedTextField(
-      value = value,
-      onValueChange = onChange,
-      label = { Text(stringResource(R.string.edit_field_value)) },
-      isError = error != null,
-      supportingText = error?.let { { Text(it) } },
-      textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
-      visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
-      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-      modifier = Modifier.weight(1f),
-    )
-    TextButton(onClick = onReveal, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) }
+  SecureWindow(revealed)
+  SensitiveCopies {
+    Row(verticalAlignment = Alignment.Top) {
+      OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.edit_field_value)) },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+        visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        modifier = Modifier.weight(1f),
+      )
+      TextButton(onClick = onReveal, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) }
+    }
   }
 }
 

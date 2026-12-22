@@ -237,6 +237,7 @@ fun FailureKind.toNotice(): Notice {
       FailureKind.UNTRUSTED,
       FailureKind.WRONG_NAME,
       FailureKind.SERVER_EXPIRED,
+      FailureKind.CLOCK_LATE,
       FailureKind.CLIENT_REFUSED,
       FailureKind.CERTIFICATE_ENDED,
       FailureKind.CREDENTIALS,
@@ -274,6 +275,7 @@ private val FailureKind.title: Int
       FailureKind.UNTRUSTED -> R.string.notice_untrusted
       FailureKind.WRONG_NAME -> R.string.notice_wrong_name
       FailureKind.SERVER_EXPIRED -> R.string.notice_server_expired
+      FailureKind.CLOCK_LATE -> R.string.notice_clock_late
       FailureKind.TLS -> R.string.notice_tls
       FailureKind.CLIENT_REFUSED -> R.string.notice_client_refused
       FailureKind.CERTIFICATE_ENDED -> R.string.notice_certificate_ended

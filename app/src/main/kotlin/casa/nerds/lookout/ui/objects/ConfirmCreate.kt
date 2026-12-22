@@ -58,6 +58,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -101,7 +102,7 @@ fun ConfirmCreate(
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(title, style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(title)
           OnCluster(target)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))

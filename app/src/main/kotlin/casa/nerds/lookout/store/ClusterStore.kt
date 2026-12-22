@@ -10,6 +10,7 @@ import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.kube.ConfigException
+import casa.nerds.lookout.kube.KubeWay
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.Impersonation
@@ -40,12 +41,8 @@ data class StoredCluster(
   val oidcIssuer: String? = null,
   /** The cloud this context signs in at in place of its exec plugin, when it does. */
   val cloud: CloudProvider? = null,
-  /** The `tls-server-name` of the cluster: the name its certificate is checked against, in place of the host of [server]. */
-  val tlsServerName: String? = null,
-  /** True with `insecure-skip-tls-verify`: the certificate of the API server is not checked. */
-  val skipsTlsVerify: Boolean = false,
-  /** The `proxy-url` of the cluster, its password masked. */
-  val proxy: String? = null,
+  /** How its kubeconfig has it reached; null for a context that cannot be opened, and for the demo. */
+  val way: KubeWay? = null,
   /** When the client certificate of the kubeconfig ends, for a context that signs in with one. */
   val certificate: CertificateEnd? = null,
   /** Who the kubeconfig's user acts as (`as`, `as-groups`, `as-uid`, `as-user-extra`): the Act as setting until the person changes it. */
@@ -296,9 +293,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
             execProgram = (resolved.exceptionOrNull() as? ExecPluginException)?.program,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
             cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,
-            tlsServerName = resolved.getOrNull()?.tlsServerName,
-            skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
-            proxy = resolved.getOrNull()?.proxy?.shown,
+            way = resolved.getOrNull()?.let(KubeWay::of),
             certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
             kubeconfigActAs = resolved.getOrNull()?.impersonation ?: Impersonation.NONE,
             address = config.servers[named.name],

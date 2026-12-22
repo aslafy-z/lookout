@@ -114,7 +114,7 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, o
         text = { Text(stringResource(R.string.logs_copy)) },
         onClick = {
           open = false
-          copyToClipboard(context, copied, copy())
+          copyToClipboard(context, copied, copy()) { result(context.getString(R.string.logs_copy_too_long), true) }
         },
       )
       DropdownMenuItem(

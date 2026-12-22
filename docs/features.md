@@ -65,7 +65,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   with its message; such an app may be neither out of sync nor unhealthy,
   and fails only when it is also degraded or missing), Argo CD apps whose
   health is Unknown (not in the first 2 min of an app that dates its
-  creation), Ceph health,
+  creation), Ceph health (an item per CephCluster, named when the cluster
+  has several),
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances,
@@ -396,7 +397,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   to draw the widget. **With the app lock on, the widget shows counts and
   cluster names only, never the name of an object**, since a home screen
   is seen without the unlock. The setup can show names anyway; turning
-  that on asks for the unlock.
+  that on asks for the unlock, and the setup itself waits behind the lock.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
@@ -431,7 +432,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   recent objects on another, then every indexed kind by what it is for (Workloads, Network, Configuration, Storage,
   Cluster, Access, Integrations), Pod and Deployment first, by its own name
   with its count and how many of its objects have a problem, one tap from
-  its list; then the other kinds by name and the Talos types. The keyboard
+  its list; the integrations end with their screens (Argo CD apps, Ceph,
+  Helm releases, alerts, node pools, Cluster Autoscaler, etcd), for those
+  found and on; then the other kinds by name, those without a row first, and
+  the Talos types. The keyboard
   waits for a tap on the field or the magnifier, and the page keeps its
   order while it is up. Back goes from
   a list to the kinds, then to Now. A row of
@@ -449,7 +453,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   shows them. A kind is named by its name, its plural or a short name the
   cluster gives it. A search of one word that names a
   custom kind (`cephcluster`, `certs`) lists its objects first, then the
-  names that match. Helm releases, which are no API kind, are indexed from
+  names that match. The objects of the integrations Now follows are indexed
+  by name: the apps and app sets of Argo CD, certificates, CloudNativePG
+  clusters, Flux's Kustomizations, HelmReleases and sources, Ceph's clusters,
+  pools, filesystems and object stores, and the kinds of Velero and Kopiur.
+  Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
   `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
   to list them all first. With a talosconfig paired, the resource types of
@@ -560,7 +568,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   tapped; a compressed value says how it is packed, a gzip one (as the
   Prometheus operator writes its configuration) unpacks to the text it
   holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
-  as sensitive content), Ingresses and
+  as sensitive content, a selection of it included; while one shows, here,
+  in a YAML, in a field or among a chart's values, the system takes no
+  screenshot and Recents shows no picture), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
   red while its last run failed, its last runs, jobs, each by how it ended)
   and Jobs (headed by how they ended or what they do, "Running ·
@@ -991,6 +1001,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   counts where the scrape drops that cgroup (kube-prometheus-stack does),
   joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
+  A store several clusters write to (a central Mimir or VictoriaMetrics) is
+  asked for one of them, by the label that tells them apart (`cluster`,
+  `k8s_cluster`, `cluster_name`, `k8s_cluster_name` or `kubernetes_cluster`
+  on `kube_node_info`): the only one that has nodes of this cluster by name,
+  or the one picked in the store's row on the cluster page. When neither
+  tells, the panel says that the figures add the clusters up.
   The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
   and 7 d one tap away (as many as the width holds), the rest (5 and 30
   min, and the ones the width left out) in a menu beside them with "Pick a
@@ -1068,6 +1084,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count of failures, an error and the lines written with it
   being one; a tap shows them alone, each whole), the Log options menu (Copy the lines shown,
+  up to 250,000 characters, which is what the clipboard takes,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
   wait ("↓ 42"). Oldest line goes to the top from anywhere, pausing a
@@ -1090,7 +1107,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the device until a target is picked. Structured reads
-  JSON and logfmt lines into level and message, the fields folded to two
+  JSON and logfmt lines into level and message (the numbers pino and bunyan
+  write as levels show as their words, `50` as error), the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
   line's when the API's is not there. Errors only, and the fill of an
@@ -1106,7 +1124,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   shows the colors and styles of its SGR codes in the theme's sixteen
   ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
   moves, erasing, titles and a link's address are dropped (a link keeps its
-  text), and so are a stray `\r` and other control characters. A code that
+  text), and so are other control characters. Of a line rewritten in place
+  (a progress bar, `10%\r20%\r100%`), what follows its last `\r` shows, as a
+  terminal leaves it. A code that
   lost its escape byte on the way (`[32m`) is read in a line that also
   holds a bare reset `[0m`. The filter, Errors only, Copy, Share, the times
   read in a line and the resume after a reconnect all use the text without
@@ -1182,7 +1202,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     workload is asked by the pod names its controller makes
     (`name-<hash>-<5 characters>` for a Deployment, `name-<number>` for a
     StatefulSet, `name-<5 characters>` for a DaemonSet, a ReplicaSet or a
-    Job), not by its labels, which no two collectors keep alike.
+    Job, `name-<index>-<5 characters>` for an Indexed Job, each cut as the
+    API server cuts a long name), not by its labels, which no two collectors keep alike.
   - **Gone pods.** A pod or a workload that is no longer in the cluster,
     opened from an event, an alert, a recent or a pin, gets a page that says
     so and a Logs action that opens its history; without a log store the page
@@ -2007,7 +2028,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   codes). A context stored already under the same name for the same server
   takes the credentials of an imported file and keeps its settings (name,
   color, read-only switch, pins, Talos pairing), whatever else either file
-  holds; the others are added, and the sheet says which is which. A stored file
+  holds; the others are added, and the sheet says which is which. Each context,
+  on the sheet and in the first run, says in amber when the certificate of its
+  server or of its OpenID Connect issuer is not checked, then the proxy it goes
+  through and who it acts as. One stored already also names what is not as
+  stored: that check, the proxy, the CA, the TLS server name, the identity. A stored file
   Lookout can no longer open (the Keystore key that sealed it is gone, as
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,
@@ -2036,7 +2061,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pods failed for a reason of the way or the credentials (the sentence of
   Now, and the failure in its own words folded under Details; the other
   sections then keep what they had or say "Not read" in gray, and do not
-  repeat it; discovery's failures are put in the same kinds), that server
+  repeat it; discovery's failures are put in the same kinds), in amber that
+  the server's certificate is not checked (`insecure-skip-tls-verify`), that server
   name and that proxy when the kubeconfig sets them, the proxy's password
   masked, and until when the kubeconfig's client certificate is valid,
   read from the file and never asked of the server, flagged as a warning in
@@ -2091,7 +2117,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
-  on or off asks too. While it is on, Recents shows no picture of the app
+  on or off asks too. The lock is a window over every other one: a sheet, a
+  dialog or the YAML editor left open is under it, with what was typed kept,
+  and the setup of a widget is behind it too. While it is on, Recents shows no picture of the app
   (Android 13 and later), whatever the time chosen: Android takes that
   picture when the app leaves and never again while it is away, so one kept
   for a short absence would show the last screen before the lock after a
@@ -3149,14 +3177,22 @@ cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now
 share read again a second later.
 
+Every change goes to the machine its page names. The Talos API sends a call
+that names no machine to the endpoint's own, so a machine whose Node gives no
+address (`InternalIP`, else `ExternalIP`) has no Talos part on its page, which
+says why. Right before a change, a debug shell and the drain ahead of a
+reboot, the machine at that address is asked for its name: when it answers
+with another one, nothing is sent and the sheet names both.
+
 Before a reboot of a machine that may hold an etcd member (every machine
 but a known worker), and before a restart of `etcd`, the sheet reads etcd's
 members and asks each one for its status, 4 s at most per member, then
 counts what would be left: a member is healthy when it answers, follows a
 leader and reports no error. The call is refused, with the count and the
 members to bring back first, when it would leave fewer healthy voting
-members than quorum (one of two healthy of three, either of two), and when
-etcd cannot be read. It warns when quorum is kept with nothing to spare
+members than quorum (one of two healthy of three, either of two), when
+etcd cannot be read, and when none of its members can be told to be the
+machine's own (by the id its etcd gives, its address or its name). It warns when quorum is kept with nothing to spare
 (one of three healthy). When the machine holds etcd's only member, the
 button stays off until "The whole cluster goes down until this machine is
 back; do it anyway" is ticked. A member that is already unhealthy takes

@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.CertificateLine
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.TextButton
@@ -354,6 +355,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
         FlatRows(integrations.rows) { row ->
           IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
           TenantRow(app, row.integration.kind)
+          StoreClusterRow(app, row.integration)
         }
       }
     }
@@ -400,21 +402,23 @@ private fun connectionFailure(app: LookoutApplication, cluster: StoredCluster, i
 
 /**
  * The way to the API server: why the cluster in use cannot be read, the one place that tells the
- * failure in its own words (under Details), then what the kubeconfig sets about the way: the
- * name asked of the server, the proxy (its password masked), and until when its client
+ * failure in its own words (under Details), then what the kubeconfig sets about the way: that
+ * the server's certificate is not checked, the name asked of the server, the proxy (its password masked), and until when its client
  * certificate is valid. Nothing when there is nothing to tell.
  */
 @Composable
 private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: Long) {
   val facts =
     listOfNotNull(
-      cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
-      cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
+      cluster.way?.tlsServerName?.let { FactRow(stringResource(R.string.cluster_tls_server_name), it, mono = true) },
+      cluster.way?.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
     )
-  if (failure == null && facts.isEmpty() && cluster.certificate == null) return
+  val unchecked = cluster.way?.unchecked == true
+  if (failure == null && facts.isEmpty() && cluster.certificate == null && !unchecked) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
     failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
+    if (unchecked) Box(Modifier.padding(horizontal = 4.dp)) { Caution(txt(R.string.way_unchecked)) }
     FlatRows(facts) { Fact(it) }
     cluster.certificate?.let { end ->
       Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
@@ -457,6 +461,7 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
         )
       } else null
     FlatRows(listOfNotNull(FactRow(stringResource(R.string.oidc_issuer), config.issuer, mono = true), FactRow(stringResource(R.string.oidc_client), config.clientId, mono = true), state, expires)) { Fact(it) }
+    if (config.insecureSkipTlsVerify) Box(Modifier.padding(horizontal = 4.dp)) { Caution(txt(R.string.way_issuer_unchecked)) }
   }
 }
 

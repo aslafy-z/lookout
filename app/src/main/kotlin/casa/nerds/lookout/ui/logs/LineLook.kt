@@ -54,28 +54,40 @@ data class LineLook(
   fun shown(text: String): String = if (from == 0 && lead.isEmpty()) text else lead + text.substring(from)
 }
 
-/** A text filter as [LogLine.filter] reads it: a regex when it is one, else plain text, in any case. */
+/**
+ * A text filter: what it matches is the text as typed, in any case, and what it says as a regular
+ * expression when it is one. Text pasted from a log (`/api/v1?limit=50`, `map[string]`) is often
+ * both, and as an expression means something else.
+ */
 internal class Match(filter: String) {
-  private val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
   private val plain = filter
+  // Without a character an expression is made with, the two are one.
+  private val regex = if (filter.none { it in META }) null else runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
+
+  fun matches(text: String): Boolean = text.contains(plain, ignoreCase = true) || regex?.containsMatchIn(text) == true
 
   /** Where it first matches [text] from [from], or null. */
-  fun first(text: String, from: Int = 0): Int? = if (regex != null) regex.find(text, from)?.range?.first else text.indexOf(plain, from, ignoreCase = true).takeIf { it >= 0 }
+  fun first(text: String, from: Int = 0): Int? = listOfNotNull(text.indexOf(plain, from, ignoreCase = true).takeIf { it >= 0 }, regex?.find(text, from)?.range?.first).minOrNull()
 
-  /** Every match in [text] that holds a character, at most [MAX_MARKS]. */
-  fun all(text: String): List<IntRange> =
-    if (regex != null) regex.findAll(text).map { it.range }.filter { !it.isEmpty() }.take(MAX_MARKS).toList()
-    else buildList {
+  /** Every match in [text] that holds a character, in order and none over another, at most [MAX_MARKS]. */
+  fun all(text: String): List<IntRange> {
+    val typed = buildList {
       var at = text.indexOf(plain, 0, ignoreCase = true)
       while (at >= 0 && size < MAX_MARKS) {
         add(at until at + plain.length)
         at = text.indexOf(plain, at + plain.length, ignoreCase = true)
       }
     }
+    val said = regex?.findAll(text)?.map { it.range }?.filter { !it.isEmpty() }?.take(MAX_MARKS)?.toList() ?: return typed
+    if (typed.isEmpty()) return said
+    return (typed + said.filter { r -> typed.none { it.first <= r.last && r.first <= it.last } }).sortedBy { it.first }.take(MAX_MARKS)
+  }
 
   private companion object {
     /** A line marks this many matches at most: a filter of one letter would mark most of it. */
     const val MAX_MARKS = 200
+
+    const val META = "\\.[]{}()*+?^$|"
   }
 }
 
@@ -210,14 +222,15 @@ object LineLooks {
 }
 
 /**
- * How a level word is drawn, null for one it does not know, which takes the line's ink. Numbers
- * are pino's and bunyan's levels.
+ * How a level word is drawn, null for one it does not know, which takes the line's ink. The long
+ * and the short forms: zerolog writes err, ftl and pnc, logrus erro, fata and pani, java.util.logging
+ * severe. Numbers are pino's and bunyan's levels.
  */
 fun toneOf(level: String): LevelTone? =
   when (level.uppercase()) {
     "TRACE", "TRC", "DEBUG", "DBG", "INFO", "INF", "INFORMATION", "NOTICE", "VERBOSE", "DEFAULT", "FINE", "FINER", "FINEST", "CONFIG", "10", "20", "30" -> LevelTone.QUIET
     "WARNING", "WARN", "WRN", "40" -> LevelTone.WARN
-    "ERROR", "ERRO", "ERR", "FATAL", "FATA", "FTL", "PANIC", "PNC", "DPANIC", "CRITICAL", "CRIT", "ALERT", "EMERG", "EMERGENCY", "SEVERE", "50", "60" -> LevelTone.ERROR
+    "ERROR", "ERRO", "ERR", "FATAL", "FATA", "FTL", "PANIC", "PNC", "PANI", "DPANIC", "CRITICAL", "CRIT", "ALERT", "EMERG", "EMERGENCY", "SEVERE", "50", "60" -> LevelTone.ERROR
     else -> null
   }
 

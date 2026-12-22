@@ -270,7 +270,7 @@ object Fleet {
     val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return FleetMachine(
       name = n.metadata.name,
-      address = n.internalIp,
+      address = n.address,
       zone = n.metadata.labels[ZONE],
       controlPlane = n.isControlPlane,
       roles = NodePools.roles(n.metadata.labels),

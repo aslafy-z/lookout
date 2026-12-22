@@ -103,7 +103,7 @@ private fun KindRow(kind: String, count: Int, failing: Int, modifier: Modifier, 
   }
 }
 
-/** A row that opens a list of kinds rather than of objects: the kinds the cluster serves besides, the types of Talos. */
+/** A row that opens something else than the objects of a kind: the screen of an integration, the kinds the cluster serves besides, the types of Talos. */
 @Composable
 internal fun MoreKindsRow(label: String, onClick: () -> Unit) {
   Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {

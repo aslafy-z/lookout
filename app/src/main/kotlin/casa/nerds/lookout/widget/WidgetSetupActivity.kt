@@ -54,6 +54,7 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.authenticate
+import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -79,14 +80,22 @@ class WidgetSetupActivity : FragmentActivity() {
       val mode by app.theme.mode.collectAsStateWithLifecycle()
       LookoutTheme(mode.isDark(isSystemInDarkTheme())) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-          WidgetSetup(id, onBack = ::finish)
+          // It names the clusters and their servers: the app lock covers it as it does the app.
+          val locked by app.lock.locked.collectAsStateWithLifecycle()
+          if (locked) LockScreen(onBack = ::finish) else WidgetSetup(id, onBack = ::finish)
         }
       }
     }
   }
 
+  override fun onStart() {
+    app.lock.onReturn()
+    super.onStart()
+  }
+
   override fun onStop() {
     super.onStop()
+    app.lock.onLeave()
     val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
     NowRefreshJob.sync(app)
     NowRefreshJob.soon(app)

@@ -76,7 +76,7 @@ class StoreCircuit(private val clock: () -> Long = System::currentTimeMillis) {
     /** Shorter than the 30 s between two reads of a chart, so each round of reads asks the store once. */
     const val HOLD_MS = 20_000L
 
-    /** What tells one store from another: the Service asked and what it is asked with (a Mimir tenant). */
-    fun key(store: Integration): String = "${store.id}|${store.headers.entries.joinToString { "${it.key}=${it.value}" }}"
+    /** What tells one store from another: the Service asked and what it is asked with (a Mimir tenant, one cluster of several). */
+    fun key(store: Integration): String = "${store.id}|${store.headers.entries.joinToString { "${it.key}=${it.value}" }}${store.within?.let { "|" + it.matcher }.orEmpty()}"
   }
 }

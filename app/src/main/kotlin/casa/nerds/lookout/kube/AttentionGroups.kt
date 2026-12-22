@@ -1,12 +1,18 @@
 package casa.nerds.lookout.kube
 
 /**
- * Names one problem from poll to poll: the object, and the kind of trouble it is in
- * ([reasonClass], one of the constants of [ReasonClass]).
+ * Names one problem from poll to poll: the object, the kind of trouble it is in ([reasonClass],
+ * one of the constants of [ReasonClass]), and the [part] of it, for an object that may be listed
+ * twice in one class. No two items of Now share one: it is the key of their line and of a snooze.
  */
-data class ItemId(val kind: String, val namespace: String, val name: String, val reasonClass: String) {
+data class ItemId(val kind: String, val namespace: String, val name: String, val reasonClass: String, val part: String = "") {
   val key: String
-    get() = "$kind|$namespace|$name|$reasonClass"
+    get() = "$kind|$namespace|$name|$reasonClass" + if (part.isEmpty()) "" else "|$part"
+
+  companion object {
+    /** A backup schedule that does not run, apart from the runs of it that failed. */
+    const val TIMING = "timing"
+  }
 }
 
 object ReasonClass {
@@ -109,12 +115,12 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
-      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO)
-      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR)
+      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO, if (trouble == VeleroTrouble.SCHEDULE_LATE || trouble == VeleroTrouble.SCHEDULE_INVALID) ItemId.TIMING else "")
+      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR, if (trouble == KopiurTrouble.SCHEDULE_LATE || trouble == KopiurTrouble.SCHEDULE_BLOCKED) ItemId.TIMING else "")
       is AttentionItem.Crossplane -> ItemId(kind, namespace, name, ReasonClass.CROSSPLANE)
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
-      is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
+      is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
       is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
       is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)

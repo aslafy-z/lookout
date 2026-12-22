@@ -195,7 +195,8 @@ object WindowLabel {
 /**
  * Range queries against VictoriaMetrics, Mimir or Prometheus through the API server proxy. All
  * answer the Prometheus HTTP API, VictoriaMetrics cluster under /select/0/prometheus and Mimir
- * under /prometheus, for the tenant its integration names in a header.
+ * under /prometheus, for the tenant its integration names in a header. Every query is of the one
+ * cluster the integration is asked [within][Integration.within], when its store holds several.
  */
 class Prom(private val kube: KubeClient, private val integration: Integration) {
 
@@ -203,9 +204,10 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     val end = endAt ?: Instant.now()
     val start = end.minus(window)
     val step = (window.seconds / points).coerceAtLeast(15)
+    val asked = integration.within?.let { SharedStore.within(query, it.matcher) } ?: query
     val path =
       integration.service!!.proxyPath(
-        integration.pathPrefix + "/api/v1/query_range?query=" + URLEncoder.encode(query, "UTF-8") + "&start=${start.epochSecond}&end=${end.epochSecond}&step=$step"
+        integration.pathPrefix + "/api/v1/query_range?query=" + URLEncoder.encode(asked, "UTF-8") + "&start=${start.epochSecond}&end=${end.epochSecond}&step=$step"
       )
     val response =
       try {

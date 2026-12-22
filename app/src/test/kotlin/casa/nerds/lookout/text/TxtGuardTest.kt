@@ -22,11 +22,6 @@ object MainSources {
 }
 
 class TxtGuardTest {
-  private companion object {
-    /** Where the data of a [Txt] is what is wanted: [Words.say] without resources, in a unit test. */
-    val MEANT = setOf("casa/nerds/lookout/text/Txt.kt" to "txt.toString()")
-  }
-
   private val declarations =
     """
     package sample
@@ -76,7 +71,7 @@ class TxtGuardTest {
   @Test
   fun noSourcePrintsATxtAsData() {
     assertTrue("No Kotlin source found", MainSources.kotlin.size > 100)
-    val found = TxtScan(MainSources.kotlin).findings().filter { it.file to it.what !in MEANT }
-    assertTrue("A Txt put into a string prints its data, not its words. Use text(), resolve() or pass it to txt():\n" + found.joinToString("\n"), found.isEmpty())
+    val found = TxtScan(MainSources.kotlin).findings()
+    assertTrue("A Txt put into a string takes the language of that moment and stays in it. Use text(), resolve() or pass it to txt():\n" + found.joinToString("\n"), found.isEmpty())
   }
 }

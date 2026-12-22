@@ -3,8 +3,8 @@ package casa.nerds.lookout.text
 /**
  * Finds where Kotlin source puts a [Txt] straight into a string: a template, a concatenation,
  * `toString()`, or an argument of `stringResource`, `pluralStringResource`, `getString`,
- * `getQuantityString` or `format`. All of these compile and print the data of the [Txt]
- * (`Res(id=2131…, args=[])`) where its words were meant.
+ * `getQuantityString` or `format`. All of these compile and freeze the words of the [Txt] in the
+ * language of that moment, where the screen should put it in words.
  *
  * It reads source as text, so it knows a [Txt] by how it is declared: a name typed `Txt` in the
  * same file, a call of a function declared to return `Txt`, or a property typed `Txt` whose
@@ -36,6 +36,17 @@ class TxtScan(sources: Map<String, String>) {
     dotted = allTxt(declared.filter { !it.topLevel })
     val typed = code.values.flatMap { PROPERTY.findAll(it.masked).map { m -> m.groupValues[1] to m.groupValues[2] } }.groupBy({ it.first }, { it.second })
     properties = typed.filterValues { types -> types.all(::isTxt) }.keys
+  }
+
+  /** A call of a function by [name] with its [arguments] as written, their strings emptied. */
+  class Call(val file: String, val line: Int, val name: String, val arguments: List<String>)
+
+  /** The calls of the functions [named], out of string templates. */
+  fun calls(named: Set<String>): List<Call> {
+    val call = Regex("""\b(${named.joinToString("|")})\s*\(""")
+    return code.flatMap { (file, lexed) ->
+      call.findAll(lexed.masked).map { m -> Call(file, lexed.masked.substring(0, m.range.first).count { it == '\n' } + 1, m.groupValues[1], arguments(lexed.masked, m.range.last)) }
+    }
   }
 
   fun findings(): List<Finding> = code.flatMap { (file, lexed) -> findings(file, lexed) }.sortedWith(compareBy({ it.file }, { it.line }))

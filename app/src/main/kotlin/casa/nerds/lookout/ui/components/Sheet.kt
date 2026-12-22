@@ -59,14 +59,14 @@ fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberBottomS
   val fill = fillOf(marked)
   val handle: @Composable () -> Unit = { if (fill != null) BottomSheetDefaults.DragHandle(width = MARKED_HANDLE, color = fill) else BottomSheetDefaults.DragHandle() }
   if (span == null) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content)
+    UnderLock { ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content) }
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val (start, end) = pane.fold?.let { foldHalf(window, span.first, span.second, it) } ?: span
   val width = min(SHEET_MAX_WIDTH, if (pane.fold != null) end - start else window)
   val shift = if (pane.fold != null) (start + end) / 2 - window / 2 else sheetOffset(window, width, start, end)
-  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content)
+  UnderLock { ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content) }
 }
 
 /**

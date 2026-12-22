@@ -282,7 +282,8 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12, and 40 on the welcome alone. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal sets its own size because the person changes it, a
-tile shrinks a value that does not fit, a tab of the navigation bar
+tile shrinks a value that does not fit (never under what it is at its
+smallest at the normal font scale), a tab of the navigation bar
 shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's
@@ -723,7 +724,8 @@ A sheet never crosses a fold: with a vertical fold the panes part on, flat
 or in a book, it opens in the half that holds the pane that asked, at most
 as wide as that half (`foldHalf`), the import sheets too; a config from
 another app opens in the right half.
-No screen calls `ModalBottomSheet` itself. The first run
+No screen calls `ModalBottomSheet` itself. Every window over a page is made
+in `UnderLock`, so none opens over the app lock. The first run
 keeps a sheet's width, in the middle of the window. Every dialog is a
 `PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
 `AlertDialog` anywhere else): in the middle of the window, and on a
@@ -1412,9 +1414,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
-  when it is back, from the last line shown, so nothing is lost or shown
-  twice. A pod's log is read again from the time of its last line shown, and
-  the lines already shown are left out by their time. A Talos log, the
+  when it is back, from the last line shown, so no line is shown
+  twice. A pod's log is read again from the time of its last line shown, at
+  most as many lines of a stream as its first read takes, and
+  the lines already shown are left out by their time. Where more were
+  written meanwhile, a "⋯ app · lines skipped" marker stands in their place. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening reads
   the whole kernel buffer, or a service's last 500 lines, again, and shows
   what follows the last place where the last 3 lines shown appear, in order: a
@@ -1440,7 +1444,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
   ends its skeleton there and shows this row alone). A container that
-  exited with code 0 (a Job's run) has no glyph: it ended as expected.
+  exited with code 0 (a Job's run) has no glyph: it ended as expected. The log of a pod made again
+  under its name (a StatefulSet's) goes on with the new one, after a
+  "+ db-0 joined" marker, once its container runs.
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
   down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
   stream failed or ended in error has a glyph in place of its color on
