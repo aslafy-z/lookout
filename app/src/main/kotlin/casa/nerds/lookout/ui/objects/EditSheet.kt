@@ -422,8 +422,8 @@ private fun Field(
  * there and what is typed alike, and a field of dots offers no copy or cut. The keyboard is
  * asked for a password, so it keeps and suggests nothing of it.
  *
- * On the text field that takes a value: the one that masks a state holds a single line, which
- * would break a certificate, and an ordinary one copies what its dots stand for.
+ * On the text field that takes a value: the masked one that holds a state gives an accessibility
+ * service the secret behind its dots, and holds a single line, which would break a certificate.
  */
 @Suppress("DEPRECATION")
 @Composable
