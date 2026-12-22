@@ -38,7 +38,11 @@ fun com.android.build.api.dsl.ApplicationBuildType.channel(name: String) {
 val ndkHome: String? = providers.environmentVariable("ANDROID_NDK_HOME").orNull
 
 android {
-  ndkHome?.let { ndkPath = it }
+  ndkHome?.let { home ->
+    ndkPath = home
+    // Another version than the one the plugin expects is refused unless it is named.
+    ndkVersion = file("$home/source.properties").readLines().first { it.startsWith("Pkg.Revision") }.substringAfter('=').trim()
+  }
   namespace = "casa.nerds.lookout"
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
