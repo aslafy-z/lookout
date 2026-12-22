@@ -62,9 +62,17 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.NavigationBackHandler
+import androidx.navigation3.scene.rememberNavigationEventState
+import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
+import casa.nerds.lookout.navigation.BackGesture
+import casa.nerds.lookout.navigation.BackPreviewScenes
+import casa.nerds.lookout.navigation.FollowBackGesture
+import casa.nerds.lookout.navigation.previewPop
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.AlertsKey
@@ -485,7 +493,7 @@ fun LookoutApp() {
         val reopened = remember(app.lastView) { reopenedPages(app.lastView) }
         val strategy =
           remember(screen, panes, dockTookWindow, dock) {
-            LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
+            LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock, popIfTop = { key -> if (backStack.size > 1 && backStack.last() == key) backStack.removeAt(backStack.lastIndex) }) { key ->
               // The same key names another object in another cluster: its view models are not kept across a switch.
               val cluster = panes.cluster
               remember(cluster, key) { restStore.show(cluster, key) }
@@ -493,17 +501,29 @@ fun LookoutApp() {
               CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(cluster, key) { PageFrame { screens(key).Content() } } }
             }
           }
+        val entries =
+          rememberDecoratedNavEntries(
+            backStack,
+            // View models live as long as their screen is on the stack, so a screen opened again
+            // (Search after a cluster switch, say) starts fresh.
+            listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), reopened, OpaqueScreen, PageFrames),
+          ) { key -> LargeScreenSceneStrategy.withPane(key, screens(key)) }
+        // The back gesture is followed here so the page it leaves stays under the finger.
+        val gesture = remember { BackGesture() }
+        val previewScenes = remember(gesture) { BackPreviewScenes(gesture) }
+        val sceneState = rememberSceneState(entries, listOf(strategy), listOf(previewScenes), onBack = back)
+        val navigationState = rememberNavigationEventState(sceneState)
+        FollowBackGesture(gesture, navigationState)
+        NavigationBackHandler(sceneState, navigationState, onBackCancelled = gesture::cancelled, onBackCompleted = {
+          gesture.completed()
+          back()
+        })
         NavDisplay(
-          backStack = backStack,
-          onBack = back,
-          // View models live as long as their screen is on the stack, so a screen opened again
-          // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), reopened, OpaqueScreen, PageFrames),
-          sceneStrategies = listOf(strategy),
+          sceneState,
+          navigationState,
           transitionSpec = { push() },
           popTransitionSpec = { pop() },
-          predictivePopTransitionSpec = { pop() },
-          entryProvider = { key -> LargeScreenSceneStrategy.withPane(key, screens(key)) },
+          predictivePopTransitionSpec = { previewPop() },
         )
         // Above the tab bar, so it covers no header and no action. Settings says the same in its
         // Updates section, so the toast leaves it alone there.

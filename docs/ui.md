@@ -368,7 +368,8 @@ of the navigation bar stay as Material draws them.
 
 ### Never
 
-- Gradients, shadows, blur, glow.
+- Gradients, shadows, blur, glow. One shadow stands: the page under the
+  finger ("Back shows where it goes").
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
@@ -775,6 +776,34 @@ page, and is never put over a second copy of its owner; a merged log and
 a Talos log open from a page only. In two panes the
 owner is the page beside the list: under a docked log, it shows beside
 the list at once; beside a compact list, Back gives it the right pane.
+
+### Back shows where it goes
+
+The system's back gesture shows what Back is about to do
+(`navigation/BackPreview.kt`, values in `ui/theme/Motion.kt`, `BackMotion`):
+
+- **A page** stays under the finger: full size, it moves exactly as far as
+  the finger does and uncovers the page Back goes to, which comes from a
+  fifth of the width to the side under a light scrim (10 % in light, 40 %
+  in dark) that clears on the way. The moving page has the screen's own
+  corners (28 dp where the screen reports none) and a thin shadow, the one
+  shadow of the app: without it two pages of the same background run into
+  each other. A swipe from the right edge is the mirror of one from the
+  left. Let go, the page goes on from the finger's speed; the finger going
+  back puts both where they were. Logs, a shell and Search opened over a
+  tab are pages like any other.
+- **Two panes**: Back that leaves the list where it is plays in the right
+  pane alone: its page stays under the finger the same way within the pane,
+  over what Back shows there (the page under, or the list's page at rest),
+  and the back stack changes once the pane settled (280 ms). Back that
+  changes the list turns the whole window, as on a phone.
+- **The dock and sheets** narrow by at most 48 dp and lower by at most 24 dp
+  toward the window's foot, as Material's sheets do; let go, the dock
+  lowers out of the window and the panes take its place.
+- What asks before leaving keeps asking and previews nothing: a shell, a
+  YAML text typed in, a sheet that is sending. A button, a key, the
+  three-button bar and Android 10 to 13 go back at once, with a page's
+  slide ("Never": what moves is what changed).
 
 ### Section titles
 

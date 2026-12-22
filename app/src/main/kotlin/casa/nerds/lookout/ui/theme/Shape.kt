@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
@@ -17,6 +18,9 @@ object Corners {
 
   /** A state: a status label, the cluster pill, the dot of a log's source; a placeholder line. */
   val pill = RoundedCornerShape(50)
+
+  /** The page under the finger while Back previews what lies beneath ([BackMotion]): [radius] px, the screen's own corner as it rounds in. */
+  fun backPreview(radius: Float): Shape = RoundedCornerShape(radius)
 }
 
 /** What Material components draw by themselves: menus, chips and fields as controls, cards, sheets and dialogs as containers. */
