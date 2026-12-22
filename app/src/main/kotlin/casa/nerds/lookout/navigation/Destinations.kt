@@ -15,7 +15,7 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
   NOW(R.string.tab_now, R.drawable.ic_now),
   ORBIT(R.string.tab_orbit, R.drawable.ic_machines),
   EVENTS(R.string.tab_events, R.drawable.ic_events),
-  SEARCH(R.string.tab_search, R.drawable.ic_search),
+  SEARCH(R.string.tab_browse, R.drawable.ic_browse),
 }
 
 /** The stored clusters and the app's own settings. */

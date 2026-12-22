@@ -9,7 +9,6 @@ class TabMotionTest {
   private fun near(expected: Pose, actual: Pose) {
     assertEquals(expected.trimEnd, actual.trimEnd, 1e-4f)
     assertEquals(expected.translateY, actual.translateY, 1e-4f)
-    assertEquals(expected.rotation, actual.rotation, 1e-4f)
   }
 
   @Test
@@ -45,8 +44,8 @@ class TabMotionTest {
   }
 
   @Test
-  fun theGlassTurnsBothWays() {
-    val turns = (0..20).map { TabMotion.pose(TopLevel.SEARCH, "glass", it / 20f).rotation }
-    assertTrue(turns.any { it < -1f } && turns.any { it > 1f })
+  fun theSquaresOfBrowseRiseInTurn() {
+    val rises = TabMotion.parts(TopLevel.SEARCH).map { TabMotion.pose(TopLevel.SEARCH, it, 0.2f).translateY }
+    assertTrue(rises.toString(), rises[0] < rises[1] && rises[1] < rises[2] && rises[3] == 0f)
   }
 }

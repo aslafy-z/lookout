@@ -80,7 +80,6 @@ private class PartConfig(private val tab: TopLevel, private val part: String, pr
     return when (property) {
       is VectorProperty.TrimPathEnd -> pose.trimEnd as T
       is VectorProperty.TranslateY -> pose.translateY as T
-      is VectorProperty.Rotation -> pose.rotation as T
       else -> defaultValue
     }
   }

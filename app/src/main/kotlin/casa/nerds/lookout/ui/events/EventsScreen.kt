@@ -65,16 +65,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import casa.nerds.lookout.ui.components.KeepSideways
+import casa.nerds.lookout.ui.search.SearchAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -138,9 +136,12 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val of = live?.key ?: (state as? EventsUiState.Failed)?.key
   OfferRest(of, settled = live != null || state is EventsUiState.Failed, live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-      Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
-      if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row {
+      Column(Modifier.weight(1f).padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+        Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+        if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      if (!compact && !LocalPane.current.clusterInRail) SearchAction(Modifier.padding(top = 12.dp, end = 8.dp))
     }
     // A compact list is its rows: the filters belong to the full width.
     if (state != EventsUiState.NoCluster && !compact) {
@@ -182,14 +183,6 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     }
   }
 }
-
-/** Keeps what the chip row has left of a sideways drag or fling, which would otherwise turn the page to the next tab. */
-private val KeepSideways =
-  object : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available.copy(y = 0f)
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available.copy(y = 0f)
-  }
 
 private fun selectedOf(query: EventQuery, facet: EventFacet): Set<String> =
   when (facet) {

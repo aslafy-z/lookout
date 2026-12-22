@@ -107,6 +107,7 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.ui.search.LocalOpenSearch
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.SilenceKey
@@ -330,20 +331,27 @@ fun LookoutApp() {
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
-    CompositionLocalProvider(LocalClusterSwitch provides switchCluster) {
+    val onTab: (TopLevel) -> Unit = { tab ->
+      // A dock that took the window gives it back: what the tab changes shows.
+      panes.dockExpanded = false
+      when {
+        // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
+        screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
+        tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
+        else -> openTab(tab)
+      }
+    }
+    // The magnifier of any tab: Browse, ready to type.
+    var searchAsked by remember { mutableStateOf(false) }
+    val openSearch = {
+      searchAsked = true
+      onTab(TopLevel.SEARCH)
+    }
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch) {
     Navigation(
       screen,
       current,
-      onTab = { tab ->
-        // A dock that took the window gives it back: what the tab changes shows.
-        panes.dockExpanded = false
-        when {
-          // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
-          screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
-          tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-          else -> openTab(tab)
-        }
-      },
+      onTab = onTab,
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
       onSettings = {
@@ -420,7 +428,7 @@ fun LookoutApp() {
                     TopLevel.NOW -> NowScreen(openTab = openTab, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
-                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page, raise = searchAsked, onRaised = { searchAsked = false })
                   }
                 }
                 }

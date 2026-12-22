@@ -209,7 +209,7 @@
     <string name="events_fold">Fold repeats</string>
     <string name="events_talos">Talos machines</string>
     <string name="events_talos_capped">Talos events of the first %1$d of %2$d machines</string>
-    <string name="events_filter_placeholder">Object, reason or message</string>
+    <string name="events_filter_placeholder">Filter events</string>
     <string name="events_facet_namespace">Namespace</string>
     <string name="events_facet_kind">Kind</string>
     <string name="events_facet_reason">Reason</string>
@@ -668,7 +668,7 @@
     </plurals>
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this device, encrypted with an Android Keystore key; writes need the screen lock.</string>
-    <string name="tab_search">Search</string>
+    <string name="tab_browse">Browse</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
@@ -1067,11 +1067,11 @@
     <string name="logs_about_history">history from %1$s, %2$s</string>
     <string name="logs_about_previous">previous run</string>
 
-    <string name="search_placeholder">Name, kind: or ns:</string>
+    <string name="search_placeholder">Name, kind or namespace</string>
     <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_reading">Reading what this search needs…</string>
-    <string name="search_indexed">%1$d objects indexed in %2$s</string>
-    <string name="search_indexed_here">%1$d objects indexed</string>
+    <string name="search_indexed">%1$d objects in %2$s</string>
+    <string name="search_indexed_here">%1$d objects</string>
     <string name="search_indexing_here">Indexing the objects…</string>
     <string name="search_recent">Recent</string>
     <string name="search_pinned">Pinned</string>
@@ -1088,7 +1088,23 @@
     <string name="search_talos_where_filtered">%1$s · on every machine, rows with %2$s</string>
     <string name="search_talos_more">%1$d more Talos types</string>
     <string name="search_talos_unpaired">No talosconfig is paired with this cluster.</string>
-    <string name="search_browse">Browse</string>
+    <string name="search_open">Search</string>
+    <string name="search_new">New</string>
+    <plurals name="search_found">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <string name="browse_workloads">Workloads</string>
+    <string name="browse_network">Network</string>
+    <string name="browse_config">Configuration</string>
+    <string name="browse_storage">Storage</string>
+    <string name="browse_cluster">Cluster</string>
+    <string name="browse_access">Access</string>
+    <string name="browse_other">Integrations</string>
+    <plurals name="browse_failing">
+        <item quantity="one">%1$d failing</item>
+        <item quantity="other">%1$d failing</item>
+    </plurals>
     <string name="search_other_kinds">%1$d more kinds, by name</string>
     <string name="search_kind_namespaced">namespaced</string>
     <string name="search_kind_cluster">cluster-wide</string>
