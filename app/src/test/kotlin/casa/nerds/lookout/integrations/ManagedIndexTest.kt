@@ -43,6 +43,14 @@ class ManagedIndexTest {
   }
 
   @Test
+  fun anObjectAManifestNamesTwiceIsOneRow() {
+    val account = HelmObject("v1", "ServiceAccount", "web", "api")
+    val m = ManagedIndex.helm(listOf(account, HelmObject("v1", "Service", "web", "api"), account.copy(namespace = null)), ::key, complete)
+    assertEquals(listOf("Service/api", "ServiceAccount/api"), m.rows.map { "${it.kind}/${it.name}" }.sorted())
+    assertEquals(m.rows.size, m.counts[ManagedFilter.ALL])
+  }
+
+  @Test
   fun nothingIsMissingWhereTheIndexMayNotHoldIt() {
     val manifest = listOf(HelmObject("v1", "ConfigMap", "web", "gone"), HelmObject("v1", "ConfigMap", "other", "elsewhere"))
     assertTrue(ManagedIndex.helm(manifest, ::key, ManagedIndex.Index(objects, complete = false)).rows.all { it.health == RowHealth.OK })

@@ -47,6 +47,9 @@ class AttentionKopiurTest {
     assertTrue(waiting.all { !it.failing })
     // The schedules' next runs went by unwritten: they are late.
     assertTrue(items.any { it.trouble == KopiurTrouble.SCHEDULE_LATE && it.name == "photos-hourly" })
+    // A schedule that failed and is late since is told for both, each under its own key.
+    assertEquals(setOf(KopiurTrouble.SNAPSHOT_FAILED, KopiurTrouble.SCHEDULE_LATE), items.filter { it.name == "notes-often" }.map { it.trouble }.toSet())
+    assertEquals(items.size, items.map { it.id.key }.toSet().size)
   }
 
   @Test

@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -41,6 +42,17 @@ class CephTest {
       Ceph.checks(hostDown).map { it.first },
     )
     assertEquals("Reduced data availability: 11 pgs inactive", Ceph.checks(hostDown).first().second.message)
+  }
+
+  @Test
+  fun eachClusterInTroubleIsAnItemOfItsOwn() {
+    fun cluster(namespace: String, health: String, details: Map<String, CephCheck> = emptyMap()) = CephCluster(ArgoMeta("main", namespace), CephClusterStatus(ceph = CephHealth(health = health, details = details)))
+    val down = mapOf("OSD_DOWN" to warn("5 osds down"))
+    val one = Ceph.attention(listOf(cluster("rook", "HEALTH_WARN", down)))
+    assertEquals(listOf("5 osds down"), one.map { it.message })
+    val two = Ceph.attention(listOf(cluster("rook", "HEALTH_WARN", down), cluster("rook-2", "HEALTH_ERR"), cluster("rook-3", "HEALTH_OK")))
+    assertEquals(listOf("rook/main: 5 osds down", "rook-2/main"), two.map { it.message })
+    assertEquals(listOf("CephCluster|rook|main|storage", "CephCluster|rook-2|main|storage"), two.map { it.id.key })
   }
 
   @Test

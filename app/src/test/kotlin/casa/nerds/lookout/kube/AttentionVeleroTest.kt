@@ -80,6 +80,19 @@ class AttentionVeleroTest {
   }
 
   @Test
+  fun aScheduleThatFailedThenStoppedIsTwoItemsWithTwoKeys() {
+    val hourly = json("""{"metadata":{"name":"hourly","namespace":"velero","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"schedule":"0 * * * *"},"status":{"phase":"Enabled","lastBackup":"2026-12-08T01:00:01Z"}}""")
+    val failed =
+      json(
+        """{"metadata":{"name":"hourly-20261208010001","namespace":"velero","creationTimestamp":"2026-12-08T01:00:01Z","labels":{"velero.io/schedule-name":"hourly"}},
+        "status":{"phase":"Failed","failureReason":"upload failed","startTimestamp":"2026-12-08T01:00:01Z","completionTimestamp":"2026-12-08T01:10:00Z"}}"""
+      )
+    val items = Attention.velero(listOf(hourly), listOf(failed), emptyList(), emptyList(), Instant.parse("2026-12-08T05:20:00Z"))
+    assertEquals(listOf(VeleroTrouble.BACKUP_FAILED, VeleroTrouble.SCHEDULE_LATE), items.map { it.trouble })
+    assertEquals(listOf("Schedule|velero|hourly|velero", "Schedule|velero|hourly|velero|timing"), items.map { it.id.key })
+  }
+
+  @Test
   fun itemsGoBySchedule() {
     val item = Attention.velero(emptyList(), list("backups"), emptyList(), emptyList(), Instant.parse("2026-12-08T05:20:00Z")).first { (it as AttentionItem.Velero).name == "daily" }
     assertEquals(ItemId("Schedule", "velero", "daily", ReasonClass.VELERO), item.id)

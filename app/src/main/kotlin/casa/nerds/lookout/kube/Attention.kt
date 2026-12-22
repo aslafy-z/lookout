@@ -298,7 +298,7 @@ sealed interface AttentionItem {
 
   /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
   @Serializable
-  data class Storage(val health: String, val message: String?) : AttentionItem {
+  data class Storage(val health: String, val message: String?, val namespace: String = "", val name: String = "") : AttentionItem {
     override val severity: Severity
       get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
@@ -734,8 +734,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, NodePools only while pods wait, worst first. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }
+  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, NodePools only while pods wait, worst first, the worst alone of two with one [ItemId]. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
 
   /**
    * [items] with each NodePool that launches nothing counting the pods that wait for a node, and
