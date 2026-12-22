@@ -54,7 +54,9 @@ sealed interface SchemaRead {
  * of one or the YAML editor, then [ConfirmWrite] on top of it. [fields] reads the schema of the
  * kind when the list opens, for the kinds whose plain `spec` fields get a form. Leaving the confirmation without
  * sending comes back to the form or the text as it was, and [refresh] reads the object again,
- * so an edit refused as stale starts from the object as it is. [onDone] gets what was done to
+ * so an edit refused as stale starts from the object as it is. A form sends the version of the
+ * latest read: it lets an edit through only while that read holds the value it was filled with,
+ * or once the person kept theirs over it. [onDone] gets what was done to
  * say on the page, or null when nothing was.
  */
 @Composable

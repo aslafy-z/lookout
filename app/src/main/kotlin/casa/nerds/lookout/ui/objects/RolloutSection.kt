@@ -85,21 +85,21 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
 
 /**
  * The revisions [action] can go back to, newest first, each with its age and its images, and the
- * one it goes to marked: a tap on another has [onPick] take it.
+ * one it goes to marked: a tap on another has [onPick] take it, while [enabled].
  */
 @Composable
-internal fun RollbackHistory(action: WriteAction.Rollback, onPick: (RollbackTarget) -> Unit) {
+internal fun RollbackHistory(action: WriteAction.Rollback, enabled: Boolean = true, onPick: (RollbackTarget) -> Unit) {
   val now = Instant.now()
   Column {
     Text(stringResource(R.string.write_rollback_pick), style = MaterialTheme.typography.labelLarge)
     action.history.ifEmpty { listOf(RollbackTarget(action.holder, action.revision, action.images)) }.forEach { target ->
       val picked = target.revision == action.revision
       Row(
-        Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = picked, role = Role.RadioButton) { onPick(target) }.heightIn(min = 56.dp).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = picked, enabled = enabled, role = Role.RadioButton) { onPick(target) }.heightIn(min = 56.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        RadioButton(selected = picked, onClick = null)
+        RadioButton(selected = picked, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f)) {
           val created = target.created?.let { runCatching { Instant.parse(it) }.getOrNull() }
           Text(
