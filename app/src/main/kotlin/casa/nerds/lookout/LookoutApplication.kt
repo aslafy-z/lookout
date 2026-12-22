@@ -86,6 +86,8 @@ import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.UpdateTestSource
 import casa.nerds.lookout.update.Updater
 import casa.nerds.lookout.widget.NowWidgets
+import casa.nerds.lookout.widget.ReadStatuses
+import casa.nerds.lookout.widget.WidgetSettings
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -550,6 +552,8 @@ class LookoutApplication : Application() {
     heldLists.forget(gone)
     shellSettings.forget(gone)
     machinesViews.forget(gone)
+    WidgetSettings(this).forgetClusters(gone.toSet())
+    ReadStatuses(this).forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)

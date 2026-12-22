@@ -125,6 +125,7 @@ class NowWidgetModelTest {
   @Test
   fun withoutAClusterOrASnapshotSaysSo() {
     assertEquals(NowWidgetModel.NoCluster, NowWidgetModels.of(emptyList(), namesHidden = false))
+    assertEquals(NowWidgetModel.ChosenGone, NowWidgetModels.of(emptyList(), namesHidden = false, chosenGone = true))
     val notRead = one(null, emptyMap(), namesHidden = false)
     assertFalse(notRead.read)
     assertEquals(ClusterReport("admin@lab", "lookout://now?cluster=admin@lab", null, 0, 0, emptyList(), null), notRead.single)
