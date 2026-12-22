@@ -54,6 +54,18 @@ class KubeClientTest {
   }
 
   @Test
+  fun aPodListWithARowUnlikeTheOthersIsAskedForAgainAndReadRowByRow() = runTest {
+    // The labels of the second pod are no map: the whole list does not decode, its row still reads.
+    val table =
+      """{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"}],"rows":[""" +
+        """{"cells":["a","1/1","Running","0"],"object":{"metadata":{"name":"a","namespace":"web"}}},""" +
+        """{"cells":["b","1/1","Running","0"],"object":{"metadata":{"name":"b","namespace":"web","labels":[1]}}}]}"""
+    repeat(2) { server.enqueue(MockResponse(body = table)) }
+    assertEquals(listOf("web" to "a", "web" to "b"), client().podSummaries().map { it.namespace to it.name })
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun asksForTheEventsAboutAnObjectByKindAndName() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[$eventJson]}"""))
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[]}"""))

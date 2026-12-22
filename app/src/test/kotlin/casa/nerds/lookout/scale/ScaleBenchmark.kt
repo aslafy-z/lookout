@@ -1,6 +1,7 @@
 package casa.nerds.lookout.scale
 
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.ArgoAppList
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
@@ -11,6 +12,7 @@ import casa.nerds.lookout.demo.DemoFleet
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
+import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodePools
 import casa.nerds.lookout.kube.PodLogs
@@ -29,7 +31,9 @@ import casa.nerds.lookout.ui.search.CustomList
 import casa.nerds.lookout.ui.search.searchUiState
 import java.io.File
 import java.time.Duration
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -101,6 +105,7 @@ class ScaleBenchmark {
     System.getProperty("lookout.scale.out")?.let { File(it).apply { parentFile?.mkdirs() }.writeText(table) }
   }
 
+  @OptIn(ExperimentalSerializationApi::class)
   private fun cases(cluster: ScaleCluster): List<Case> {
     val pods = PodTable.parse(cluster.podTableJson)
     val index = Search.index(pods, cluster.others, cluster.nodeAddresses)
@@ -146,8 +151,14 @@ class ScaleBenchmark {
     var next = 0
     val typed = LogReader().also { it.view(lines, "", raw = false, errorsOnly = false) }
 
+    val podTable = cluster.podTableJson.toByteArray()
+    val argo = cluster.argoAppsJson.toByteArray()
+
     return listOf(
-      Case("Pods: Table JSON of ${pods.size} rows read (${cluster.podTableJson.length / 1024} KiB)", REFRESH) { PodTable.parse(cluster.podTableJson) },
+      Case("Pods: Table JSON of ${pods.size} rows read, held as text (${podTable.size / 1024} KiB)", REFRESH) { PodTable.parse(podTable.decodeToString()) },
+      Case("Pods: the same, as it arrives", REFRESH) { PodTable.read(podTable.inputStream()) },
+      Case("Argo CD: ${cluster.argoApps} apps read whole, held as text (${argo.size / 1024} KiB)", REFRESH) { KubeClient.json.decodeFromString(ArgoAppList.serializer(), argo.decodeToString()) },
+      Case("Argo CD: the same, as it arrives", REFRESH) { KubeClient.json.decodeFromStream(ArgoAppList.serializer(), argo.inputStream()) },
       Case("Search: index of ${index.size} objects built", REFRESH) { Search.index(pods, cluster.others, cluster.nodeAddresses) },
       key("", ""),
       key("k", "k"),

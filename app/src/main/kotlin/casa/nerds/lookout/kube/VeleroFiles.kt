@@ -48,6 +48,13 @@ object VeleroFiles {
   /** The most of a file kept, ungzipped: a log past it keeps its end, where a run fails. */
   const val MAX_BYTES = 16 * 1024 * 1024
 
+  /** How many files stay in memory, the last read: the pair a page reads at once, and the ones of another it is compared with. */
+  const val KEPT = 4
+
+  /** [files] with [file] as just [read], the oldest left out past [KEPT]. */
+  fun kept(files: Map<VeleroFile, VeleroFetched>, file: VeleroFile, read: VeleroFetched): Map<VeleroFile, VeleroFetched> =
+    (files - file + (file to read)).entries.sortedByDescending { it.value.at }.take(KEPT).associate { it.key to it.value }
+
   /** A file read this long ago is read again rather than shown: Velero may have added to it. */
   const val FRESH_MS = 10 * 60 * 1000L
 

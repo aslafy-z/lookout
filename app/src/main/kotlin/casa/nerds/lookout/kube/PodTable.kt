@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import java.io.InputStream
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.KSerializer
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -154,13 +157,17 @@ object PodTable {
    * is skipped without being built. An answer that does not fit that shape is read again
    * [leniently].
    */
-  fun parse(text: String): List<PodSummary> {
-    val table =
-      try {
-        json.decodeFromString(Table.serializer(), text)
-      } catch (_: SerializationException) {
-        return leniently(text)
-      }
+  fun parse(text: String): List<PodSummary> =
+    try {
+      lines(json.decodeFromString(Table.serializer(), text))
+    } catch (_: SerializationException) {
+      leniently(text)
+    }
+
+  /** The lines of the Table [body] holds, read as it arrives; fails with a [SerializationException] on a row [leniently] would still read. */
+  @OptIn(ExperimentalSerializationApi::class) fun read(body: InputStream): List<PodSummary> = lines(json.decodeFromStream(Table.serializer(), body))
+
+  private fun lines(table: Table): List<PodSummary> {
     val columns = table.columnDefinitions.map { it.name.orEmpty() }
     val name = columns.indexOf("Name")
     val ready = columns.indexOf("Ready")

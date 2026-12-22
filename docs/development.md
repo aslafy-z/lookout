@@ -901,6 +901,23 @@ alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
 
+### Numbers of 2026-12-22: lists read as they arrive
+
+One run on the development laptop, JVM 17, median of 15. A list is
+decoded from the body as it comes (`KubeClient.decode`, `PodTable.read`),
+where reading it as text first holds it as bytes, then as text. The time
+is the same.
+
+| Derivation | Held as text | As it arrives |
+| --- | --- | --- |
+| Pods: Table JSON of 3000 rows (8049 KiB) | 29.9 ms, 44993 KiB | 29.5 ms, 36999 KiB |
+| Argo CD: 300 apps of 40 resources (6366 KiB) | 25.6 ms, 38342 KiB | 25.3 ms, 32020 KiB |
+
+The bytes of the body, as long as the list, come on top of the first
+column only. What a list costs on the network is what `ListPoll` answers:
+an app with 40 resources is about 21 kB of JSON at each read. The sizes of
+real clusters of hundreds of apps are not measured.
+
 ### Numbers of 2026-12-10: opening a log
 
 A Talos log was one followed stream that starts with a replay (the kernel's
