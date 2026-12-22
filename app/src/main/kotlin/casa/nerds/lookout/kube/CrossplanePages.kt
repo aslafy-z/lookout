@@ -81,8 +81,8 @@ object CrossplanePages {
         made?.takeIf { Crossplane.isClaim(obj) }?.let { txt(R.string.crossplane_link_composite) to it },
         composition?.let { txt(R.string.crossplane_link_composition) to Ref("Composition", null, it, API) },
       )
-    val rows = listOfNotNull(revision?.let { row(R.string.crossplane_revision, txt(if (pinned) R.string.crossplane_revision_pinned else R.string.crossplane_revision_follows, it)) })
-    return state(obj, now).page(rows, links)
+    val details = listOfNotNull(revision?.let { row(R.string.crossplane_revision, txt(if (pinned) R.string.crossplane_revision_pinned else R.string.crossplane_revision_follows, it)) })
+    return state(obj, now).page(emptyList(), links).copy(details = details)
   }
 
   /** A resource of a provider: its state, what it is called outside the cluster and the account it goes through. An Object of the Kubernetes provider links to what it holds. */

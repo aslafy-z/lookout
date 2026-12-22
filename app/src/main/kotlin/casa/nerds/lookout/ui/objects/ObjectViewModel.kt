@@ -1107,6 +1107,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             problem = it.problem
           }
           health = it.health ?: health
+          facts = facts + it.details
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)

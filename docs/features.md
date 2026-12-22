@@ -460,8 +460,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   first with their message, then what those parts own in turn (a
   Deployment's pods). An Object of provider-kubernetes shows as what it holds
   and opens it; while it could not apply it, the Object opens. A part that is
-  not in the cluster is Missing. A chip opens the Composition, and a row
-  tells the revision and whether the composite follows new ones. A claim
+  not in the cluster is Missing. A chip opens the Composition, and Details
+  tell the revision and whether the composite follows new ones. A claim
   links to its composite. The page of a managed resource (a bucket, a role)
   has the same states, its name outside the cluster, its provider config and
   what Crossplane may do to it when that is not everything; an Object links

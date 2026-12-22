@@ -29,10 +29,10 @@ class CrossplanePagesTest {
     val p = page(website(fine))
     assertEquals("Ready", p.headline!!.en())
     assertNull(p.problem)
-    assertEquals(listOf("Revision" to "website-7f3, follows new ones"), p.rows.map { it.first.en() to it.second.en() })
+    assertEquals(listOf("Revision" to "website-7f3, follows new ones"), p.details.map { it.first.en() to it.second.en() })
     assertEquals(Ref("Composition", null, "website", CrossplanePages.API), p.links.single().second)
     val pinned = page(website(fine, crossplane = """{"compositionRevisionRef":{"name":"website-7f3"},"compositionUpdatePolicy":"Manual"}"""))
-    assertEquals("website-7f3, stays on it", pinned.rows.single().second.en())
+    assertEquals("website-7f3, stays on it", pinned.details.single().second.en())
   }
 
   @Test
