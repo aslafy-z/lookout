@@ -3107,6 +3107,9 @@
     <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the page again</string>
     <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
     <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
+    <string name="write_argo_window_deny">A deny sync window of the project %1$s is open and allows no manual sync. Argo CD would hold this operation and run it by itself when the window closes.</string>
+    <string name="write_argo_window_outside">The project %1$s has no allow window open, and none allows a manual sync. Argo CD would hold this operation and run it by itself when one opens.</string>
+    <string name="write_argo_window_unknown">The project of this application cannot be read. If one of its sync windows is closed now, Argo CD holds the operation and runs it by itself later.</string>
     <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>

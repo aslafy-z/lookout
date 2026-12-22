@@ -153,6 +153,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
             readOnly -> (rememberActionsOff() ?: ActionsOff.READ_ONLY).reason()
             a.autoSync -> stringResource(R.string.argo_rollback_hint)
             a.busy -> stringResource(R.string.argo_rollback_busy)
+            block?.manual == false -> stringResource(wordsOf(block))
             Argo.sources(entry).isEmpty() -> stringResource(R.string.argo_rollback_no_source)
             else -> null
           }
@@ -166,18 +167,19 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
 }
 
 /** Why the project's sync windows keep the app from syncing now, in a sentence. */
+private fun wordsOf(block: SyncBlock): Int =
+  when {
+    block.byDeny && block.manual -> R.string.argo_app_window_deny_manual
+    block.byDeny -> R.string.argo_app_window_deny
+    block.manual -> R.string.argo_app_window_outside_manual
+    else -> R.string.argo_app_window_outside
+  }
+
 @Composable
 private fun WindowLine(block: SyncBlock) {
-  val words =
-    when {
-      block.byDeny && block.manual -> R.string.argo_app_window_deny_manual
-      block.byDeny -> R.string.argo_app_window_deny
-      block.manual -> R.string.argo_app_window_outside_manual
-      else -> R.string.argo_app_window_outside
-    }
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, size = 10.dp)
-    Text(stringResource(words), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(wordsOf(block)), style = MaterialTheme.typography.bodySmall)
   }
 }
 

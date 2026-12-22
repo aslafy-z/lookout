@@ -3,6 +3,8 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.SyncWindow
+import casa.nerds.lookout.integrations.SyncWindows
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
@@ -137,6 +139,20 @@ object IntegrationWrites {
       }
     }.toString()
   }
+
+  /**
+   * Refuses a sync or a rollback of [current], the Application as it is now, while the sync windows of its [project]
+   * let no manual sync through, as the Argo CD server does. The controller, which reads the operation written here,
+   * would keep it running instead and apply it by itself once the windows allow it.
+   */
+  fun argoWindow(current: JsonObject, project: JsonObject, now: Instant) {
+    val app = KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), current)
+    val block = SyncWindows.block(SyncWindow.of(project), app, now) ?: return
+    checkTxt(block.manual) { txt(if (block.byDeny) R.string.write_argo_window_deny else R.string.write_argo_window_outside, project.text("metadata", "name").orEmpty()) }
+  }
+
+  /** The project of [current], an Application: an app that names none is in Argo CD's own, `default`. */
+  fun argoProject(current: JsonObject): String = current.text("spec", "project")?.ifEmpty { null } ?: "default"
 
   /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
   fun argoTerminate(current: JsonObject): String {

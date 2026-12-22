@@ -84,6 +84,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.text
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -217,6 +218,12 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         }
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
         managed?.let { NoticeView(it) }
+        request?.caution?.let { said ->
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+            Text(said.text(), style = MaterialTheme.typography.bodyMedium)
+          }
+        }
         request?.diff?.let { DiffBlock(it) }
         // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
         // length (a Job's whole template) would leave it out of view.
