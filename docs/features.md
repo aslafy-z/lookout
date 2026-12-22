@@ -432,7 +432,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   recent objects on another, then every indexed kind by what it is for (Workloads, Network, Configuration, Storage,
   Cluster, Access, Integrations), Pod and Deployment first, by its own name
   with its count and how many of its objects have a problem, one tap from
-  its list; then the other kinds by name and the Talos types. The keyboard
+  its list; the integrations end with their screens (Argo CD apps, Ceph,
+  Helm releases, alerts, node pools, Cluster Autoscaler, etcd), for those
+  found and on; then the other kinds by name, those without a row first, and
+  the Talos types. The keyboard
   waits for a tap on the field or the magnifier, and the page keeps its
   order while it is up. Back goes from
   a list to the kinds, then to Now. A row of
@@ -450,7 +453,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   shows them. A kind is named by its name, its plural or a short name the
   cluster gives it. A search of one word that names a
   custom kind (`cephcluster`, `certs`) lists its objects first, then the
-  names that match. Helm releases, which are no API kind, are indexed from
+  names that match. The objects of the integrations Now follows are indexed
+  by name: the apps and app sets of Argo CD, certificates, CloudNativePG
+  clusters, Flux's Kustomizations, HelmReleases and sources, Ceph's clusters,
+  pools, filesystems and object stores, and the kinds of Velero and Kopiur.
+  Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
   `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
   to list them all first. With a talosconfig paired, the resource types of

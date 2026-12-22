@@ -116,4 +116,10 @@ class ApiCatalogTest {
     // Calico's NetworkPolicy has a group as long as Kubernetes's: the kind without a group is Kubernetes's.
     assertEquals("networking.k8s.io", kinds.find("NetworkPolicy", null)!!.type.group)
   }
+
+  @Test
+  fun everyKindOfAnIntegrationInTheIndexIsReadAtAVersionLookoutKnows() {
+    for (t in ResourceTypes.integrationSearchable) assertTrue(t.toString(), KnownVersions.of(t.group, t.kind)?.versions?.contains(t.version) == true)
+    assertEquals(ResourceTypes.integrationSearchable.map { it.group to it.plural }.distinct().size, ResourceTypes.integrationSearchable.size)
+  }
 }
