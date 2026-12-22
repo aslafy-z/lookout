@@ -41,6 +41,10 @@ object KnownVersions {
       Known(CEPH, "CephBlockPool", listOf("v1")),
       Known(CEPH, "CephFilesystem", listOf("v1")),
       Known(CEPH, "CephObjectStore", listOf("v1")),
+      Known(CrossplanePages.API, "Composition", listOf("v1")),
+      Known(CrossplanePages.API, "CompositionRevision", listOf("v1")),
+      // v2 only adds the scope of the composites.
+      Known(CrossplanePages.API, "CompositeResourceDefinition", listOf("v2", "v1")),
       Known(IntegrationPages.CERT_MANAGER, "Certificate", listOf("v1")),
       Known(IntegrationPages.CERT_MANAGER, "Issuer", listOf("v1")),
       Known(IntegrationPages.CERT_MANAGER, "ClusterIssuer", listOf("v1")),
@@ -109,6 +113,7 @@ object KnownVersions {
       Known(Admission.GROUP, "MutatingAdmissionPolicy", listOf("v1", "v1beta1", "v1alpha1")),
       Known(Admission.GROUP, "MutatingAdmissionPolicyBinding", listOf("v1", "v1beta1", "v1alpha1")),
     ) +
+      CrossplanePages.PACKAGE_KINDS.map { Known(CrossplanePages.PACKAGES, it, listOf("v1")) } +
       VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
       listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) } +
       KOPIUR_V1ALPHA1.map { Known(KopiurPages.GROUP, it, listOf("v1alpha1")) }

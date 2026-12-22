@@ -1,6 +1,19 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.CrossplanePages
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.RowHealth
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +33,7 @@ object Crossplane {
   const val OBJECT = "Object"
 
   private const val COMPOSITE = "crossplane.io/composite"
+  private const val PAUSED = "crossplane.io/paused"
   private const val MANAGER = "provider-kubernetes/"
 
   /** The composite that made [obj]: its controller, when a composition labelled it. */
@@ -37,6 +51,86 @@ object Crossplane {
     val manifest = wrapper.at("spec", "forProvider", "manifest")
     return manifest?.at("kind")?.text() == kind && manifest.at("metadata", "name")?.text() == name
   }
+
+  /** The object [wrapper], an Object, holds; null for any other managed resource. */
+  fun held(wrapper: JsonObject): Ref? {
+    if (wrapper.at("kind")?.text() != OBJECT) return null
+    val manifest = wrapper.at("spec", "forProvider", "manifest") ?: return null
+    return Ref(
+      manifest.at("kind")?.text() ?: return null,
+      manifest.at("metadata", "namespace")?.text(),
+      // Without a name of its own the object takes the wrapper's.
+      manifest.at("metadata", "name")?.text() ?: wrapper.at("metadata", "name")?.text() ?: return null,
+      groupOf(manifest.at("apiVersion")?.text()),
+    )
+  }
+
+  /** Whether [obj] is a composite, whatever its kind: Crossplane 2 keeps its fields under `spec.crossplane`, before they were in the spec itself. */
+  fun isComposite(obj: JsonObject): Boolean = obj.at("spec", "crossplane") is JsonObject || (obj.at("spec", "compositionRef") is JsonObject && obj.at("spec", "resourceRefs") is JsonArray)
+
+  /** Whether [obj] is a claim, which asks for a composite from a namespace (before Crossplane 2). */
+  fun isClaim(obj: JsonObject): Boolean = obj.at("spec", "compositionRef") is JsonObject && obj.at("spec", "resourceRef") is JsonObject
+
+  /** Whether [obj] is a resource a provider manages. */
+  fun isManaged(obj: JsonObject): Boolean = obj.at("spec", "forProvider") is JsonObject && obj.at("spec", "providerConfigRef") is JsonObject
+
+  /** Whether a person told Crossplane to leave [obj] alone. */
+  fun paused(obj: JsonObject): Boolean = obj.at("metadata", "annotations", PAUSED)?.text() == "true"
+
+  /** What the composite [obj] is made of, in the order its composition gives. */
+  fun parts(obj: JsonObject): List<Ref> {
+    val refs = (obj.at("spec", "crossplane", "resourceRefs") ?: obj.at("spec", "resourceRefs")) as? JsonArray
+    return refs.orEmpty().mapNotNull { r -> Ref(r.at("kind")?.text() ?: return@mapNotNull null, r.at("namespace")?.text(), r.at("name")?.text()?.ifEmpty { null } ?: return@mapNotNull null, groupOf(r.at("apiVersion")?.text())) }
+  }
+
+  /** A part of a composite as read: the object, null when it is not in the cluster, or the [failure] that kept it from being read. */
+  class Part(val ref: Ref, val obj: JsonObject?, val failure: Txt? = null)
+
+  /**
+   * The parts of a composite as the rows of its Resources tab. An Object shows as what it holds,
+   * whose page a tap opens; while it could not apply it, its own page opens, which says why. An
+   * object of Kubernetes made without a provider has no state of its own here.
+   */
+  fun managed(parts: List<Part>, keyOf: (Ref) -> ObjectKey?, now: Instant): Managed =
+    Managed(
+      Managed.sorted(
+        parts.map { part ->
+          val state = part.obj?.let { CrossplanePages.state(it, now) }
+          val held = part.obj?.let(::held)
+          val health =
+            when {
+              part.failure != null -> RowHealth.WARN
+              part.obj == null -> RowHealth.FAIL
+              state?.health == PageHealth.FAIL -> RowHealth.FAIL
+              state?.health == PageHealth.WARN -> RowHealth.WARN
+              state?.health == PageHealth.PENDING -> RowHealth.PENDING
+              else -> RowHealth.OK
+            }
+          val shown = held ?: part.ref
+          val states =
+            when {
+              part.failure != null -> emptyList()
+              part.obj == null -> listOf(txt(R.string.managed_missing))
+              state != null && health != RowHealth.OK -> listOf(state.headline)
+              else -> emptyList()
+            }
+          ManagedRow(
+            shown.group.orEmpty(),
+            shown.kind,
+            shown.namespace,
+            shown.name,
+            health,
+            states,
+            part.failure ?: state?.problem,
+            if (health == RowHealth.FAIL || health == RowHealth.WARN) setOf(ManagedFilter.LOOK) else emptySet(),
+            keyOf(if (health == RowHealth.OK) shown else part.ref),
+          )
+        }
+      ),
+      raw("Crossplane"),
+    )
+
+  private fun groupOf(apiVersion: String?): String? = apiVersion?.takeIf { '/' in it }?.substringBefore('/')
 
   /** Whether [wrapper] puts back what it holds: its policies let it update it, as they do by default. */
   fun reverts(wrapper: JsonObject): Boolean = (wrapper.at("spec", "managementPolicies") as? JsonArray)?.mapNotNull { it.text() }?.let { "*" in it || "Update" in it } ?: true

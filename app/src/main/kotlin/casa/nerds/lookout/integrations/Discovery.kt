@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
@@ -25,6 +26,7 @@ enum class IntegrationKind(val title: String) {
   FLUX("Flux"),
   HELM("Helm"),
   ROOK_CEPH("Rook Ceph"),
+  CROSSPLANE("Crossplane"),
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
@@ -81,6 +83,7 @@ object Discovery {
       "argoproj.io" to IntegrationKind.ARGO_CD,
       "kustomize.toolkit.fluxcd.io" to IntegrationKind.FLUX,
       "ceph.rook.io" to IntegrationKind.ROOK_CEPH,
+      CrossplanePages.API to IntegrationKind.CROSSPLANE,
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
