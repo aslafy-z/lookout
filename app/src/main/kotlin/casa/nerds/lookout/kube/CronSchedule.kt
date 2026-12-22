@@ -16,15 +16,25 @@ import kotlinx.serialization.json.contentOrNull
  * `@annually`), in [zone]. `@every` is not read: it counts from the start of the controller,
  * which the cluster does not tell.
  */
-class CronSchedule private constructor(private val minutes: Set<Int>, private val hours: Set<Int>, private val days: Set<Int>?, private val months: Set<Int>, private val weekdays: Set<Int>?, val zone: ZoneId) {
+class CronSchedule
+private constructor(
+  private val minutes: Set<Int>,
+  private val hours: Set<Int>,
+  private val days: Set<Int>,
+  private val months: Set<Int>,
+  private val weekdays: Set<Int>,
+  /** One of the two day fields leaves every day to the other ([cronStar]). */
+  private val anyDay: Boolean,
+  val zone: ZoneId,
+) {
 
-  /** Whether a run starts in the minute of [at]. A day matches on either of its two fields when both are set, as cron has it. */
+  /** Whether a run starts in the minute of [at]. A day matches on either of its two fields when both narrow it, as cron has it. */
   fun matches(at: Instant): Boolean {
     val t = at.atZone(zone)
     if (t.minute !in minutes || t.hour !in hours || t.monthValue !in months) return false
-    val day = days?.contains(t.dayOfMonth)
-    val weekday = weekdays?.contains(t.dayOfWeek.value % 7)
-    return if (day != null && weekday != null) day || weekday else day ?: weekday ?: true
+    val day = t.dayOfMonth in days
+    val weekday = t.dayOfWeek.value % 7 in weekdays
+    return if (anyDay) day && weekday else day || weekday
   }
 
   /**
@@ -81,11 +91,8 @@ class CronSchedule private constructor(private val minutes: Set<Int>, private va
       val months = field(fields[3], 1, 12, MONTHS, 1) ?: return null
       // Sunday is 0, and 7 as well.
       val weekdays = field(fields[4], 0, 7, WEEKDAYS, 0)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
-      return CronSchedule(minutes, hours, days.takeUnless { any(fields[2]) }, months, weekdays.takeUnless { any(fields[4]) }, zone)
+      return CronSchedule(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]), zone)
     }
-
-    /** A field that does not narrow its unit: `*` or `?`, whatever its step. */
-    private fun any(field: String) = field.startsWith("*") || field.startsWith("?")
 
     /** The values a field names between [min] and [max]; null when a part of it does not read. */
     private fun field(text: String, min: Int, max: Int, names: List<String> = emptyList(), firstName: Int = 0): Set<Int>? {
@@ -108,6 +115,13 @@ class CronSchedule private constructor(private val minutes: Set<Int>, private va
     }
   }
 }
+
+/**
+ * Whether a day field leaves every day to the other one, as robfig/cron decides it for Kubernetes,
+ * Velero, Karpenter and Argo CD: one of its parts is `*` or `?`, without a step or with a step of
+ * 1. A larger step narrows it: every other day is no every day.
+ */
+internal fun cronStar(field: String): Boolean = field.split(',').any { it.substringBefore('/') in setOf("*", "?") && ('/' !in it || it.substringAfter('/').toIntOrNull() == 1) }
 
 /** The CronJobs that run soon, for "Coming up" on a quiet Now. */
 object CronRuns {

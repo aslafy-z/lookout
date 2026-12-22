@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.cronStar
 import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
@@ -26,7 +27,7 @@ class Cron private constructor(
   private val days: Set<Int>,
   private val months: Set<Int>,
   private val weekdays: Set<Int>,
-  /** A day matches on both day fields when either is `*` or `?`, on either of them otherwise. */
+  /** A day matches on both day fields when either leaves every day to the other ([cronStar]), on either of them otherwise. */
   private val anyDay: Boolean,
 ) {
   /** The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within five years. */
@@ -65,8 +66,7 @@ class Cron private constructor(
       val days = field(fields[2], 1, 31) ?: return null
       val months = field(fields[3], 1, 12, MONTHS) ?: return null
       val weekdays = field(fields[4], 0, 6, WEEKDAYS) ?: return null
-      val star = { f: String -> f.startsWith("*") || f.startsWith("?") }
-      return Cron(minutes, hours, days, months, weekdays, anyDay = star(fields[2]) || star(fields[4]))
+      return Cron(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]))
     }
 
     private fun field(text: String, min: Int, max: Int, names: Map<String, Int> = emptyMap()): Set<Int>? {
