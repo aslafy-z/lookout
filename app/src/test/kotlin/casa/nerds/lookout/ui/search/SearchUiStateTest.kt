@@ -103,6 +103,18 @@ class SearchUiStateTest {
     assertEquals(listOf("exporter-host"), asked("kind:node exporter").hits.map { it.obj.name })
   }
 
+  /** Two rows with one key would end the app. */
+  @Test
+  fun anObjectReadAtTwoMomentsIsOneRow() {
+    val kind = ApiKind(ResourceType("Backup", "velero.io", "v1", "backups", namespaced = true), "backup", emptyList())
+    val indexed = IndexedObject("Backup", "velero", "backup-nightly", mapOf("run" to "1"), group = "velero.io")
+    val read = indexed.copy(labels = mapOf("run" to "2"))
+    for (q in listOf("backups", "backup nightly")) {
+      val s = searchUiState("c", listOf(indexed), null, q, 50, ApiCatalog(listOf(kind)), CustomList(kind, listOf(read), null), talos = false)
+      assertEquals(q, listOf(read), s.hits.map { it.obj })
+    }
+  }
+
   private fun builtIn(kind: String, short: String) = ApiKind(ResourceTypes.forKind(kind)!!, kind.lowercase(), listOf(short))
 
   @Test

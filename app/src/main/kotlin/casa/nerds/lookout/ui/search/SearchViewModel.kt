@@ -327,6 +327,9 @@ internal fun talosWord(q: String): String? {
 /** [this] as a result row. */
 private fun TalosType.hit() = TalosTypeHit(type, name, type.substringAfter('.'), TalosGate.locked(this))
 
+/** What a row of the results is told by: one object is one row, though the index and a read of its kind may hold it at two moments. */
+internal fun rowKey(o: IndexedObject): String = "${o.group}/${o.kind}/${o.namespace}/${o.name}"
+
 /** Talos types listed after the objects of a search that did not ask for them. */
 private const val TALOS_TYPES = 5
 
@@ -405,10 +408,10 @@ internal fun searchUiState(
   // So does a word that names the Helm releases, which are in the index.
   val releases = if (parsed.kind == null && kindWord(parsed)?.let(Search::kindFor) == Helm.KIND) Search.search(idx.orEmpty(), parsed.copy(text = "", kind = Helm.KIND)) else emptyList()
   val first = named + releases
-  val listed = first.mapTo(HashSet()) { it.obj }
-  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users)).filter { it.obj !in listed }
+  val listed = first.mapTo(HashSet()) { rowKey(it.obj) }
+  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users)).filter { rowKey(it.obj) !in listed }
   // A bare word that names a kind may be a part of a name (`node exporter`): what holds every word follows.
-  val byWords = parsed.words?.let { w -> ofKind.mapTo(HashSet()) { it.obj }.let { shown -> Search.search(idx.orEmpty(), parsed.copy(text = w, kind = null), uses?.users).filter { it.obj !in shown } } }.orEmpty()
+  val byWords = parsed.words?.let { w -> ofKind.mapTo(HashSet()) { rowKey(it.obj) }.let { shown -> Search.search(idx.orEmpty(), parsed.copy(text = w, kind = null), uses?.users).filter { rowKey(it.obj) !in shown } } }.orEmpty()
   val all = ofKind + byWords
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
