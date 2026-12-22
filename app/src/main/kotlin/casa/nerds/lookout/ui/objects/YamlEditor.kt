@@ -471,7 +471,11 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
  * those on screen ([LineWindow]), and the height of the others stands above and under it. The window follows the
  * scroll, and the cursor while the field has it; a scroll too far from the cursor takes the keyboard away. The view keeps
  * to the cursor until a person scrolls ([CursorFollow]), and goes to it when [jump] moves.
+ *
+ * On the text field that takes a value: the undo history ([YamlDraft]), the window of lines that
+ * is laid out and the hints drawn into the text are built on it.
  */
+@Suppress("DEPRECATION")
 @Composable
 private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, jump: Int, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, onDescribe: (Int) -> Unit, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
@@ -659,6 +663,7 @@ internal class CursorFollow : BringIntoViewSpec {
 }
 
 /** [inside], the mapping of the drawn text of a window that starts at [start] of the text and holds [length] characters, from and to places of the whole text. */
+@Suppress("DEPRECATION")
 private fun windowMapping(inside: OffsetMapping, start: Int, length: Int): OffsetMapping =
   object : OffsetMapping {
     override fun originalToTransformed(offset: Int): Int = inside.originalToTransformed((offset - start).coerceIn(0, length))

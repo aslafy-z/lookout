@@ -100,8 +100,8 @@ android {
     }
   }
   sourceSets {
-    getByName("debug").res.srcDir("src/dev/res")
-    if (releaseChannel != "release") listOf("release", "profile").forEach { getByName(it).res.srcDir("src/$releaseChannel/res") }
+    getByName("debug").res.directories.add("src/dev/res")
+    if (releaseChannel != "release") listOf("release", "profile").forEach { getByName(it).res.directories.add("src/$releaseChannel/res") }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -138,6 +138,11 @@ androidComponents {
 
 kotlin {
   jvmToolchain(17)
+}
+
+// A warning stops the build, so none is left to hide the next one. The instrumented tests keep theirs for now.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+  if ("AndroidTest" !in name) compilerOptions.allWarningsAsErrors = true
 }
 
 dependencies {

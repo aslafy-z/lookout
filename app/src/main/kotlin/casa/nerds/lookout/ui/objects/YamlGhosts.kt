@@ -50,6 +50,7 @@ class YamlGhosts(val hints: Map<String, SchemaSkeleton.Hint>) {
       }
 
   /** Where a position of the text is in the text drawn with [ghosts], and back: a position inside a hint is the end of its line. */
+  @Suppress("DEPRECATION")
   fun mapping(text: String, ghosts: List<Ghost>): OffsetMapping =
     if (ghosts.isEmpty()) OffsetMapping.Identity
     else

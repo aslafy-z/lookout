@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.rememberSheetState
@@ -37,8 +39,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
@@ -59,6 +59,7 @@ import casa.nerds.lookout.ui.oidc.DeviceCode
 import casa.nerds.lookout.ui.settings.AddConfigButtons
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.rememberConfigImports
+import casa.nerds.lookout.ui.components.rememberFieldText
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -350,15 +351,28 @@ private fun Choices(labels: List<String>, selected: Int, onSelect: (Int) -> Unit
  */
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: String, secret: Boolean = false, hint: String? = null, keyboard: KeyboardType = KeyboardType.Ascii) {
+  val style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono)
+  if (secret) {
+    OutlinedSecureTextField(
+      state = rememberFieldText(value, onChange).state,
+      label = { Text(label) },
+      supportingText = hint?.let { { Text(it) } },
+      textStyle = style,
+      // Not even the last character typed, as a phone may show for a moment.
+      textObfuscationMode = TextObfuscationMode.Hidden,
+      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+      modifier = Modifier.fillMaxWidth(),
+    )
+    return
+  }
   OutlinedTextField(
     value = value,
     onValueChange = onChange,
     label = { Text(label) },
     supportingText = hint?.let { { Text(it) } },
     singleLine = true,
-    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
-    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else keyboard),
+    textStyle = style,
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard),
     modifier = Modifier.fillMaxWidth(),
   )
 }

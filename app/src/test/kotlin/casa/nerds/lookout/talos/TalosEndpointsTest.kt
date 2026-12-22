@@ -63,7 +63,7 @@ class TalosEndpointsTest {
     two.close()
     one.enqueue(answer(2))
     // The connection kept to the one that went off may fail a call first, which is not sent again.
-    runCatching { grpc.unary("machine.MachineService/Version", byteArrayOf()) }.getOrElse { grpc.unary("machine.MachineService/Version", byteArrayOf()) }
+    val _ = runCatching { grpc.unary("machine.MachineService/Version", byteArrayOf()) }.getOrElse { grpc.unary("machine.MachineService/Version", byteArrayOf()) }
     assertEquals(2, endpoints.current)
   }
 
