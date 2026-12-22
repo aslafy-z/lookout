@@ -246,8 +246,11 @@ object KindPages {
     val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
     val size = data.values.sumOf { it.toByteArray().size } + binary.values.sumOf { decodedSize(it) }
     val values =
-      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), packing = Packing.ofBase64(v)?.let { Packing(it, base64 = true) }) } +
-        binary.map { (k, b64) -> KeyValue(k, null, detail = Packing.ofBase64(b64)?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64))) }
+      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), packing = Packing.ofBase64(v)?.let { Packing(it, base64 = true) }).unpackable(v) } +
+        binary.map { (k, b64) ->
+          val format = Packing.ofBase64(b64)
+          KeyValue(k, null, detail = format?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64)), packing = format?.let { Packing(it, base64 = false) }).unpackable(b64)
+        }
     return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
@@ -258,9 +261,15 @@ object KindPages {
     return KindPage(
       listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
       listTitle = txt(R.string.list_keys),
-      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)) } },
+      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (type == HELM_RELEASE) v else v.unpackable(s) } } },
     )
   }
+
+  /** This value with the gzip bytes [base64] writes, when that is what it is packed as. */
+  private fun KeyValue.unpackable(base64: String): KeyValue = if (packing?.reads == true) copy(gzip = base64) else this
+
+  /** The state of a Helm release, whose Secret links to the release's page: its JSON holds the chart, base64 again. */
+  private const val HELM_RELEASE = "helm.sh/release.v1"
 
   private fun decode(base64: String): ByteArray = runCatching { Base64.getDecoder().decode(base64) }.getOrDefault(ByteArray(0))
 

@@ -443,6 +443,11 @@
     <string name="copy_yaml">YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
+    <string name="object_unpack">Unpack</string>
+    <string name="object_pack">Fold</string>
+    <string name="object_unpack_copy">Copy the unpacked text</string>
+    <string name="object_unpack_failed">Its gzip bytes hold no text to show, or are broken.</string>
+    <string name="object_unpack_cut">The first %1$,d characters. Copy takes the first %2$,d: Lookout unpacks 1 MB at most.</string>
     <string name="object_value_packed">%1$s compressed · %2$s</string>
     <string name="object_value_packed_base64">%1$s compressed, base64 · %2$s</string>
     <string name="object_lines_clipped">Lines past %1$,d characters are cut. Copy takes them whole.</string>
