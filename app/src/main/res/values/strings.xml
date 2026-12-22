@@ -2920,6 +2920,8 @@
     <string name="intg_working">working</string>
     <string name="intg_failing">failing</string>
     <string name="intg_replica">replica</string>
+    <!-- %1$s is a time, such as "3 h ago". -->
+    <string name="intg_last_backup_failed">The last backup failed %1$s</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>
     <string name="intg_backup_failed">The backup failed.</string>
     <string name="intg_any_host">any host</string>
@@ -3002,6 +3004,9 @@
     <string name="intg_failures_upgrade">%1$d upgrade</string>
     <string name="intg_failures_reconcile">%1$d reconcile</string>
     <string name="intg_suspended_for">Suspended for %1$s</string>
+    <!-- %1$s is the reason the controller gave, such as HealthCheckFailed. -->
+    <string name="intg_retrying_after">Last attempt failed (%1$s), trying again</string>
+    <string name="intg_retrying">Last attempt failed, trying again</string>
     <string name="intg_no_reason">It reports no reason.</string>
     <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
