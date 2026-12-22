@@ -1053,6 +1053,7 @@
     <string name="link_others">all</string>
     <string name="yaml_gone">This object is no longer in the cluster. The text can be copied, not sent.</string>
     <string name="yaml_gone_copy">Copy the text</string>
+    <string name="yaml_reopened">Typed %1$s and not sent.</string>
     <string name="object_gone_logs">%1$s may still hold its logs.</string>
     <string name="object_gone_no_store">No log store (VictoriaLogs, Loki) in use in this cluster: its logs are gone.</string>
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>

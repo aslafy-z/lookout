@@ -119,10 +119,14 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.highlightYamlRange
 import casa.nerds.lookout.ui.components.Edge
 import casa.nerds.lookout.ui.components.StatusBarFill
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.edgeLine
 import casa.nerds.lookout.ui.components.inUseFill
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.store.KeptDraft
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -132,13 +136,14 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * A YAML text being written: [base], the object it was opened on without what the API server
- * owns, the text and its selection, and its undo history. [text] is what it opens on.
+ * owns, the text and its selection, and its undo history. [text] is what it opens on, [typed]
+ * what a person made of it before the process ended, at [keptAt] (epoch milliseconds).
  */
-class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghosts: YamlGhosts? = null) {
+class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghosts: YamlGhosts? = null, private val typed: String = text, private val keptAt: Long? = null) {
   var base by mutableStateOf(base)
     private set
 
-  var value by mutableStateOf(TextFieldValue(text))
+  var value by mutableStateOf(TextFieldValue(typed))
     private set
 
   private var history = EditHistory(typed())
@@ -146,7 +151,13 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
   /** Whether the text is still the one the editor opened on. */
   val untouched: Boolean get() = value.text == opened
 
-  private var opened = value.text
+  private var opened = text
+
+  /** When the text on screen was typed, for one that outlived the process and was not typed in since. */
+  val reopenedAt: Long? get() = keptAt.takeIf { value.text == typed && !untouched }
+
+  /** What to keep of the text on disk; null when nothing was typed. */
+  fun kept(): KeptDraft? = if (untouched) null else KeptDraft(value.text, opened, base, ghosts?.hints)
 
   val canUndo: Boolean get() = revision.let { history.canUndo }
   val canRedo: Boolean get() = revision.let { history.canRedo }
@@ -349,6 +360,14 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
               finding = false
               find.query = ""
             }
+          }
+          draft.reopenedAt?.let { at ->
+            Text(
+              stringResource(R.string.yaml_reopened, agoPhrase(Instant.ofEpochMilli(at), rememberNow())),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
           }
           banner()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

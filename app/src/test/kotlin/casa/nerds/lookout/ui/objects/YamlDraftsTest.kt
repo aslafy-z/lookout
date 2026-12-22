@@ -1,0 +1,93 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.ui.text.input.TextFieldValue
+import casa.nerds.lookout.store.DraftId
+import casa.nerds.lookout.store.DraftStore
+import casa.nerds.lookout.store.SecretBox
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class YamlDraftsTest {
+  @get:Rule val folder = TemporaryFolder()
+
+  private val clear =
+    object : SecretBox {
+      override fun seal(plain: ByteArray) = plain
+
+      override fun open(box: ByteArray) = box
+    }
+  private val id = DraftId("c", "/api/v1/namespaces/web/configmaps/a")
+  private val live = buildJsonObject { put("kind", "ConfigMap") }
+
+  @Before
+  fun store() {
+    YamlDrafts.store = DraftStore(folder.root, clear)
+  }
+
+  @After
+  fun none() {
+    YamlDrafts.drop(id)
+    YamlDrafts.store = null
+  }
+
+  /** The process ends: what memory held is gone, the disk stays. */
+  private fun restart() = YamlDrafts.clearMemory()
+
+  private fun type(text: String): YamlDraft = YamlDrafts.of(id, live).also {
+    it.type(TextFieldValue(text))
+    YamlDrafts.keep(id, it, it.kept())
+  }
+
+  @Test
+  fun aTypedTextOutlivesTheProcess() {
+    type("kind: ConfigMap\ndata: {}\n")
+    restart()
+    assertTrue(YamlDrafts.has(id))
+    val back = YamlDrafts.of(id, live)
+    assertEquals("kind: ConfigMap\ndata: {}\n", back.value.text)
+    // It is still an unsent text: closing asks first, and the editor says when it was typed.
+    assertFalse(back.untouched)
+    assertTrue(back.reopenedAt != null)
+    back.type(TextFieldValue("kind: ConfigMap\n# more\n"))
+    assertNull(back.reopenedAt)
+  }
+
+  @Test
+  fun aTextSentOrGivenUpIsGone() {
+    val draft = type("kind: ConfigMap\ndata: {}\n")
+    val late = draft.kept()
+    YamlDrafts.drop(id)
+    // A write on its way when the editor closed puts nothing back.
+    YamlDrafts.keep(id, draft, late)
+    restart()
+    assertFalse(YamlDrafts.has(id))
+  }
+
+  @Test
+  fun aTextTakenBackToWhereItStartedIsNotKept() {
+    val draft = type("kind: ConfigMap\ndata: {}\n")
+    draft.rebase(live, keepText = false)
+    YamlDrafts.keep(id, draft, draft.kept())
+    restart()
+    assertFalse(YamlDrafts.has(id))
+  }
+
+  @Test
+  fun aTextThatMayHoldACredentialStaysInMemory() {
+    type("kind: ConfigMap\ndata: {}\n")
+    // The person goes on to write a Secret in the same text.
+    type("kind: ConfigMap\n---\nkind: Secret\nstringData: {a: b}\n")
+    assertTrue(YamlDrafts.has(id))
+    restart()
+    assertFalse(YamlDrafts.has(id))
+  }
+}

@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -35,6 +36,7 @@ object SchemaSkeleton {
   }
 
   /** What a value left empty for [field] is to hold, as the editor draws it after the key: `<image>`, or the values it may take. */
+  @Serializable
   data class Hint(val field: String, val text: String)
 
   /**
