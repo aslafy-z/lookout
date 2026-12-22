@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What the parser throws on past kaml's own failures turns into the import's parse error, never a crash. */
+/** What the parser throws beside its own syntax errors turns into the import's parse error, never a crash. */
 class ConfigYamlTest {
   private fun failure(block: () -> Unit): ConfigException {
     val thrown = runCatching(block).exceptionOrNull() ?: error("no failure")

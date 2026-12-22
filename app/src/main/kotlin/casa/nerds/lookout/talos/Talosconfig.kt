@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.ConfigYaml
 import casa.nerds.lookout.kube.YamlTree
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.Json
 
 /** The subset of a talosconfig file that Lookout reads. */
 @Serializable
@@ -43,7 +44,8 @@ data class Talosconfig(
   fun without(name: String): String? {
     val left = contexts - name
     if (left.isEmpty()) return null
-    return YamlTree.encode(serializer(), Talosconfig(context.takeIf { it != name }, left))
+    // JSON is YAML too, so [parse] reads it back.
+    return Json.encodeToString(serializer(), Talosconfig(context.takeIf { it != name }, left))
   }
 
   companion object {
