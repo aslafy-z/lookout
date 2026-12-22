@@ -122,6 +122,21 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aPageWhoseObjectIsGoneKeepsItsLastState() {
+    val readAt = Instant.parse("2026-12-22T10:00:00Z")
+    val shown = ObjectUiState.Ready(detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{"a":"1"}}"""), problem = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline")), since = readAt)
+    val gone = ObjectUiState.Gone(null, null, logged = false)
+    val kept = shown.goneWith(gone) as ObjectUiState.Ready
+    assertSame(shown.detail, kept.detail)
+    assertEquals("dated by the read that showed it", readAt, kept.since)
+    assertEquals(gone, kept.gone)
+    assertNull("why an earlier read failed is no news any more", kept.problem)
+    // A read that fails later does not bring the doubt back.
+    assertSame(kept, kept.failedWith(ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))))
+    assertEquals("a page that never showed it says so alone", gone, ObjectUiState.Loading.goneWith(gone))
+  }
+
+  @Test
   fun aPageOpenedAgainShowsWhatItHeldAndKeepsItOffline() {
     val offline = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("no network"))
     val readAt = Instant.parse("2026-12-09T14:02:00Z")

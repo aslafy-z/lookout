@@ -70,6 +70,8 @@ fun EditFlow(
   target: StoredCluster? = null,
   /** What the object goes through at admission, which its confirmation tells. */
   admission: AdmissionView? = null,
+  /** The object left the cluster: a text being written stays, to be copied, and anything else closes. */
+  gone: Boolean = false,
   onDone: (String?) -> Unit,
 ) {
   val id = "$cluster ${source.path}"
@@ -92,6 +94,11 @@ fun EditFlow(
         }
     }
   }
+  LaunchedEffect(gone) {
+    if (!gone) return@LaunchedEffect
+    review = null
+    if (!yaml) onDone(null)
+  }
   if (yaml) {
     val live = remember(source.obj) { YamlEdit.clean(source.obj) }
     val draft = remember(id) { YamlDrafts.of(id, live) }
@@ -99,6 +106,7 @@ fun EditFlow(
       draft,
       name = listOf(namespace, key.name).filter { it.isNotEmpty() }.joinToString("/"),
       live = live,
+      gone = gone,
       onClose = {
         YamlDrafts.drop(id)
         onDone(null)
@@ -111,7 +119,7 @@ fun EditFlow(
       review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
     }
   }
-  review?.let { action ->
+  review?.takeIf { !gone }?.let { action ->
     ConfirmWrite(action, managed, send, sendTo, admission) { message ->
       review = null
       if (message == null) {

@@ -2006,8 +2006,14 @@ it a list of `PageAction` and never lays out action buttons itself.
   page has at least Edit: labels and annotations apply to any kind. The one
   exception is a ReplicaSet a Deployment owns: its page offers no change and
   a line at its top says where they are made.
-  The page of an object that is gone (Deleted when it was deleted from it)
-  has Back, with Logs first when a log store may still hold its lines.
+  The page of an object that left the cluster while it was shown keeps its
+  last state under a strip that says so and since when ("No longer in the
+  cluster", Deleted when it was deleted from it): its actions are dimmed with
+  the reason, but Logs when a log store may still hold its lines, and the
+  sheets that were open close. A YAML text being written stays, to be copied.
+  Its links start with the one that took its place. A page that never showed
+  the object is a title, the ways to what is there (what made it, the others
+  of its kind) and Back.
 
 What stays out of the bar:
 

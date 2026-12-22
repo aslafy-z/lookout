@@ -102,6 +102,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalContext
+import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EditHistory
 import casa.nerds.lookout.kube.Typed
@@ -209,10 +211,11 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
  * it stops being YAML, or names another object, is pointed at by its line and nothing can be
  * sent. [live] is the object as the page reads it now; when it differs from what the text was
  * written from, the editor says so and lets the person keep the text or start over. [onReview]
- * gets the object as written, to check and confirm in [ConfirmWrite].
+ * gets the object as written, to check and confirm in [ConfirmWrite]. Once the object is [gone]
+ * from the cluster there is nothing to send to: the text stays, to be copied.
  */
 @Composable
-fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> Unit, onReview: (edited: JsonObject) -> Unit) {
+fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, gone: Boolean = false, onClose: () -> Unit, onReview: (edited: JsonObject) -> Unit) {
   var read by remember { mutableStateOf<Pair<String, YamlRead>?>(null) }
   val text = draft.value.text
   val base = draft.base
@@ -229,11 +232,19 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
   val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
-  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = {
+  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null && !gone, onClose = onClose, onReview = {
     edited?.let(onReview)
     null
   }) {
-    if (changed && !draft.untouched) {
+    if (gone) {
+      val context = LocalContext.current
+      Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
+          Text(stringResource(R.string.yaml_gone), style = MaterialTheme.typography.bodyMedium)
+          TextButton(onClick = { copyToClipboard(context, "YAML", draft.value.text) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_gone_copy)) }
+        }
+      }
+    } else if (changed && !draft.untouched) {
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
           Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)

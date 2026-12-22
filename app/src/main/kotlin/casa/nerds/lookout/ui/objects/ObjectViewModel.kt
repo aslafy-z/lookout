@@ -128,6 +128,9 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.kube.GoneWays
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.text.Txt
@@ -339,20 +342,30 @@ sealed interface ObjectUiState {
   data class Failed(val failure: ReadFailure) : ObjectUiState
 
   /**
-   * The object is not in the cluster any more. [logged] tells a pod or a workload, whose lines a
-   * log store may have kept: [logs] opens them in the store named [store], both null without one.
+   * The object is not in the cluster any more, [deleted] from this page or some other way.
+   * [logged] tells a pod or a workload, whose lines a log store may have kept: [logs] opens them
+   * in the store named [store], both null without one. [ways] lead to what is there: the one that
+   * took its place, what made it, the others of its kind.
    */
-  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
+  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false, val ways: List<Link> = emptyList()) : ObjectUiState
 
-  /** [problem] is why the last read failed while [detail], read at [since], stays on the page. */
-  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null) : ObjectUiState
+  /**
+   * [problem] is why the last read failed while [detail], read at [since], stays on the page.
+   * [gone] once the object left the cluster while the page showed it: the page keeps its last
+   * state, and nothing on it can change the object any more.
+   */
+  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null, val gone: Gone? = null) : ObjectUiState
 }
 
 /**
  * The page after a read that failed with [failure]: a page that showed the object keeps it, dated
  * by the read that showed it, and says why it is old; a page with nothing shows the failure.
  */
-internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
+internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState =
+  if (this is ObjectUiState.Ready) if (gone != null) this else copy(problem = failure) else ObjectUiState.Failed(failure)
+
+/** The page once the API server has the object no longer, as [gone] tells it: a page that showed the object keeps it, dated by the read that showed it. */
+internal fun ObjectUiState.goneWith(gone: ObjectUiState.Gone): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = null, gone = gone) else gone
 
 /** Whether the page of this object is held for a page opened again ([ClusterData.pages]): never a Secret's, which shows its values. */
 internal val ObjectKey.holdable: Boolean
@@ -614,7 +627,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else _state.value.failedWith(app.failure(e))
+          if (e.code == 404) _state.value.goneWith(gone()) else _state.value.failedWith(app.failure(e))
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }
@@ -698,13 +711,39 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return held?.readAt
   }
 
-  /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
-  private suspend fun gone(): ObjectUiState {
+  /**
+   * What is left of an object the API server no longer has: for a pod or a workload, its lines in
+   * the log store, and for any the ways to what is still there. A rollout or an operation that was
+   * followed on it ends here.
+   */
+  private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
+    rolling.value = false
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
-    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, goneWays())
+  }
+
+  /** The chips of a page whose object is gone. What made it is among the links of a page that showed it: it is looked for only on one that did not. */
+  private suspend fun goneWays(): List<Link> {
+    val data = data ?: return emptyList()
+    val ns = key.namespace
+    val shown = (_state.value as? ObjectUiState.Ready)?.detail
+    val links = mutableListOf<Link>()
+    if (ns != null && key.group.isNullOrEmpty() && key.kind == "Pod") {
+      val pods = runCatching { data.pods.current(priority) }.getOrNull().orEmpty().map { it.asPod() }
+      val workload = shown?.pod?.workload?.takeIf { it.kind != "Pod" } ?: GoneWays.workload(ns, key.name, pods)
+      workload?.let { w ->
+        GoneWays.replacement(w, key.name, pods)?.let { links += Link(txt(R.string.link_replaced_by), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        if (shown == null) links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
+      }
+    } else if (ns != null && key.group.isNullOrEmpty() && shown == null) {
+      GoneWays.maker(key.kind, ns, key.name, data.metadata.last.value.value?.objects.orEmpty())?.let { links += Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)) }
+    }
+    // The others of its kind, where it was.
+    links += Link(txt(R.string.link_others), listOfNotNull(key.kind, ns).joinToString(" · "), SearchKey(listOfNotNull(ns?.let { "ns:$it" }, Search.withKind("", key.kind).trim()).joinToString(" ") + " "))
+    return links
   }
 
   /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */

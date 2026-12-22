@@ -65,6 +65,9 @@ sealed interface Freshness {
   /** The last content read stays on screen; [since] is when it was read. */
   data class Stale(val since: Instant) : Freshness
 
+  /** The last state of what is not there any more: no read will bring a newer one, and the notice leads with that. */
+  data object Last : Freshness
+
   /** Nothing was read: the notice takes the room of the content. */
   data object Missing : Freshness
 }
@@ -183,7 +186,7 @@ data class Notice(
       when {
         informational && scope != Scope.ROW -> Presentation.NOTE
         scope == Scope.OPERATION -> Presentation.EXPANDED
-        scope == Scope.PAGE -> if (freshness is Freshness.Stale) Presentation.COMPACT else Presentation.EXPANDED
+        scope == Scope.PAGE -> if (freshness is Freshness.Stale || freshness == Freshness.Last) Presentation.COMPACT else Presentation.EXPANDED
         else -> Presentation.INLINE
       }
 
