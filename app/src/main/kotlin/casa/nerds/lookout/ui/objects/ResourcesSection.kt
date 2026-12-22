@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +41,7 @@ import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodMetrics
 import casa.nerds.lookout.kube.PodMetricsList
@@ -47,6 +49,7 @@ import casa.nerds.lookout.kube.PodShare
 import casa.nerds.lookout.kube.PodsUse
 import casa.nerds.lookout.kube.ResourceLine
 import casa.nerds.lookout.kube.ResourceUse
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
@@ -79,7 +82,6 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
   val read = podsUse(namespace, running.map { it.metadata.name })
   val use = read?.value
   val lines = remember(asks, running, use) { ResourceUse.lines(asks, running, use) }
-  var open by rememberSaveable("resources") { mutableStateOf(false) }
   val about =
     listOfNotNull(
         when {
@@ -91,6 +93,33 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
         if (use == null && read?.error != null) stringResource(R.string.res_use_unread) else null,
       )
       .joinToString(" \u00b7 ")
+  ResourceCard(about, lines, { it.words(USAGE_WARN.toDouble()) }) {
+    if (asks.containers.size > 1) {
+      Hairline()
+      Split("containers", stringResource(R.string.res_by_container), "${asks.containers.size}") {
+        if (asks.each.initCounted) Text(stringResource(R.string.label_res_init) + ": " + stringResource(R.string.res_init_counted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        remember(asks, running, use, one) { ResourceUse.containers(asks, running.singleOrNull()?.metadata?.name?.takeIf { one }, use) }.forEach { (name, each) -> Share(name, each, null) }
+      }
+    }
+    if (running.size > 1 && use != null) {
+      val shares = remember(running, use) { ResourceUse.pods(running, use) }
+      Hairline()
+      Split("pods", stringResource(R.string.res_by_pod), shares.firstOrNull()?.let { tightest(it) } ?: "${running.size}") {
+        shares.take(ObjectLists.CAP).forEach { share -> Share(share.pod, share.lines) { openPod(share.pod) } }
+      }
+    }
+  }
+}
+
+/**
+ * The Resources section of a page: a line for each of [lines], with [about] at the end of its
+ * title. A tap opens each with its bar over the whole width and its [words], then [more].
+ * [flagged] is what else needs a look and shows folded too. Without a line it says that nothing
+ * is asked for.
+ */
+@Composable
+internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (ResourceLine) -> Txt?, flagged: (@Composable () -> Unit)? = null, more: @Composable ColumnScope.() -> Unit = {}) {
+  var open by rememberSaveable("resources") { mutableStateOf(false) }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val fold = lines.isNotEmpty()
     SectionTitle(stringResource(R.string.res_title), if (fold) Modifier.clickable { open = !open } else Modifier) {
@@ -102,27 +131,20 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
       return@Column
     }
     Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-      if (!open) Column(Modifier.clickable { open = true }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { lines.forEach { ShortLine(it) } }
-      else Column(Modifier.padding(horizontal = 12.dp)) {
+      if (!open) {
+        Column(Modifier.clickable { open = true }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          lines.forEach { ShortLine(it) }
+          flagged?.invoke()
+        }
+      } else {
+        Column(Modifier.padding(horizontal = 12.dp)) {
           lines.forEachIndexed { i, line ->
             if (i > 0) Hairline()
-            FullLine(line)
+            FullLine(line, words(line))
           }
-          if (asks.containers.size > 1) {
-            Hairline()
-            Split("containers", stringResource(R.string.res_by_container), "${asks.containers.size}") {
-              if (asks.each.initCounted) Text(stringResource(R.string.label_res_init) + ": " + stringResource(R.string.res_init_counted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              remember(asks, running, use, one) { ResourceUse.containers(asks, running.singleOrNull()?.metadata?.name?.takeIf { one }, use) }.forEach { (name, each) -> Share(name, each, null) }
-            }
-          }
-          if (running.size > 1 && use != null) {
-            val shares = remember(running, use) { ResourceUse.pods(running, use) }
-            Hairline()
-            Split("pods", stringResource(R.string.res_by_pod), shares.firstOrNull()?.let { tightest(it) } ?: "${running.size}") {
-              shares.take(ObjectLists.CAP).forEach { share -> Share(share.pod, share.lines) { openPod(share.pod) } }
-            }
-          }
+          more()
         }
+      }
     }
   }
 }
@@ -142,6 +164,8 @@ private fun label(resource: String): String =
     ContainerResources.CPU -> stringResource(R.string.res_cpu)
     ContainerResources.MEMORY -> stringResource(R.string.res_title_memory)
     ContainerResources.EPHEMERAL -> stringResource(R.string.res_title_ephemeral)
+    NodeResources.PODS -> stringResource(R.string.label_pods)
+    NodeResources.SWAP -> stringResource(R.string.machine_swap)
     else -> resource
   }
 
@@ -160,18 +184,18 @@ private fun ShortLine(line: ResourceLine) {
 
 /** A resource with its bar over the whole width and what the bar shows in words. */
 @Composable
-private fun FullLine(line: ResourceLine) {
+internal fun FullLine(line: ResourceLine, words: Txt?) {
   Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(label(line.resource), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
       Selectable { Text(line.value.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
     }
     line.fill?.let { UseBar(line, it) }
-    line.words(USAGE_WARN.toDouble())?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    words?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }
 
-/** The use of [line], [fill] of the bar, with a dashed mark where the request stands. Amber close to a limit; without a limit there is nothing to run out of. */
+/** The use of [line], [fill] of the bar, with a dashed mark where the request stands. Amber close to a limit it can run out of. */
 @Composable
 private fun UseBar(line: ResourceLine, fill: Float, modifier: Modifier = Modifier) {
   val mark = line.mark
@@ -188,7 +212,7 @@ private fun UseBar(line: ResourceLine, fill: Float, modifier: Modifier = Modifie
       }
       .padding(vertical = 4.dp)
   ) {
-    ProgressBar({ fill }, warnFrom = USAGE_WARN.takeIf { line.ofLimit != null })
+    ProgressBar({ fill }, warnFrom = USAGE_WARN.takeIf { line.runsOut })
   }
 }
 

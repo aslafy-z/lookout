@@ -69,6 +69,10 @@ data class ResourceLine(
   val ofLimit: Double?
     get() = if (used != null && limit != null && limit > 0) used / limit else null
 
+  /** Whether it runs out as it fills up: a counted resource (a GPU) is there to be held. */
+  val runsOut: Boolean
+    get() = ofLimit != null && resource in RUN_OUT
+
   /** The use against the limit in the fewest words: "420m / 2", "420m, asks 1"; what is asked for when the use is not known. */
   val short: Txt
     get() =
@@ -103,6 +107,8 @@ data class ResourceLine(
     return listOfNotNull(asked, most, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
   }
 }
+
+private val RUN_OUT = setOf(ContainerResources.CPU, ContainerResources.MEMORY, NodeResources.PODS, NodeResources.SWAP)
 
 /** A pod of a workload with what it uses, for the split of a total. */
 data class PodShare(val pod: String, val lines: List<ResourceLine>) {

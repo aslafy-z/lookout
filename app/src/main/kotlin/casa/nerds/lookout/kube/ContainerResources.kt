@@ -135,7 +135,7 @@ object ContainerResources {
   fun showUse(resource: String, value: Double): String =
     when (resource) {
       CPU -> if (value < 1) (if (value > 0 && value < 0.001) "<1m" else "${(value * 1000).roundToLong()}m") else number(value, 1)
-      MEMORY -> USE_UNITS.firstOrNull { value >= it.second }?.let { (unit, size) -> (value / size).let { x -> if (x >= 100) "${x.roundToLong()}" else number(x, 1) } + unit } ?: "${value.roundToLong()}"
+      MEMORY, SWAP -> USE_UNITS.firstOrNull { value >= it.second }?.let { (unit, size) -> (value / size).let { x -> if (x >= 100) "${x.roundToLong()}" else number(x, 1) } + unit } ?: "${value.roundToLong()}"
       else -> show(resource, value)
     }
 
@@ -186,7 +186,8 @@ object ContainerResources {
   const val CPU = "cpu"
   const val MEMORY = "memory"
   const val EPHEMERAL = "ephemeral-storage"
-  private val BYTES = setOf(MEMORY, EPHEMERAL, "storage")
+  const val SWAP = "swap"
+  private val BYTES = setOf(MEMORY, EPHEMERAL, SWAP, "storage")
 
   /** The resources a container without a limit may use without bound; any other it gets only by naming it. */
   private val UNBOUNDED_WITHOUT_LIMIT = setOf(CPU, MEMORY, EPHEMERAL)

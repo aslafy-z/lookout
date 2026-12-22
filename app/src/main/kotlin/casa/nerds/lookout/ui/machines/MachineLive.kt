@@ -15,14 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -30,25 +28,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.kube.NodeUsage
-import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosSocket
-import casa.nerds.lookout.ui.components.ProgressBar
-import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
-import casa.nerds.lookout.ui.components.coresFormat
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import casa.nerds.lookout.ui.theme.Corners
+
+private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
 
 /** How many processes show before "Show all". */
 private const val TOP_PROCESSES = 30
@@ -68,98 +62,6 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
     if (readings.size == 2) readings[1].value?.cpuUsageSince(readings[0].value) else null
   }
 }
-
-/**
- * Load, CPU, memory with its cache, and swap where there is some, as the machine itself counts
- * them right now, under the title its page gives them. CPU and memory come from [stored], the metrics store named [store], when it read
- * this machine, so they agree with its charts; the load is only Talos's.
- */
-@Composable
-fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = null, store: String? = null, retry: (() -> Unit)? = null) {
-  val s = stats.value
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live), fixes = talosFixes(retry))
-    if (s != null) {
-      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          StatRow(
-            stringResource(R.string.machine_load),
-            "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15),
-            stringResource(R.string.machine_load_note, s.cores),
-            null,
-            when (s.loadLevel) {
-              LoadLevel.OK -> null
-              LoadLevel.HIGH -> Health.WARN to stringResource(R.string.machine_load_high, s.cores)
-              LoadLevel.OVERLOADED -> Health.WARN to stringResource(R.string.machine_load_over, s.cores)
-            },
-          )
-          val storeCores = stored?.cpuCores?.takeIf { store != null && s.cores > 0 }
-          if (storeCores != null) {
-            val busy = storeCores / s.cores
-            val cores = coresFormat()
-            StatRow(stringResource(R.string.machine_cpu), percent(busy), stringResource(R.string.machine_used_of, cores(storeCores), cores(s.cores.toDouble())), busy)
-          } else {
-            StatRow(
-              stringResource(R.string.machine_cpu),
-              cpu?.let { percent(it) } ?: "…",
-              if (cpu == null) stringResource(R.string.machine_cpu_waiting) else stringResource(R.string.machine_cpu_note),
-              cpu,
-            )
-          }
-          val storeUsed = stored?.memoryBytes?.takeIf { store != null }
-          val used = storeUsed ?: s.memoryUsed.toDouble()
-          val fill = if (s.memoryTotal > 0) used / s.memoryTotal else null
-          StatRow(
-            stringResource(R.string.machine_memory),
-            fill?.let { percent(it) } ?: "…",
-            // The cache is Talos's count: beside a store's used memory it would be read from another time.
-            if (s.memoryCache > 0 && storeUsed == null) stringResource(R.string.machine_memory_cache, bytes(used), bytes(s.memoryTotal.toDouble()), bytes(s.memoryCache.toDouble()))
-            else stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
-            fill,
-          )
-          // Swap is told where the machine has some: Talos runs without it by default.
-          if (s.swapTotal > 0) {
-            val swapped = s.swapUsed.toDouble() / s.swapTotal
-            StatRow(stringResource(R.string.machine_swap), percent(swapped), stringResource(R.string.machine_used_of, bytes(s.swapUsed.toDouble()), bytes(s.swapTotal.toDouble())), swapped)
-          }
-        }
-      }
-      if (store != null && stored != null) Text(stringResource(R.string.fleet_usage_source, store), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
-}
-
-/** One number of the machine with what it counts, [fraction] as a usage bar. [flag] marks it with a shape and says why in one line. */
-@Composable
-private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(verticalAlignment = Alignment.Top) {
-      // The label column grows with the font, the same on every row, so a large font keeps "Memory" whole and the values in one column.
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(LABEL_WIDTH * LocalDensity.current.fontScale).padding(top = 2.dp, end = 8.dp))
-      Column {
-        Selectable {
-          Column {
-            Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
-        if (flag != null) {
-          val (health, why) = flag
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HealthGlyph(health, size = 10.dp)
-            Text(why, style = MaterialTheme.typography.bodySmall)
-          }
-        }
-      }
-    }
-    if (fraction != null) ProgressBar({ fraction.toFloat() }, warnFrom = USAGE_WARN)
-  }
-}
-
-private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
-
-/** The label column of a [StatRow] at the normal font: "Memory" and its gap. */
-private val LABEL_WIDTH = 72.dp
 
 /**
  * The title of a section that opens and closes; its rows are read only while it is open.

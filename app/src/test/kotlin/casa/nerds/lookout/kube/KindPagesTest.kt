@@ -152,9 +152,6 @@ class KindPagesTest {
         "Runtime" to "containerd://2.0.5",
         "Kernel" to "6.12.1-talos",
         "Architecture" to "amd64",
-        "CPU" to "4 cores, 3.5 cores for pods",
-        "Memory" to "8.0 GiB, 7.0 GiB for pods",
-        "Pods" to "110",
       ),
       page.rows,
     )

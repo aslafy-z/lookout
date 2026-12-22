@@ -209,10 +209,7 @@ object KindPages {
           info?.at("containerRuntimeVersion")?.text()?.let { row(R.string.label_runtime, it) },
           info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
           info?.at("architecture")?.text()?.let { row(R.string.label_architecture, it) },
-          offered("cpu", R.string.label_cpu, ::cores),
-          offered("memory", R.string.label_memory) { raw(bytes(it)) },
           offered("ephemeral-storage", R.string.label_ephemeral_storage) { raw(bytes(it)) },
-          offered("pods", R.string.label_pods, ::raw),
         )
     return KindPage(rows = rows, listTitle = txt(R.string.label_taints), entries = taints.map { Entry(it) })
   }

@@ -76,6 +76,8 @@ import casa.nerds.lookout.kube.NodeMetricsList
 import casa.nerds.lookout.kube.kubeadmConfigured
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.NodeUsageParse
+import casa.nerds.lookout.kube.NodeAsks
+import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
@@ -474,6 +476,13 @@ class ClusterData(
       write = ::write,
       confirm = ::confirmed,
     )
+
+  /** What the pods bound to [node] ask for: their whole specs, read seldom. */
+  fun nodeAsks(node: String): Resource<NodeAsks> =
+    read("node-asks|$node", SLOW_POLL) {
+      val pods = items(kube().raw(podsOn(node)))
+      withContext(Dispatchers.Default) { NodeResources.asks(pods) }
+    }
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D${ApiPath.segment(node)}"
 

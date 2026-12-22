@@ -22,7 +22,7 @@ import okhttp3.HttpUrl
  * A VictoriaMetrics of the demo: a Service `monitoring/vmsingle-homelab` and the range queries
  * Lookout asks of it, answered with made-up series. Each series starts from what
  * metrics-server said of the machine or the pods at the capture and moves around it by the time
- * of day (UTC): a daily wave that stands at 1 at 16:30, so a chart ending then meets "Right now"
+ * of day (UTC): a daily wave that stands at 1 at 16:30, so a chart ending then meets the Overview
  * while the CPU of one ending 12 h away reads a quarter under it, some noise, a burst every day
  * at 14:05 to 14:20 (UTC) that is loud on `worker-1` and the `media` pods, and a short backup
  * bump at 02:14. The same time always gives the same value, so a zoom finds what the wide view

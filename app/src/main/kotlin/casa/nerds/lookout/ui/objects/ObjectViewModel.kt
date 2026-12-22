@@ -109,6 +109,8 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
+import casa.nerds.lookout.kube.NodeResources
+import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceUse
@@ -222,6 +224,8 @@ data class ObjectDetail(
   val pods: List<KubePod>,
   /** What the pod, or a pod the workload makes, asks for; null on any other page. */
   val asks: PodAsks? = null,
+  /** What a Node has and what its pods may have of it; null on any other page. */
+  val room: NodeRoom? = null,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
   val podsRefused: ReadFailure? = null,
   /** Why the endpoints of a Service could not be read: [endpoints] is then empty and says nothing. */
@@ -1256,6 +1260,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       containers = containers,
       pods = pods,
       asks = key.builtIn?.takeIf { it == "Pod" || it in WORKLOADS }?.let { ResourceUse.asks(raw, it) },
+      room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = podsRefused,
       endpointsUnread = endpointsUnread,
       latestRun = latestRun,

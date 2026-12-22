@@ -56,7 +56,6 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
-import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -65,7 +64,6 @@ import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.NodeTop
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.hasMetricsServer
 import casa.nerds.lookout.ui.components.rememberMetricsStore
@@ -93,14 +91,11 @@ import casa.nerds.lookout.data.ReadFailure
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
   val usage = if (detail != null && (top || hasStore)) rememberNodeUsage() else null
-  val read = usage?.value
-  val store = read?.sourceOf?.get(name)?.takeIf { it != NodeUsageParse.METRICS_SERVER }
-  val stored = read?.byNode?.get(name)?.takeIf { store != null }
   // The headline tells whether the machine is ready.
   val readings = remember(detail?.conditions) { ConditionReadings.of(detail?.conditions.orEmpty()) }
   val told = detail?.toldConditions.orEmpty() + READY
@@ -108,10 +103,10 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
   val live: LazyListScope.() -> Unit = {
     item(key = "state") { state() }
     if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
-    if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
-    if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store, retryStats) }
-    // A way to the cluster that fails is told once, by the page's strip.
-    if (top) item(key = "now") { NodeTop(name, usage, Modifier, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true) }
+    if (stats != null || detail?.room != null) item(key = "resources") {
+      // A way to the cluster that fails is told once, by the page's strip.
+      MachineResources(name, detail?.room, stats, cpu, usage, pods, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
+    }
   }
   val facts: LazyListScope.() -> Unit = {
     val page = detail?.page
