@@ -45,12 +45,14 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.ForwardReads
 import casa.nerds.lookout.data.ForwardTarget
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.kube.ForwardPort
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
@@ -100,7 +102,7 @@ private suspend fun choices(data: ClusterData, kind: String, namespace: String, 
   }
 
 /**
- * Asks which port of the object [name] of [kind] to forward, says what a forward opens, then
+ * Asks which port of the object [name] of [kind], a built-in kind or empty for any other, to forward, says what a forward opens, then
  * asks for the screen lock and starts it. A pod's port may also be typed: pods do not have to
  * declare theirs. Once started, the list of forwards opens in its place. [onDone] closes it.
  */
@@ -137,7 +139,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   val choices = loaded
   val port = typed?.let { it.toIntOrNull()?.takeIf { number -> number in 1..65535 } } ?: picked?.port.takeIf { typed == null }
   val pod = choices?.pod
-  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme) else null
+  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }) else null
 
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(

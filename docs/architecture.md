@@ -172,7 +172,9 @@ package `casa.nerds.lookout`).
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
   starts only with a proof and passes the read-only gate when it starts and
   at every connection made to it; a cluster set read-only loses its
-  forwards at once. Reading a file of Velero (a log, a resource list,
+  forwards at once. One that follows a Service or a workload finds another
+  ready pod of it (`data/ForwardReads.kt`) under the same proof: it is the
+  place the owner confirmed. Reading a file of Velero (a log, a resource list,
   results) is a `WriteAction.VeleroDownload`: its dry run is the
   DownloadRequest's, and its send, in `ClusterData.write`, is one operation
   under one proof that creates the request, waits for Velero's link, reads

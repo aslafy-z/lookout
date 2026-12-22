@@ -3164,6 +3164,13 @@ name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the
 browser, at `http://127.0.0.1:<port>`.
 
+A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
+or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
+connection goes to the pod that is ready there now, with nothing to do and
+nothing lost of what the browser sent. With no ready pod, or for a forward
+to a pod by its name once that pod is gone, the list, the notification and
+the row on Now say that it leads nowhere, until a connection opens again.
+
 A forward passes the same gate as a shell: a read-only cluster refuses it,
 and the screen lock is asked each time one starts. It then stays open when
 you leave Lookout, held by a foreground service, until you stop it: the app

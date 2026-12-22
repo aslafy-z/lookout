@@ -16,6 +16,12 @@ import okio.ByteString.Companion.toByteString
 
 /** Where one forwarded connection delivers what the pod sends. Called on the WebSocket's reader thread, in order. */
 interface TunnelSink {
+  /** The API server upgraded the request: what is sent reaches the node. */
+  fun opened() {}
+
+  /** The API server, or the node behind it, refused the tunnel with the HTTP status [code]; [closed] follows with its words. */
+  fun refused(code: Int) {}
+
   /** Bytes from the pod's port. Returning late holds back the next ones; an IOException ends the tunnel. */
   fun data(bytes: ByteArray)
 
@@ -98,7 +104,9 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
       if (chosen != PortForwardChannel.PROTOCOL) {
         end(Words.say(txt(R.string.forward_protocol, chosen?.let(::raw) ?: txt(R.string.forward_protocol_none))))
         webSocket.cancel()
+        return
       }
+      sink.opened()
     }
 
     override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -125,6 +133,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = end(null)
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+      if (response != null && response.code != 101) sink.refused(response.code)
       end(if (response != null && response.code != 101) KubeApiException.from(response).message else listOfNotNull(Words.say(txt(R.string.forward_dropped)), t.message).joinToString(": "))
     }
   }
