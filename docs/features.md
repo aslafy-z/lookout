@@ -2027,7 +2027,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   codes). A context stored already under the same name for the same server
   takes the credentials of an imported file and keeps its settings (name,
   color, read-only switch, pins, Talos pairing), whatever else either file
-  holds; the others are added, and the sheet says which is which. A stored file
+  holds; the others are added, and the sheet says which is which. Each context,
+  on the sheet and in the first run, says in amber when the certificate of its
+  server or of its OpenID Connect issuer is not checked, then the proxy it goes
+  through and who it acts as. One stored already also names what is not as
+  stored: that check, the proxy, the CA, the TLS server name, the identity. A stored file
   Lookout can no longer open (the Keystore key that sealed it is gone, as
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,
@@ -2056,7 +2060,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pods failed for a reason of the way or the credentials (the sentence of
   Now, and the failure in its own words folded under Details; the other
   sections then keep what they had or say "Not read" in gray, and do not
-  repeat it; discovery's failures are put in the same kinds), that server
+  repeat it; discovery's failures are put in the same kinds), in amber that
+  the server's certificate is not checked (`insecure-skip-tls-verify`), that server
   name and that proxy when the kubeconfig sets them, the proxy's password
   masked, and until when the kubeconfig's client certificate is valid,
   read from the file and never asked of the server, flagged as a warning in
