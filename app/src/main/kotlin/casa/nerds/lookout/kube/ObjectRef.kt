@@ -7,8 +7,8 @@ import kotlinx.serialization.json.contentOrNull
 /** Where the API serves one resource kind. */
 data class ResourceType(val kind: String, val group: String, val version: String, val plural: String, val namespaced: Boolean) {
   fun path(namespace: String?, name: String): String {
-    val prefix = if (group.isEmpty()) "/api/$version" else "/apis/$group/$version"
-    return if (namespaced && namespace != null) "$prefix/namespaces/$namespace/$plural/$name" else "$prefix/$plural/$name"
+    val list = listOfNotNull(if (group.isEmpty()) "api" else "apis", group.ifEmpty { null }, version) + (if (namespaced && namespace != null) listOf("namespaces", namespace) else emptyList()) + plural + name
+    return list.joinToString("") { "/" + ApiPath.segment(it) }
   }
 }
 

@@ -66,6 +66,9 @@ Rules of writing:
   opens a shell, and none ever will: `lookout://` names pages, not actions.
   Any app on the device, and any web page, can send one, so a link is read as
   untrusted text.
+- A name in a link names one thing. A link with a name that would be a path
+  or a query in a request (`.`, `..`, or one with `/`, `%`, `?`, `#` or `\`
+  once decoded) is not read.
 - A link Lookout does not read (another page name, a missing or empty name)
   opens Now with one line that shows it.
 - With the app lock on, the lock asks first. The link waits and opens after
