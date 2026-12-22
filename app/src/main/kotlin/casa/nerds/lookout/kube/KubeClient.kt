@@ -90,6 +90,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     return get(base + (labelSelector?.let { "?labelSelector=" + enc(it) } ?: ""), PodList.serializer())
   }
 
+  /** The pods of [namespace] that [labelSelector] picks as they change, from the list read at [resourceVersion]. */
+  fun watchPods(namespace: String, labelSelector: String?, resourceVersion: String): Flow<WatchEvent<KubePod>> =
+    watch(collection("/api/v1", "pods", namespace) + (labelSelector?.let { "?labelSelector=" + enc(it) } ?: ""), resourceVersion, KubePod.serializer())
+
   suspend fun getPod(namespace: String, name: String): KubePod =
     get("/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}", KubePod.serializer())
 
