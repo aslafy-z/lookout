@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import casa.nerds.lookout.ui.components.PickWindowDialog
-import casa.nerds.lookout.ui.components.RangeBar
 import casa.nerds.lookout.ui.components.windowPhrase
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -86,11 +85,13 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   val what = key.kind.takeIf { tagged(key) }
   val run =
     when {
+      // The row over the lines says it; the dock may be its one strip.
+      !docked -> null
       state.history -> state.store?.let { stringResource(R.string.logs_about_history, it, windowPhrase(state.window)) }
       state.previous -> stringResource(R.string.logs_about_previous)
       else -> null
     }
-  // What is read has its own place, the selector: the line under the name says what the page is, and which run.
+  // What is read has its own place, the selector: the line under the name says what the page is, and in the dock which run.
   val single = state.containers.singleOrNull()?.name ?: state.container.takeIf { state.containers.size <= 1 }
   val about = listOfNotNull(what, key.namespace, single, run).joinToString(" · ")
   // More pods than are followed: which ones are, why, and how to read another, in the list of pods.
@@ -123,7 +124,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     )
   val picker = @Composable { m: Modifier -> SourcePicker(selector, picks, m) }
   // Only a container that restarted has a previous run to read.
-  val ranBefore = state.read.filter { it in state.restarted }
+  val ranBefore = state.ranBefore
   var pickingWindow by rememberSaveable { mutableStateOf(false) }
   val time =
     LogTime(
@@ -165,8 +166,6 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
     val tailFixes = clusterFixes(navigate, viewModel::reconnect)
     // Lines held from an earlier visit, when the log could not be opened again: dated, with why, over them.
     StaleStrip(state.heldSince?.let { since -> state.error?.toNotice()?.stale(since) }, clusterFixes(navigate, viewModel::retry))
-    // A history keeps its windows one tap away, as a chart does; the clock goes back to live.
-    if (state.history) RangeBar(state.window, { w -> viewModel.readRun(LogRun.HISTORY, w) }, back = null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), hint = false)
     LogPane(
       lines = state.fromPod,
       filter = state.filter,

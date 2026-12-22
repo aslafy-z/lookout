@@ -165,7 +165,7 @@ The grammar, in the order a screen is checked against it:
    A chart places its points by their time in the window, so charts over
    one window line up. A span of time is chosen in one place, the range
    bar (`RangeBar`, `ui/components/TimeRange.kt`), the same above the
-   charts of a panel and above a log's history: the windows of
+   charts of a panel: the windows of
    `MetricWindow.chips` as filter chips, as many as the width holds, then a
    chip that opens the rest and "Pick a window…" (a day, from and to). That
    chip is selected and names the window when the window is not on a chip
@@ -573,8 +573,7 @@ keeps it open.
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads and three controls: the whole window,
 one line, Close; under 1000 dp of width the pods and containers and the
-tools of the log's bar (the filter, the errors chip, the clock, Pause,
-the menu) are two rows under it, from 1000 dp the same row ("The log's bar"). That header row is the
+tools of the log's bar (the filter, the errors chip, Pause, the menu) are two rows under it, from 1000 dp the same row ("The log's bar"). That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
 under the last line: Pause is with the dock's controls, not over the lines. Over an
@@ -1463,8 +1462,7 @@ wrote: copy and share leave it out, a text filter hides it, and a screen
 reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
 The marker of a restart ends with "Previous run" in the accent and opens
 that container's previous run on a tap (its pod alone in a workload's
-log): one tap from the crash to the run that crashed, where the clock
-takes two. Only the newest restart of each container has it: the kubelet
+log): one tap from the crash to the run that crashed. Only the newest restart of each container has it: the kubelet
 keeps one run before, the one that ended there. Its row is 48 dp high, a
 tap target, as other markers are not.
 
@@ -1680,6 +1678,22 @@ a row of tools, placed by the window (`LogPlace`, `ui/logs/LogBar.kt`):
   narrower, it holds the name and the dock's controls, and the selector
   and the tools are two rows under it. The dock is at the foot already.
 
+**What is read is a row over the lines** (`RunRow`, `ui/logs/LogRunRow.kt`):
+words with no box, one tap each, and one of them always on, in a pill
+(`secondaryContainer`, as the tab bar's). It is one choice of several, not
+filters that add up, so it has no outlines and no cross: Live is the way
+back. "Previous" comes second, in view at any width, as soon as one
+container of the log ran before; it reads that one when the container on
+screen did not. Then the last 1 h, 6 h, 24 h and 7 d of the log store, and a
+calendar for a day and its clock times, which then join the words. A word
+keeps its width once on, so nothing moves; the pill is 32 dp high and the
+tap target 48 dp. Live and the calendar stay in place at the two ends; the
+words between them scroll where they do not fit (a small phone, a large
+font), to the one that is on. A history stays as it was read and is not
+followed: a reader looks for something in it. The row shows only where there
+is a choice; a pod that is gone has its windows alone. In the dock it is
+under the header.
+
 The bar reads as one designed set, laid out as the page's action bar
 (`ActionBar`): a hairline over it, the 16 dp gutter, 8 dp around and
 between its rows and between two controls, and every control 48 dp high,
@@ -1693,9 +1707,8 @@ corners of a control:
 | Containers | A `BarChip` each while they fit the row (measured at rest, with room for a check, so a tap never turns the row into the menu), none filled while all are read, a second tap on the one filled shows them all again; else one `BarChip` with a chevron, "All containers" or the one shown, that opens a short menu of them; on a phone a row with the pods chip always has the menu. In a pod's log a chip carries its container's color while the lines are tagged, its glyph while its stream is down | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
 | Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
 | Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 errors" with its state. It counts failures: an error line and the lines its source writes with it (a traceback, `ErrorBlocks`) are one, and "errors only" shows them whole |
-| Clock | `ClockButton` (`ic_history`): live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices, read out as "Run shown" with the run ("Live, previous run available"). A dot in the accent when a container ran before. At a font scale of 1.5 and more, in a pane under 392 dp (a small phone) or on the one row of a wide dock, its choices lead the menu, which takes the dot and the state, so the filter keeps its room |
 | Pause, Follow | `BarButton` for Pause; once paused, `FollowButton`: the square's arrow, then the count of the lines that wait in figures of one width ("↓ 42", "↓ 999+" past it, as the errors chip), as wide as its count, 48 dp high at any font scale | Acts on the log. Read out as "Follow, 42 new lines" with the whole count ("2,000+" once as many wait as a log keeps). The count shows here only, by the thumb and in sight wherever the lines are scrolled; the last row says "Paused" |
-| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; the clock stays the loud way back to live. Always there, so the bar does not move as the lines scroll |
+| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; Live, in the row over the lines, is the way back. Always there, so the bar does not move as the lines scroll |
 | Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured), then Oldest line | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu. Oldest line ends it, by its anchor when the bar is at the foot (a phone, a pane) |
 
 - **A chip names what it picks or narrows in words** (`BarChip`: pods,
@@ -1704,24 +1717,20 @@ corners of a control:
   the fill alone (it is the tonal squares' fill). A chip that opens a list
   ends with a chevron and is read out as a drop-down, the others as
   filters; a container chip says "Shown", "Shown alone" or "Hidden", as
-  none filled means all of them show. **A square is an icon for a tool** (`BarButton`: the run read,
-  Pause, Newest line, the options): the tonal square of the action bar's menu, its name
+  none filled means all of them show. **A square is an icon for a tool** (`BarButton`: Pause,
+  Newest line, the options): the tonal square of the action bar's menu, its name
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
   dp in a square, as in the action bar's menu. The error glyph
   (`ic_log_errors`) is the fail circle and its "×" drawn with a stroke, as the chips
-  beside it: the filled icons are a notice's. The clock (`ic_history`) is
-  a stroke clock turned back, kept apart from the stale notice's filled
-  clock: no stale notice shows on a log.
-- **One loud control.** A square button fills with the accent while the
-  log is not live, as the way back: Follow once paused (grown by its count), the clock on a
-  previous run or a history (the menu, when the clock is in it); not on
-  the history of a pod that is gone, which has no live to go back to. The
+  beside it: the filled icons are a notice's.
+- **One loud control.** A square button fills with the accent: Follow once
+  the log is paused (grown by its count). The
   rest of the bar is quiet, so at rest it shows no hue but the tonal
   squares.
 - **Nothing to pick, nothing shown**: a pod of one container and a Talos
   log have no selector row, and a log with no other run and no store has no
-  clock.
+  row of runs.
 
 Rules this breaks, and why: the errors chip and the containers are chips
 under the lines they filter, not above them ("Filters and choices stay with

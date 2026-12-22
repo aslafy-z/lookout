@@ -64,15 +64,14 @@ fun windowName(window: MetricWindow): String = if (window.last) stringResource(R
 fun windowPhrase(window: MetricWindow): String = if (window.last) stringResource(R.string.window_the_last, window.label) else window.label
 
 /**
- * The one way to choose a span of time, for the charts of a panel and for a log's history: the
- * windows of [MetricWindow.chips] one tap away, as many as the width holds, and a menu beside
+ * The one way to choose the span of time of a panel's charts: the windows of [MetricWindow.chips] one tap away, as many as the width holds, and a menu beside
  * them with the rest (5 and 30 min) and "Pick a window…" for a day and its clock times. The
  * menu's chip is selected, and names the window, while the window shown is one of its own. A
- * chart narrows the window further by a long press and a drag across it ([hint]). While a window
+ * chart narrows the window further by a long press and a drag across it. While a window
  * with an end is shown, [back] returns to the last window up to now picked before it.
  */
 @Composable
-fun RangeBar(window: MetricWindow, onPick: (MetricWindow) -> Unit, back: MetricWindow?, modifier: Modifier = Modifier, hint: Boolean = true) {
+fun RangeBar(window: MetricWindow, onPick: (MetricWindow) -> Unit, back: MetricWindow?, modifier: Modifier = Modifier) {
   var picking by rememberSaveable { mutableStateOf(false) }
   Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SubcomposeLayout { constraints ->
@@ -80,7 +79,7 @@ fun RangeBar(window: MetricWindow, onPick: (MetricWindow) -> Unit, back: MetricW
       val gap = 8.dp.roundToPx()
       val chips = subcompose("chips") { MetricWindow.chips.forEach { w -> FilterChip(selected = w == window, onClick = { onPick(w) }, label = { Text(w.label, maxLines = 1) }) } }.map { it.measure(loose) }
       // The menu's chip measured as it will be with every chip held, then with none: the room it takes either way.
-      val probe = subcompose("probe") { MoreChip(window, MetricWindow.entries.filter { it !in MetricWindow.chips }, onPick, hint) { picking = true } }.first().measure(loose)
+      val probe = subcompose("probe") { MoreChip(window, MetricWindow.entries.filter { it !in MetricWindow.chips }, onPick) { picking = true } }.first().measure(loose)
       val room = constraints.maxWidth - probe.width - gap
       // The chips in their order while they fit; the longest windows go to the menu first.
       var used = 0
@@ -93,7 +92,7 @@ fun RangeBar(window: MetricWindow, onPick: (MetricWindow) -> Unit, back: MetricW
       }
       val hidden = MetricWindow.chips.filterIndexed { i, _ -> i !in shown }
       val rest = MetricWindow.entries.filter { it !in MetricWindow.chips || it in hidden }
-      val more = subcompose("more") { MoreChip(window, rest, onPick, hint) { picking = true } }.first().measure(loose.copy(maxWidth = (constraints.maxWidth - used - if (shown.isEmpty()) 0 else gap).coerceAtLeast(0)))
+      val more = subcompose("more") { MoreChip(window, rest, onPick) { picking = true } }.first().measure(loose.copy(maxWidth = (constraints.maxWidth - used - if (shown.isEmpty()) 0 else gap).coerceAtLeast(0)))
       val height = (shown.map { chips[it].height } + more.height).max()
       layout(constraints.maxWidth.takeIf { it != Constraints.Infinity } ?: (used + gap + more.width), height) {
         var x = 0
@@ -114,7 +113,7 @@ fun RangeBar(window: MetricWindow, onPick: (MetricWindow) -> Unit, back: MetricW
  * window…". It is selected and names the window when the window shown is not on a chip.
  */
 @Composable
-private fun MoreChip(window: MetricWindow, rest: List<MetricWindow>, onPick: (MetricWindow) -> Unit, hint: Boolean, onPickWindow: () -> Unit) {
+private fun MoreChip(window: MetricWindow, rest: List<MetricWindow>, onPick: (MetricWindow) -> Unit, onPickWindow: () -> Unit) {
   var open by remember { mutableStateOf(false) }
   val own = window !in MetricWindow.chips || window in rest
   Box {
@@ -128,7 +127,7 @@ private fun MoreChip(window: MetricWindow, rest: List<MetricWindow>, onPick: (Me
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
       RangeItems(window, rest, close = { open = false }, onPick = onPick, onPickWindow = onPickWindow)
-      if (hint) Text(stringResource(R.string.range_zoom_hint), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp))
+      Text(stringResource(R.string.range_zoom_hint), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 240.dp))
     }
   }
 }

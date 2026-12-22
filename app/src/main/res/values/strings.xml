@@ -900,7 +900,7 @@
         <item quantity="other">%1$d restarts</item>
     </plurals>
 
-    <string name="logs_previous">Previous run</string>
+    <string name="logs_previous">Previous</string>
     <string name="logs_filter">Filter, regex allowed</string>
     <string name="tail_live">Live · no lines yet</string>
     <string name="logs_marker_joined">+ %1$s joined</string>
@@ -1026,18 +1026,15 @@
     <string name="logs_top_kernel">No older messages in the kernel\'s buffer.</string>
     <string name="logs_filter_short">Filter</string>
     <string name="logs_copy">Copy the lines shown</string>
-    <string name="logs_time">Run shown</string>
     <string name="logs_errors_many">%1$d+</string>
     <string name="logs_container_shown">Shown</string>
     <string name="logs_container_alone">Shown alone</string>
     <string name="logs_container_hidden">Hidden</string>
-    <string name="logs_run_previous_there">%1$s, previous run available</string>
     <string name="logs_pick_pods">Pods</string>
     <string name="logs_pick_containers">Containers</string>
-    <string name="logs_live">Live</string>
     <string name="logs_history_window">Last %1$s</string>
     <string name="logs_previous_of">Previous run · %1$s</string>
-    <string name="logs_history_of">History from %1$s</string>
+    <string name="logs_live">Live</string>
     <string name="logs_choice_selected">Selected</string>
     <plurals name="logs_errors_described">
         <item quantity="one">Errors only, %1$d error</item>

@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.logs
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,10 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import casa.nerds.lookout.ui.components.Button
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -29,8 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,13 +37,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.MetricWindow
-import casa.nerds.lookout.ui.components.PickWindowDialog
-import casa.nerds.lookout.ui.components.RangeItems
-import casa.nerds.lookout.ui.components.windowName
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.keyboardPadding
@@ -118,19 +106,14 @@ fun logSelector(place: LogPlace, pods: Int, containers: Int, alone: Boolean = fa
 }
 
 /**
- * The tools a log shows beside its filter and errors chip: the [clock] (live, previous run,
- * history) where there is another run or a log store, or while the log is not live; in the menu
- * ([clockInMenu]) from a font scale of [CLOCK_IN_MENU_FROM], so the filter keeps its width; Pause
- * on a log that follows, Follow once it is paused; on one that does not (a previous run, a
- * history, a file) and has [lines], the square to its [newest] line, always there so the bar does
- * not move as the lines scroll. Every log has "Oldest line" at the end of its menu.
+ * The tools a log shows beside its filter and errors chip: Pause on a log that follows, Follow
+ * once it is paused; on one that does not (a previous run, a history, a file) and has [lines], the
+ * square to its [newest] line, always there so the bar does not move as the lines scroll. Every
+ * log has "Oldest line" at the end of its menu.
  */
-data class LogTools(val clock: Boolean, val clockInMenu: Boolean, val pause: Boolean, val newest: Boolean = false)
+data class LogTools(val pause: Boolean, val newest: Boolean = false)
 
-fun logTools(store: Boolean, previous: Boolean, live: Boolean, follows: Boolean, fontScale: Float, narrow: Boolean = false, lines: Boolean = false): LogTools {
-  val clock = store || previous || !live
-  return LogTools(clock = clock, clockInMenu = clock && (fontScale >= CLOCK_IN_MENU_FROM || narrow), pause = follows, newest = !follows && lines)
-}
+fun logTools(follows: Boolean, lines: Boolean = false): LogTools = LogTools(pause = follows, newest = !follows && lines)
 
 /**
  * The count Follow says of the lines that wait: [count] of them, or [count] and [more] once as many
@@ -147,42 +130,6 @@ data class WaitCount(val count: Int, val more: Boolean) {
 
 /** How Follow counts [held] lines waiting, [max] kept at most (the oldest go past it): none without one. */
 fun waitCount(held: Int, max: Int = LogOpening.MAX_LINES): WaitCount? = if (held <= 0) null else WaitCount(minOf(held, max), held >= max)
-
-/** From this font scale the clock joins the menu. */
-const val CLOCK_IN_MENU_FROM = 1.5f
-
-/** Below this width of a log's pane ([logTools]'s narrow) the clock joins the menu too: the filter keeps about 100 dp beside the errors chip, Pause and the menu. */
-val CLOCK_IN_MENU_BELOW = 392.dp
-
-/** Which run of a log is read. */
-enum class LogRun {
-  LIVE,
-  PREVIOUS,
-  HISTORY,
-}
-
-/**
- * What a log reads besides its live lines, the choices of its clock: [now] is the run read (with
- * its [window] for a history), [previous] names the containers that ran before (null: none did),
- * [store] the log store a history is read from (null: none). Without [live] (a pod that is gone)
- * only the history is offered.
- */
-class LogTime(
-  val now: LogRun,
-  val window: MetricWindow,
-  val previous: String?,
-  val store: String?,
-  val live: Boolean,
-  val onLive: () -> Unit,
-  val onPrevious: () -> Unit,
-  val onHistory: (MetricWindow) -> Unit,
-  /** Opens [PickWindowDialog]; the screen holds it, so it outlives the menu that asked. */
-  val onPickWindow: () -> Unit,
-) {
-  /** Not live while live can be gone back to: the clock is then the way back, filled. */
-  val notLive: Boolean
-    get() = now != LogRun.LIVE && live
-}
 
 /** The height of every control of a log's bar: the action bar's buttons, and a tap target. */
 val BAR_HEIGHT = 48.dp
@@ -249,21 +196,15 @@ private const val ERRORS_SHORT_MAX = 999
 private val CHIP_ICON = 20.dp
 
 /**
- * A button of the bar, for what opens a menu or acts on the log (the clock, the options, Pause):
- * the tonal square of the action bar's menu. [on] fills it with the accent while the log is not
- * live, the one loud control of the bar, as the way back. [dot] says there is a run before to read.
+ * A button of the bar, for what opens a menu or acts on the log (the options, Pause): the tonal
+ * square of the action bar's menu. [on] fills it with the accent, the one loud control of the bar:
+ * Follow, once the log is paused.
  */
 @Composable
-fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, dot: Boolean = false, state: String? = null, enabled: Boolean = true) {
+fun BarButton(painter: Painter, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true) {
   // The squares keep the action bar's 24 dp icon, as its menu does.
-  val icon =
-    @Composable {
-      BadgedBox(badge = { if (dot && !on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) { Icon(painter, contentDescription = null) }
-    }
-  val described = Modifier.size(BAR_HEIGHT).semantics {
-    contentDescription = description
-    if (state != null) stateDescription = state
-  }
+  val icon = @Composable { Icon(painter, contentDescription = null) }
+  val described = Modifier.size(BAR_HEIGHT).semantics { contentDescription = description }
   if (on) FilledIconButton(onClick = onClick, modifier = modifier.then(described), enabled = enabled, shape = Corners.inset) { icon() }
   else FilledTonalIconButton(onClick = onClick, modifier = modifier.then(described), enabled = enabled, shape = Corners.inset) { icon() }
 }
@@ -315,58 +256,5 @@ fun ErrorsChip(count: Int, on: Boolean, onClick: () -> Unit, long: Boolean) {
         Text(if (long) pluralStringResource(R.plurals.logs_errors_count, count, count) else if (count > ERRORS_SHORT_MAX) stringResource(R.string.logs_errors_many, ERRORS_SHORT_MAX) else count.toString(), maxLines = 1, softWrap = false)
       }
     },
-  )
-}
-
-/** The clock: which run is read, in a menu of single choices; filled while the log is not live, with a dot when a container ran before. */
-@Composable
-fun ClockButton(time: LogTime) {
-  var open by remember { mutableStateOf(false) }
-  Box {
-    BarButton(painterResource(R.drawable.ic_history), stringResource(R.string.logs_time), { open = true }, on = time.notLive, dot = time.previous != null, state = runState(time))
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }) { TimeItems(time) { open = false } }
-  }
-}
-
-/** What the clock says is read, for a screen reader, and that a run before can be read. */
-@Composable
-fun runState(time: LogTime): String {
-  val now =
-    when (time.now) {
-      LogRun.LIVE -> stringResource(R.string.logs_live)
-      LogRun.PREVIOUS -> time.previous?.let { stringResource(R.string.logs_previous_of, it) } ?: stringResource(R.string.logs_previous)
-      LogRun.HISTORY -> windowName(time.window)
-    }
-  return if (time.now == LogRun.LIVE && time.previous != null) stringResource(R.string.logs_run_previous_there, now) else now
-}
-
-/** The choices of the clock, in its menu or in the options menu: live, the previous run, then the windows of the store. */
-@Composable
-fun TimeItems(time: LogTime, close: () -> Unit) {
-  if (time.live) {
-    Choice(stringResource(R.string.logs_live), selected = time.now == LogRun.LIVE) {
-      close()
-      if (time.now != LogRun.LIVE) time.onLive()
-    }
-    Choice(time.previous?.let { stringResource(R.string.logs_previous_of, it) } ?: stringResource(R.string.logs_previous), selected = time.now == LogRun.PREVIOUS, enabled = time.previous != null || time.now == LogRun.PREVIOUS) {
-      close()
-      if (time.now != LogRun.PREVIOUS) time.onPrevious()
-    }
-  }
-  time.store?.let { store ->
-    if (time.live) HorizontalDivider()
-    Text(stringResource(R.string.logs_history_of, store), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-    // The same choices as the charts' window: the last 5 min to 7 d, then a day and its clock times.
-    RangeItems(time.window.takeIf { time.now == LogRun.HISTORY }, close = close, onPick = time.onHistory, onPickWindow = time.onPickWindow)
-  }
-}
-
-@Composable
-private fun Choice(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-  DropdownMenuItem(
-    text = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-    onClick = onClick,
-    enabled = enabled,
-    trailingIcon = if (selected) { { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.logs_choice_selected), modifier = Modifier.size(20.dp)) } } else null,
   )
 }
