@@ -1075,6 +1075,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   it is open: the pods and containers to read, then the filter, the errors
   chip (its count of failures, an error and the lines written with it
   being one; a tap shows them alone, each whole), the Log options menu (Copy the lines shown,
+  up to 250,000 characters, which is what the clipboard takes,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
   wait ("↓ 42"). Oldest line goes to the top from anywhere, pausing a

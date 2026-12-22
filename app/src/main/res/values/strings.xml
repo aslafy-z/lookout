@@ -997,6 +997,7 @@
     <string name="tail_pod_deleted_short">%1$s deleted</string>
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
+    <string name="copy_too_long">Too long to copy: %1$s</string>
     <string name="copied_what">Copied %1$s</string>
     <string name="copy_yaml_pair">key: value</string>
     <string name="copy_image_name">image name</string>
@@ -1075,6 +1076,7 @@
     <string name="logs_top_machine">No older lines from the machine.</string>
     <string name="logs_top_kernel">No older messages in the kernel\'s buffer.</string>
     <string name="logs_filter_short">Filter</string>
+    <string name="logs_copy_too_long">These lines are too long for the clipboard. Share or Save to… keeps them all, in a file.</string>
     <string name="logs_copy">Copy the lines shown</string>
     <string name="logs_errors_many">%1$d+</string>
     <string name="logs_container_shown">Shown</string>
