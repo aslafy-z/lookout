@@ -42,7 +42,7 @@ import kotlin.coroutines.resumeWithException
 class KubeClient(private val server: String, private val http: OkHttpClient, namespaces: suspend () -> List<String> = { emptyList() }) {
 
   /** What these credentials may list, learned on this connection and kept with it. */
-  val access = Access(server, http, namespaces)
+  val access = Access(server, http, namespaces = namespaces)
 
   val writes = KubeWrites(server, http)
 

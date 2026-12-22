@@ -1426,7 +1426,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found"; one that failed is made again once the cluster's nodes and pods
-  answer, so the cluster page stops saying why it could not be read. Each
+  answer, so the cluster page stops saying why it could not be read, and an
+  app opened again more than an hour after the last one looks again. Each
   designed page, screen, Now item and action of an
   integration knows the CRD versions it was written for, and reads the
   newest of them the cluster serves, so an operator upgrade that adds a
@@ -2126,9 +2127,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster); it names every other list refused across the cluster the way
   kubectl does (`jobs.batch`), and the integrations in use whose read was
   refused, so the line Now links from always lands on what it means. The
-  section does not show for credentials that may read all of it. What is
-  learned lasts as long as the connection: Clear cache or importing the
-  kubeconfig again asks anew. Writes, shells and port-forwards name their
+  section does not show for credentials that may read all of it. A refusal
+  is not for good: the list is asked across the cluster again with a later
+  read, after 25 s at first, then twice as long each time, up to 5 min, so
+  what an API server refuses while it starts, or a role given meanwhile, is
+  read without anything to do. Clear cache or importing the kubeconfig
+  again asks anew at once. Writes, shells and port-forwards name their
   namespace and are sent as before, behind the same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
