@@ -181,7 +181,7 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
-  /** The state of the headline when it is not as expected: its glyph stands before it. */
+  /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,

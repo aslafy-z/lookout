@@ -79,7 +79,7 @@ object Argo {
   const val UNDER_WAY = 2
 
   /**
-   * The glyph of an app's headline from its [rank]: degraded, missing or with an error condition
+   * The glyph of an app's page from its [rank]: degraded, missing or with an error condition
    * is broken (the error's notice is red too), the rest of trouble a look, what is under way a ring.
    */
   fun pageHealth(app: ArgoApp, now: Instant = Instant.now()): PageHealth? =

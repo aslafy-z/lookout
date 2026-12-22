@@ -40,7 +40,7 @@ internal fun Health.glyphColor(c: LookoutColors): Color =
     Health.PENDING -> c.healthPending
   }
 
-/** The glyph of a state that is not as expected, as a page's headline carries it. */
+/** The glyph of a state that is not as expected, as a page carries it beside its name. */
 val PageHealth.health: Health
   get() =
     when (this) {

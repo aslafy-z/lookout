@@ -1,7 +1,5 @@
 package casa.nerds.lookout.page
 
-import casa.nerds.lookout.data.Cause
-import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.KubePod
@@ -29,14 +27,12 @@ class PageHealthTest {
     assertNull(PageHealth.of(null, null))
   }
 
-  private fun model(health: PageHealth?, failure: Notice? = null) = PageModel(title = "web", subtitle = "Deployment · shop", copies = emptyList(), headline = raw("failed"), health = health, failure = failure, yaml = "")
-
   @Test
-  fun aHeadlineKeepsItsGlyphUnlessANoticeUnderItTellsTheFailure() {
-    assertEquals(PageHealth.FAIL, model(PageHealth.FAIL).glyph)
-    assertEquals(PageHealth.PENDING, model(PageHealth.PENDING).glyph)
-    assertNull(model(PageHealth.FAIL, Notice(Cause.FAILED, raw("Revision 2 failed"))).glyph)
-    assertNull(model(null).glyph)
+  fun aNameCarriesTheStateOfItsObjectAndACriticalAlertMakesItBroken() {
+    for (health in PageHealth.entries + null) {
+      assertEquals(health, PageHealth.beside(health, critical = false))
+      assertEquals(PageHealth.FAIL, PageHealth.beside(health, critical = true))
+    }
   }
 
   @Test

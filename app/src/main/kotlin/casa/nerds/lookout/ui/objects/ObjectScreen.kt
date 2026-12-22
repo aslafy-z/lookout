@@ -121,6 +121,8 @@ import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardInMenu
 import casa.nerds.lookout.ui.forward.forwardable
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.FluxDrift
@@ -214,7 +216,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
-    PageHeader(key.name, key.subtitle(), key.copies(context), onBack) {
+    val shown = (state as? ObjectUiState.Ready)?.detail
+    val alerts = if (shown != null) rememberAlertsAbout(key) else emptyList()
+    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.health, critical = alerts.any { it.critical })) {
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
@@ -379,9 +383,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
-        // runs on an Argo CD app is brought into view.
+        // runs on an Argo CD app is brought into view, and so are the alerts, read after the object.
         val block = rollout != null || argoTold != null
-        LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
+        LaunchedEffect(block, alerts.isNotEmpty()) { if ((block || alerts.isNotEmpty()) && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
@@ -414,22 +418,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               val name = stringResource(R.string.owner_object, m.kind, m.name)
               OwnerBanner(stringResource(R.string.object_owned_by, m.kind, m.name), stringResource(R.string.owner_open, name)) { navigate(ObjectKey(m.kind, m.namespace, m.name)) }
             }
-            d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            val alerts = rememberAlertsAbout(key)
-            CriticalAlerts(alerts, navigate)
-            val more = alerts.size - shownCritical(alerts)
-            val links = remember(d) { d.links.filter { it.target !in d.listed() } }
-            if (links.isNotEmpty() || more > 0) {
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (more > 0) item { LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) } }
-                items(links) { link -> LinkChip(link) { navigate(link.target) } }
-              }
-            }
+            LinksRow(remember(d) { d.links.filter { it.target !in d.listed() } }, navigate)
           },
+          state =
+            if (alerts.isEmpty() && d.versionNote == null) null
+            else {
+              {
+                AlertsAbout(alerts, navigate)
+                d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              }
+            },
           top = {
             kindOverview(
               d,
@@ -568,6 +570,21 @@ private fun ObjectDetail.listed(): Set<NavKey> =
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
+
+/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. */
+@Composable
+fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
+  if (links.isEmpty()) return
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> LinkChip(link) { navigate(link.target) } } }
+}
+
+/** The [alerts] about a page's object, under its state: the critical ones a row each, the others counted on a chip that opens Alerts. */
+@Composable
+fun AlertsAbout(alerts: List<AmAlert>, navigate: (NavKey) -> Unit) {
+  CriticalAlerts(alerts, navigate)
+  val more = alerts.size - shownCritical(alerts)
+  if (more > 0) LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) }
+}
 
 @Composable
 fun LinkChip(link: Link, onClick: () -> Unit) {
