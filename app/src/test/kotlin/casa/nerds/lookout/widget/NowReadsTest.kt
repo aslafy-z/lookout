@@ -16,9 +16,13 @@ import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.kube.ObjectMeta
+import casa.nerds.lookout.kube.OwnerReference
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.StateTerminated
 import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import java.time.Instant
@@ -131,5 +135,42 @@ class NowReadsTest {
     assertEquals(3, snapshot.summary.etcdMembers)
     // The log line was of a pod that may have changed since: the app reads it again.
     assertNull(snapshot.firstFailureLog)
+  }
+
+  private fun short(name: String) = AttentionItem.ShortWorkload(WorkloadRef("StatefulSet", "shop", name), 1, 3, "exceeded quota", "2026-12-07T10:00:00Z")
+
+  private fun before(core: List<AttentionItem> = emptyList(), claims: List<AttentionItem> = emptyList()) =
+    NowSnapshot(core = core, gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(warningsLastHour = 7), savedAt = 1, claims = claims)
+
+  @Test
+  fun aCoreListThatFailedKeepsWhatItLastSaid() {
+    val claim = listOf(AttentionItem.PendingClaim("shop", "data", "2026-12-06T10:00:00Z", "fast", classMissing = true))
+    assertEquals(claim, reads.copy(unread = setOf(CoreList.CLAIMS)).snapshot(before(claims = claim), now).claims)
+    assertEquals("read and empty, it is over", emptyList<AttentionItem>(), reads.snapshot(before(claims = claim), now).claims)
+    val quiet = reads.copy(warnings = emptyList(), unread = setOf(CoreList.WARNINGS))
+    assertEquals(7, quiet.snapshot(before(), now).summary.warningsLastHour)
+    assertNull(quiet.snapshot(null, now).summary.warningsLastHour)
+  }
+
+  @Test
+  fun aWorkloadShortOfPodsStaysWhileWhatTellsItIsUnread() {
+    val previous = before(core = listOf(short("db"), short("api-1")))
+    fun kept(reads: NowReads) = reads.snapshot(previous, now).core!!.filterIsInstance<AttentionItem.ShortWorkload>().map { it.workload.name }
+    assertEquals(emptyList<String>(), kept(reads))
+    assertEquals(listOf("db", "api-1"), kept(reads.copy(unread = setOf(CoreList.WORKLOADS))))
+    // The counts were read: the one that has all of its pods is over.
+    val counts = listOf(ReplicaCount(WorkloadRef("StatefulSet", "shop", "db"), 3, 1), ReplicaCount(WorkloadRef("StatefulSet", "shop", "api-1"), 3, 3))
+    assertEquals(listOf("db"), kept(reads.copy(warnings = emptyList(), replicas = counts, unread = setOf(CoreList.WARNINGS))))
+  }
+
+  @Test
+  fun aFailedRunIsItsCronJobsEvenWhenTheJobsAreUnread() {
+    val run =
+      KubePod(
+        PodMeta(name = "backup-29771520-x", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", "backup-29771520", controller = true))),
+        status = PodStatus(phase = "Failed", containerStatuses = listOf(ContainerStatus("main", state = ContainerState(terminated = StateTerminated("Error", 1))))),
+      )
+    val core = reads.copy(pods = listOf(run), unread = setOf(CoreList.CRON_JOBS)).snapshot(null, now).core!!
+    assertEquals(listOf("backup"), core.filterIsInstance<AttentionItem.FailingCronJob>().map { it.name })
   }
 }

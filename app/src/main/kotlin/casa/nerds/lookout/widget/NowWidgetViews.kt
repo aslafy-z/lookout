@@ -12,6 +12,7 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.annotation.LayoutRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
@@ -81,16 +82,20 @@ object NowWidgetViews {
     ROWS.take(size.layoutRows).forEach { views.setViewVisibility(it.row, View.GONE) }
     if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.VISIBLE) }
     when (model) {
-      NowWidgetModel.NoCluster -> {
-        views.setViewVisibility(R.id.widget_cluster, View.GONE)
-        views.setViewVisibility(R.id.widget_age, View.GONE)
-        views.setTextViewText(R.id.widget_headline, res.getString(R.string.now_welcome))
-        views.caption(res.getString(R.string.now_no_cluster))
-        views.open(context, android.R.id.background, Links.text(LinkTarget.Now))
-      }
+      NowWidgetModel.NoCluster -> nothing(context, views, R.string.now_welcome, R.string.now_no_cluster)
+      NowWidgetModel.ChosenGone -> nothing(context, views, R.string.widget_gone, R.string.widget_gone_choose)
       is NowWidgetModel.Report -> report(context, views, model, size)
     }
     return views
+  }
+
+  /** A widget with no cluster to report on: its [headline] and what to do, [caption]. */
+  private fun nothing(context: Context, views: RemoteViews, @StringRes headline: Int, @StringRes caption: Int) {
+    views.setViewVisibility(R.id.widget_cluster, View.GONE)
+    views.setViewVisibility(R.id.widget_age, View.GONE)
+    views.setTextViewText(R.id.widget_headline, context.getString(headline))
+    views.caption(context.getString(caption))
+    views.open(context, android.R.id.background, Links.text(LinkTarget.Now))
   }
 
   private fun report(context: Context, views: RemoteViews, model: NowWidgetModel.Report, size: WidgetSize) {

@@ -354,7 +354,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the title under it, with where to go ("Credentials refused. Open Lookout
   to see why."). It is asked less often after each failure (up
   to every 4 h); a lapsed sign-in and refused credentials are asked at the
-  longest wait, as only the person can end them, in the app.
+  longest wait, as only the person can end them, in the app. Once the app
+  read the cluster itself, that failure is over: the widget says no more of
+  it, and the next run asks as usual. A list that fails (events, claims,
+  Jobs, the workloads short of pods, an integration) does not fail the
+  read: it keeps what the last one said.
+  A widget whose chosen clusters were all removed says "Cluster removed",
+  and how to choose another.
   Each cluster is drawn as soon as its own read ends; one that is slow to
   answer (a read gives up after 60 s), when the widget is drawn meanwhile
   for another, is told as Now tells a read under way: "As of Mon 14:02 ·
