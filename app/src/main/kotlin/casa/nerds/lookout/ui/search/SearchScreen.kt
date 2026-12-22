@@ -185,10 +185,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating = start
   }
 
-  // A list of one kind or one namespace creates there; what an object owns or a pod reads does not.
-  val start =
-    if (state.query.isBlank()) CreateStart("search", null)
-    else Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
+  val start = remember(state.query) { createStart(state.query) }
   // Never over what is typed, in a compact list, which is its rows, or where changes are off.
   val creates = start != null && !typing && !compact && state.cluster != null && rememberActionsOff() == null
   val list = rememberLazyListState()
