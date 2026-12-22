@@ -1,11 +1,13 @@
 package casa.nerds.lookout.page
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,21 +19,31 @@ class PageProblemTest {
     "FailedGetResourceMetric: the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API"
 
   @Test
-  fun aShortSentenceStaysALine() {
-    assertNull(PageProblem.notice(raw("CrashLoopBackOff"), PageHealth.FAIL))
-    assertNull(PageProblem.notice(txt(R.string.mon_selects_no_service), PageHealth.FAIL))
-    assertNull(PageProblem.notice(raw("x".repeat(PageProblem.SHORT)), PageHealth.FAIL))
-    assertNull(PageProblem.notice(null, PageHealth.FAIL))
+  fun anObjectInTroubleSaysItsStateAndWhyInOneCard() {
+    val since = Instant.parse("2026-12-07T16:30:00Z")
+    val card = PageProblem.card(raw("Not ready"), raw("CrashLoopBackOff"), PageHealth.FAIL, since)!!
+    assertEquals("Not ready", card.title.en())
+    assertEquals("CrashLoopBackOff", card.body!!.en())
+    assertNull("a sentence is whole on the card", card.detail)
+    assertEquals(Tone.CRITICAL, card.tone)
+    assertEquals(Presentation.EXPANDED, card.presentation)
+    assertEquals(Recovery.PERSON, card.recovery)
+    assertEquals(since, card.since)
+    assertNull("the state alone is a card too", PageProblem.card(raw("Degraded"), null, PageHealth.FAIL)!!.body)
   }
 
   @Test
-  fun aLongFailureInTheClustersWordsIsANotice() {
-    val notice = PageProblem.notice(raw(hpa), PageHealth.FAIL)!!
-    assertEquals("What the cluster says", notice.title.en())
-    assertEquals(hpa, notice.detail!!.en())
-    assertEquals(Tone.CRITICAL, notice.tone)
-    assertEquals(Recovery.PERSON, notice.recovery)
-    assertTrue(notice.excerpt)
+  fun aLongFailureIsStartedAndKeptWhole() {
+    val card = PageProblem.card(null, raw(hpa), PageHealth.FAIL)!!
+    assertEquals("What the cluster says", card.title.en())
+    assertEquals(hpa, card.detail!!.en())
+    assertTrue(card.excerpt)
+  }
+
+  @Test
+  fun theStateIsNotSaidTwice() {
+    assertEquals("Unready resources: route", PageProblem.card(raw("Creating"), raw("Creating: Unready resources: route"), PageHealth.WARN)!!.body!!.en())
+    assertEquals("Creating a route", PageProblem.card(raw("Creating"), raw("Creating a route"), PageHealth.WARN)!!.body!!.en())
   }
 
   @Test
@@ -45,8 +57,9 @@ class PageProblemTest {
   }
 
   @Test
-  fun aLookIsAmberAndWhatAPageWaitsForStaysGray() {
-    assertEquals(Tone.CAUTION, PageProblem.notice(raw(hpa), PageHealth.WARN)!!.tone)
-    assertNull(PageProblem.notice(raw(hpa), PageHealth.PENDING))
+  fun aLookIsAmberAndWhatIsWellOrUnderWayHasNoCard() {
+    assertEquals(Tone.CAUTION, PageProblem.card(raw("Ready"), raw(hpa), PageHealth.WARN)!!.tone)
+    assertNull(PageProblem.card(raw("0 of 1 ready"), raw(hpa), PageHealth.PENDING))
+    assertNull(PageProblem.card(raw("Ready"), null, null))
   }
 }

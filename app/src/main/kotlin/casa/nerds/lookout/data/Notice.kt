@@ -86,6 +86,8 @@ enum class Scope {
   /** A change asked from a sheet. */
   OPERATION,
 
+  /** The object a page shows: its state and what is wrong with it. */
+  STATE,
 }
 
 /** The footprints of one anatomy: three for what needs a look, [NOTE] for a fact or an expected result. */
@@ -116,6 +118,9 @@ enum class Fix {
   /** Opens what the notice names ([Notice.source]). */
   OPEN,
 
+  /** The Resources tab of the page, on those that need a look. */
+  RESOURCES,
+
   /** Android's "Install unknown apps" page for Lookout. */
   ALLOW_INSTALLS,
 
@@ -133,7 +138,8 @@ data class Source(val id: String, val name: Txt = Txt.Raw(id))
  * One piece of feedback. [title] is short ("Connection timed out"), [body] the explanation and
  * its next step, [detail] what the server or the client said, kept whole. [parts] are the
  * children of a partial result, each with its own cause. An [excerpt] body is cut to a few
- * lines: it starts what the [detail] holds whole, a failure in the cluster's own words.
+ * lines: it starts what the [detail] holds whole, a failure in the cluster's own words. What it
+ * tells has been so [since] then, when that is known.
  */
 data class Notice(
   val cause: Cause,
@@ -148,6 +154,7 @@ data class Notice(
   val fixes: List<Fix> = emptyList(),
   val parts: List<Notice> = emptyList(),
   val excerpt: Boolean = false,
+  val since: Instant? = null,
 ) {
   /** The tone a notice is drawn in: a partial result takes the loudest of its parts. */
   val loudest: Tone
@@ -176,7 +183,7 @@ data class Notice(
 
   /**
    * The footprint, which follows from what the notice stands for and never from the caller: a
-   * page with nothing to show and a change in a sheet get the whole anatomy, a page that keeps
+   * page with nothing to show, a change in a sheet and the state of an object get the whole anatomy, a page that keeps
    * its last content and a condition of the object it shows a strip, a part of a page or a row
    * stays in its host. An informational
    * notice is one line at any scope but a row, whose own line already is one.
@@ -185,7 +192,7 @@ data class Notice(
     get() =
       when {
         informational && scope != Scope.ROW -> Presentation.NOTE
-        scope == Scope.OPERATION -> Presentation.EXPANDED
+        scope == Scope.OPERATION || scope == Scope.STATE -> Presentation.EXPANDED
         scope == Scope.PAGE -> if (freshness is Freshness.Stale || freshness == Freshness.Last) Presentation.COMPACT else Presentation.EXPANDED
         else -> Presentation.INLINE
       }
