@@ -43,7 +43,7 @@ import sys
 import time
 import urllib.request
 
-from film import ASSETS, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, exact, follows, frame, front, install, lens, middle, open_demo, set_clock, shot, stage, start, tap, taps, texts, unlock, wait, write
+from film import ASSETS, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, exact, follows, frame, front, install, lens, lines, middle, open_demo, set_clock, shot, stage, start, tap, taps, texts, unlock, wait, write
 
 OUT = ROOT / "build/journey"
 # The night of the journey: the demo moves its times to it, and the status bar shows it.
@@ -245,7 +245,7 @@ def record(theme, road, pin):
     shots["on_logs"], screen = tap("Logs", "Previous run", "CUDA error", "Errors only")
     shots["log"] = still()
     # The last line of the run: the error Now quoted.
-    shots["error"] = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
+    shots["error"] = lines(screen, "CUDA error")[-1]
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # The log of a Now item opens over its workload's page, where Back lands; else Back is on Now, and a tap on the item leads there.
     banner = ("Owned by Argo CD app", "Open Argo CD app")
