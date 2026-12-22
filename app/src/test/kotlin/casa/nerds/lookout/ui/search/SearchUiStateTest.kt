@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.talos.Definitions
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
@@ -87,6 +88,45 @@ class SearchUiStateTest {
     assertEquals("Release", named.kindFilter)
     assertEquals(listOf("jellyfin"), named.hits.map { it.obj.name })
     assertEquals(listOf("shop", "jellyfin"), searchUiState("c", withReleases, null, "kind:release ", 50, null, null, talos = false).hits.map { it.obj.name })
+  }
+
+  @Test
+  fun aKindWordThatIsAPartOfANameFindsTheNameToo() {
+    val idx = listOf(IndexedObject("Node", null, "exporter-host"), IndexedObject("DaemonSet", "monitoring", "prometheus-node-exporter"), IndexedObject("Pod", "monitoring", "prometheus-node-exporter-x2x7q"))
+    fun asked(q: String) = searchUiState("c", idx, null, q, 50, null, null, talos = false)
+    val both = asked("node exporter")
+    assertEquals(listOf("exporter-host", "prometheus-node-exporter", "prometheus-node-exporter-x2x7q"), both.hits.map { it.obj.name })
+    // No chip is selected over a list of several kinds, and each counts what the list has.
+    assertNull(both.kindFilter)
+    assertEquals(mapOf("Node" to 1, "DaemonSet" to 1, "Pod" to 1), both.kindCounts.toMap())
+    assertEquals(listOf("prometheus-node-exporter-x2x7q"), asked("node exporter kind:pod ").hits.map { it.obj.name })
+    assertEquals(listOf("exporter-host"), asked("kind:node exporter").hits.map { it.obj.name })
+  }
+
+  private fun builtIn(kind: String, short: String) = ApiKind(ResourceTypes.forKind(kind)!!, kind.lowercase(), listOf(short))
+
+  @Test
+  fun aKindOfKubernetesOutOfTheIndexIsReadWhenItIsNamed() {
+    val volumes = builtIn("PersistentVolume", "pv")
+    assertTrue(volumes.builtIn)
+    assertFalse(volumes.indexed)
+    val cat = ApiCatalog(listOf(volumes, builtIn("Pod", "po")))
+    val objects = listOf(IndexedObject("PersistentVolume", null, "pvc-1"), IndexedObject("PersistentVolume", null, "pvc-2"))
+    for (word in listOf("kind:pv ", "kind:persistentvolume ", "kubectl get persistentvolumes")) {
+      val s = searchUiState("c", index, null, word, 50, cat, CustomList(volumes, objects, null), talos = false)
+      assertEquals(word, listOf("pvc-1", "pvc-2"), s.hits.map { it.obj.name })
+      assertEquals("PersistentVolume", s.kindFilter)
+    }
+    // It is one of the other kinds Browse counts, and an indexed one is not.
+    assertEquals(1, searchUiState("c", index, null, "", 50, cat, null, talos = false).otherKinds)
+  }
+
+  @Test
+  fun aKindBrowseHasARowForIsNotCountedAmongTheOthers() {
+    val backups = ApiKind(ResourceType("Backup", "velero.io", "v1", "backups", namespaced = true), "backup", emptyList())
+    val cat = ApiCatalog(listOf(backups))
+    assertEquals(1, searchUiState("c", index, null, "", 50, cat, null, talos = false).otherKinds)
+    assertEquals(0, searchUiState("c", index + IndexedObject("Backup", "velero", "nightly", group = "velero.io"), null, "", 50, cat, null, talos = false).otherKinds)
   }
 
   private val machines = TalosTypes(Definitions.catalog(), null)

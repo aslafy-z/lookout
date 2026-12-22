@@ -401,7 +401,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
-  pasted `kubectl` line). `pool:batch` lists the nodes of that pool, as
+  pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
+  with its labels and `kind/name` count; its verb, its other flags with
+  their values and what follows `--` do not. Among other words a verb is a
+  word (`logs` finds `victoria-logs-0`). A bare word that names a kind before
+  others (`node exporter`) lists the objects of that kind first, then every
+  object whose name holds all the words. `pool:batch` lists the nodes of that pool, as
   Machines groups them, and is offered where a node has one. `of:deploy/web` lists what that object owns, following
   owner references at any depth (its ReplicaSets and their pods;
   `of:cronjob/backup` gives the Jobs and their pods), and narrows with
@@ -439,8 +444,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   writes `kind:` into the query (or replaces it), "All" takes it out. The
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
-  typing `kind:` lists the matching kinds, and a custom kind's objects are
-  read only while a search shows them. A search of one word that names a
+  typing `kind:` lists the matching kinds, and the objects of a custom kind, or
+  of one of Kubernetes the index leaves out (PersistentVolume,
+  ServiceAccount, ResourceQuota, LimitRange), are read only while a search
+  shows them. A kind is named by its name, its plural or a short name the
+  cluster gives it. A search of one word that names a
   custom kind (`cephcluster`, `certs`) lists its objects first, then the
   names that match. Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
@@ -1186,7 +1194,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   rest behind "more". The values of one kind add up, the kinds narrow each
   other, and a text field looks for every word typed in the object's name,
   the reason and the message. All of them combine; a line says how many
-  rows show and clears the chips and the text. Narrowing runs off the main
+  rows show and clears the chips and the text. They stay when Android ends
+  the process and the app comes back. Narrowing runs off the main
   thread over rows folded once, so a keystroke does not fold again. A
   message shows 3 lines; a tap on a longer one opens it whole in place, and
   again closes it. A tap anywhere else on the card opens the object, whose

@@ -116,9 +116,11 @@ import casa.nerds.lookout.data.Cause
 fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
-  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page) }
+  var kept by rememberSaveable(stateSaver = EventFilters.Saver) { mutableStateOf(EventFilters()) }
+  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page, kept) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
+  LaunchedEffect(filters) { kept = filters }
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
