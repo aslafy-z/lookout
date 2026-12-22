@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
@@ -189,6 +190,9 @@ data class ObjectDetail(
   val gitOpsDrift: ArgoDrift? = null,
   /** The Flux object that manages it. */
   val fluxOwner: FluxOwner? = null,
+  /** What made the object through Crossplane, and whether it puts back a live edit. */
+  val crossplaneOwner: Owner? = null,
+  val crossplaneReverts: Boolean = false,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
   val owner: Owner? = null,
   /** What that Flux object does with a live edit; null when it could not be read. */
@@ -580,7 +584,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
           val helm = if (managing != null && detail.links.any { it.target == managing }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
           val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
-          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } })
+          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } }, detail.crossplaneOwner)
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
@@ -701,6 +705,38 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
    * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
+  /** The page of [o], an owner of the object: in its namespace, unless its kind is of the whole cluster. */
+  private suspend fun ownerKey(o: ObjectFacts.Owner): ObjectKey {
+    // Without the catalog (offline, say) the owner is taken to be in the object's namespace, as nearly all are.
+    val served =
+      try {
+        data?.kindOf(o.kind, o.group.orEmpty())?.type
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    // A page of a built-in kind is keyed without its group.
+    return ObjectKey(o.kind, key.namespace.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })
+  }
+
+  /**
+   * What made the object [raw] through Crossplane, and whether it puts back a live edit: the
+   * composite, whatever its kind, or the provider's Object where no composite made that one.
+   * Reads that Object, only for an object the provider wrote.
+   */
+  private suspend fun crossplaneOwner(client: KubeClient, raw: JsonObject): Pair<ObjectFacts.Owner, Boolean>? {
+    Crossplane.composite(raw)?.let { return it to true }
+    val name = Crossplane.objectOf(raw) ?: return null
+    for (group in listOf(Crossplane.OBJECTS, Crossplane.CLUSTER_OBJECTS)) {
+      val type = data?.kindOf(Crossplane.OBJECT, group)?.type ?: continue
+      if (type.namespaced && key.namespace == null) continue
+      val wrapper = runCatching { client.raw(type.path(key.namespace, name)) }.getOrNull() ?: continue
+      if (Crossplane.holds(wrapper, key.kind, key.name)) return (Crossplane.composite(wrapper) ?: ObjectFacts.Owner(Crossplane.OBJECT, group, name)) to Crossplane.reverts(wrapper)
+    }
+    return null
+  }
+
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
@@ -806,6 +842,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val namespace = owner.namespace ?: ns ?: return@async null
         runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it, labels, annotations) }
       }
+
+    // Argo CD and Flux mark what they apply themselves: Crossplane is looked for on the rest.
+    val crossplaneRead = async { if (gitOps != null || flux != null) null else runCatching { crossplaneOwner(client, raw) }.getOrNull() }
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
@@ -1097,19 +1136,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
-    if (key.kind != "Pod" && managedBy == null) {
+    val crossplane = crossplaneRead.await()
+    if (key.kind != "Pod" && managedBy == null && crossplane == null) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
-        // Without the catalog (offline, say) the owner is taken to be in the object's namespace, as nearly all are.
-        val served =
-          try {
-            data?.kindOf(o.kind, o.group.orEmpty())?.type
-          } catch (e: CancellationException) {
-            throw e
-          } catch (_: Exception) {
-            null
-          }
-        // A page of a built-in kind is keyed without its group.
-        links.add(0, Link(raw(o.kind.lowercase()), o.name, ObjectKey(o.kind, ns.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })))
+        links.add(0, Link(raw(o.kind.lowercase()), o.name, ownerKey(o)))
       }
     }
     if (app.integrations.active(IntegrationKind.HELM) != null) {
@@ -1135,6 +1165,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       gitOpsOwner = gitOps,
       fluxOwner = flux,
       fluxDrift = fluxRead.await(),
+      crossplaneOwner = crossplane?.let { (o, _) -> Owner(OwnerKind.CROSSPLANE, o.name, ownerKey(o), o.kind) },
+      crossplaneReverts = crossplane?.second == true,
       links = links,
       pod = pod,
       containers = containers,

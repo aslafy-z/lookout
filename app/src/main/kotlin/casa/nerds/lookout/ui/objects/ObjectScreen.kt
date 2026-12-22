@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.ExplainKey
 import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -862,6 +863,9 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
         ArgoDrift.MANUAL -> txt(R.string.managed_drift, owner) to txt(R.string.managed_manual_body)
         null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
       }
+    else if (d.owner?.kind == OwnerKind.CROSSPLANE)
+      if (d.crossplaneReverts) txt(R.string.managed_reverted, owner) to txt(R.string.managed_crossplane_body, owner)
+      else txt(R.string.managed_left, owner) to txt(R.string.managed_crossplane_left_body, owner)
     else
       when (val drift = d.fluxDrift) {
         is FluxDrift.Reverted -> txt(R.string.managed_reconcile, owner) to txt(R.string.managed_reconcile_body, drift.interval)
@@ -875,7 +879,7 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
 }
 
 /**
- * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.
+ * The banner of an object Argo CD, Flux, Crossplane or Helm manages, named [owner]: what becomes of a live edit.
  * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
  * and of a HelmRelease with drift detection on, unless the object is marked out of it; another
  * HelmRelease keeps it until an upgrade.
@@ -889,6 +893,7 @@ internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
       ArgoDrift.MANUAL -> txt(R.string.object_gitops_owner_manual, owner)
       null -> txt(R.string.object_gitops_owner_unknown, owner)
     }
+  else if (d.owner?.kind == OwnerKind.CROSSPLANE) txt(if (d.crossplaneReverts) R.string.object_gitops_owner else R.string.object_gitops_owner_flux_left, owner)
   else
     when (val drift = d.fluxDrift) {
       is FluxDrift.Reverted -> txt(R.string.object_gitops_owner_flux_reverted, owner, drift.interval)
