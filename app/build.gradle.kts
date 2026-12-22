@@ -189,7 +189,7 @@ dependencies {
 
   // Cluster access
   implementation(libs.okhttp)
-  implementation(libs.kaml)
+  implementation(libs.snakeyaml.engine)
   implementation(libs.bouncycastle.pkix)
   implementation(libs.kotlinx.serialization.json)
   testImplementation(libs.okhttp.mockwebserver)
