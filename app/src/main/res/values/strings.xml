@@ -1162,6 +1162,14 @@
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_reading_now">Reading what it uses now…</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
+    <string name="metrics_shared">%1$d clusters in one %2$s</string>
+    <string name="metrics_shared_pick">Objects of the same name are added up. Pick this cluster on its page, under Integrations.</string>
+    <string name="store_cluster">Cluster</string>
+    <string name="store_cluster_every">All %1$d, added up</string>
+    <string name="store_cluster_title">Cluster in the metrics store</string>
+    <string name="store_cluster_hint">%1$d clusters write to this store. The charts and the use of the machines count the one picked here.</string>
+    <string name="store_cluster_unlabelled">Series without the label %1$s</string>
+    <string name="store_cluster_own">Has nodes of this cluster</string>
     <string name="mimir_tenant">Tenant</string>
     <string name="mimir_tenant_change">Change</string>
     <string name="mimir_tenant_title">Mimir tenant</string>

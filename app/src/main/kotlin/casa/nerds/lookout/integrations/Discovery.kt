@@ -51,7 +51,8 @@ enum class IntegrationKind(val title: String) {
  * [headers] go with every request to it (the tenant of a Mimir or a Loki). [unread] says Lookout cannot
  * use it: the credentials cannot read what would tell whether it is there, or the cluster serves
  * its kinds only at versions Lookout does not know. It adds nothing to the app, and [detail] says why.
- * [operated] says that an object of an operator ([Operated]) runs it.
+ * [operated] says that an object of an operator ([Operated]) runs it. [within] is the cluster to
+ * ask for of a metrics store that holds several ([SharedStore]).
  */
 data class Integration(
   val kind: IntegrationKind,
@@ -62,6 +63,7 @@ data class Integration(
   val unread: Boolean = false,
   val namespace: String? = null,
   val operated: Boolean = false,
+  val within: StoreCluster? = null,
 ) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
