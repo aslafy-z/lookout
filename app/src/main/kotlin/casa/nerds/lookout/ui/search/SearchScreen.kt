@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.search
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.widthIn
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.isSelected
@@ -259,19 +261,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       var allNamespaces by rememberSaveable { mutableStateOf(false) }
       var allRecent by rememberSaveable { mutableStateOf(false) }
       val recent = recents.filter { it !in pins }
-      val opened: LazyListScope.() -> Unit = {
-        if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
-        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
-        if (recent.isNotEmpty() && !compact) item {
-          SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
-        }
-        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
-      }
-      // What was opened lately comes first to a person about to type, last to one who browses.
-      LaunchedEffect(typing) { if (typing) list.scrollToItem(0) }
+      val row: @Composable (ObjectKey) -> Unit = { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
       LazyColumn(Modifier.weight(1f), state = list, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (compact) {
-          opened()
+          items(pins, key = { "p-$it" }) { row(it) }
+          items(recent.take(RECENT_SHOWN), key = { "r-$it" }) { row(it) }
           return@LazyColumn
         }
         item(key = "top") {
@@ -285,14 +279,23 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (typing) {
-          opened()
-          item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
-        }
         if (state.namespaces.isNotEmpty()) item(key = "namespaces") {
           NamespaceChips(state.namespaces, allNamespaces, { allNamespaces = !allNamespaces }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }) { ns ->
             focusManager.clearFocus()
             viewModel.query.value = "ns:$ns "
+          }
+        }
+        // Pinned and recent objects stay in one place, whether the person browses or is about to type.
+        if (pins.isNotEmpty() || recent.isNotEmpty()) {
+          item(key = "recent") {
+            RecentChips(pins, recent, allRecent, { allRecent = !allRecent }, marked = { isSelected(it) }) { key ->
+              focusManager.clearFocus()
+              navigate(key)
+            }
+          }
+          if (allRecent) {
+            items(pins, key = { "p-$it" }) { row(it) }
+            items(recent, key = { "r-$it" }) { row(it) }
           }
         }
         items(KindSection.of(state.kinds), key = { it.first.name }) { (section, counts) ->
@@ -306,7 +309,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         // Talos resources live on the machines, not in the API server: their types are listed the same way.
         if (state.otherKinds > 0) item(key = "more kinds") { MoreKindsRow(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" } }
         if (state.talos) item(key = "talos") { MoreKindsRow(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = "talos:" } }
-        if (!typing) opened()
+        item(key = "hint") { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp)) }
       }
     } else {
       val openType: (TalosTypeHit) -> Unit = { navigate(TalosFleetKey(it.type, state.talosFilter)) }
@@ -489,16 +492,55 @@ private fun foldLabel(all: Boolean, hidden: Int, total: Int): String? =
 @Composable
 private fun NamespaceChips(namespaces: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, marked: @Composable (String) -> Boolean, onPick: (String) -> Unit) {
   val row = rememberLazyListState()
-  val scrolls by remember { derivedStateOf { row.canScrollForward || row.canScrollBackward } }
   Column {
-    SectionHeader(stringResource(R.string.search_namespaces), foldLabel(all, if (scrolls) 1 else 0, namespaces.size), onAll)
+    SectionHeader(stringResource(R.string.search_namespaces), foldLabel(all, if (row.scrolls()) 1 else 0, namespaces.size), onAll)
     if (all) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { namespaces.forEach { (name, count) -> NamespaceChip(name, count, marked(name)) { onPick(name) } } }
-    else
-      LazyRow(Modifier.bleed(16.dp).nestedScroll(KeepSideways), state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(namespaces, key = { it.first }) { (name, count) -> NamespaceChip(name, count, marked(name)) { onPick(name) } }
-      }
+    else ChipLine(row) { items(namespaces, key = { it.first }) { (name, count) -> NamespaceChip(name, count, marked(name)) { onPick(name) } } }
   }
 }
+
+/**
+ * The [pins], then the [recent] objects, the last opened first: one line that scrolls sideways as
+ * the namespaces', or with [all] their rows, which the page lists under the title. A tap opens one.
+ */
+@Composable
+private fun RecentChips(pins: List<ObjectKey>, recent: List<ObjectKey>, all: Boolean, onAll: () -> Unit, marked: @Composable (ObjectKey) -> Boolean, onPick: (ObjectKey) -> Unit) {
+  val row = rememberLazyListState()
+  // What was opened last comes in view: a row keeps its first chip in place by its key.
+  LaunchedEffect(recent.firstOrNull()) { row.scrollToItem(0) }
+  Column {
+    SectionHeader(stringResource(if (recent.isEmpty()) R.string.search_pinned else R.string.search_recent), foldLabel(all, if (row.scrolls()) 1 else 0, pins.size + recent.size), onAll)
+    if (!all) ChipLine(row) {
+      items(pins, key = { "p-$it" }) { key -> ObjectChip(key, pinned = true, marked(key)) { onPick(key) } }
+      items(recent, key = { "r-$it" }) { key -> ObjectChip(key, pinned = false, marked(key)) { onPick(key) } }
+    }
+  }
+}
+
+/** Whether the row holds more than its width shows. */
+@Composable
+private fun LazyListState.scrolls(): Boolean = remember(this) { derivedStateOf { canScrollForward || canScrollBackward } }.value
+
+/** Chips on one line that scrolls sideways to the edges of the page. */
+@Composable
+private fun ChipLine(state: LazyListState, chips: LazyListScope.() -> Unit) {
+  LazyRow(Modifier.bleed(16.dp).nestedScroll(KeepSideways), state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = chips)
+}
+
+/** An object to open again: its kind in short, then its name, cut in its middle past [CHIP_NAME]; a pin before a [pinned] one. */
+@Composable
+private fun ObjectChip(key: ObjectKey, pinned: Boolean, mark: Boolean, onClick: () -> Unit) {
+  val said = listOfNotNull(stringResource(R.string.search_pinned).takeIf { pinned }, key.kind, key.name, key.namespace).joinToString(", ")
+  BrowseChip(mark, onClick, Modifier.semantics { contentDescription = said }, if (pinned) { { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(20.dp)) } } else null) {
+    Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(Search.short(key.kind), fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(key.name, fontFamily = Mono, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = CHIP_NAME))
+    }
+  }
+}
+
+/** The widest name of a chip: two chips still show on a phone. */
+private val CHIP_NAME = 160.dp
 
 /** Laid out [by] past each side of its parent, for a row that scrolls to the edges of the page. */
 private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints ->
@@ -509,20 +551,27 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
 
 @Composable
 private fun NamespaceChip(name: String, count: Int, mark: Boolean, onClick: () -> Unit) {
-  // The chip of what shows beside the list (the busiest namespace's page, at rest) is marked as its row would be.
+  BrowseChip(mark, onClick) {
+    Text(
+      buildAnnotatedString {
+        append(name)
+        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  $count") }
+      },
+      fontFamily = Mono,
+    )
+  }
+}
+
+/** A chip of the browse page. The one of what shows beside the list, at rest the busiest namespace's page, is [mark]ed as its row would be. */
+@Composable
+private fun BrowseChip(mark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, label: @Composable () -> Unit) {
   AssistChip(
     onClick = onClick,
+    modifier = modifier,
+    leadingIcon = leading,
     colors = if (mark) AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer, labelColor = MaterialTheme.colorScheme.onPrimaryContainer) else AssistChipDefaults.assistChipColors(),
     border = if (mark) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
-    label = {
-      Text(
-        buildAnnotatedString {
-          append(name)
-          withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  $count") }
-        },
-        fontFamily = Mono,
-      )
-    },
+    label = label,
   )
 }
 
