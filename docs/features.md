@@ -1693,7 +1693,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
-  what to look at. A context with no endpoint is reached on the cluster's API
+  what to look at. When a control plane the context names is off, the next
+  one is used. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
   When the node list cannot be read (the API server silent, or refusing the
   credentials) or the credentials may not list nodes, Machines lists the
