@@ -4,8 +4,10 @@ import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.CronRuns
@@ -50,6 +52,14 @@ class DemoQuietTest {
     assertTrue(Helm.attention(releases, now).isEmpty())
     assertEquals(3, QuietNow.helmRevisions(releases, now).size)
     assertTrue(QuietNow.argoSyncs(apps, now).isNotEmpty())
+  }
+
+  @Test
+  fun whatCrossplaneMakesIsReady() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val read = IntegrationReads.crossplane(kube) { group, kind -> catalog.version(group, kind) }
+    assertEquals(3, read.composites.single().second.size)
+    assertTrue(Attention.crossplane(read, now).isEmpty())
   }
 
   @Test

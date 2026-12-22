@@ -22,7 +22,7 @@ internal object DemoBusy {
   const val APP = "monitoring"
   private const val HOME = "monitoring"
   private val NAMESPACES = setOf("monitoring", "logging", "kube-system")
-  private val SKIPPED = setOf("pods", "events", "endpoints", "endpointslices", "replicasets", "jobs", "controllerrevisions", "leases")
+  private val SKIPPED = setOf("pods", "events", "endpoints", "endpointslices", "replicasets", "jobs", "controllerrevisions", "leases", "publishedapps")
 
   /** Objects of [HOME] left out of the app: what Helm installed, and two leftovers. They are its orphans. */
   private val LEFT = setOf("uptime-kuma", "grafana-datasources", "vmsingle-scrape", "grafana-admin", "sh.helm.release.v1.uptime-kuma.v1", "sh.helm.release.v1.uptime-kuma.v2")
