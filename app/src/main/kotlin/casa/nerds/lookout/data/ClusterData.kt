@@ -803,13 +803,19 @@ class ClusterData(
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
 
-  /** The Flux Kustomizations and HelmReleases that need a person. */
+  /** What [fluxTrouble] listed last: an object that fails is reconciling again for most of each try. */
+  @Volatile private var fluxListed: List<AttentionItem> = emptyList()
+
+  /** The Flux Kustomizations, HelmReleases and sources that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val (kustomizations, releases) = IntegrationReads.flux(kube(), ::versionOf)
+      val lists = IntegrationReads.flux(kube(), ::versionOf)
       withContext(Dispatchers.Default) {
         val now = Instant.now()
-        (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
+        val before = fluxListed
+        val deployed = Attention.flux("Kustomization", lists.kustomizations, now, before) + Attention.flux("HelmRelease", lists.releases, now, before)
+        // The sources first: one that fails holds back all it feeds.
+        (Attention.fluxSources(lists.sources, deployed, now, before) + deployed).sortedBy { it.severity }.also { fluxListed = it }
       }
     }
 

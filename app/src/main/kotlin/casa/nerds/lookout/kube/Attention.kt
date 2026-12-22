@@ -197,7 +197,7 @@ sealed interface AttentionItem {
       get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
   }
 
-  /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
+  /** A Flux Kustomization, HelmRelease or source ([kind]) whose reconciliation failed, or that has stayed suspended. */
   @Serializable
   data class Flux(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
     override val severity: Severity
@@ -869,9 +869,47 @@ object Attention {
   fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
 
-  /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
-  fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
-    troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+  /**
+   * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
+   * `items`) that need a person, failing first. One that [before], the last read, listed as
+   * failing stays as it was while it tries again: it neither healed nor failed since.
+   */
+  fun flux(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem> = emptyList()): List<AttentionItem.Flux> {
+    val failed = before.filterIsInstance<AttentionItem.Flux>().filter { it.kind == kind && it.failing }.associateBy { it.namespace to it.name }
+    val trying = if (failed.isEmpty()) emptyList() else items.filter(IntegrationPages::fluxReconciling).mapNotNull { failed[named(it)] }
+    val held = trying.mapTo(HashSet()) { it.namespace to it.name }
+    val found = troubled(items.filter { named(it) !in held }) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+    return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
+  }
+
+  /**
+   * The Flux [sources], by kind, that need a person: what they feed stays Ready at the revision
+   * it has, so nothing else tells that no change is deployed any more. A HelmRepository of type
+   * `oci` has no state of its own, and a HelmChart is left out when its HelmRelease, in
+   * [deployed], or the source it is read from says why already.
+   */
+  fun fluxSources(sources: List<Pair<String, List<JsonObject>>>, deployed: List<AttentionItem.Flux>, now: Instant, before: List<AttentionItem> = emptyList()): List<AttentionItem.Flux> {
+    val (charts, others) = sources.partition { it.first == HELM_CHART }
+    val listed = others.flatMap { (kind, items) -> flux(kind, items.filter { ((it["spec"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull != "oci" }, now, before) }
+    val told = listed.filter { it.failing }.mapTo(HashSet()) { Triple(it.kind, it.namespace, it.name) }
+    // The helm-controller names the chart it makes after the namespace and the name of its release.
+    val releases = deployed.filter { it.kind == "HelmRelease" }.mapTo(HashSet()) { "${it.namespace}-${it.name}" }
+    val own =
+      charts.flatMap { it.second }.filter { chart ->
+        val (namespace, name) = named(chart)
+        name !in releases && IntegrationPages.chartSource(chart)?.let { (kind, source) -> Triple(kind, namespace, source) in told } != true
+      }
+    return listed + flux(HELM_CHART, own, now, before)
+  }
+
+  private const val HELM_CHART = "HelmChart"
+
+  /** The namespace and the name of [obj]. */
+  private fun named(obj: JsonObject): Pair<String, String> {
+    val meta = obj["metadata"] as? JsonObject
+    fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    return field("namespace") to field("name")
+  }
 
   /** What of Crossplane needs a person, failing first: the packages, which every composite needs, then the composites. */
   fun crossplane(read: CrossplaneLists, now: Instant): List<AttentionItem> =
@@ -946,9 +984,8 @@ object Attention {
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items
       .mapNotNull { o ->
-        val meta = o["metadata"] as? JsonObject
-        fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
-        trouble(o)?.let { Triple(field("namespace"), field("name"), it) }
+        val (namespace, name) = named(o)
+        trouble(o)?.let { Triple(namespace, name, it) }
       }
       .sortedWith(compareBy({ !it.third.failing }, { it.first }, { it.second }))
 }

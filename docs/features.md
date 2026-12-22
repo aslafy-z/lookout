@@ -66,7 +66,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   creation), Ceph health,
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
-  CloudNativePG clusters without a primary or short of ready instances.
+  CloudNativePG clusters without a primary or short of ready instances,
+  whose WAL has not been archived for over 10 min, or whose last backup
+  failed (as the status tells it of backups set in the cluster itself).
   With the Vertical Pod Autoscaler found, a workload with a container
   OOMKilled in the last hour whose memory limit, or else request, is below
   the target of the VPA that sizes it: one item per workload, naming the
@@ -192,8 +194,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     those 30 min, an app out of sync or missing what its sync has not
     created yet is no item: it is under way;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
-    failed (Ready is False, not while reconciling nor in their first
-    5 min), and the ones suspended for over 24 h, dated by when
+    failed (Ready is False, not in their first 5 min), and which stay
+    listed while the controller tries again after a failure ("Last attempt
+    failed (HealthCheckFailed), trying again"): it says Reconciling at the
+    start of every try, for as long as the health checks take. So are the
+    sources (GitRepository, OCIRepository, Bucket, HelmRepository,
+    HelmChart) that fail, one item each: what they feed stays Ready at the
+    old revision. A HelmChart is not listed beside its HelmRelease or the
+    source it is read from. And the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
     tell);
   - with Velero found: the backups that failed or partly failed in the last

@@ -34,15 +34,22 @@ object IntegrationReads {
     return kube.access.list(Listed(group, plural, namespaced)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
   }
 
+  /** The lists of Flux Now reads, as JSON: what it deploys, and by kind the [sources] it deploys from. */
+  data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<JsonObject>, val sources: List<Pair<String, List<JsonObject>>>)
+
+  /** The kinds of Flux sources, with their plurals. */
+  val FLUX_SOURCES = listOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", "HelmChart" to "helmcharts")
+
   /**
-   * The Flux Kustomizations and HelmReleases, each read on its own: a cluster may run Flux
-   * without its helm-controller, and a kind gone since discovery (404) leaves the other.
+   * The Flux Kustomizations, HelmReleases and their sources, each read on its own: a cluster may
+   * run Flux without its helm-controller, and a kind gone since discovery (404) leaves the others.
    */
-  suspend fun flux(kube: KubeClient, versionOf: VersionOf): Pair<List<JsonObject>, List<JsonObject>> = coroutineScope {
+  suspend fun flux(kube: KubeClient, versionOf: VersionOf): FluxLists = coroutineScope {
     val kinds = Kinds()
     val kustomizations = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") }
     val releases = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") }
-    (kustomizations.await() to releases.await()).also { kinds.check() }
+    val sources = FLUX_SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, IntegrationPages.FLUX_SOURCE, kind, plural) } }
+    FluxLists(kustomizations.await(), releases.await(), sources.awaitAll()).also { kinds.check() }
   }
 
   /** The lists of Velero Now reads, as JSON. */

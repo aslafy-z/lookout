@@ -42,7 +42,7 @@ object IntegrationPages {
   const val FLUX_HELM = "helm.toolkit.fluxcd.io"
   /** Cluster Autoscaler's kinds: ProvisioningRequest, CapacityBuffer. */
   const val AUTOSCALING = "autoscaling.x-k8s.io"
-  private const val FLUX_SOURCE = "source.toolkit.fluxcd.io"
+  const val FLUX_SOURCE = "source.toolkit.fluxcd.io"
 
   /** A certificate this close to its end should have been renewed already. */
   val EXPIRY_WARNING: Duration = Duration.ofDays(7)
@@ -52,6 +52,17 @@ object IntegrationPages {
 
   /** A Flux object suspended for less than this is a change under way. */
   val SUSPEND_GRACE: Duration = Duration.ofHours(24)
+
+  /** WAL that could not be archived for less than this may be one failed upload. */
+  val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** The API group of a Flux [kind]: a Kustomization, a HelmRelease, or a source of either. */
+  fun fluxGroup(kind: String): String =
+    when (kind) {
+      "Kustomization" -> FLUX_KUSTOMIZE
+      "HelmRelease" -> FLUX_HELM
+      else -> FLUX_SOURCE
+    }
 
   /**
    * The page of [kind] in [group], or null when Lookout has none for it. [gateway] is what a page
@@ -278,8 +289,10 @@ object IntegrationPages {
   // CloudNativePG
 
   /**
-   * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way, or
-   * fewer instances are ready than asked for. A hibernated cluster is stopped on purpose.
+   * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
+   * fewer instances are ready than asked for, its WAL has not been archived for over
+   * [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or its last backup
+   * failed. A hibernated cluster is stopped on purpose.
    */
   fun databaseTrouble(obj: JsonObject, now: Instant): Trouble? {
     if (hibernated(obj) || settingUp(obj, now)) return null
@@ -294,7 +307,23 @@ object IntegrationPages {
     val want = obj.at("spec").int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
     if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
-    return null
+    val archiving = obj.condition("ContinuousArchiving")
+    if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
+    val failedBackup = failedBackup(obj) ?: return null
+    return Trouble(txt(R.string.intg_backup_failed, ago(failedBackup, now)), failing = false)
+  }
+
+  private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
+
+  /**
+   * When the last backup of a CloudNativePG Cluster failed; null when one succeeded since. Its
+   * status tells it only of the backups set in the cluster itself: what it says once they moved
+   * to a plugin is the past.
+   */
+  private fun failedBackup(obj: JsonObject): Instant? {
+    if (obj.at("spec", "backup") == null) return null
+    val failed = time(obj.at("status", "lastFailedBackup")) ?: return null
+    return failed.takeIf { time(obj.at("status", "lastSuccessfulBackup"))?.let { ok -> it > ok } != false }
   }
 
   /** A CloudNativePG Cluster: its primary, how many instances are ready, its last backup, and each instance. */
@@ -311,6 +340,7 @@ object IntegrationPages {
     val backup = time(status?.at("lastSuccessfulBackup"))
     val failedBackup = time(status?.at("lastFailedBackup"))
     val archiving = obj.condition("ContinuousArchiving")
+    val archivingFails = archiving?.takeIf { !it.isTrue() }?.let { notArchiving(it) }
     val stats =
       listOfNotNull(
         stat("$ready/$want", R.string.stat_instances_ready, ready < want && !asleep),
@@ -362,12 +392,12 @@ object IntegrationPages {
           when {
             asleep -> R.string.state_hibernated
             primary == null && trouble != null -> R.string.state_no_primary
-            trouble != null -> R.string.state_degraded
+            trouble != null || archivingFails != null -> R.string.state_degraded
             primary == null -> R.string.state_setting_up
             else -> R.string.state_healthy
           }
         ),
-      problem = trouble?.message ?: archiving?.takeIf { !it.isTrue() }?.let { txt(R.string.intg_wal_archiving_failing) + why(it)?.let { w -> ": $w" }.orEmpty() },
+      problem = trouble?.message ?: archivingFails,
       links =
         listOfNotNull(
           status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
@@ -602,10 +632,11 @@ object IntegrationPages {
   }
 
   /**
-   * Why a Flux Kustomization or HelmRelease needs a person: its last reconciliation failed, or
+   * Why a Flux Kustomization, HelmRelease or source needs a person: its last reconciliation
+   * failed, the one under way included when it tries again after a failure ([fluxRetrying]), or
    * it has been suspended for over [SUSPEND_GRACE]. Since when it is suspended is read from the
-   * managed fields; a suspension they do not date is not reported. Reconciling, or not Ready
-   * within [SETUP_GRACE] of its creation, is work under way.
+   * managed fields; a suspension they do not date is not reported. Reconciling otherwise, or not
+   * Ready within [SETUP_GRACE] of its creation, is work under way.
    */
   fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
     if (obj.at("spec", "suspend")?.text() == "true") {
@@ -613,8 +644,35 @@ object IntegrationPages {
       return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble(txt(R.string.intg_suspended_for, ObjectFacts.age(Duration.between(since, now))), failing = false) else null
     }
     val ready = obj.condition("Ready")
-    if (ready?.at("status")?.text() != "False" || settingUp(obj, now)) return null
-    return Trouble(why(ready)?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
+    if (settingUp(obj, now)) return null
+    return when (ready?.at("status")?.text()) {
+      "False" -> Trouble(why(ready)?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
+      "Unknown" -> fluxRetrying(obj)?.let { Trouble(it, failing = true) }
+      else -> null
+    }
+  }
+
+  /** Whether a Flux object is being reconciled: its controller sets Ready to Unknown at the start of every attempt, for as long as its health checks may take. */
+  fun fluxReconciling(obj: JsonObject): Boolean = obj.at("spec", "suspend")?.text() != "true" && obj.condition("Ready")?.at("status")?.text() == "Unknown"
+
+  /**
+   * Said of a Flux object that reconciles after an attempt that failed: a Kustomization keeps how
+   * its last attempts ended (since Flux 2.7), a HelmRelease how many failed in a row. Null when
+   * the last one went well, or when the controller does not tell.
+   */
+  private fun fluxRetrying(obj: JsonObject): Txt? {
+    val last = obj.list("status", "history").firstOrNull()?.at("lastReconciledStatus")?.text()
+    return when {
+      last != null -> if (last == "ReconciliationSucceeded") null else txt(R.string.intg_retrying_after, last)
+      (obj.at("status").int("failures") ?: 0) > 0 -> txt(R.string.intg_retrying)
+      else -> null
+    }
+  }
+
+  /** The source a HelmChart [obj] is read from, by kind and name in its namespace. */
+  fun chartSource(obj: JsonObject): Pair<String, String>? {
+    val ref = obj.at("spec", "sourceRef") ?: return null
+    return (ref.at("kind")?.text() ?: return null) to (ref.at("name")?.text() ?: return null)
   }
 
   /** What a Flux object is doing in a word (the string that says it), and what is wrong when it is not Ready. */
@@ -623,7 +681,7 @@ object IntegrationPages {
     return when {
       obj.at("spec", "suspend")?.text() == "true" -> R.string.state_suspended to null
       ready.isTrue() -> R.string.state_ready to null
-      ready == null || ready.at("status")?.text() == "Unknown" -> R.string.state_reconciling to null
+      ready == null || ready.at("status")?.text() == "Unknown" -> fluxRetrying(obj)?.let { R.string.state_not_ready to it } ?: (R.string.state_reconciling to null)
       else -> R.string.state_not_ready to (why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason))
     }
   }

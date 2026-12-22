@@ -207,7 +207,7 @@ object NowWidgetModels {
       is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
-      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE)
+      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, IntegrationPages.fluxGroup(item.kind))
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
