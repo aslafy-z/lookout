@@ -537,7 +537,7 @@ fun LookoutApp() {
   // Over the pane that asked for the import, or the middle of the window for a config from another app.
   CompositionLocalProvider(LocalPane provides sheetPane) {
     // A config from another app or a scan waits behind the lock; the first-run steps take one too.
-    IncomingConfig(open = !locked && onboarding != null)
+    IncomingConfig(open = !locked && onboarding != null, firstRun = onboarding == true)
     // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
     val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
     val stored by app.clusters.clusters.collectAsStateWithLifecycle()

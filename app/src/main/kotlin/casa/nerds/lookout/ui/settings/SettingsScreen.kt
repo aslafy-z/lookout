@@ -55,6 +55,8 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.UnreadableFile
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
@@ -217,9 +219,10 @@ private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit
  * waits for a sign-in has its Sign in button; one that cannot be read says why and cannot be
  * picked. Without [radio] the row only tells, for a list where nothing is to choose. With
  * [onEdit] it ends with a pencil, which opens the page of the cluster, one that cannot be picked too.
+ * [answer] is what the cluster said when it was tried, in place of its server.
  */
 @Composable
-internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onEdit: (() -> Unit)? = null, onSelect: () -> Unit) {
+internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onEdit: (() -> Unit)? = null, answer: ClusterAnswer? = null, onSelect: () -> Unit) {
   val usable = cluster.problem == null
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
@@ -228,7 +231,7 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
     if (radio) RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
       ClusterName(cluster)
-      ContextLine(cluster, status)
+      if (status == ContextStatus.Ready && answer != null) AnswerLine(answer) else ContextLine(cluster, status)
       when (status) {
         is ContextStatus.UnknownPlugin -> Details(listOf(status.detail.text()))
         is ContextStatus.Broken -> status.fix?.let { Details(listOf(it.text())) }
@@ -245,6 +248,29 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
   }
   if (signingIn) {
     if (cluster.cloud != null) CloudSignInSheet(cluster) { signingIn = false } else SignInSheet(cluster) { signingIn = false }
+  }
+}
+
+/** What a cluster said when it was tried. */
+sealed interface ClusterAnswer {
+  data object Trying : ClusterAnswer
+
+  data class Answers(val words: String) : ClusterAnswer
+
+  data class Fails(val why: String) : ClusterAnswer
+}
+
+@Composable
+private fun AnswerLine(answer: ClusterAnswer) {
+  val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+  when (answer) {
+    ClusterAnswer.Trying -> Text(stringResource(R.string.first_run_trying), style = MaterialTheme.typography.bodySmall, color = secondary)
+    is ClusterAnswer.Answers ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        HealthGlyph(Health.OK, describe = false)
+        Text(answer.words, style = MaterialTheme.typography.bodySmall, color = secondary)
+      }
+    is ClusterAnswer.Fails -> Text(answer.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
   }
 }
 

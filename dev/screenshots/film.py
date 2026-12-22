@@ -159,11 +159,9 @@ def start(now, *extras):
 def open_demo(now=CAPTURED, *extras):
     """Lookout on Now with the demo cluster in use, its clock on [now], whatever the app held."""
     start(now, *extras)
-    screen = wait(until=lambda s: any(t in ("Explore", "Settings") for t, _ in s))
+    screen = wait(until=lambda s: any(t in ("Explore a demo cluster", "Settings") for t, _ in s))
     if not any(t == "Settings" for t, _ in screen):
-        tap("Explore", "lookout-demo", "Next")
-        tap("Next", "Open Lookout")
-        tap("Open Lookout", DEMO, "need you")
+        tap("Explore a demo cluster", DEMO, "need you")
         return
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
     if any(t == DEMO for t, _ in wait("Settings", "Now")):

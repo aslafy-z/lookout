@@ -154,7 +154,7 @@ Lookout is not on an app store. It needs Android 10 or later.
    an app of its own (`casa.nerds.lookout.edge`, teal launcher tile).
 2. Open the file and allow your browser or file manager to install apps when
    Android asks.
-3. Optional: turn on automatic updates in the introduction or in Settings.
+3. Optional: turn on automatic updates in the first run or in Settings.
    Lookout then downloads each new build from the same release and
    installs it when you open the app or tap Install on its notification,
    after Android asks you to confirm.
@@ -175,7 +175,7 @@ release channels, signing and how updates work.
 
 1. Get a kubeconfig onto the device, as a file or on the clipboard, or show
    it as QR codes on another screen.
-2. On first start, the introduction offers to add it. Later, use Settings
+2. On first start, tap **Add a cluster**. Later, use Settings
    (the gear on Now), **Add a kubeconfig**, then **File**, **Paste** or
    **Scan**. Sharing the text or the file to Lookout from another app, or
    opening the file with it, works too. Whichever way, Lookout shows what
@@ -545,7 +545,7 @@ Each line opens on its detail. The full description of every screen is in
 
 </details>
 
-Also: light, dark and auto themes, an introduction on first start, and a
+Also: light, dark and auto themes, a welcome on first start, and a
 read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security

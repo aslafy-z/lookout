@@ -75,10 +75,11 @@ fun inUseFill(): Color? {
   return fillOf(app.clusters.selected.collectAsStateWithLifecycle().value)
 }
 
-/** A cluster's color beside its name, where clusters are picked from and on a change sheet. */
+/** A cluster's color beside its name, where clusters are picked from and on a change sheet; a hollow ring for none. */
 @Composable
-fun ColorDot(color: ClusterColor, modifier: Modifier = Modifier, size: Dp = 12.dp) {
-  Box(modifier.size(size).background(LookoutTheme.colors.fill(color), Corners.pill))
+fun ColorDot(color: ClusterColor?, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+  val dot = modifier.size(size)
+  if (color == null) Box(dot.border(1.dp, MaterialTheme.colorScheme.outline, Corners.pill)) else Box(dot.background(LookoutTheme.colors.fill(color), Corners.pill))
 }
 
 /**
@@ -116,25 +117,28 @@ fun OnCluster(cluster: StoredCluster?, modifier: Modifier = Modifier) {
 fun ClusterColorRow(clusterKey: String) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val colors by app.clusters.colors.collectAsStateWithLifecycle()
-  val picked = colors[clusterKey]
   Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(stringResource(R.string.cluster_color), style = MaterialTheme.typography.titleSmall)
     Text(stringResource(R.string.cluster_color_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FlowRow {
-      (listOf<ClusterColor?>(null) + ClusterColor.entries).forEach { option ->
-        val label = stringResource(option?.let(::colorName) ?: R.string.cluster_color_none)
-        Box(
-          Modifier.size(48.dp).semantics {
-            contentDescription = label
-            selected = option == picked
-          }.clickable(role = Role.RadioButton) { app.clusters.setColor(clusterKey, option) },
-          contentAlignment = Alignment.Center,
-        ) {
-          // The picked one is ringed in the first text color; none is a hollow ring.
-          val ring = if (option == picked) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, Corners.pill).padding(4.dp) else Modifier.padding(4.dp)
-          val swatch = ring.size(32.dp)
-          if (option == null) Box(swatch.border(1.dp, MaterialTheme.colorScheme.outline, Corners.pill)) else Box(swatch.background(LookoutTheme.colors.fill(option), Corners.pill))
-        }
+    ClusterColorChoice(colors[clusterKey]) { app.clusters.setColor(clusterKey, it) }
+  }
+}
+
+/** None and every [ClusterColor], the [picked] one ringed in the first text color. */
+@Composable
+fun ClusterColorChoice(picked: ClusterColor?, onPick: (ClusterColor?) -> Unit) {
+  FlowRow {
+    (listOf<ClusterColor?>(null) + ClusterColor.entries).forEach { option ->
+      val label = stringResource(option?.let(::colorName) ?: R.string.cluster_color_none)
+      Box(
+        Modifier.size(48.dp).semantics {
+          contentDescription = label
+          selected = option == picked
+        }.clickable(role = Role.RadioButton) { onPick(option) },
+        contentAlignment = Alignment.Center,
+      ) {
+        val ring = if (option == picked) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, Corners.pill).padding(4.dp) else Modifier.padding(4.dp)
+        ColorDot(option, ring, size = 32.dp)
       }
     }
   }

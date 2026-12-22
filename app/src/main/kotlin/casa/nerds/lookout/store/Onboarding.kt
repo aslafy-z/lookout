@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The introduction: shown once, to an install that holds no cluster yet, and again when asked
- * for in Settings. [markDone] keeps the fact that it was seen.
+ * Whether the first run shows: once, to an install that holds no cluster yet. [markDone] keeps
+ * the fact that it was seen.
  */
 class Onboarding(done: Boolean, private val markDone: () -> Unit) {
 

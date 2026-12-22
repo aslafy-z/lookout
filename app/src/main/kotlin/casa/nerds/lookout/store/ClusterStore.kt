@@ -55,6 +55,10 @@ data class StoredCluster(
   val execPlugin: Boolean
     get() = execProgram != null
 
+  /** True when it takes a sign-in, at a cloud or an issuer, before it opens. */
+  val signsIn: Boolean
+    get() = cloud != null || oidcIssuer != null
+
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
     get() = "$fileId/$context"

@@ -3,7 +3,7 @@
 
 On the emulator named by ANDROID_SERIAL: installs the APK (the local debug build, or --apk, a
 release build such as a pull request's CI artifact), starts it with a clean state
-for each theme, explores the demo from the introduction, and walks a fixed list of screens,
+for each theme, explores the demo from the welcome, and walks a fixed list of screens,
 saving build/shots/<screen>-<theme>.png, then looks at the Machines tab of the same demo with 194
 made-up nodes more (the `demo_machines` extra). With --readme it also writes the screenshots
 the README is drawn from (docs/screenshots) and draws the README images (compose.py).
@@ -184,10 +184,8 @@ def walk(theme):
     adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED)
     wait("Explore a demo cluster")
     shot("intro", theme)
-    tap("Explore", "lookout-demo", "Next")
-    tap("Next", "Open Lookout")
     at_capture()
-    tap("Open Lookout", "need you", "Keeps crashing")
+    tap("Explore a demo cluster", "need you", "Keeps crashing")
     shot("now", theme, readme="now")
     at_capture()
     tap("Logs", "Previous run", "Errors only")

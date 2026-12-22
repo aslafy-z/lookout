@@ -8,7 +8,7 @@ errors only, the same one at every run. Each beat is a screenshot of the emulato
 is held as in shots.py, so the loop is the same at every run.
 
 The app's data is left as it is: Lookout must be new (the demo is then explored from the
-introduction), or have the demo cluster in use or still on offer in Settings, with the theme on
+welcome), or have the demo cluster in use or still on offer in Settings, with the theme on
 Auto. Installs the local debug build, or --apk (a release build such as a pull request's CI
 artifact).
 

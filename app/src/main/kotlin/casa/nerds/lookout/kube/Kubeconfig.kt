@@ -8,11 +8,20 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
+import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
+import com.charleskorn.kaml.YamlNull
+import com.charleskorn.kaml.YamlScalar
+import com.charleskorn.kaml.YamlTaggedNode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The subset of a kubeconfig file that Lookout reads. */
 @Serializable
@@ -138,6 +147,36 @@ data class Kubeconfig(
       val (config, node) = ConfigYaml.read(text, serializer(), ::KubeconfigException)
       return config.copy(node = node)
     }
+
+    /**
+     * The kubeconfig [text] with [contexts] only, and the clusters and users they name: the
+     * credentials of the others are not in it. The text itself when it has no other context. What
+     * is cut is written as JSON, which is YAML too.
+     */
+    fun keeping(text: String, contexts: Set<String>): String {
+      val config = parse(text)
+      val kept = config.contexts.filter { it.name in contexts }
+      if (kept.size == config.contexts.size) return text
+      val names = mapOf("contexts" to contexts, "clusters" to kept.map { it.context.cluster }.toSet(), "users" to kept.map { it.context.user }.toSet())
+      val root = config.node as? YamlMap ?: return text
+      return JsonObject(
+          root.entries.entries.associate { (key, value) ->
+            val section = names[key.content]
+            key.content to if (section != null && value is YamlList) JsonArray(value.items.filter { (it as? YamlMap)?.getScalar("name")?.content in section }.map(::json)) else json(value)
+          }
+        )
+        .toString()
+    }
+
+    /** [node] as JSON. Every scalar is a string there: YAML does not tell, and the reader takes `"true"` for a boolean. */
+    private fun json(node: YamlNode): JsonElement =
+      when (node) {
+        is YamlScalar -> JsonPrimitive(node.content)
+        is YamlNull -> JsonNull
+        is YamlList -> JsonArray(node.items.map(::json))
+        is YamlMap -> JsonObject(node.entries.entries.associate { (key, value) -> key.content to json(value) })
+        is YamlTaggedNode -> json(node.innerNode)
+      }
 
     private fun fail(line: Int?, what: Txt, fix: Txt?): Nothing = throw KubeconfigException(ConfigYaml.at(line, what), fix = fix)
   }
