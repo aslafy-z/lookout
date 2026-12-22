@@ -40,6 +40,10 @@ class LogOpeningTest {
     val follow = server.takeRequest().target
     assertTrue(follow, "sinceTime=2026-12-10T10%3A00%3A01Z" in follow && "follow=true" in follow)
     assertFalse(follow, "tailLines" in follow)
+    // Opened again, it asks for as many of the lines it missed as a first read would.
+    kube.followLogs("media", "web-1", "app", tailLines = 500, since = java.time.Instant.parse("2026-12-10T10:00:01Z")).toList()
+    val back = server.takeRequest().target
+    assertTrue(back, "sinceTime=2026-12-10T10%3A00%3A01Z" in back && "tailLines=500" in back)
   }
 
   @Test

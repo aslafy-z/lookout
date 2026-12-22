@@ -1412,9 +1412,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
-  when it is back, from the last line shown, so nothing is lost or shown
-  twice. A pod's log is read again from the time of its last line shown, and
-  the lines already shown are left out by their time. A Talos log, the
+  when it is back, from the last line shown, so no line is shown
+  twice. A pod's log is read again from the time of its last line shown, at
+  most as many lines of a stream as its first read takes, and
+  the lines already shown are left out by their time. Where more were
+  written meanwhile, a "⋯ app · lines skipped" marker stands in their place. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening reads
   the whole kernel buffer, or a service's last 500 lines, again, and shows
   what follows the last place where the last 3 lines shown appear, in order: a
@@ -1440,7 +1442,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
   ends its skeleton there and shows this row alone). A container that
-  exited with code 0 (a Job's run) has no glyph: it ended as expected.
+  exited with code 0 (a Job's run) has no glyph: it ended as expected. The log of a pod made again
+  under its name (a StatefulSet's) goes on with the new one, after a
+  "+ db-0 joined" marker, once its container runs.
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
   down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
   stream failed or ended in error has a glyph in place of its color on

@@ -1082,7 +1082,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Talos log) to the app picked in the share sheet, from the cache, and deletes
   it once the sheet returns; Save to… writes it where the system file picker
   says. Nothing leaves the device until a target is picked. Structured reads
-  JSON and logfmt lines into level and message, the fields folded to two
+  JSON and logfmt lines into level and message (the numbers pino and bunyan
+  write as levels show as their words, `50` as error), the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
   line's when the API's is not there. Errors only, and the fill of an
@@ -1098,7 +1099,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   shows the colors and styles of its SGR codes in the theme's sixteen
   ANSI colors (256 and 24-bit colors take the nearest), and no code: cursor
   moves, erasing, titles and a link's address are dropped (a link keeps its
-  text), and so are a stray `\r` and other control characters. A code that
+  text), and so are other control characters. Of a line rewritten in place
+  (a progress bar, `10%\r20%\r100%`), what follows its last `\r` shows, as a
+  terminal leaves it. A code that
   lost its escape byte on the way (`[32m`) is read in a line that also
   holds a bare reset `[0m`. The filter, Errors only, Copy, Share, the times
   read in a line and the resume after a reconnect all use the text without
@@ -1174,7 +1177,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     workload is asked by the pod names its controller makes
     (`name-<hash>-<5 characters>` for a Deployment, `name-<number>` for a
     StatefulSet, `name-<5 characters>` for a DaemonSet, a ReplicaSet or a
-    Job), not by its labels, which no two collectors keep alike.
+    Job, `name-<index>-<5 characters>` for an Indexed Job, each cut as the
+    API server cuts a long name), not by its labels, which no two collectors keep alike.
   - **Gone pods.** A pod or a workload that is no longer in the cluster,
     opened from an event, an alert, a recent or a pin, gets a page that says
     so and a Logs action that opens its history; without a log store the page

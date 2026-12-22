@@ -4,7 +4,7 @@ import java.time.Instant
 
 /**
  * An event in the flow of a log, not a line a source wrote: a pod that starts streaming, one that
- * stops (and why), a container that stops or restarts, a replay shown whole after a reconnect. It sits
+ * stops (and why), a container that stops or restarts, a replay shown whole or lines left out after a reconnect. It sits
  * among the lines at its time, in the pod's color, and is left out of what is copied or shared.
  */
 sealed interface LogMarker {
@@ -16,6 +16,9 @@ sealed interface LogMarker {
 
   /** A Talos service's replay after a reconnect that did not hold the last lines shown: the lines after it may repeat some above. */
   data object Replayed : LogMarker
+
+  /** A pod's log opened again after more lines than it asks for: those between the last one shown and the ones after this were left out. */
+  data object Skipped : LogMarker
 
   companion object {
     /** [marker] of [pod] at [at], as a line of the log, so it takes its place among them; of its [container] when it is of one. */

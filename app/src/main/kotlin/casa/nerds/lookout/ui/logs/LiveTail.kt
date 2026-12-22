@@ -72,7 +72,9 @@ data class Reconnected(val at: Instant, val away: Int)
  */
 class Resume(shown: List<LogLine>, private val timed: Boolean, private val drifting: Boolean = false) {
   private val last = if (timed) shown.lastOrNull { it.instant != null } else null
-  private val at = last?.instant
+
+  /** With times: the time of the last line shown, which the stream follows on from. */
+  val at: Instant? = last?.instant
   private val sameTime: Set<LogLine> = if (at == null) emptySet() else shown.filterTo(HashSet()) { it.instant == at }
   private val anchor = if (timed) emptyList() else shown.takeLast(ANCHOR)
   private val held = ArrayList<LogLine>()
@@ -213,6 +215,10 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * its recent lines come in. A read that does not hold the last lines shown comes after a
  * [LogMarker.Replayed] line; [drifting] finds them by their text and a time within a second.
  * Lines sent together reach [deliver] together.
+ *
+ * A stream opened again may ask for the last [most] lines of those it missed only (0 for all of
+ * them). When as many came at once and none is as old as the last line shown, the ones between
+ * were left out: a [LogMarker.Skipped] line says so where they would be.
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -226,6 +232,7 @@ class LiveTail(
   private val startOf: (source: String) -> Instant? = { null },
   private val replay: (suspend (source: String) -> List<LogLine>)? = null,
   private val drifting: Boolean = false,
+  private val most: () -> Int = { 0 },
 ) {
   /** Lines carry the time a stream is read again from: a pod's log, not a Talos log. */
   private val timed = replay == null
@@ -414,6 +421,9 @@ class LiveTail(
           try {
             coroutineScope {
               var caughtUp = 0
+              // The first line of a pod's log read again, and how many came before the stream was healthy.
+              var first: Instant? = null
+              var came = 0
               // A stream that says nothing for a while ends the log's wait for lines. A read on its way
               // is waited for longer: the skeleton stays until its lines are drawn.
               val quiet =
@@ -424,9 +434,15 @@ class LiveTail(
               // What came until now is what the stream missed: it is healthy from here.
               fun live() {
                 quiet.cancel()
+                val healthyBefore = healthy
                 healthy = true
                 _settled.value = true
                 attempt = 0
+                val oldest = first
+                val shownTo = resume.at
+                if (!healthyBefore && oldest != null && shownTo != null && oldest > shownTo && most() in 1..came) {
+                  incoming.trySend(Run(listOf(LogStream.of(source).let { LogMarker.line(it.pod, LogMarker.Skipped, oldest.minusNanos(1), it.container) }), whole = false))
+                }
                 // Opened again before any line was shown (the screen left during the first read): no reconnect to tell.
                 if (reopening && !resume.opening) cameBack(source, caughtUp) else {
                   set(source, TailState.Live)
@@ -447,6 +463,10 @@ class LiveTail(
                 open(source, since) { answered.complete(Unit) }.collect { line ->
                   answered.complete(Unit)
                   lastLine = clock()
+                  if (!healthy) {
+                    came++
+                    if (first == null) first = line.instant
+                  }
                   val shown = resume.take(line)
                   if (shown.isNotEmpty()) {
                     if (!healthy) caughtUp += shown.size
@@ -556,6 +576,9 @@ class LiveTail(
    * when it stopped for a restart. A stream closed here ([stop], a forced reopen) does not count.
    */
   fun stoppedAfter(source: String): Instant? = lastBeforeStop[source]
+
+  /** Whether [source] sent or showed a line its stream opened again follows on from. */
+  fun followsOn(source: String): Boolean = source in sentAt
 
   /** How many times the stream of [source] stopped as [stoppedAfter] counts it: a reader tells whether it stopped since it last looked. */
   fun stops(source: String): Int = stopCounts[source] ?: 0

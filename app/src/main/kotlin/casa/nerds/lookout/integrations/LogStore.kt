@@ -53,18 +53,36 @@ object LogQueries {
   /**
    * A regular expression (RE2) of the whole name of the pods of the workload [name]: what its
    * controller appends to it. Tighter than a prefix, which would take the pods of `web-api` for
-   * those of `web`.
+   * those of `web`. The API server cuts what comes before the five random characters to
+   * [GENERATED] ones, so a long name loses its end, or the hash or the time after it.
    */
   fun podPattern(kind: String, name: String): String {
-    val base = name.replace(".", "\\.")
+    val base = escaped(name)
+    val room = GENERATED - name.length - 1
+    /** A name with [middle] between it and the random end, and as many characters of it, [part], as fit when it is cut. */
+    fun generated(middle: String, part: String, longest: Int) =
+      when {
+        room <= 0 -> escaped("$name-".take(GENERATED)) + "$RAND{5}"
+        room <= longest -> "$base-($middle-|$part{$room})$RAND{5}"
+        else -> "$base-$middle-$RAND{5}"
+      }
     return when (kind) {
-      "Deployment" -> "$base-$RAND{1,10}-$RAND{5}"
+      "Deployment" -> generated("$RAND{1,10}", RAND, longest = 10)
       "StatefulSet" -> "$base-[0-9]+"
-      "CronJob" -> "$base-[0-9]+-$RAND{5}"
-      "ReplicaSet", "DaemonSet", "Job" -> "$base-$RAND{5}"
+      "CronJob" -> generated("[0-9]+", "[0-9]", longest = 8)
+      "Job" -> if (room >= INDEX) "$base(-[0-9]+)?-$RAND{5}" else (listOf(escaped("$name-".take(GENERATED)) + "$RAND{5}") + (1..INDEX - 1).map { escaped(name.take(GENERATED - 2 - it)) + "-[0-9]{$it}-$RAND{5}" }).joinToString("|", "(", ")")
+      "ReplicaSet", "DaemonSet" -> escaped("$name-".take(GENERATED)) + "$RAND{5}"
       else -> "$base-.+"
     }
   }
+
+  private fun escaped(name: String) = name.replace(".", "\\.")
+
+  /** The most characters the API server keeps before the random ones of a generated name. */
+  private const val GENERATED = 58
+
+  /** The room an Indexed Job's pods take for the index and its dash: up to 99,999. */
+  private const val INDEX = 6
 
   /** [value] as a double-quoted string of LogQL or LogsQL. */
   private fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

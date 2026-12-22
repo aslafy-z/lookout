@@ -951,6 +951,8 @@
     <string name="logs_marker_restarted_container_described">Container %1$s of pod %2$s restarted, attempt %3$d, at %4$s</string>
     <string name="logs_marker_replayed">↺ replayed after reconnect</string>
     <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
+    <string name="logs_marker_skipped">⋯ %1$s · lines skipped</string>
+    <string name="logs_marker_skipped_described">Lines of %1$s before %2$s were skipped: more were written while the log was closed than it reads again</string>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>

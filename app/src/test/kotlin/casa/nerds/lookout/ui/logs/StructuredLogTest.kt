@@ -35,4 +35,16 @@ class StructuredLogTest {
     assertEquals("sync failed", line.text)
     assertEquals("error", line.level)
   }
+
+  /** pino and bunyan write their levels as numbers. */
+  @Test
+  fun aNumberedLevelIsReadAsItsWord() {
+    val line = StructuredLog.apply(LogLine("10:00:05", """{"level":50,"time":1766400000000,"pid":1,"msg":"connect ECONNREFUSED 192.0.2.10:5432"}"""))
+    assertTrue(line.severe)
+    assertEquals("error", line.level)
+    assertEquals("fatal", StructuredLog.parse("""{"level":60,"msg":"gone"}""")!!.level)
+    assertEquals(false, StructuredLog.parse("""{"level":30,"msg":"ready"}""")!!.severe)
+    assertTrue("as a log store reads it apart", StructuredLog.ofFields("gone", listOf("level" to "50")).severe)
+    for (level in listOf("pani", "ftl", "SEVERE", "emerg")) assertTrue(level, Structured(level, null, emptyList()).severe)
+  }
 }
