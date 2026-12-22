@@ -132,8 +132,15 @@ data class NowSnapshot(
  */
 @Serializable data class HelmSnapshot(val charts: Map<String, HelmSummary>)
 
+/** What is kept of each cluster across a restart of the app: its last value, by the cluster's key. */
+interface Kept<T> {
+  suspend fun read(cluster: String): T?
+
+  suspend fun keep(cluster: String, value: T)
+}
+
 /** One encrypted file per cluster in the app's private storage: what a screen last showed. */
-class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {
+class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) : Kept<T> {
   private val dir = File(context.filesDir, name).apply { mkdirs() }
   private val json = Json { ignoreUnknownKeys = true }
   private val _changes = MutableStateFlow(0)
@@ -141,7 +148,11 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   /** Moves on every write and every [forget], so a reader on the side (the home-screen widget) knows to read again. */
   val changes: StateFlow<Int> = _changes.asStateFlow()
 
-  suspend fun read(cluster: String): T? =
+  override suspend fun keep(cluster: String, value: T) {
+    val _ = write(cluster, value)
+  }
+
+  override suspend fun read(cluster: String): T? =
     withContext(Dispatchers.IO) {
       // A snapshot from an older build that no longer decodes is just ignored.
       runCatching { json.decodeFromString(serializer, box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()

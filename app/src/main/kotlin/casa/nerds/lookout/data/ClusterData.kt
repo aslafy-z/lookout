@@ -682,7 +682,7 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed("batch", "cronjobs")) { namespace -> items(kube.raw(KubeClient.collection("/apis/batch/v1", "cronjobs", namespace) + "?resourceVersion=0")) } }
     }
 
-  val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
+  val events = EventsFeed(scope, queue, key, eventSnapshots, client = ::kube)
 
   /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
   val argoApps: Resource<List<ArgoApp>> =
@@ -1119,7 +1119,12 @@ class ClusterData(
         (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable).mapNotNull { t ->
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
-      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
+      suspend fun list(type: ResourceType) = runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } }
+      val first = coroutineScope { kinds.map { type -> async { list(type) } }.awaitAll() }
+      // A list cut on the way (the phone changed networks) is asked once more: the index would do without it until its next poll.
+      val results = coroutineScope { first.mapIndexed { i, read -> async { if (read.exceptionOrNull()?.let { failure(it).kind.cutsOff } == true) list(kinds[i]) else read } }.awaitAll() }
+      // Without a network the lists that did answer are not the index: it is read again when the network is back.
+      results.firstNotNullOfOrNull { read -> read.exceptionOrNull()?.takeIf { failure(it).kind == FailureKind.OFFLINE } }?.let { throw it }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped.
       metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
     }

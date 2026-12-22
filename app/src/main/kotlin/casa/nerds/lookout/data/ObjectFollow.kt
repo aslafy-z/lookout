@@ -12,13 +12,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 /**
- * An object as [watch] tells it (a [ClusterData.workloadWatch], started again when the API
- * server closes it or it fails), made into a [T] by [read], for as long as [going] holds on the
+ * An object as [watch] tells it (a [ClusterData.workloadWatch], started again as [StreamRetry]
+ * says when the API server closes it or it fails), made into a [T] by [read], for as long as [going] holds on the
  * last one: that one is the last told. [going] is asked again every [tick] ms between two
  * events, so what ends with time alone (a refresh that waits too long) ends the follow too. It
  * ends at once, on a null, when the object is gone or the cluster does not let it be watched.
  */
-fun <T : Any> followObject(watch: () -> Flow<WorkloadLive>, read: (JsonObject) -> T?, going: (T) -> Boolean, tick: Long = FOLLOW_TICK, retry: Long = FOLLOW_RETRY): Flow<T?> = channelFlow<T?> {
+fun <T : Any> followObject(watch: () -> Flow<WorkloadLive>, read: (JsonObject) -> T?, going: (T) -> Boolean, tick: Long = FOLLOW_TICK, retry: StreamRetry = StreamRetry()): Flow<T?> = channelFlow<T?> {
   var last: T? = null
   val over = CompletableDeferred<Unit>()
   launch {
@@ -30,18 +30,18 @@ fun <T : Any> followObject(watch: () -> Flow<WorkloadLive>, read: (JsonObject) -
     over.complete(Unit)
   }
   launch {
-    var wait = retry
     try {
       while (true) {
         try {
           watch().collect { live ->
+            retry.opened()
             val obj = live.obj ?: throw Ended(gone = true)
             val told = read(obj) ?: return@collect
             last = told
             send(told)
             if (!going(told)) throw Ended(gone = false)
           }
-          wait = retry
+          retry.again(failed = false)
         } catch (e: Ended) {
           if (e.gone) send(null)
           break
@@ -51,8 +51,7 @@ fun <T : Any> followObject(watch: () -> Flow<WorkloadLive>, read: (JsonObject) -
             send(null)
             break
           }
-          delay(wait)
-          wait = (wait * 2).coerceAtMost(FOLLOW_RETRY_MAX)
+          retry.again(failed = true)
         }
       }
     } finally {
@@ -68,7 +67,3 @@ private class Ended(val gone: Boolean) : Exception()
 
 /** How often a follow asks whether its object still moves while the watch says nothing. */
 const val FOLLOW_TICK = 1_000L
-
-private const val FOLLOW_RETRY = 1_000L
-
-private const val FOLLOW_RETRY_MAX = 30_000L
