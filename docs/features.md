@@ -86,8 +86,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   item, opening its page. The tiles of the integrations
   stand three to a row, as many rows as they need.
   With Karpenter found, its NodePools that launch no node (at 95 % of a
-  limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
-  fail to register), only while pods wait for a node, with how many wait;
+  limit, or not Ready: a NodeClass not ready, a spec not valid), only while pods wait for a node, with how many wait;
   and its NodeClaims stuck before they are ready: a launch failing for over
   2 min, a node not joined 10 min after the launch, a node not finished
   starting 10 min after it joined, each with what Karpenter says. With
@@ -705,7 +704,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   when its nodes expire, each disruption budget with how many nodes may go
   at a time, for which reasons, and for a scheduled one its window and
   whether it holds now (in UTC, as Karpenter reads it), its weight, taints
-  and NodeClass, its conditions in plain words, and its NodeClaims with their
+  and NodeClass, its conditions in plain words (nodes that fail to register
+  are told in amber: Karpenter still calls the pool ready and launches), and
+  its NodeClaims with their
   instance, capacity type, zone and node. A NodeClaim says where it stands
   (launching, registering, initializing, ready, being replaced and why), its
   instance, capacity type, zone and age, when it expires, whether it drifted
@@ -1408,7 +1409,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   actions.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
-  (a Prometheus found next to one of the other two starts off; Mimir at the
+  (as their operators install them, or the community chart of Prometheus and
+  the charts of VictoriaMetrics; a Prometheus or an Alertmanager of an
+  operator is asked under the `routePrefix` and over the TLS its object sets,
+  one installed otherwise at the root and over HTTP; two of them in one
+  namespace have a row each, the first one on being asked;
+  a Prometheus found next to one of the other two starts off; Mimir at the
   gateway of its chart, nginx in older versions, else its query frontend,
   else the single binary on 8080 or 9009, always under `/prometheus`; its row on the cluster
   page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
@@ -1416,7 +1422,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
   are on; Loki at its gateway, else its query frontend, read path or querier,
   else the single binary),
-  Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
+  Alertmanager (alerts, their silences), Argo CD (apps, resources, history;
+  only where its group serves Applications, as Argo Rollouts, Workflows and
+  Events share it),
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus

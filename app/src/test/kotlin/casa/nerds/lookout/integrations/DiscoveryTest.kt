@@ -39,6 +39,96 @@ class DiscoveryTest {
     assertEquals(listOf(IntegrationKind.PROMETHEUS, IntegrationKind.ALERTMANAGER), Discovery.fromServices(services).map { it.kind })
   }
 
+  private fun chart(name: String, component: String? = null) = listOfNotNull("app.kubernetes.io/name" to name, component?.let { "app.kubernetes.io/component" to it }).toMap()
+
+  @Test
+  fun findsTheCommunityPrometheusChart() {
+    val services =
+      listOf(
+        ServiceInfo("monitoring", "prometheus-alertmanager", listOf(9093), chart("alertmanager")),
+        ServiceInfo("monitoring", "prometheus-kube-state-metrics", listOf(8080), chart("kube-state-metrics", "metrics")),
+        ServiceInfo("monitoring", "prometheus-prometheus-node-exporter", listOf(9100), chart("prometheus-node-exporter", "metrics")),
+        ServiceInfo("monitoring", "prometheus-prometheus-pushgateway", listOf(9091), chart("prometheus-pushgateway")),
+        ServiceInfo("monitoring", "prometheus-server", listOf(80), chart("prometheus", "server")),
+      )
+    assertEquals(listOf("PROMETHEUS@monitoring/prometheus-server:80", "ALERTMANAGER@monitoring/prometheus-alertmanager:9093"), Discovery.fromServices(services).map { it.id })
+    // Named by hand, its labels still tell it.
+    assertEquals("PROMETHEUS@m/metrics:80", Discovery.fromServices(listOf(ServiceInfo("m", "metrics", listOf(80), chart("prometheus", "server")))).single().id)
+  }
+
+  @Test
+  fun findsTheVictoriaMetricsChartsWithoutTheOperator() {
+    fun found(vararg services: ServiceInfo) = Discovery.fromServices(services.toList())
+    val single = found(ServiceInfo("m", "vm-victoria-metrics-single-server", listOf(8428), chart("victoria-metrics-single"))).single()
+    assertEquals("VICTORIA_METRICS@m/vm-victoria-metrics-single-server:8428", single.id)
+    assertEquals("", single.pathPrefix)
+    assertEquals("the name its operator gives, on the chart's port", "VICTORIA_METRICS@m/vmsingle-vm:8428", found(ServiceInfo("m", "vmsingle-vm", listOf(8428), chart("vmsingle"))).single().id)
+    val cluster =
+      found(
+          ServiceInfo("m", "vm-victoria-metrics-cluster-vminsert", listOf(8480), chart("victoria-metrics-cluster")),
+          ServiceInfo("m", "vm-victoria-metrics-cluster-vmselect", listOf(8481), chart("victoria-metrics-cluster")),
+          ServiceInfo("m", "vm-victoria-metrics-cluster-vmstorage", listOf(8482, 8401, 8400), chart("victoria-metrics-cluster")),
+        )
+        .single()
+    assertEquals("VICTORIA_METRICS@m/vm-victoria-metrics-cluster-vmselect:8481", cluster.id)
+    assertEquals("/select/0/prometheus", cluster.pathPrefix)
+    val alert =
+      found(
+        ServiceInfo("m", "vm-victoria-metrics-alert-alertmanager", listOf(9093), chart("victoria-metrics-alert")),
+        ServiceInfo("m", "vm-victoria-metrics-alert-server", listOf(8880), chart("victoria-metrics-alert")),
+      )
+    assertEquals(listOf("ALERTMANAGER@m/vm-victoria-metrics-alert-alertmanager:9093", "VMALERT@m/vm-victoria-metrics-alert-server:8880"), alert.map { it.id })
+    assertEquals("an agent stores nothing", emptyList<Integration>(), found(ServiceInfo("m", "vm-victoria-metrics-agent", listOf(8429), chart("victoria-metrics-agent"))))
+  }
+
+  /** The Services of the Prometheus operator: one for every Prometheus of the namespace, and the named ones of a chart. */
+  private val operatorServices =
+    listOf(
+      ServiceInfo("monitoring", "prometheus-a", listOf(9090), selector = mapOf("operator.prometheus.io/name" to "a")),
+      ServiceInfo("monitoring", "prometheus-b", listOf(9090), selector = mapOf("operator.prometheus.io/name" to "b")),
+      ServiceInfo("monitoring", "prometheus-operated", listOf(9090), selector = mapOf("app.kubernetes.io/name" to "prometheus")),
+    )
+
+  @Test
+  fun twoPrometheusOfOneNamespaceAreBothListed() {
+    val run = listOf(Operated(IntegrationKind.PROMETHEUS, "monitoring", "a"), Operated(IntegrationKind.PROMETHEUS, "monitoring", "b", "/prom", https = true))
+    val found = Discovery.fromServices(operatorServices, run)
+    assertEquals(listOf("PROMETHEUS@monitoring/prometheus-a:9090", "PROMETHEUS@monitoring/prometheus-b:9090"), found.map { it.id })
+    assertEquals(listOf(true, true), found.map { it.operated })
+    // Each is asked as its own object says.
+    assertEquals("/api/v1/namespaces/monitoring/services/https:prometheus-b:9090/proxy/prom", found[1].service!!.proxyPath(found[1].pathPrefix))
+    assertEquals("", found[0].pathPrefix)
+    // Their selectors tell them apart where the objects cannot be read.
+    assertEquals(found.map { it.id }, Discovery.fromServices(operatorServices).map { it.id })
+  }
+
+  @Test
+  fun onePrometheusPublishedTwiceIsListedOnce() {
+    val run = listOf(Operated(IntegrationKind.PROMETHEUS, "monitoring", "a", "/prom"))
+    val found = Discovery.fromServices(operatorServices.filterNot { it.name == "prometheus-b" }, run).single()
+    assertEquals("PROMETHEUS@monitoring/prometheus-a:9090", found.id)
+    assertEquals("/prom", found.pathPrefix)
+    val alone = Discovery.fromServices(operatorServices.takeLast(1), run).single()
+    assertEquals("prometheus-operated is asked under the prefix of the one it stands for", "/prom", alone.pathPrefix)
+    // A Prometheus installed by hand next to the operator's is another one.
+    val both = Discovery.fromServices(operatorServices.takeLast(1) + ServiceInfo("monitoring", "prometheus-server", listOf(80), chart("prometheus", "server"), mapOf("app.kubernetes.io/component" to "server")), run)
+    assertEquals(listOf("prometheus-operated" to true, "prometheus-server" to false), both.map { it.service!!.name to it.operated })
+    assertEquals("", both[1].pathPrefix)
+  }
+
+  @Test
+  fun aServiceKeepsItsSelectorOnlyInAMonitoringStack() {
+    fun kept(name: String) = Discovery.kept(ServiceItem(ServiceMeta(name, "ns", mapOf("app.kubernetes.io/name" to "x", "team" to "a")), ServiceSpec(listOf(ServicePort(9090)), mapOf("app" to name))))
+    assertEquals(ServiceInfo("ns", "web", listOf(9090), mapOf("app.kubernetes.io/name" to "x")), kept("web"))
+    assertEquals(mapOf("app" to "prometheus-a"), kept("prometheus-a").selector)
+  }
+
+  @Test
+  fun aGroupOfArgoWithoutApplicationsIsNoArgoCd() {
+    assertEquals(emptyList<Integration>(), Discovery.fromGroups(setOf("argoproj.io"), mapOf("argoproj.io" to listOf("v1alpha1")), argoApps = false))
+    for (known in listOf(true, null)) assertEquals(IntegrationKind.ARGO_CD, Discovery.fromGroups(setOf("argoproj.io"), mapOf("argoproj.io" to listOf("v1alpha1")), argoApps = known).single().kind)
+  }
+
   @Test
   fun findsOperatorsByApiGroup() {
     val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io", "autoscaling", "autoscaling.k8s.io"))

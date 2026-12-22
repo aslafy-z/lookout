@@ -20,12 +20,13 @@ object HelmReads {
   /**
    * The metadata of the objects Helm stores releases in, by the scope they were listed in
    * (`Access.perScope`): names and labels only, so a Secret's data never leaves the API server.
-   * No scope at all means the list was refused everywhere.
+   * No scope at all means the list was refused everywhere. The whole list comes from the API
+   * server's cache (version 0), which may pass over a [limit]: with one, no version is asked.
    */
   private suspend fun stored(kube: KubeClient, storage: HelmStorage, limit: Int? = null): Map<String?, List<HelmStored>> =
     try {
       kube.access.perScope(Listed("", storage.plural)) { namespace ->
-        val query = "?labelSelector=" + java.net.URLEncoder.encode(Helm.SELECTOR, "UTF-8") + "&resourceVersion=0" + (limit?.let { "&limit=$it" } ?: "")
+        val query = "?labelSelector=" + java.net.URLEncoder.encode(Helm.SELECTOR, "UTF-8") + (limit?.let { "&limit=$it" } ?: "&resourceVersion=0")
         kube.get(KubeClient.collection("/api/v1", storage.plural, namespace) + query, HelmStoredList.serializer(), mapOf("Accept" to METADATA)).items
       }
     } catch (_: ListRefusedException) {

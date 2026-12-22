@@ -299,7 +299,7 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 
 @Serializable data class ServiceMeta(val name: String = "", val namespace: String = "", val labels: Map<String, String> = emptyMap())
 
-@Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList())
+@Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList(), val selector: Map<String, String>? = null)
 
 @Serializable data class ServicePort(val port: Int = 0)
 

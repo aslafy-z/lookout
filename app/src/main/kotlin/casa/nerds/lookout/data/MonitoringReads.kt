@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationReads
+import casa.nerds.lookout.integrations.Operated
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Monitoring
@@ -74,15 +75,6 @@ object MonitoringReads {
     val prometheus = async { runCatching { list(kube, versionOf, Monitoring.PROMETHEUS, "Prometheus") }.getOrDefault(emptyList()) }
     val agents = async { runCatching { list(kube, versionOf, Monitoring.PROMETHEUS, "PrometheusAgent") }.getOrDefault(emptyList()) }
     val vmagents = async { runCatching { list(kube, versionOf, Monitoring.VM, "VMAgent") }.getOrDefault(emptyList()) }
-    fun shards(obj: JsonObject, prefix: String, title: String): List<Scraper> {
-      val ns = obj.str("metadata", "namespace") ?: return emptyList()
-      val name = obj.str("metadata", "name") ?: return emptyList()
-      val count = obj.str("spec", "shards")?.toIntOrNull() ?: 1
-      return (0 until count).map { s ->
-        val pod = if (s == 0) "$prefix-$name-0" else "$prefix-$name-shard-$s-0"
-        Scraper(if (count > 1) "$title $name ($s)" else "$title $name", "/api/v1/namespaces/$ns/pods/$pod:9090/proxy", vm = false)
-      }
-    }
     val operated = prometheus.await().flatMap { shards(it, "prometheus", "Prometheus") } + agents.await().flatMap { shards(it, "prom-agent", "Prometheus agent") }
     val vm =
       vmagents.await().mapNotNull { a ->
@@ -90,12 +82,27 @@ object MonitoringReads {
         val name = a.str("metadata", "name") ?: return@mapNotNull null
         Scraper("vmagent $name", "/api/v1/namespaces/$ns/services/vmagent-$name:${a.str("spec", "port") ?: "8429"}/proxy", vm = true)
       }
-    // Discovery finds an operator's Prometheus by its "-operated" Service; others are plain installs.
+    // An operator's Prometheus is asked at its pods above; others are plain installs.
     val plain =
       found
-        .filter { it.kind == IntegrationKind.PROMETHEUS && it.service != null && it.service.name != "prometheus-operated" && !it.service.name.endsWith("-operated") }
+        .filter { it.kind == IntegrationKind.PROMETHEUS && !it.operated && it.service != null && it.service.name != "prometheus-operated" && !it.service.name.endsWith("-operated") }
         .map { Scraper("Prometheus ${it.service!!.name}", it.service.proxyPath() + it.pathPrefix, vm = false) }
     operated + vm + plain
+  }
+
+  /**
+   * The first replica of each shard of [obj], a Prometheus or a PrometheusAgent whose pods the
+   * operator names after [pods], asked at the prefix and over the scheme its object gives.
+   */
+  fun shards(obj: JsonObject, pods: String, title: String): List<Scraper> {
+    val ns = obj.str("metadata", "namespace") ?: return emptyList()
+    val name = obj.str("metadata", "name") ?: return emptyList()
+    val count = obj.str("spec", "shards")?.toIntOrNull() ?: 1
+    val scheme = if (Operated.https(obj)) "https:" else ""
+    return (0 until count).map { s ->
+      val pod = if (s == 0) "$pods-$name-0" else "$pods-$name-shard-$s-0"
+      Scraper(if (count > 1) "$title $name ($s)" else "$title $name", "/api/v1/namespaces/$ns/pods/$scheme$pod:9090/proxy" + Operated.prefix(obj), vm = false)
+    }
   }
 
   /** The active targets of each of [scrapers]; one that does not answer is told in [ScrapeReport.failed]. */
