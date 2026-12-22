@@ -47,7 +47,7 @@ fun PaneDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Un
   val span = pane.span
   val fold = pane.fold
   if (span == null || fold == null) {
-    UnderLock { AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton, title = title, text = text) }
+    UnderLock { OverPane { AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton, title = title, text = text) } }
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }

@@ -67,6 +67,7 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -90,11 +91,18 @@ import java.time.Instant
  * - inline, a part of a page: the same anatomy in its host's container, with no fill of its own;
  * - note, a fact or an expected result: one gray line.
  *
+ * In a compact list ([casa.nerds.lookout.navigation.PaneInfo.compact]) the first three are one line
+ * ([NarrowNotice]): the page beside it has the room for the reason and the fixes.
+ *
  * [fixes] are what the screen can do: a fix of the notice without one is not shown. [now] dates
  * stale content.
  */
 @Composable
 fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, () -> Unit> = emptyMap(), now: Instant = Instant.now()) {
+  if (LocalPane.current.compact && notice.presentation != Presentation.NOTE) {
+    NarrowNotice(notice, now, if (notice.presentation == Presentation.COMPACT) modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp) else modifier)
+    return
+  }
   val shown = notice.fixes.filter { it in fixes }
   when (notice.presentation) {
     Presentation.EXPANDED -> Anatomy(notice, shown, fixes, now, modifier.readableWidth(), Frame.CARD)
@@ -409,6 +417,19 @@ private fun RowNotice(n: Notice, modifier: Modifier) {
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     NoticeIcon(n.glyph, Tone.NEUTRAL, 16.dp)
     Text(n.title.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/**
+ * A notice in a list too narrow for a card: its icon in its tone and its headline, which wraps.
+ * The list still reads again with a pull.
+ */
+@Composable
+private fun NarrowNotice(n: Notice, now: Instant, modifier: Modifier) {
+  val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
+  Row(modifier.fillMaxWidth().announced(n.loudest), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    NoticeIcon(n.glyph, n.loudest, 16.dp, Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)))
+    Text(n.headline(now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
   }
 }
 

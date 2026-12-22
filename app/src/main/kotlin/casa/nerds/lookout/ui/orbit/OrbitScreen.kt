@@ -120,12 +120,13 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
+    val alone = s.aloneShown
+    val count = alone?.size ?: machines?.size
     // Beside the page of a machine its card would say the same twice: the list is flat rows, as a large cluster's.
-    val compact = machines != null && (FleetLayout.compact(machines.size, s.view.shownAs) || pane.beside)
+    val compact = count != null && (FleetLayout.compact(count, s.view.shownAs) || pane.beside)
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
-    val alone = s.aloneShown
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
     OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos, s.talosKnown, s.talosWaited, s.podsByMachine != null, s.podsFailed, s.nodesUnread) { s.restRows() }
     val side = if (pane.compact) 4.dp else 16.dp
@@ -144,11 +145,11 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           // Nothing read of that list: a page of nothing tells it whole, one that shows machines (Talos alone, nodes without
           // pods) tells it as a part.
           s.problem?.takeIf { staleSince == null }?.let { p ->
-            item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), gap, fixes = fixes) }
+            item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), if (pane.compact) gap.padding(horizontal = 8.dp) else gap, fixes = fixes) }
           }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
           if (alone != null) {
-            aloneFleet(alone, navigate)
+            aloneFleet(alone, rows = compact, narrow = pane.compact, navigate)
           } else if (machines == null) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
             if (s.problem == null) item(key = "loading") { Reading(stringResource(R.string.fleet_loading), style = MaterialTheme.typography.bodyMedium) }

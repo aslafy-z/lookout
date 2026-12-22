@@ -541,7 +541,8 @@ nothing else.
   whole name read out (`ui/search/ToldApart.kt`); Search's field loses its
   mark and wraps the query on up to three lines, its clear button only
   while it is typed in;
-  ranks and groups as a glyph and a count; the tiles, chips (the query's
+  ranks and groups as a glyph and a count; a notice as its icon and its
+  headline (a sheet or a dialog opened from the list keeps it whole); the tiles, chips (the query's
   helpers over the keyboard too), filters and second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;
 - *half* the room, where that is 48 dp more than full.
@@ -925,7 +926,8 @@ The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.
 
 The machines of a large cluster (more than 12, `FleetLayout`) are such rows
-too, in place of the cards (`ui/orbit/CompactFleet.kt`): the glyph, the name
+too, in place of the cards (`ui/orbit/CompactFleet.kt`), as are the machines
+beside a page, those read from the Talos API alone included: the glyph, the name
 in Mono, and at the end of the row the one thing to know of the machine,
 only when there is one. The words of a machine that is down take the
 failing color, a critical alert's name and what makes it need a look the first text color, a usage that

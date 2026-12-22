@@ -192,7 +192,7 @@ internal fun LazyListScope.compactFleet(
       itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
         Column {
           if (i > 0) Hairline()
-          CompactRow(m, isSelected(target(m))) { open(m) }
+          MachineLine(m.name, m.rank.health, why(m), isSelected(target(m))) { open(m) }
         }
       }
       val rest = group.machines.size - shown.size
@@ -270,19 +270,18 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * One machine in one line: its glyph, its name, and the one thing to know of it when there is
+ * One machine in one line: its glyph, its [name], and the one thing to know of it when there is
  * one ([why]). A tap opens its page, which has the rest.
  */
 @Composable
-private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) {
-  val why = why(m)
+internal fun MachineLine(name: String, health: Health, why: Why?, selected: Boolean, onClick: () -> Unit) {
   // In a narrow pane the one thing to know goes under the name, which keeps the width.
   val narrow = LocalPane.current.compact
   ListRow(
     onClick = onClick,
     selected = selected,
     edge = listEdge(),
-    leading = { HealthGlyph(m.rank.health) },
+    leading = { HealthGlyph(health) },
     trailing = {
       if (why != null && !narrow) {
         Text(
@@ -296,7 +295,7 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
       }
     },
   ) {
-    Text(m.name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+    Text(name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
     if (why != null && narrow) {
       Text(why.text, style = MaterialTheme.typography.bodySmall, color = if (why.failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
@@ -308,7 +307,7 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
 private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 
 /** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
-private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
+internal class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
 
 /**
  * The one thing to know of [m], the worst first: that it is down, then a critical alert, then what is said of the
