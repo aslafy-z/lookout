@@ -59,6 +59,7 @@ object Links {
 
   private const val MAX_LENGTH = 2048
   private const val SHOWN_LENGTH = 120
+  private const val NOT_IN_A_NAME = "/%?#\\"
 
   /** The link [text] holds, or null when it is not one Lookout reads. */
   fun parse(text: String): DeepLink? {
@@ -188,8 +189,11 @@ object Links {
   private fun query(raw: String?): Map<String, String> =
     raw.orEmpty().split('&').filter { it.isNotEmpty() }.reversed().mapNotNull { pair -> decode(pair.substringAfter('=', ""))?.let { pair.substringBefore('=').lowercase() to it } }.toMap()
 
-  /** One name of a link's path, or null when it cannot be a name: empty, or with a slash or a control character in it. */
-  private fun name(raw: String): String? = decode(raw)?.takeIf { it.isNotBlank() && '/' !in it }
+  /**
+   * One name of a link's path, or null when it cannot be a name: empty, with a control character,
+   * or one that would mean something else in the path of a request, which Kubernetes takes for no name either.
+   */
+  private fun name(raw: String): String? = decode(raw)?.takeIf { text -> text.isNotBlank() && text != "." && text != ".." && text.none { it in NOT_IN_A_NAME } }
 
   private fun decode(raw: String): String? {
     val bytes = ByteArrayOutputStream()

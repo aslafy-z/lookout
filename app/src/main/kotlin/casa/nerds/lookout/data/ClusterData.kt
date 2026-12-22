@@ -32,6 +32,7 @@ import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
@@ -473,7 +474,7 @@ class ClusterData(
       confirm = ::confirmed,
     )
 
-  private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
+  private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D${ApiPath.segment(node)}"
 
   private fun covers(target: ExecTarget) = shells.covers(ShellPlace(key, target))
 
