@@ -2171,7 +2171,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
 | Clusters on the device: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now: a pencil on each opens its page, "Add a cluster" opens Settings (`ClusterSwitch`) |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
-| Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
+| Integrations found or added by hand, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
 | Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
@@ -2295,7 +2295,8 @@ gets none:
   "as of 14:02, updating").
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
-  when it has one. Being listed is what says it was found.
+  when it has one. Being listed is what says it was found; one added by
+  hand has its whole address, and a line that says so with Remove.
 
 ### What text can be selected
 

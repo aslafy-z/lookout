@@ -75,6 +75,9 @@ class Integrations(context: Context) {
 
   /** What a person chose to read of a store that holds several clusters: a [StoreCluster.matcher], [SharedStore.EVERY], or null for no choice made. */
   val storeChoice: StateFlow<String?> = _storeChoice.asStateFlow()
+
+  /** The services a person named in the cluster in use. */
+  @Volatile private var given: List<GivenService> = emptyList()
   @Volatile private var cluster: String? = null
   private val _known = MutableStateFlow(Known(null, null, emptySet(), null))
 
@@ -110,7 +113,7 @@ class Integrations(context: Context) {
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
-    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(lokiTenantKey(it)).remove(storeChoiceKey(it)).remove(metricsKey(it)) } }.apply()
+    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(lokiTenantKey(it)).remove(storeChoiceKey(it)).remove(metricsKey(it)).remove(givenKey(it)) } }.apply()
     seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
   }
 
@@ -121,9 +124,10 @@ class Integrations(context: Context) {
     _mimirTenant.value = cluster?.let { prefs.getString(tenantKey(it), null) } ?: Mimir.DEFAULT_TENANT
     _lokiTenant.value = cluster?.let { prefs.getString(lokiTenantKey(it), null) } ?: Loki.NO_TENANT
     _storeChoice.value = cluster?.let { prefs.getString(storeChoiceKey(it), null) }
+    given = cluster?.let(::givenIn).orEmpty()
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
     _storeClusters.value = seen.storeClusters
-    _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen) else null
+    _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen, given) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
     publish()
   }
@@ -165,6 +169,35 @@ class Integrations(context: Context) {
     publish()
   }
 
+  /**
+   * Names [service] in the cluster in use, in the place of one given before on the same port. It is
+   * on, whatever the switch of what was found there said.
+   */
+  fun give(service: GivenService) {
+    val c = cluster ?: return
+    keepGiven(c, given.filter { it.service.toString() != service.service.toString() } + service)
+    _found.value?.firstOrNull { it.given == service }?.let { setEnabled(it, true) }
+  }
+
+  /** Forgets [service]: what discovery finds there, if anything, is back. */
+  fun takeBack(service: GivenService) {
+    val c = cluster ?: return
+    keepGiven(c, given - service)
+  }
+
+  private fun keepGiven(cluster: String, services: List<GivenService>) {
+    given = services
+    prefs.edit().putString(givenKey(cluster), Json.encodeToString(ListSerializer(GivenService.serializer()), services)).apply()
+    if (_found.value != null) _found.value = integrationsOf(seen, services)
+    publish()
+  }
+
+  /** Whether discovery read the Services of the cluster in use and saw none with the name and the port of [service]. */
+  fun unseen(service: ServiceRef): Boolean {
+    val services = seen.services.orEmpty()
+    return services.isNotEmpty() && services.none { it.namespace == service.namespace && it.name == service.name && service.port in it.ports }
+  }
+
   /** [integration] asked for the cluster picked among [held], when that is its store. */
   private fun within(integration: Integration, held: StoreClusters?): Integration =
     if (held?.store != integration.id) integration.copy(within = null) else integration.copy(within = SharedStore.pick(held.clusters, _storeChoice.value))
@@ -177,15 +210,17 @@ class Integrations(context: Context) {
     if (lastMetrics(cluster) != source) prefs.edit().putString(metricsKey(cluster), source).apply()
   }
 
-  /** The store every chart and usage figure is read from: the first found and on of [MetricsStores.STORES]. */
-  fun metricsStore(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value)
+  /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
+  fun metricsStore(): Integration? = MetricsStores.store(_found.value.orEmpty(), _disabled.value)
 
   /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
   fun ruleEngine(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value, MetricsStores.RULE_ENGINES)
 
-  /** The first enabled integration of these kinds, in the order given. */
-  fun active(vararg kinds: IntegrationKind): Integration? =
-    kinds.firstNotNullOfOrNull { k -> _found.value.orEmpty().firstOrNull { it.kind == k && isEnabled(it) && !it.unread } }
+  /** The first enabled integration of these kinds: one a person named, else in the order of [kinds]. */
+  fun active(vararg kinds: IntegrationKind): Integration? {
+    val on = _found.value.orEmpty().filter { it.kind in kinds && isEnabled(it) && !it.unread }
+    return on.firstOrNull { it.given != null } ?: kinds.firstNotNullOfOrNull { k -> on.firstOrNull { it.kind == k } }
+  }
 
   /**
    * The integrations the last discovery of [cluster] found, null when it never ran, and the
@@ -193,7 +228,7 @@ class Integrations(context: Context) {
    */
   fun knownFor(cluster: String): Pair<List<Integration>?, Set<String>> {
     val kept = seenPrefs.getString(cluster, null)?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() }
-    return kept?.let(::integrationsOf) to (prefs.getStringSet(cluster, null)?.toSet() ?: emptySet())
+    return kept?.let { integrationsOf(it, givenIn(cluster)) } to (prefs.getStringSet(cluster, null)?.toSet() ?: emptySet())
   }
 
   /** The integrations found so far, discovering them first if that has not finished. */
@@ -252,7 +287,7 @@ class Integrations(context: Context) {
       )
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
-    val all = integrationsOf(seen)
+    val all = integrationsOf(seen, given)
     if (_disabled.value.isEmpty() && cluster != null) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
     publish()
@@ -274,9 +309,12 @@ class Integrations(context: Context) {
   private suspend fun servesApplication(client: KubeClient, versions: List<String>): Boolean =
     versions.any { v -> ApiCatalog.fromResourceList(KnownVersions.ARGO, v, client.raw("/apis/${KnownVersions.ARGO}/$v")).any { it.kind == "Application" } }
 
-  private fun integrationsOf(seen: Seen) =
-    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps) + Discovery.fromHelm(seen.helm) +
-        Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()))
+  private fun integrationsOf(seen: Seen, given: List<GivenService>) =
+    GivenService.into(
+        Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps) + Discovery.fromHelm(seen.helm) +
+        Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()),
+        given,
+      )
       .map { within(Loki.withTenant(Mimir.withTenant(it, _mimirTenant.value), _lokiTenant.value), seen.storeClusters) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
@@ -285,6 +323,11 @@ class Integrations(context: Context) {
   private fun lokiTenantKey(cluster: String) = "loki-tenant|$cluster"
 
   private fun storeChoiceKey(cluster: String) = "metrics-cluster|$cluster"
+
+  private fun givenKey(cluster: String) = "given|$cluster"
+
+  private fun givenIn(cluster: String): List<GivenService> =
+    prefs.getString(givenKey(cluster), null)?.let { runCatching { Json.decodeFromString(ListSerializer(GivenService.serializer()), it) }.getOrNull() }.orEmpty()
 
   private fun metricsKey(cluster: String) = "metrics-source|$cluster"
 

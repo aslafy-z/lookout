@@ -1,0 +1,112 @@
+package casa.nerds.lookout.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.integrations.GivenService
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.InsetField
+import casa.nerds.lookout.ui.components.Sheet
+import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.rememberSheetState
+import kotlinx.coroutines.launch
+
+/** Says that a person named [service], with the way to forget it: one more line of its row. */
+@Composable
+internal fun GivenRow(service: GivenService, onRemove: (GivenService) -> Unit) {
+  Line(stringResource(R.string.integration_given), stringResource(R.string.given_remove)) { onRemove(service) }
+}
+
+/** The way to name a service discovery did not find, after those it did. */
+@Composable
+internal fun GiveServiceRow(app: LookoutApplication) {
+  var asking by rememberSaveable { mutableStateOf(false) }
+  Line(stringResource(R.string.given_other), stringResource(R.string.given_add)) { asking = true }
+  if (asking) {
+    GiveServiceSheet(
+      unseen = { app.integrations.unseen(it.service) },
+      onSave = { service ->
+        app.integrations.give(service)
+        // What a store holds, the clusters that write to it among it, is found by asking it.
+        app.appScope.launch { val _ = runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } }
+      },
+    ) {
+      asking = false
+    }
+  }
+}
+
+@Composable
+private fun Line(said: String, action: String, onAction: () -> Unit) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(said, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = onAction) { Text(action) }
+  }
+}
+
+/** Asks for the address of a service and for what answers there. One that [unseen] says is not in the cluster may be saved all the same: it may come later. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, onSave: (GivenService) -> Unit, onDone: () -> Unit) {
+  var typed by rememberSaveable { mutableStateOf("") }
+  var kind by rememberSaveable { mutableStateOf(IntegrationKind.PROMETHEUS) }
+  val service = GivenService.of(kind, typed)
+  fun save() {
+    if (service == null) return
+    onSave(service)
+    onDone()
+  }
+  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      SheetTitle(stringResource(R.string.given_title))
+      Text(stringResource(R.string.given_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        GivenService.KINDS.forEach { k -> FilterChip(selected = k == kind, onClick = { kind = k }, label = { Text(k.title) }, modifier = Modifier.heightIn(min = 48.dp)) }
+      }
+      InsetField(
+        value = typed,
+        onValueChange = { typed = it },
+        placeholder = "https://prometheus.monitoring:9090/path",
+        label = stringResource(R.string.given_address),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+        onDone = { save() },
+      )
+      if (service == null) {
+        if (typed.isNotBlank()) Text(stringResource(R.string.given_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      } else if (unseen(service)) {
+        Text(stringResource(R.string.given_unseen, service.service.name, service.service.namespace, service.service.port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      Button(enabled = service != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.given_save, kind.title)) }
+    }
+  }
+}

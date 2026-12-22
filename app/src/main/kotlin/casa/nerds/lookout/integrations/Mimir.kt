@@ -50,14 +50,20 @@ object MetricsStores {
   /** What answers `/api/v1/rules`: vmalert, the ruler behind a Mimir, or Prometheus itself. */
   val RULE_ENGINES = listOf(IntegrationKind.VMALERT, IntegrationKind.MIMIR, IntegrationKind.PROMETHEUS)
 
+  /** The store charts read: one a person named comes before all that was found. */
+  fun store(found: List<Integration>, disabled: Set<String>): Integration? = pick(found.filter { it.given != null }, disabled) ?: pick(found, disabled)
+
   /** The first of [found] that is not in [disabled], by the order of [kinds]. */
   fun pick(found: List<Integration>, disabled: Set<String>, kinds: List<IntegrationKind> = STORES): Integration? =
     kinds.firstNotNullOfOrNull { k -> found.firstOrNull { it.kind == k && it.id !in disabled } }
 
   /**
    * The integrations that start off when a cluster is first looked at: a Prometheus next to
-   * VictoriaMetrics or Mimir, which hold what it scraped and answer the same API.
+   * VictoriaMetrics or Mimir, which hold what it scraped and answer the same API. One a person
+   * named neither starts off nor turns another off.
    */
-  fun offAtFirst(found: List<Integration>): List<Integration> =
-    if (found.any { it.kind == IntegrationKind.VICTORIA_METRICS || it.kind == IntegrationKind.MIMIR }) found.filter { it.kind == IntegrationKind.PROMETHEUS } else emptyList()
+  fun offAtFirst(found: List<Integration>): List<Integration> {
+    val own = found.filter { it.given == null }
+    return if (own.any { it.kind == IntegrationKind.VICTORIA_METRICS || it.kind == IntegrationKind.MIMIR }) own.filter { it.kind == IntegrationKind.PROMETHEUS } else emptyList()
+  }
 }
