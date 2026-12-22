@@ -2673,6 +2673,9 @@
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
     <string name="list_routes">Routes</string>
+    <!-- %1$s is a length of time, such as "3 h". -->
+    <string name="object_cron_next">Next run in %1$s</string>
+    <string name="object_cron_failed">The last run failed</string>
     <string name="object_job_complete">Complete</string>
     <string name="object_job_running">Running</string>
     <string name="object_job_running_of">Running · %1$d of %2$d done</string>

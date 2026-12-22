@@ -107,6 +107,7 @@ import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Ref
@@ -993,6 +994,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+        if (problem == null) {
+          ObjectStates.unscheduled(pods, java.time.Instant.now())?.let {
+            problem = it.problem
+            health = it.health
+          }
+        }
         underWay = ready < want
         // A Job is no number of pods to be ready: its headline is how it ended, or what it does.
         if (key.kind == "Job") {
@@ -1051,6 +1058,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
         // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
         if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
+        // Its fill is on the page as a bar, told by nothing else: the glyph is the one Now gives it.
+        else if (problem == null && ns != null) health = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
         val own =
@@ -1100,6 +1109,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
+        ObjectStates.cronJob(raw, jobs, java.time.Instant.now()).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
         podLabels = TemplateRefs.podLabels(raw, key.kind)
         servicesAt = links.size
         links += templateLinks(raw, key.kind, ns)
@@ -1122,15 +1136,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
-        // Any other kind, CRDs included: the condition most kinds report, or else the phase.
-        val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
-        headline =
-          ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
-            ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
-        // A condition that is not known yet is under way, its reason under a ring; one that is False is broken.
-        if (ready?.path("status")?.str() == "Unknown") health = PageHealth.PENDING
-        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        // Any other kind, CRDs included, as the list of its kind reads it.
+        ObjectStates.custom(raw).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
@@ -1168,6 +1179,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           it.headline?.let { h ->
             headline = h
             problem = it.problem
+            // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
+            health = health.takeIf { it == PageHealth.PENDING }
           }
           health = it.health ?: health
           facts = facts + it.details
@@ -1523,6 +1536,3 @@ private fun listPath(type: ResourceType, namespace: String?): String {
 private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
-
-/** Conditions that say whether an object of any kind is working, in the order they are looked for. */
-private val STATUS_CONDITIONS = setOf("Ready", "Available", "Healthy", "Synced", "Established")
