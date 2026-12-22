@@ -551,6 +551,20 @@ read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-tied-dark.gif">
+    <img src="docs/assets/journey-tied-light.gif" width="300" alt="A Secret lists its keys with their values masked. Once one is shown, the screenshot is black. Restart on a Deployment shows its exact request, which the API server accepts in a dry run. On another the dry run fails on a webhook that is down, and nothing is sent. Then the cluster is set read-only on its page, and the same Deployment has Shell, Edit and Restart dimmed.">
+  </picture>
+</p>
+
+<p align="center">
+  Hands tied on purpose: a <b>Secret</b> stays masked and out of
+  screenshots, a change shows its request and passes a <b>dry run</b> before
+  the screen lock, and a <b>read-only</b> cluster takes none. Filmed on the
+  demo cluster, where nothing is confirmed.
+</p>
+
 - Configs stay on the device, encrypted (AES-GCM) with a key held in the
   Android Keystore. So are the last Now and Events states. A config shared
   by another app or scanned from QR codes is shown first and stored only
