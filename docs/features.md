@@ -998,6 +998,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   counts where the scrape drops that cgroup (kube-prometheus-stack does),
   joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
+  A store several clusters write to (a central Mimir or VictoriaMetrics) is
+  asked for one of them, by the label that tells them apart (`cluster`,
+  `k8s_cluster`, `cluster_name`, `k8s_cluster_name` or `kubernetes_cluster`
+  on `kube_node_info`): the only one that has nodes of this cluster by name,
+  or the one picked in the store's row on the cluster page. When neither
+  tells, the panel says that the figures add the clusters up.
   The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
   and 7 d one tap away (as many as the width holds), the rest (5 and 30
   min, and the ones the width left out) in a menu beside them with "Pick a

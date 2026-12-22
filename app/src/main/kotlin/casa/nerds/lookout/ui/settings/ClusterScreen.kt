@@ -354,6 +354,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
         FlatRows(integrations.rows) { row ->
           IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
           TenantRow(app, row.integration.kind)
+          StoreClusterRow(app, row.integration)
         }
       }
     }

@@ -180,11 +180,11 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
 }
 
 /**
- * One choice of what the cluster uses for Talos: the whole row is the radio button, so a tap on
+ * One choice of what the cluster uses: the whole row is the radio button, so a tap on
  * its text picks it and a screen reader reads one choice.
  */
 @Composable
-private fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Row(
     modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
