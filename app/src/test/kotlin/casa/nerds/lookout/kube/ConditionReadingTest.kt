@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
 import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,6 +50,24 @@ class ConditionReadingTest {
     assertNull(other.words)
     assertEquals("PolicyApproved=False", other.written)
     assertEquals(Verdict.WAITING to null, read("Ready", "Unknown").said())
+  }
+
+  @Test
+  fun aNodeNamesItsConditionsAfterProblems() {
+    fun verdicts(apiVersion: String, vararg conditions: Pair<String, String>) =
+      ObjectFacts.conditions(
+          Json.parseToJsonElement("""{"apiVersion":"$apiVersion","kind":"Node","status":{"conditions":[${conditions.joinToString { (type, status) -> """{"type":"$type","status":"$status"}""" }}]}}""").jsonObject
+        )
+        .associate { it.type to ConditionReadings.read(it).verdict }
+    // What the node problem detector sets on every node of a managed cluster: a healthy one has them all False.
+    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "VMEventScheduled", "KernelDeadlock", "MemoryPressure")
+    assertEquals(setOf(Verdict.FINE), verdicts("v1", *detector.map { it to "False" }.toTypedArray()).values.toSet())
+    assertEquals(setOf(Verdict.LOOK), verdicts("v1", *detector.map { it to "True" }.toTypedArray()).values.toSet())
+    // Those that say a part works, and Ready itself.
+    assertEquals(mapOf("Ready" to Verdict.FINE, "KernelReady" to Verdict.FINE, "EtcdIsVoter" to Verdict.FINE), verdicts("v1", "Ready" to "True", "KernelReady" to "True", "EtcdIsVoter" to "True"))
+    assertEquals(mapOf("Ready" to Verdict.BROKEN, "KernelReady" to Verdict.LOOK), verdicts("v1", "Ready" to "False", "KernelReady" to "False"))
+    // The Node of a storage system has conditions of its own.
+    assertEquals(mapOf("Schedulable" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "Schedulable" to "True"))
   }
 
   @Test

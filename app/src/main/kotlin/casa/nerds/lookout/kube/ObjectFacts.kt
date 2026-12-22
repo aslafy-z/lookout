@@ -16,16 +16,17 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * A status condition as most kinds report them, [since] its last change when the cluster says it. [neutral] marks one that is not
- * healthy and needs no look: a pod that succeeded is no longer ready, by design.
+ * healthy and needs no look: a pod that succeeded is no longer ready, by design. [problem] says that its object names this
+ * condition after a problem, whatever its type looks like.
  */
-data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false, val since: Instant? = null) {
+data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false, val since: Instant? = null, val problem: Boolean = false) {
   /** Good when True for most (Ready, Available), good when False for those named after a problem. */
   val healthy: Boolean
     get() = if (trouble) status != "True" else status == "True"
 
   /** Named after a problem: True says something is wrong. */
   val trouble: Boolean
-    get() = TROUBLE.containsMatchIn(type)
+    get() = problem || TROUBLE.containsMatchIn(type)
 
   private companion object {
     // Node problem detector, Talos and kubelet name problems this way: MemoryPressure, KernelDeadlock...
@@ -80,12 +81,21 @@ object ObjectFacts {
 
   fun conditions(obj: JsonObject): List<Condition> {
     val succeeded = obj.at("kind")?.text() == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
+    val node = obj.at("kind")?.text() == "Node" && obj.at("apiVersion")?.text() == "v1"
     return (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
       val o = c as? JsonObject ?: return@mapNotNull null
-      val condition = Condition(o.at("type")?.text() ?: return@mapNotNull null, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() })
+      val type = o.at("type")?.text() ?: return@mapNotNull null
+      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
       if (succeeded && !condition.healthy) condition.copy(neutral = true) else condition
     }
   }
+
+  /**
+   * Whether a condition of a Node says that something of it works. The kubelet and the node problem
+   * detector name all the others after a problem (FrequentKubeletRestart, VMEventScheduled), with no word
+   * in common; the monitoring agent of EKS ends its own with Ready, and k3s tells the voters of etcd.
+   */
+  private fun nodeWorks(type: String): Boolean = type.endsWith("Ready") || type == "EtcdIsVoter"
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
