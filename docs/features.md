@@ -399,18 +399,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
   goes after it. A finished `key:value` is followed by a space, a bare
   `kind:` is not. An empty search is the Browse page: the namespaces on one
-  line that scrolls sideways ("See all (N)" unfolds it), then every indexed
-  kind by what it is for (Workloads, Network, Configuration, Storage,
+  line that scrolls sideways ("See all (N)" unfolds it), the pinned then the
+  recent objects on another, then every indexed kind by what it is for (Workloads, Network, Configuration, Storage,
   Cluster, Access, Integrations), Pod and Deployment first, by its own name
   with its count and how many of its objects have a problem, one tap from
-  its list; then the other kinds by name, the Talos types, and the pinned
-  and recent objects. The keyboard waits for a tap on the field or the
-  magnifier; the pinned and recent objects then come first. Back goes from
+  its list; then the other kinds by name and the Talos types. The keyboard
+  waits for a tap on the field or the magnifier, and the page keeps its
+  order while it is up. Back goes from
   a list to the kinds, then to Now. A row of
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
-  under the name. Recent objects take five rows; the section header offers
-  "See all (N)" and "Show fewer"; a kind alone lists its objects by
+  under the name. The header of the namespaces and of the recent objects
+  offers "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
   writes `kind:` into the query (or replaces it), "All" takes it out. The
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
