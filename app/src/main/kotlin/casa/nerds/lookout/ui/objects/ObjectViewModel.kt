@@ -561,6 +561,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /**
+   * The page is on screen again: what it shows may be old by now (the device was locked, a log
+   * was read), so it is read at once when a poll is due, and the page waits for that read as it
+   * does for an overdue [Resource].
+   */
+  fun shownAgain() {
+    val age = System.currentTimeMillis() - readAt
+    if (readAt == 0L || age < Resource.POLL || reading?.isActive == true) return
+    reading = read(Wait.OVERDUE.takeIf { age >= Resource.POLL + Resource.OVERDUE_SLACK })
+  }
+
+  /**
    * Reads the page. Its page waits for it ([Waiting]) when a person asked ([why]) or a change
    * was sent since the last read; the first read and the polls are not waited for.
    */

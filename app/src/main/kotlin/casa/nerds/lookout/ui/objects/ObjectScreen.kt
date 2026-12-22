@@ -116,6 +116,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.offeredMetricsSource
@@ -144,7 +145,6 @@ import java.time.Instant
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.VolumeUse
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
@@ -153,9 +153,6 @@ import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.integrations.ArgoManaged
 import casa.nerds.lookout.ui.integrations.rememberArgoOrphans
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.integrations.ArgoProgress
@@ -185,16 +182,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   val atRest = LocalPane.current.atRest
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  // While the page is on screen it reads the object again now and then, as the shared lists poll.
-  val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(viewModel) {
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      while (true) {
-        delay(Resource.POLL)
-        viewModel.poll()
-      }
-    }
-  }
+  PollWhileShown(viewModel)
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
@@ -823,7 +811,7 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 
 @Composable
 internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
-  val now = Instant.now()
+  val now = rememberNow()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
       failure != null -> item { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) }
