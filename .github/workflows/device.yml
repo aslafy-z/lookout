@@ -1,0 +1,88 @@
+# Runs the instrumented tests (app/src/androidTest) on an emulator, for what
+# the unit tests cannot see: what stands over what, the clipboard, the app
+# itself with the Android Keystore and the demo cluster behind its screens. It
+# takes no secret, and runs beside CI only when the app or its build changes.
+name: Device
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/device.yml'
+
+concurrency:
+  group: device-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Not the smaller image for tests (atd): it draws nothing, and the lock is checked on the screen's pixels.
+      IMAGE: system-images;android-34;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Start an emulator
+        run: |
+          # The runner has KVM, closed to its user.
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          # Both tools look for the device here; without it the runner's own settings part them.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
+          echo no | avdmanager create avd --name test --package "$IMAGE" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
+
+      - name: Build the app and its tests
+        run: ./gradlew assembleDebug assembleDebugAndroidTest
+
+      - name: Instrumented tests
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+          for _ in $(seq 60); do if booted; then break; fi; sleep 5; done
+          if ! booted; then tail -50 emulator.log; exit 1; fi
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
+          # Nothing may stand over the app: no sleeping screen, no lock, no word of the system on a slow process.
+          adb shell svc power stayon true
+          adb shell settings put global hide_error_dialogs 1
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mAwake|mDreamingLockscreen' || true
+          if ! ./gradlew connectedDebugAndroidTest; then
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mAwake|mDreamingLockscreen' || true
+            adb exec-out screencap -p > screen.png
+            adb logcat -d -b main,system,crash > logcat.txt
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: device-tests-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/androidTests
+            emulator.log
+            screen.png
+            logcat.txt
+          retention-days: 7
