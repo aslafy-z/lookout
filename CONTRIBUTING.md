@@ -11,6 +11,8 @@ filled in (Lookout, channel, commit, Kubernetes and Talos) and nothing that
 names a cluster. Remove cluster names, addresses and secrets from logs and
 screenshots before posting them.
 
+A security problem is reported in private: see [SECURITY.md](SECURITY.md).
+
 ## Build and test
 
 The toolchain (a JDK, the Android SDK, the emulator) is described in

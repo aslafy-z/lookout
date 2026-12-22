@@ -61,6 +61,21 @@ jobs:
         with:
           persist-credentials: false
 
+      # A tag anywhere else would sign and publish code that no pull request brought to main.
+      - name: The tag is on main
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical | behind) ;;
+            *)
+              echo "::error::$GITHUB_REF_NAME is not on main ($status)"
+              exit 1
+              ;;
+          esac
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -242,8 +257,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          notes="Android 10 or later: download \`lookout-$LOOKOUT_VERSION_NAME.apk\` on the device and open it. Signing certificate SHA-256: \`$SIGNER\`"
+          # What changed is told since the stable release before: GitHub would compare with edge, which moves at each push.
+          previous=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vFx "$GITHUB_REF_NAME" | sort -V | tail -1 || true)
+          changes=()
+          if [ -n "$previous" ]; then changes=(--generate-notes --notes-start-tag "$previous"); fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "$LOOKOUT_VERSION_NAME" \
-            --generate-notes \
-            --notes "Signing certificate SHA-256: \`$SIGNER\`"
+            "${changes[@]}" \
+            --notes "$notes"

@@ -1280,7 +1280,10 @@ fails is tried again. Actions are named by commit; Renovate updates them.
   Lookout Edge. versionName `edge-<code>-<sha>`; `lookout-edge.apk` is always
   the newest build, `lookout-edge.json` its manifest.
 - **stable**: a tag `vX.Y.Z` creates the release of that tag, a build of
-  Lookout. versionName `X.Y.Z`, manifest `version.json`.
+  Lookout. versionName `X.Y.Z`, manifest `version.json`. The tag must be on
+  `main`, or nothing is built. Its notes list the pull requests since the
+  stable release before; the first one has none to list, so write them by hand
+  once it is out, and add its download to Install in the README.
 
 The versionCode is 100 plus the workflow's run number, one counter for both
 channels. Each release also carries `SHA256SUMS`; a manifest holds
