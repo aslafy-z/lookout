@@ -321,6 +321,8 @@
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
     <string name="managed_left">%1$s leaves this object as it is</string>
+    <string name="managed_crossplane_body">Crossplane puts back what %1$s describes. Make the change there to keep it.</string>
+    <string name="managed_crossplane_left_body">The change stays, and %1$s no longer says what runs. Make it there too.</string>
     <string name="managed_left_body">The change stays, and Git no longer says what runs. Make it in Git too.</string>
     <plurals name="events_talos_partial">
         <item quantity="one">No Talos events from %1$d of %2$d machine</item>

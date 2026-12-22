@@ -418,8 +418,8 @@ From top to bottom, each part only when the page has it:
    three ("Large screens").
 2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), a note
    with the managed icon, when something else owns the object: who (an Argo CD app, a Flux
-   Kustomization or HelmRelease, a Helm release, the Deployment of a
-   ReplicaSet) and what becomes of a live edit. The whole banner opens the
+   Kustomization or HelmRelease, a Helm release, a Crossplane composite of
+   any kind, the Deployment of a ReplicaSet) and what becomes of a live edit. The whole banner opens the
    owner, a chevron at its end, one target of at least 48 dp that a screen
    reader names "Open" and the owner. An owner Lookout has no screen for
    (its integration is off) is named without the chevron.
@@ -2172,7 +2172,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
-| Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
+| Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Crossplane composite that made it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |

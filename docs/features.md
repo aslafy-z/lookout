@@ -442,6 +442,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
+- **Made by Crossplane**: an object a composition made names its composite
+  in its owner banner ("Owned by PostgresInstance shop-db. Live edits get
+  reverted."), which opens it, whatever kinds the cluster composes. One the
+  composition made itself says so by its label and its controller. One made
+  through an Object of provider-kubernetes carries no owner: its field
+  manager (`provider-kubernetes/<Object>`) names that Object, read once when
+  the page opens, and its controller is the composite; an Object nobody
+  composed is named itself. An Argo CD or Flux mark on the object comes
+  first.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a claim's "Bound"; during a surge the headline says no more
