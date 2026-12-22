@@ -127,7 +127,7 @@ internal fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, onD
         placeholder = NodePools.LABELS.first().key,
         label = stringResource(R.string.cluster_pool_label),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        onDone = ::save,
+        onDone = { save() },
       )
       if (!blank && key == null) Text(stringResource(R.string.cluster_pool_label_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       // The way back to Lookout's own pools is a choice of its own, before the labels the nodes carry.

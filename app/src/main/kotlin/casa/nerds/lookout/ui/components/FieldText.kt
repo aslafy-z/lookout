@@ -17,6 +17,12 @@ class FieldText(value: String) {
   val state = TextFieldState(value)
 
   private var onChange: (String) -> Unit = {}
+
+  /**
+   * What the action key of the keyboard does, set at each composition and read as the key is
+   * pressed. Captured in the handler of the field, a release build goes on calling the first one.
+   */
+  internal var onDone: (() -> Unit)? = null
   private var held = value
 
   /** What the caller was told and has not given back yet, oldest first: a caller that gives it back late does not take the field back to it. */

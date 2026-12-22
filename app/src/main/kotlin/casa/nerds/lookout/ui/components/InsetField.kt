@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -42,6 +43,7 @@ fun InsetField(
   onDone: (() -> Unit)? = null,
 ) {
   val field = rememberFieldText(value, onValueChange)
+  SideEffect { field.onDone = onDone }
   val fill = MaterialTheme.colorScheme.surfaceContainerHigh
   BasicTextField(
     state = field.state,
@@ -52,12 +54,12 @@ fun InsetField(
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     keyboardOptions = keyboardOptions,
     onKeyboardAction =
-      onDone?.let { done ->
+      if (onDone == null) null
+      else
         KeyboardActionHandler {
           field.tell()
-          done()
-        }
-      },
+          field.onDone?.invoke()
+        },
     modifier = modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
     decorator = { text ->
       // One line, centred in the 48 dp of a control, up to a font scale of 2.

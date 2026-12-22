@@ -135,7 +135,7 @@ private fun AddNamespace(taken: List<String>, onAdd: (String) -> Unit) {
       placeholder = label,
       label = label,
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-      onDone = ::add,
+      onDone = { add() },
     )
     TextButton(onClick = ::add, enabled = valid, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_add)) }
   }
