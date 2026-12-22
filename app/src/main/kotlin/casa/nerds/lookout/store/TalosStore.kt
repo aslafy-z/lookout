@@ -83,12 +83,12 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   private fun store(fileId: String, text: String?) {
     val file = File(dir, "$fileId.enc")
     if (text == null) {
-      file.delete()
+      file.deleteWhole()
       return
     }
     // The list is in the order the files came in, told by this time.
     val came = file.lastModified()
-    file.writeBytes(box.seal(text.toByteArray()))
+    file.writeWhole(box.seal(text.toByteArray()))
     if (came > 0) file.setLastModified(came)
   }
 

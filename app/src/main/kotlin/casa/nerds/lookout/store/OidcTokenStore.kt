@@ -22,11 +22,11 @@ class OidcTokenStore(context: Context, private val box: KeystoreBox = KeystoreBo
       override fun read(): OidcTokens? = runCatching { json.decodeFromString(OidcTokens.serializer(), box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()
 
       override fun write(tokens: OidcTokens?) {
-        if (tokens == null) file(cluster).delete() else file(cluster).writeBytes(box.seal(json.encodeToString(OidcTokens.serializer(), tokens).toByteArray()))
+        if (tokens == null) file(cluster).deleteWhole() else file(cluster).writeWhole(box.seal(json.encodeToString(OidcTokens.serializer(), tokens).toByteArray()))
       }
     }
 
-  fun forget(clusters: Collection<String>) = clusters.forEach { file(it).delete() }
+  fun forget(clusters: Collection<String>) = clusters.forEach { file(it).deleteWhole() }
 
   private fun file(cluster: String): File {
     val digest = MessageDigest.getInstance("SHA-256").digest(cluster.toByteArray())

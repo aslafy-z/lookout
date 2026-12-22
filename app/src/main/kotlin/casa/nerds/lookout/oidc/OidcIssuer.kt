@@ -105,14 +105,14 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
     val (status, body) =
       try {
         post(discovery().tokenEndpoint, form)
-      } catch (e: OidcException) {
-        return RefreshReply.Refused(e.message.orEmpty())
       } catch (e: IOException) {
+        // A discovery page that answers an error is an issuer that is down too: it says nothing of the refresh token.
         return RefreshReply.Unreachable(e.message ?: e::class.simpleName.orEmpty())
       }
     tokens(body)?.let { return RefreshReply.Refreshed(it) }
-    // A server error is not a verdict on the refresh token.
-    if (status >= 500) return RefreshReply.Unreachable("HTTP $status")
+    // Only the token endpoint's own error is a verdict on the refresh token, which a refusal deletes: not a server
+    // error, a rate limit, nor the page of a proxy in front of an issuer that restarts.
+    if (status !in 200..299 && (status in PASSING || decode(TokenAnswer.serializer(), body)?.error.let { it == null || it in PASSING_ERRORS })) return RefreshReply.Unreachable("HTTP $status")
     return RefreshReply.Refused(failure(body, status, txt(R.string.oidc_what_renewal)).message.orEmpty())
   }
 
@@ -182,5 +182,11 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
 
     /** For an issuer that tells no lifetime of its device code. */
     const val DEFAULT_DEVICE_LIFETIME = 300L
+
+    /** The statuses that pass by themselves: a request timeout, a rate limit, a server error. */
+    val PASSING = setOf(408, 429) + (500..599)
+
+    /** The OAuth errors that say the issuer cannot answer now. */
+    val PASSING_ERRORS = setOf("temporarily_unavailable", "server_error", "slow_down")
   }
 }

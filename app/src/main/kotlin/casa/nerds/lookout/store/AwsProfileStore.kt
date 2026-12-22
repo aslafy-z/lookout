@@ -33,12 +33,12 @@ class AwsProfileStore(context: Context, private val box: KeystoreBox = KeystoreB
   suspend fun import(imported: AwsConfig): AwsConfig =
     withContext(Dispatchers.IO) {
       val merged = imported.over(_config.value)
-      file.writeBytes(box.seal(json.encodeToString(AwsConfig.serializer(), merged).toByteArray()))
+      file.writeWhole(box.seal(json.encodeToString(AwsConfig.serializer(), merged).toByteArray()))
       merged.also { _config.value = it }
     }
 
   suspend fun forget() {
-    withContext(Dispatchers.IO) { file.delete() }
+    withContext(Dispatchers.IO) { file.deleteWhole() }
     _config.value = null
   }
 }

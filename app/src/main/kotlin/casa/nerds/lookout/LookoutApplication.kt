@@ -335,6 +335,7 @@ class LookoutApplication : Application() {
     appScope.launch {
       val data = data(cluster)
       val _ = runCatching { data.refresh(data.nodes, data.pods) }
+      data.retryRefused()
       if (clusters.selected.value?.key == clusterKey) {
         val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
       }
@@ -472,11 +473,23 @@ class LookoutApplication : Application() {
   /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
   suspend fun importKubeconfig(text: String): List<String> =
     clusters.import(text).also { names ->
-      clusterData.values.forEach { it.reconnect() }
+      clusterData.values.forEach {
+        it.reconnect()
+        it.retryRefused()
+      }
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
       cloudToAsk.value = (cloudToAsk.value + ask).distinct()
     }
+
+  /** Stores a talosconfig, pairs its current context with [cluster] when given, and reads again what the Talos API refused; returns its contexts. */
+  suspend fun importTalosconfig(text: String, cluster: String?): List<String> = talos.import(text, cluster).also { clusterData.values.forEach { it.retryRefused() } }
+
+  /** Pairs [cluster] with the Talos context [choice], or with none, and reads again what the one before failed. */
+  fun pairTalos(cluster: String, choice: String?) {
+    talos.pair(cluster, choice)
+    clusterData[cluster]?.retryRefused()
+  }
 
   /**
    * Forgets what was read and kept for [cluster]: the snapshots on disk, every read in memory and

@@ -24,11 +24,11 @@ class CloudCredentialStore(context: Context, private val box: KeystoreBox = Keys
       override fun read(): CloudCredentials? = runCatching { json.decodeFromString(CloudCredentials.serializer(), box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()
 
       override fun write(credentials: CloudCredentials?) {
-        if (credentials == null) file(cluster).delete() else file(cluster).writeBytes(box.seal(json.encodeToString(CloudCredentials.serializer(), credentials).toByteArray()))
+        if (credentials == null) file(cluster).deleteWhole() else file(cluster).writeWhole(box.seal(json.encodeToString(CloudCredentials.serializer(), credentials).toByteArray()))
       }
     }
 
-  fun forget(clusters: Collection<String>) = clusters.forEach { file(it).delete() }
+  fun forget(clusters: Collection<String>) = clusters.forEach { file(it).deleteWhole() }
 
   private fun file(cluster: String): File {
     val digest = MessageDigest.getInstance("SHA-256").digest(cluster.toByteArray())

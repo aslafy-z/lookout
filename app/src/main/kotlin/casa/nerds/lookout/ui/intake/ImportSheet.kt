@@ -143,7 +143,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           Consequence(listOfNotNull(stringResource(if (replaces) R.string.import_replaces_talos else R.string.settings_add_text), paired?.let { stringResource(R.string.import_pairs, it) }).joinToString(" "))
           Contexts(preview.contexts)
           failure?.let { Failure(it) }
-          MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.talos.import(preview.text, pairWith) } }
+          MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importTalosconfig(preview.text, pairWith) } }
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         preview is ConfigPreview.Aws -> {

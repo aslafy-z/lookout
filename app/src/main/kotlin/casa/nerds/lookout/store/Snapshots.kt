@@ -152,8 +152,7 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   fun epoch(cluster: String): Int = synchronized(dir) { epochs[cluster] ?: 0 }
 
   /**
-   * Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a
-   * crash never meets half a file. With [epoch], nothing is written once [cluster] was forgotten
+   * Writes [value] whole or not at all ([writeWhole]). With [epoch], nothing is written once [cluster] was forgotten
    * after that epoch was taken.
    */
   suspend fun write(cluster: String, value: T, epoch: Int? = null) =
@@ -162,10 +161,7 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
         val sealed = box.seal(json.encodeToString(serializer, value).toByteArray())
         synchronized(dir) {
           if (epoch != null && epoch != (epochs[cluster] ?: 0)) return@synchronized
-          val target = file(cluster)
-          val next = File(dir, target.name + NEXT)
-          next.writeBytes(sealed)
-          if (!next.renameTo(target)) error("not moved over ${target.name}")
+          file(cluster).writeWhole(sealed)
         }
       }.also { _changes.update { it + 1 } }
     }
@@ -174,17 +170,10 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
     synchronized(dir) {
       clusters.forEach {
         epochs[it] = (epochs[it] ?: 0) + 1
-        val target = file(it)
-        target.delete()
-        // A write a crash cut off leaves its file beside the snapshot.
-        File(dir, target.name + NEXT).delete()
+        file(it).deleteWhole()
       }
     }
     _changes.update { it + 1 }
-  }
-
-  private companion object {
-    const val NEXT = ".new"
   }
 
   private fun file(cluster: String): File {

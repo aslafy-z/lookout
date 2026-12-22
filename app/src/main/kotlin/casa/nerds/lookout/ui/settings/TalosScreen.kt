@@ -123,7 +123,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
           Column {
             if (i > 0) Hairline()
             Row(verticalAlignment = Alignment.CenterVertically) {
-              ContextRow(t, selected = t.key == paired?.key, enabled = key != null && t.problem == null, apiHost = apiHost, now = now, modifier = Modifier.weight(1f)) { app.talos.pair(key!!, t.key) }
+              ContextRow(t, selected = t.key == paired?.key, enabled = key != null && t.problem == null, apiHost = apiHost, now = now, modifier = Modifier.weight(1f)) { app.pairTalos(key!!, t.key) }
               TextButton(onClick = { removing = t }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
           }
@@ -131,7 +131,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
         item(key = "none") {
           Column {
             Hairline()
-            ChoiceRow(selected = paired == null, enabled = key != null, onClick = { app.talos.pair(key!!, null) }) {
+            ChoiceRow(selected = paired == null, enabled = key != null, onClick = { app.pairTalos(key!!, null) }) {
               Text(stringResource(R.string.talos_none), style = MaterialTheme.typography.titleMedium)
               Text(stringResource(R.string.talos_none_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
