@@ -65,7 +65,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   with its message; such an app may be neither out of sync nor unhealthy,
   and fails only when it is also degraded or missing), Argo CD apps whose
   health is Unknown (not in the first 2 min of an app that dates its
-  creation), Ceph health,
+  creation), Ceph health (an item per CephCluster, named when the cluster
+  has several),
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances,

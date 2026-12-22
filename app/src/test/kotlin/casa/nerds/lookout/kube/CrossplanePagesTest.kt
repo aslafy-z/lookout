@@ -63,8 +63,8 @@ class CrossplanePagesTest {
     assertEquals(PageHealth.WARN, p.health)
   }
 
-  private fun wrapper(conditions: String = fine) =
-    json("""{"kind":"Object","metadata":{"name":"blog-route","namespace":"platform"},"spec":{"managementPolicies":["Observe"],"providerConfigRef":{"name":"default"},"forProvider":{"manifest":{"apiVersion":"gateway.networking.k8s.io/v1","kind":"HTTPRoute","metadata":{"name":"blog","namespace":"web"}}}},"status":{"conditions":[$conditions]}}""")
+  private fun wrapper(conditions: String = fine, route: String = "blog") =
+    json("""{"kind":"Object","metadata":{"name":"blog-route","namespace":"platform"},"spec":{"managementPolicies":["Observe"],"providerConfigRef":{"name":"default"},"forProvider":{"manifest":{"apiVersion":"gateway.networking.k8s.io/v1","kind":"HTTPRoute","metadata":{"name":"$route","namespace":"web"}}}},"status":{"conditions":[$conditions]}}""")
 
   @Test
   fun anObjectLinksToWhatItHoldsAndAManagedResourceItsNameOutside() {
@@ -84,6 +84,8 @@ class CrossplanePagesTest {
       Crossplane.managed(
           listOf(
             Crossplane.Part(Ref("Service", "platform", "blog"), json("""{"kind":"Service"}""")),
+            Crossplane.Part(Ref("Object", "platform", "shop-route", objects), wrapper(route = "shop")),
+            // Two Objects on one route, one that manages it and one that observes it: one row, the worst.
             Crossplane.Part(Ref("Object", "platform", "blog-route", objects), wrapper()),
             Crossplane.Part(Ref("Object", "platform", "blog-route-2", objects), wrapper("""{"type":"Synced","status":"False","reason":"ReconcileError","message":"denied"}""")),
             Crossplane.Part(Ref("Bucket", "platform", "gone", "s3.aws.m.upbound.io"), null),
@@ -92,7 +94,7 @@ class CrossplanePagesTest {
           now,
         )
         .rows
-    assertEquals(listOf("Bucket gone Missing", "HTTPRoute blog Not synced", "HTTPRoute blog ", "Service blog "), rows.map { r -> "${r.kind} ${r.name} ${r.states.joinToString { it.en() }}" })
+    assertEquals(listOf("Bucket gone Missing", "HTTPRoute blog Not synced", "HTTPRoute shop ", "Service blog "), rows.map { r -> "${r.kind} ${r.name} ${r.states.joinToString { it.en() }}" })
     assertEquals("ReconcileError: denied", rows[1].message!!.en())
     // One that could not be applied opens the Object, which says why; one in place opens the route itself.
     assertEquals(listOf("Bucket", "Object", "HTTPRoute", "Service"), rows.map { it.target!!.kind })
