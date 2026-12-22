@@ -388,6 +388,24 @@ internal fun LogsUiState.choose(choice: String?): Pair<LogsUiState, Boolean> =
     else -> copy(all = false, container = choice, onlyContainer = null).runChecked() to true
   }
 
+/** The containers whose run before a tap on Previous reads: those read now that ran before, else any of the log that did. */
+internal val LogsUiState.ranBefore: List<String>
+  get() = read.filter { it in restarted }.ifEmpty { restarted.sortedBy { name -> containers.indexOfFirst { it.name == name } } }
+
+/**
+ * The previous run, read. A container read or shown alone that never ran before gives way to the
+ * ones that did ([ranBefore]), so the run that crashed is one tap away whatever is on screen.
+ */
+internal fun LogsUiState.toPrevious(): LogsUiState {
+  val picked =
+    when {
+      read.none { it in restarted } -> if (ranBefore.any { it in allContainers }) copy(all = true, onlyContainer = null) else copy(all = false, container = ranBefore.firstOrNull() ?: container, onlyContainer = null)
+      onlyContainer != null && onlyContainer !in restarted -> copy(onlyContainer = null)
+      else -> this
+    }
+  return picked.copy(history = false, previous = true, follow = false, held = emptyList())
+}
+
 /**
  * The previous run of [container] of [pod], from the marker of its restart among the lines: that
  * container shown alone, and its pod in a workload's log ([tagged]: a pod's lines carry no pod).
@@ -741,16 +759,16 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadHistory(asked = true)
   }
 
-  /** The clock's choice: the live log, followed; the previous run; or what the store kept over [window]. */
+  /** The choice of the row over the lines: the live log, followed; the previous run; or what the store kept over [window]. */
   fun readRun(run: LogRun, window: MetricWindow = _state.value.window) {
     val s = _state.value
     when (run) {
-      LogRun.LIVE -> if (s.history) setHistory(false) else if (s.previous) setPrevious(false)
+      LogRun.LIVE -> if (s.history) setHistory(false) else if (s.previous) backToLive()
       LogRun.PREVIOUS ->
-        if (s.history) {
-          _state.update { it.copy(history = false, previous = true, follow = false, onlyPod = null, lines = emptyList(), held = emptyList()) }
+        if (s.history || !s.previous) {
+          _state.update { if (it.history) it.toPrevious().copy(onlyPod = null, lines = emptyList()) else it.toPrevious() }
           reload(asked = true)
-        } else if (!s.previous) setPrevious(true)
+        }
       LogRun.HISTORY -> if (s.history) setWindow(window) else {
         _state.update { it.copy(window = window) }
         setHistory(true)
@@ -911,9 +929,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private data class Loaded(val step: LogPaging.Step, val lines: List<LogLine>, val pods: List<String>, val containers: List<String>)
 
-  fun setPrevious(previous: Boolean) {
-    // The current run is live: leaving the previous one follows it again.
-    _state.update { it.copy(previous = previous, follow = !previous, held = emptyList()) }
+  /** From the previous run to the current one, which is live: followed again. */
+  private fun backToLive() {
+    _state.update { it.copy(previous = false, follow = true, held = emptyList()) }
     reload(asked = true)
   }
 
