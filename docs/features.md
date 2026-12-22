@@ -50,7 +50,10 @@ cluster answers again, every list that failed with it is read again at
 once, and what the snapshot held of a part not read again since (nearly
 full volumes, from the kubelets, say) goes until that part's read answers.
 
-- **Now**: what needs a person in the selected cluster, polled every 30 s:
+- **Now**: what needs a person in the selected cluster, polled every 30 s
+  (the pods every minute from 2000 of them and every 2 min from 5000, the
+  Argo CD apps the same from 100 and 250; an app that syncs is followed
+  all the while):
   failing workloads (the first one told in full: what is wrong, when the
   kubelet tries again, the last log line or, for a container that cannot
   start, what the kubelet says, how the last run ended and after how long,
@@ -1165,7 +1168,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   proxy's access log does not bury the application's. At most 30 streams
   are followed, a stream being one container of one pod: 24 pods of 2
   containers follow 15 pods, and the list of pods says so ("Following 15
-  of 24 pods, failing and newest first, 30 containers at most"). Previous reads the run before of every container read that
+  of 24 pods, failing and newest first, 30 containers at most"). The pods of a
+  workload are listed once and then watched for the ones that join, leave or
+  restart; where the credentials may list pods and not watch them, they are
+  listed again every 5 s, 15 s past 50 pods, 30 s past 200. Previous reads the run before of every container read that
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.
@@ -1735,7 +1741,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
-  what to look at. A context with no endpoint is reached on the cluster's API
+  what to look at. When a control plane the context names is off, the next
+  one is used. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
   When the node list cannot be read (the API server silent, or refusing the
   credentials) or the credentials may not list nodes, Machines lists the
@@ -2395,8 +2402,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   them. A Talos file or resource type that needs
   the device unlock reopens locked, its unlock waiting for a tap on
   Preview or Show. Views come back, not dialogs, sheets,
-  filters, scroll positions or what was typed and not sent (a YAML edit, a
-  confirmation), and nothing revealed comes back revealed. A newer release also shows a toast over every screen but Settings, with
+  filters, scroll positions or a confirmation, and nothing revealed comes
+  back revealed; a YAML text typed and not sent is kept for the next Edit. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
@@ -2807,6 +2814,11 @@ own tool does:
   next diff then shows what the text would undo of the other change) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
+  text typed and not sent outlives the app: it is kept encrypted on the
+  device for a day after it was last typed in, and Edit (or the same Create)
+  opens on it, saying when it was typed. Sending it, discarding it or
+  removing the cluster deletes it. One that names a kind that may hold a
+  credential in clear (a Secret, a VMUser) is kept in memory only. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text

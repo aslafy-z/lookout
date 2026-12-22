@@ -155,6 +155,17 @@ class VeleroFilesTest {
   }
 
   @Test
+  fun onlyTheLastFilesReadStayInMemory() {
+    val files = List(6) { VeleroFile("velero", "b$it", "Backup", VeleroFiles.BACKUP_LOG) }
+    var held = files.foldIndexed(emptyMap<VeleroFile, VeleroFetched>()) { i, all, f -> VeleroFiles.kept(all, f, VeleroFetched("log $i", false, at = i.toLong())) }
+    assertEquals(files.takeLast(VeleroFiles.KEPT).toSet(), held.keys)
+    // One read again is the newest.
+    held = VeleroFiles.kept(held, files[2], VeleroFetched("again", false, at = 9))
+    assertEquals("again", held.getValue(files[2]).text)
+    assertEquals(VeleroFiles.KEPT, held.size)
+  }
+
+  @Test
   fun aReadOnlyClusterGetsTheCommand() {
     assertEquals("velero backup logs media-ok", VeleroFiles.command(VeleroFile("velero", "media-ok", "Backup", VeleroFiles.BACKUP_LOG)))
     assertEquals("velero restore logs r -n backups", VeleroFiles.command(VeleroFile("backups", "r", "Restore", VeleroFiles.RESTORE_LOG)))

@@ -4,14 +4,6 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.R
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlException
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlNull
-import com.charleskorn.kaml.YamlScalar
-import com.charleskorn.kaml.YamlTaggedNode
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -101,18 +93,16 @@ object YamlEdit {
     refused(text)?.let { (line, codePoint) -> return bad(YamlRead.Bad(line, YamlProblem.Character(codePoint))) }
     val root =
       try {
-        Yaml.default.parseToYamlNode(text)
-      } catch (e: YamlException) {
-        return bad(YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix("."))))
-      } catch (e: Exception) {
-        // What the parser throws past kaml: an unsupported %YAML version, a text over its size limit.
-        return bad(YamlRead.Bad(null, YamlProblem.Unreadable(e.message?.lineSequence()?.first()?.trim()?.removeSuffix(".")?.ifEmpty { null } ?: e.javaClass.name)))
+        YamlTree.parse(text)
+      } catch (e: YamlUnread) {
+        val said = e.said.lineSequence().first().trim().removeSuffix(".")
+        return bad(if (e.line == null) YamlRead.Bad(null, YamlProblem.Unreadable(said)) else YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(said)))
       }
-    if (root !is YamlMap) return bad(YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject))
+    if (root !is YamlTree.Mapping) return bad(YamlRead.Bad(root.line.coerceAtLeast(1), YamlProblem.NotAnObject))
     val obj = clean(root.json(text.split('\n')) as JsonObject)
     return ok(obj) { field ->
       val keys = field.split('.')
-      (keys.indices.reversed().firstNotNullOfOrNull { root.node(keys.take(it + 1)) } ?: root).location.line.coerceAtLeast(1)
+      (keys.indices.reversed().firstNotNullOfOrNull { root.node(keys.take(it + 1)) } ?: root).line.coerceAtLeast(1)
     }
   }
 
@@ -187,36 +177,36 @@ object YamlEdit {
   }
 
   /** The key a scalar is: a word or a number without quotes is read as one, and written back as text (`on` is `true`, `0755` is `493`). */
-  private fun keyOf(key: YamlScalar, lines: List<String>): String {
+  private fun keyOf(key: YamlTree.Scalar, lines: List<String>): String {
     val value = if (key.quoted(lines)) null else typed(key.content)
     if (value !is JsonPrimitive || value is JsonNull) return key.content
     return if ('.' in value.content) value.content.toDouble().toString() else value.content
   }
 
   /** Whether the scalar starts with a quote or a block marker: a string whatever it holds. */
-  private fun YamlScalar.quoted(lines: List<String>): Boolean = lines.getOrNull(location.line - 1)?.getOrNull(location.column - 1)?.let { it in "\"'|>" } == true
+  private fun YamlTree.Scalar.quoted(lines: List<String>): Boolean = lines.getOrNull(line - 1)?.getOrNull(column - 1)?.let { it in "\"'|>" } == true
 
   /** What a tag of YAML itself makes of the scalar after it: `!!str no` is a string, `!!int "12"` a number. */
-  private fun tagged(tag: String, node: YamlNode, lines: List<String>): JsonElement =
+  private fun tagged(tag: String, node: YamlTree, lines: List<String>): JsonElement =
     when {
       tag !in STRING_TAGS && tag !in VALUE_TAGS -> node.json(lines)
-      node is YamlScalar -> typed(node.content).takeIf { tag in VALUE_TAGS } ?: JsonPrimitive(node.content)
-      node is YamlNull && tag in STRING_TAGS -> JsonPrimitive("")
+      node is YamlTree.Scalar -> typed(node.content).takeIf { tag in VALUE_TAGS } ?: JsonPrimitive(node.content)
+      node is YamlTree.Null && tag in STRING_TAGS -> JsonPrimitive("")
       else -> node.json(lines)
     }
 
-  private fun YamlNode.json(lines: List<String>): JsonElement =
+  private fun YamlTree.json(lines: List<String>): JsonElement =
     when (this) {
-      is YamlMap -> JsonObject(entries.entries.associate { (key, value) -> keyOf(key, lines) to value.json(lines) })
-      is YamlList -> JsonArray(items.map { it.json(lines) })
-      is YamlNull -> JsonNull
-      is YamlTaggedNode -> tagged(tag, innerNode, lines)
-      is YamlScalar -> if (quoted(lines)) JsonPrimitive(content) else typed(content) ?: JsonPrimitive(content)
+      is YamlTree.Mapping -> JsonObject(entries.associate { (key, value) -> keyOf(key, lines) to value.json(lines) })
+      is YamlTree.Sequence -> JsonArray(items.map { it.json(lines) })
+      is YamlTree.Null -> JsonNull
+      is YamlTree.Tagged -> tagged(tag, inner, lines)
+      is YamlTree.Scalar -> if (quoted(lines)) JsonPrimitive(content) else typed(content) ?: JsonPrimitive(content)
     }
 
-  private fun YamlMap.node(keys: List<String>): YamlNode? {
-    var current: YamlNode = this
-    for (k in keys) current = (current as? YamlMap)?.entries?.entries?.firstOrNull { it.key.content == k }?.value ?: return null
+  private fun YamlTree.Mapping.node(keys: List<String>): YamlTree? {
+    var current: YamlTree = this
+    for (k in keys) current = (current as? YamlTree.Mapping)?.get(k) ?: return null
     return current
   }
 

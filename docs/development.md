@@ -11,12 +11,15 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
   toolchain (`jvmToolchain(17)` in `app/build.gradle.kts`): Gradle uses an
   installed JDK 17, or downloads one (the foojay resolver in
   `settings.gradle.kts`).
-- Android SDK in `/opt/android-sdk` with cmdline-tools, platform 37.2
+- Android SDK where `ANDROID_HOME` says, `/opt/android-sdk` when it is not
+  set, with cmdline-tools, platform 37.2
   (`sdkmanager "platforms;android-37.2"`), build-tools 37 and the emulator.
   On Arch, the AUR packages `android-sdk-cmdline-tools-latest`,
   `android-sdk-build-tools` and `android-emulator` provide the tools.
-- Write access to the SDK for Gradle (group `android-sdk` with an ACL on
-  `/opt/android-sdk`).
+- Write access to the SDK for Gradle (for one in `/opt/android-sdk`, a group
+  `android-sdk` with an ACL on it).
+- The `android` command line tool, which the emulator and run tasks call:
+  [Android CLI](https://developer.android.com/tools/agents/android-cli).
 - An emulator named `medium_phone`: `android emulator create medium_phone`.
 
 The SDK names the platform `android-37.2`, so `app/build.gradle.kts` declares
@@ -898,6 +901,23 @@ alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
 
+### Numbers of 2026-12-22: lists read as they arrive
+
+One run on the development laptop, JVM 17, median of 15. A list is
+decoded from the body as it comes (`KubeClient.decode`, `PodTable.read`),
+where reading it as text first holds it as bytes, then as text. The time
+is the same.
+
+| Derivation | Held as text | As it arrives |
+| --- | --- | --- |
+| Pods: Table JSON of 3000 rows (8049 KiB) | 29.9 ms, 44993 KiB | 29.5 ms, 36999 KiB |
+| Argo CD: 300 apps of 40 resources (6366 KiB) | 25.6 ms, 38342 KiB | 25.3 ms, 32020 KiB |
+
+The bytes of the body, as long as the list, come on top of the first
+column only. What a list costs on the network is what `ListPoll` answers:
+an app with 40 resources is about 21 kB of JSON at each read. The sizes of
+real clusters of hundreds of apps are not measured.
+
 ### Numbers of 2026-12-10: opening a log
 
 A Talos log was one followed stream that starts with a replay (the kernel's
@@ -1255,7 +1275,7 @@ what stands over what when the app locks, the clipboard, the lists of the app
 over the demo cluster. A failure keeps the report and the emulator's log.
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease -Plookout.channel=dev`, and keeps
+same way, unit tests of the release build then `assembleRelease -Plookout.channel=dev`, and keeps
 the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
 `dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an

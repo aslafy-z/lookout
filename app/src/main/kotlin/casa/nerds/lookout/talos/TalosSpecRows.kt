@@ -1,13 +1,6 @@
 package casa.nerds.lookout.talos
 
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlConfiguration
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlNull
-import com.charleskorn.kaml.YamlScalar
-import com.charleskorn.kaml.YamlTaggedNode
+import casa.nerds.lookout.kube.YamlTree
 
 /**
  * One top-level field of a resource's spec. A plain value, or a list of plain values, is in
@@ -18,34 +11,32 @@ data class SpecRow(val key: String, val value: String? = null, val nested: Strin
 
 /** The spec of any resource as rows, without knowing its type. */
 object TalosSpecRows {
-  private val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
-
   /** The top-level fields of [yamlSpec] in the server's order; none when the spec is not a mapping or does not parse. */
   fun of(yamlSpec: String): List<SpecRow> {
-    val root = runCatching { yaml.parseToYamlNode(yamlSpec) }.getOrNull() as? YamlMap ?: return emptyList()
+    val root = runCatching { YamlTree.parse(yamlSpec) }.getOrNull() as? YamlTree.Mapping ?: return emptyList()
     val lines = yamlSpec.lines()
-    val entries = root.entries.entries.sortedBy { it.key.location.line }
+    val entries = root.entries.sortedBy { it.first.line }
     return entries.mapIndexed { i, (key, node) ->
-      val from = (key.location.line - 1).coerceIn(0, lines.size - 1)
-      val to = (entries.getOrNull(i + 1)?.key?.location?.line?.minus(1) ?: lines.size).coerceIn(from + 1, lines.size)
+      val from = (key.line - 1).coerceIn(0, lines.size - 1)
+      val to = (entries.getOrNull(i + 1)?.first?.line?.minus(1) ?: lines.size).coerceIn(from + 1, lines.size)
       row(key.content, plain(node), lines.subList(from, to))
     }
   }
 
-  private fun plain(node: YamlNode): YamlNode = if (node is YamlTaggedNode) plain(node.innerNode) else node
+  private fun plain(node: YamlTree): YamlTree = if (node is YamlTree.Tagged) plain(node.inner) else node
 
-  private fun row(key: String, node: YamlNode, block: List<String>): SpecRow =
+  private fun row(key: String, node: YamlTree, block: List<String>): SpecRow =
     when (node) {
-      is YamlScalar -> SpecRow(key, node.content)
-      is YamlNull -> SpecRow(key, "null")
-      is YamlList ->
+      is YamlTree.Scalar -> SpecRow(key, node.content)
+      is YamlTree.Null -> SpecRow(key, "null")
+      is YamlTree.Sequence ->
         when {
           node.items.isEmpty() -> SpecRow(key, "[]")
-          node.items.all { plain(it) is YamlScalar } -> SpecRow(key, node.items.joinToString(", ") { (plain(it) as YamlScalar).content })
+          node.items.all { plain(it) is YamlTree.Scalar } -> SpecRow(key, node.items.joinToString(", ") { (plain(it) as YamlTree.Scalar).content })
           else -> SpecRow(key, nested = under(block), size = node.items.size, list = true)
         }
-      is YamlMap -> if (node.entries.isEmpty()) SpecRow(key, "{}") else SpecRow(key, nested = under(block), size = node.entries.size)
-      else -> SpecRow(key, nested = under(block))
+      is YamlTree.Mapping -> if (node.entries.isEmpty()) SpecRow(key, "{}") else SpecRow(key, nested = under(block), size = node.entries.size)
+      is YamlTree.Tagged -> SpecRow(key, nested = under(block))
     }
 
   /** What [block] holds under its key line, moved to the left edge; a value written on the key line itself is kept. */

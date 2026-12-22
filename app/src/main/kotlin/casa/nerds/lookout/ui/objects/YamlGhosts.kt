@@ -16,7 +16,7 @@ import casa.nerds.lookout.kube.SchemaSkeleton
  * back brings it back. A line is known by its text without trailing blanks, so it keeps its hint
  * wherever lines are added or removed around it.
  */
-class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
+class YamlGhosts(val hints: Map<String, SchemaSkeleton.Hint>) {
 
   /** A hint shown: [line] counted from 1, at [offset] of the text (the end of its line), saying [text] for [field]. */
   data class Ghost(val line: Int, val offset: Int, val field: String, val text: String)

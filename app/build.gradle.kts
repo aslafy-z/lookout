@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -127,6 +129,11 @@ android {
         (listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libsurface_util_jni.so") + listOfNotNull("libjni_cb_term.so".takeIf { ndkHome == null })).map { "**/$it" }
     }
   }
+}
+
+// CI tests the build it packages, so it compiles the sources once: testReleaseUnitTest next to testDebugUnitTest.
+androidComponents {
+  beforeVariants(selector().withBuildType("release")) { it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
 }
 
 kotlin {

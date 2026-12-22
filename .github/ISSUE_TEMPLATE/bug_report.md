@@ -19,6 +19,6 @@ Talos:
 
 1.
 
-**Phone and Android version**
+**Device and Android version**
 
 <!-- Screenshots help. Remove cluster names, addresses and anything secret first. -->

@@ -47,6 +47,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.store.DraftId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -79,14 +80,13 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   // The cluster in use when the flow opened: the text, the dry runs and the requests all go to it.
   val stored = remember { app.clusters.selected.value }
   val data by produceState<ClusterData?>(null) { value = stored?.let { app.clusters.awaitLoaded(); app.data(it) } }
-  val cluster = stored?.context.orEmpty()
   val named = stored?.let(app.clusters::nameOf).orEmpty()
   val d = data ?: return
   val catalog by d.catalog.state.collectAsStateWithLifecycle()
   // Built-in kinds need no catalog: a cluster whose discovery fails can still create them.
   val known = catalog.value != null || catalog.error != null
   val namespace = start.namespace ?: DEFAULT_NAMESPACE
-  val id = "$cluster create ${start.id}"
+  val id = DraftId(stored?.key.orEmpty(), "create ${start.id}")
   if (!known) {
     YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $named", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = { null }) {}
     return
@@ -121,6 +121,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
         YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
       }
     }
+  KeepTyped(id, draft)
   var read by remember { mutableStateOf<Pair<String, CreateRead>?>(null) }
   var review by remember { mutableStateOf<List<NewObject>?>(null) }
   var asked by remember { mutableStateOf(false) }

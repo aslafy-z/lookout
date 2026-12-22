@@ -288,7 +288,7 @@ class ClusterData(
     }
   }
 
-  /** The files of Velero read lately, by file: what [write] of a [WriteAction.VeleroDownload] read, for the screen that shows them. */
+  /** The last [VeleroFiles.KEPT] files of Velero read, by file: what [write] of a [WriteAction.VeleroDownload] read, for the screen that shows them. */
   val veleroFiles = MutableStateFlow<Map<VeleroFile, VeleroFetched>>(emptyMap())
 
   /**
@@ -321,7 +321,7 @@ class ClusterData(
             }
         val bytes = veleroRead(kube, url, file, confirmed)
         val (text, cut) = withContext(Dispatchers.Default) { VeleroFiles.gunzip(bytes) }
-        veleroFiles.update { it + (file to VeleroFetched(text, cut, System.currentTimeMillis())) }
+        veleroFiles.update { VeleroFiles.kept(it, file, VeleroFetched(text, cut, System.currentTimeMillis())) }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -653,8 +653,8 @@ class ClusterData(
   /** The nodes; refused ([FailureKind.FORBIDDEN]) when the credentials may not list them. */
   val nodes: Resource<List<KubeNode>> = Resource(scope, queue, saved = heldLists?.nodes?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
 
-  /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
-  val pods: Resource<List<PodSummary>> = Resource(scope, queue, saved = heldLists?.pods?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podLines(it) } } }
+  /** Every pod the credentials may read as a table line: light enough to read whole on a slow link, less often when there are thousands ([ListPoll]). */
+  val pods: Resource<List<PodSummary>> = Resource(scope, queue, saved = heldLists?.pods?.savedFor(key), pollOf = { podsPoll() }) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podLines(it) } } }
 
   /**
    * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available
@@ -700,12 +700,16 @@ class ClusterData(
 
   val events = EventsFeed(scope, queue, key, eventSnapshots, client = ::kube)
 
-  /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
+  private fun podsPoll(): Long = ListPoll.of(pods.last.value.value?.size, ListPoll.PODS)
+
+  /** The Argo CD Applications, read less often when there are hundreds ([ListPoll]); none where the cluster serves them at no version Lookout knows. */
   val argoApps: Resource<List<ArgoApp>> =
-    Resource(scope, queue) {
+    Resource(scope, queue, pollOf = { appsPoll() }) {
       val version = versionOf(KnownVersions.ARGO, "Application") ?: return@Resource emptyList()
       kube().let { kube -> kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) } }
     }
+
+  private fun appsPoll(): Long = ListPoll.of(argoApps.last.value.value?.size, ListPoll.APPS)
 
   /**
    * [argoApps], with each app under way (a sync asked or running, an app Progressing) kept
@@ -1494,7 +1498,10 @@ class ClusterData(
 
   /** Forgets what is held for pages opened again ([pages], [logs], the dropped keyed reads); [all] false keeps the pages, the lightest. */
   fun forgetHeld(all: Boolean = true) {
-    if (all) pages.clear()
+    if (all) {
+      pages.clear()
+      veleroFiles.value = emptyMap()
+    }
     logs.clear()
     reads.forgetHeld()
   }
