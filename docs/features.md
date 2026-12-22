@@ -397,7 +397,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   to draw the widget. **With the app lock on, the widget shows counts and
   cluster names only, never the name of an object**, since a home screen
   is seen without the unlock. The setup can show names anyway; turning
-  that on asks for the unlock.
+  that on asks for the unlock, and the setup itself waits behind the lock.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
@@ -553,7 +553,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   tapped; a compressed value says how it is packed, a gzip one (as the
   Prometheus operator writes its configuration) unpacks to the text it
   holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
-  as sensitive content), Ingresses and
+  as sensitive content, a selection of it included; while one shows, here,
+  in a YAML, in a field or among a chart's values, the system takes no
+  screenshot and Recents shows no picture), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
   red while its last run failed, its last runs, jobs, each by how it ended)
   and Jobs (headed by how they ended or what they do, "Running ·
@@ -2070,7 +2072,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
-  on or off asks too. While it is on, Recents shows no picture of the app
+  on or off asks too. The lock is a window over every other one: a sheet, a
+  dialog or the YAML editor left open is under it, with what was typed kept,
+  and the setup of a widget is behind it too. While it is on, Recents shows no picture of the app
   (Android 13 and later), whatever the time chosen: Android takes that
   picture when the app leaves and never again while it is away, so one kept
   for a short absence would show the last screen before the lock after a

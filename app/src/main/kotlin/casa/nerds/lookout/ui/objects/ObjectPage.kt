@@ -8,6 +8,8 @@ import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.PageTabItem
+import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.TabPager
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
@@ -380,46 +382,50 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   // At a large font, beside Hide and the copy, it would leave the words of the row a few letters.
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   val unpack = @Composable { if (gzip != null) TextButton(onClick = { unpacked = !unpacked }) { Text(stringResource(if (unpacked) R.string.object_pack else R.string.object_unpack)) } }
-  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Selectable(Modifier.weight(1f)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(v.key, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          when {
-            // The detail of a binary key names its compression itself.
-            value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            // A hidden value still says its size, as a Secret's keys are listed with theirs.
-            !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-            // Compressed bytes read as noise: the row says what they are, and a copy takes them.
-            packing != null -> Text(stringResource(if (packing.base64) R.string.object_value_packed_base64 else R.string.object_value_packed, packing.format, v.detail?.text().orEmpty()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            // An empty value (a label that is only a key) draws no line of its own.
-            text.isNullOrEmpty() -> Unit
-            else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+  val secret = v.hidden || sensitive
+  SecureWindow(secret && shown && value != null)
+  SensitiveCopies(secret) {
+    Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Selectable(Modifier.weight(1f)) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(v.key, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+              // The detail of a binary key names its compression itself.
+              value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              // A hidden value still says its size, as a Secret's keys are listed with theirs.
+              !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+              // Compressed bytes read as noise: the row says what they are, and a copy takes them.
+              packing != null -> Text(stringResource(if (packing.base64) R.string.object_value_packed_base64 else R.string.object_value_packed, packing.format, v.detail?.text().orEmpty()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+              // An empty value (a label that is only a key) draws no line of its own.
+              text.isNullOrEmpty() -> Unit
+              else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (shown && !folds && packing == null && v.clipped) Clipped(v)
           }
-          if (shown && !folds && packing == null && v.clipped) Clipped(v)
+        }
+        if (folds) FoldChevron(open)
+        if (!stacked) unpack()
+        if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        if (value != null) {
+          CopyMenu(
+            v.key,
+            Copies.keyValue(v.key, value),
+            sensitive = sensitive || v.hidden,
+          )
         }
       }
-      if (folds) FoldChevron(open)
-      if (!stacked) unpack()
-      if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-      if (value != null) {
-        CopyMenu(
-          v.key,
-          Copies.keyValue(v.key, value),
-          sensitive = sensitive || v.hidden,
-        )
+      if (folds && open) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        }
+        if (v.clipped) Clipped(v)
       }
+      if (stacked) unpack()
+      if (gzip != null && unpacked) UnpackedValue(v.key, gzip, sensitive || v.hidden)
     }
-    if (folds && open) {
-      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-      }
-      if (v.clipped) Clipped(v)
-    }
-    if (stacked) unpack()
-    if (gzip != null && unpacked) UnpackedValue(v.key, gzip, sensitive || v.hidden)
   }
 }
 

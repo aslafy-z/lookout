@@ -723,7 +723,8 @@ A sheet never crosses a fold: with a vertical fold the panes part on, flat
 or in a book, it opens in the half that holds the pane that asked, at most
 as wide as that half (`foldHalf`), the import sheets too; a config from
 another app opens in the right half.
-No screen calls `ModalBottomSheet` itself. The first run
+No screen calls `ModalBottomSheet` itself. Every window over a page is made
+in `UnderLock`, so none opens over the app lock. The first run
 keeps a sheet's width, in the middle of the window. Every dialog is a
 `PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
 `AlertDialog` anywhere else): in the middle of the window, and on a

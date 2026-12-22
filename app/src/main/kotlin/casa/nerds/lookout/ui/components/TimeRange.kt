@@ -212,21 +212,23 @@ fun PickWindowDialog(window: MetricWindow, onDismiss: () -> Unit, onPick: (Metri
             override fun isSelectableDate(utcTimeMillis: Long): Boolean = !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(today)
           },
       )
-    DatePickerDialog(
-      onDismissRequest = { choosingDay = false },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            picker.selectedDateMillis?.let { day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
-            choosingDay = false
+    UnderLock {
+      DatePickerDialog(
+        onDismissRequest = { choosingDay = false },
+        confirmButton = {
+          TextButton(
+            onClick = {
+              picker.selectedDateMillis?.let { day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
+              choosingDay = false
+            }
+          ) {
+            Text(stringResource(R.string.range_show))
           }
-        ) {
-          Text(stringResource(R.string.range_show))
-        }
-      },
-      dismissButton = { TextButton(onClick = { choosingDay = false }) { Text(stringResource(R.string.range_cancel)) } },
-    ) {
-      DatePicker(picker)
+        },
+        dismissButton = { TextButton(onClick = { choosingDay = false }) { Text(stringResource(R.string.range_cancel)) } },
+      ) {
+        DatePicker(picker)
+      }
     }
   }
 }

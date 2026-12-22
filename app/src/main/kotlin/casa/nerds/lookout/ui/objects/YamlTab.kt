@@ -60,7 +60,9 @@ import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
+import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.theme.Mono
@@ -146,16 +148,20 @@ internal fun YamlTab(yaml: String, masked: String? = null, onExplain: ((ExplainK
         CopyButton(stringResource(R.string.object_yaml), sensitive = masked != null) { yaml }
       }
     }
-    SpacedCopies {
-      Selectable(Modifier.weight(1f)) {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
-          items(rows.size, key = { rows[it] }) { i ->
-            val index = rows[i]
-            val line = lines.lines[index]
-            val fold = lines.fold(index)?.takeIf { it.first == index }
-            val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else clippedLine(colored, line.start, line.end)).leadUnbroken(line.lead) }
-            val describe = if (describes && said.isNotBlank() && !said.trimStart().startsWith("#")) ({ describing = YamlPath.at(text, line.start) }) else null
-            YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }, describe) { layouts[index] = it }
+    // Shown whole, it holds values the page masks: out of screenshots, and its copies flagged.
+    SecureWindow(masked != null && shown)
+    SensitiveCopies(masked != null) {
+      SpacedCopies {
+        Selectable(Modifier.weight(1f)) {
+          LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
+            items(rows.size, key = { rows[it] }) { i ->
+              val index = rows[i]
+              val line = lines.lines[index]
+              val fold = lines.fold(index)?.takeIf { it.first == index }
+              val said = remember(colored, line, fold, unfolded) { (if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else clippedLine(colored, line.start, line.end)).leadUnbroken(line.lead) }
+              val describe = if (describes && said.isNotBlank() && !said.trimStart().startsWith("#")) ({ describing = YamlPath.at(text, line.start) }) else null
+              YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }, describe) { layouts[index] = it }
+            }
           }
         }
       }
