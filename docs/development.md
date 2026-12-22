@@ -1249,6 +1249,11 @@ FileProvider and the widget follow the application id, so two apps never
 take each other's sign-ins or files; `lookout://` links are shared, and
 Android asks which app opens one.
 
+`.github/workflows/device.yml` runs the instrumented tests on an emulator
+(Android 14, no window) for a pull request that touches the app or its build:
+what stands over what when the app locks, the clipboard, the lists of the app
+over the demo cluster. A failure keeps the report and the emulator's log.
+
 `.github/workflows/ci.yml` checks every pull request against `main` the
 same way, unit tests then `assembleRelease -Plookout.channel=dev`, and keeps
 the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
