@@ -1089,11 +1089,7 @@
     <string name="search_talos_more">%1$d more Talos types</string>
     <string name="search_talos_unpaired">No talosconfig is paired with this cluster.</string>
     <string name="search_open">Search</string>
-    <string name="search_new">New</string>
-    <plurals name="search_found">
-        <item quantity="one">%1$d object</item>
-        <item quantity="other">%1$d objects</item>
-    </plurals>
+    <string name="search_create">Create</string>
     <string name="browse_workloads">Workloads</string>
     <string name="browse_network">Network</string>
     <string name="browse_config">Configuration</string>

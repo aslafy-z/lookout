@@ -234,24 +234,6 @@ fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
     else -> null
   }
 
-/**
- * The first line of a list of Search, [content] and then "New", which starts a creation: on the
- * browse page, and over a list of one kind or one namespace. Dimmed, saying why under the line,
- * while changes are off ([rememberActionsOff]).
- */
-@Composable
-fun NewLine(onNew: () -> Unit, content: @Composable () -> Unit) {
-  val off = rememberActionsOff()
-  val said = stringResource(R.string.create_yaml)
-  Column(Modifier.fillMaxWidth()) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Box(Modifier.weight(1f)) { content() }
-      TextButton(onClick = onNew, enabled = off == null, modifier = Modifier.semantics { contentDescription = said }) { Text(stringResource(R.string.search_new)) }
-    }
-    off?.let { Text(it.reason(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-  }
-}
-
 /** The kind a word names (`Deployment`, `deploy`, `certificates.cert-manager.io`), in [group] when given: Lookout's own first, then the cluster's. */
 private fun typeOf(word: String, group: String?, catalog: ApiCatalog?): ResourceType? =
   ResourceTypes.forKind(word)?.takeIf { group == null || it.group == group } ?: catalog?.find(word, group)?.type ?: catalog?.resolve(word, group)?.type

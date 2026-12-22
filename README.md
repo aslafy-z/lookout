@@ -129,12 +129,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
-    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
+    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Browse: every kind and namespace with its count, or type to search. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
   </picture>
 </p>
 
 <p align="center">
-  <b>Search</b>: browse kinds and namespaces, or type.
+  <b>Browse</b>: every kind and namespace with its count, or type to search.
   <b>Machines</b>: nodes with pods and capacity.
   <b>Cluster</b>: the integrations found, each opening its view.
 </p>
@@ -366,8 +366,9 @@ Each line opens on its detail. The full description of every screen is in
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
   `deploy/name`, `app=x`, `of:deploy/web` (what it owns), `uses:cm/name`
   (the pods that read it), or a pasted `kubectl` line.
-- An empty search browses every indexed kind and the busiest namespaces,
-  with counts.
+- The Browse tab lists every namespace and every indexed kind by what it is
+  for, with counts and how many fail.
+- A magnifier on every other tab opens the search ready to type.
 - Every kind the cluster serves can be opened, CRDs included.
 - A CRD's page lists its objects (Instances tab), with their health,
   failing ones first, and explains its schema field by field (Schema tab,

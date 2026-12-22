@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -86,7 +85,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -95,7 +96,10 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.CreateFlow
-import casa.nerds.lookout.ui.objects.NewLine
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExtendedFloatingActionButton
 import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
@@ -181,6 +185,19 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating = start
   }
 
+  // A list of one kind or one namespace creates there; what an object owns or a pod reads does not.
+  val start =
+    if (state.query.isBlank()) CreateStart("search", null)
+    else Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
+  // Never over what is typed, in a compact list, which is its rows, or where changes are off.
+  val creates = start != null && !typing && !compact && state.cluster != null && rememberActionsOff() == null
+  val list = rememberLazyListState()
+  val found = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+  // The last rows scroll clear of the button, as high as it is at this font.
+  var button by remember { mutableIntStateOf(0) }
+  val room = PaddingValues(start = side, top = side, end = side, bottom = if (creates) with(LocalDensity.current) { button.toDp() } + 16.dp else side)
+
+  Box(Modifier.fillMaxSize()) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = side, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -245,7 +262,6 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       var allNamespaces by rememberSaveable { mutableStateOf(false) }
       var allRecent by rememberSaveable { mutableStateOf(false) }
       val recent = recents.filter { it !in pins }
-      val list = rememberLazyListState()
       val opened: LazyListScope.() -> Unit = {
         if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
@@ -256,7 +272,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
       // What was opened lately comes first to a person about to type, last to one who browses.
       LaunchedEffect(typing) { if (typing) list.scrollToItem(0) }
-      LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      LazyColumn(Modifier.weight(1f), state = list, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (compact) {
           opened()
           return@LazyColumn
@@ -264,16 +280,13 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         item(key = "top") {
           // With a rail the cluster is named there.
           val rail = LocalPane.current.clusterInRail
-          val line = @Composable {
-            if (state.indexing) Reading(if (rail) stringResource(R.string.search_indexing_here) else stringResource(R.string.search_indexing, state.cluster.orEmpty()))
-            else
-              Text(
-                if (rail) stringResource(R.string.search_indexed_here, state.indexed) else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-          }
-          if (state.cluster != null) NewLine({ create(CreateStart("search", null)) }, line) else line()
+          if (state.indexing) Reading(if (rail) stringResource(R.string.search_indexing_here) else stringResource(R.string.search_indexing, state.cluster.orEmpty()))
+          else
+            Text(
+              if (rail) stringResource(R.string.search_indexed_here, state.indexed) else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (typing) {
           opened()
@@ -326,16 +339,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
       }
       val cluster = stringResource(R.string.search_cluster_wide)
-      // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
-      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // A compact list is its rows: creating belongs to the full width.
-        if (listed != null && state.cluster != null && !compact) item(key = "create") {
-          NewLine({ create(listed) }) {
-            val found = state.hits.size + state.more
-            if (!state.indexing) Text(pluralStringResource(R.plurals.search_found, found, found), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
+      LazyColumn(Modifier.weight(1f), state = found, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
           NothingFound(state, compact) { viewModel.query.value = "talos:" }
         }
@@ -368,6 +372,19 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     // one. A compact list is its rows: the chips belong to the full width.
     if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools)) { token ->
       viewModel.query.value = pick(state.query, token)
+    }
+  }
+    if (creates) {
+      val shown = if (state.query.isBlank()) list else found
+      val top by remember(shown) { derivedStateOf { shown.firstVisibleItemIndex == 0 && shown.firstVisibleItemScrollOffset == 0 } }
+      // Its word goes once the list scrolls: less of the rows is under it.
+      ExtendedFloatingActionButton(
+        text = { Text(stringResource(R.string.search_create)) },
+        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = if (top) null else stringResource(R.string.search_create)) },
+        onClick = { start?.let(create) },
+        expanded = top,
+        modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).onSizeChanged { button = it.height }.padding(16.dp),
+      )
     }
   }
 }

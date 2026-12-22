@@ -5,8 +5,10 @@ short list.
 
 ## Screens
 
-Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs). Settings sits behind the gear on Now. Back from another tab
+Tabs: Now, Machines, Events, Browse, swiped between like every tabbed view (an
+object's tabs). Settings sits behind the gear on Now. A magnifier at the top
+right of Now, Machines and Events (in the rail, under the cluster, on a large
+screen) opens Browse ready to type. Back from another tab
 returns to Now; Back from Now leaves the app.
 On a tablet, an unfolded foldable or any window that large, a list keeps
 the left pane while what it opens shows on the right, split on the fold
@@ -396,12 +398,18 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
   goes after it. A finished `key:value` is followed by a space, a bare
-  `kind:` is not. An empty search browses: every indexed kind and every
-  namespace with their counts, then pinned and recent objects. A row of
+  `kind:` is not. An empty search is the Browse page: the namespaces on one
+  line that scrolls sideways ("See all (N)" unfolds it), then every indexed
+  kind by what it is for (Workloads, Network, Configuration, Storage,
+  Cluster, Access, Integrations), Pod and Deployment first, by its own name
+  with its count and how many of its objects have a problem, one tap from
+  its list; then the other kinds by name, the Talos types, and the pinned
+  and recent objects. The keyboard waits for a tap on the field or the
+  magnifier; the pinned and recent objects then come first. Back goes from
+  a list to the kinds, then to Now. A row of
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
-  under the name. Chips take
-  two lines at most and recent objects five rows; the section header offers
+  under the name. Recent objects take five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
   writes `kind:` into the query (or replaces it), "All" takes it out. The
@@ -1670,7 +1678,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   such section is added from Settings while that cluster is in use: File,
   Paste or Scan under the clusters, and the import sheet pairs it with the
   cluster in use, which then shows the section. The "Talos resources,
-  every machine" chip of Search and Machines, and the Talos lines of
+  every machine" row of Browse and chip of Machines, and the Talos lines of
   Machines, show only once a talosconfig is paired. That page has three parts:
   - the state, on a plain card: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
@@ -1879,7 +1887,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
   every machine" on the Machines tab reads one type
-  across the fleet: the type picker (on an empty Search, the same chip lists
+  across the fleet: the type picker (on Browse, the same row lists
   the types in Search, as `talos:`), then a header per machine with the same
   rows, each opening the same page, one call per machine (the first 12; a
   chip reads any other alone), read again every 5 minutes while shown and on
@@ -1956,8 +1964,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the kubeconfig name" to go back (an empty field does the same). The name
   shows wherever the cluster is named: Now's cluster pill and its sheet,
   the rows of Settings, the title of the cluster page, the widget, the
-  headers of etcd and the Talos page, Search's "N objects indexed in"
-  line, the port-forward notification, the line "On ● name" of each
+  headers of etcd and the Talos page, Browse's "N objects in" line, the port-forward notification, the line "On ● name" of each
   change sheet, the target of each shell and forward, and the title of
   each unlock. The cluster page keeps the context name in a line
   under its title. Links still name the context, which is what other
@@ -2653,9 +2660,9 @@ own tool does:
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
   (documents separated by `---`), any kind the cluster serves and lists,
-  custom resources included. It starts from three places: a row at the end
-  of Search's browse page (an empty text), a row over a list of one kind or
-  one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
+  custom resources included. It starts from three places: the Create button of the Browse page (an
+  empty text), the same button on a list of one kind or one namespace
+  (`kind:deploy`, `ns:shop`: a skeleton of that kind
   in that namespace), and the action bar of an object's page: Create in
   this namespace on a Namespace, Duplicate on any other object but a
   Secret. A skeleton is built from the kind's OpenAPI schema, read when the
