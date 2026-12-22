@@ -761,6 +761,10 @@ private fun LazyListScope.kindOverview(
     item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints_not_ready), trailing = more) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
   }
+  d.endpointsUnread?.let { failure ->
+    item(key = "endpoints-unread-title") { SectionTitle(stringResource(R.string.list_endpoint_slices)) }
+    item(key = "endpoints-unread") { NoticeView(failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null)) }
+  }
   if (d.scrapedBy.isNotEmpty()) {
     item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
     rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }

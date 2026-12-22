@@ -218,6 +218,8 @@ data class ObjectDetail(
   val pods: List<KubePod>,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
   val podsRefused: ReadFailure? = null,
+  /** Why the endpoints of a Service could not be read: [endpoints] is then empty and says nothing. */
+  val endpointsUnread: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
   val events: List<EventRow>,
@@ -875,8 +877,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
-        val version = if (key.builtIn == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
-        if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
+        if (key.builtIn != "Service" || ns == null) return@async null
+        runCatching { versionOf(EndpointSlices.GROUP, "EndpointSlice")?.let { version -> client.raw(EndpointSlices.listPath(version, ns, key.name)) } }
       }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
@@ -901,6 +903,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
     var podsRefused: ReadFailure? = null
+    var endpointsUnread: ReadFailure? = null
     var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
@@ -1098,10 +1101,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         urls = ObjectFacts.serviceUrls(raw)
         forwardBlock = ForwardPorts.serviceBlock(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        val slices = endpointSlices.await()
+        val read = endpointSlices.await()
+        val slices = read?.getOrNull()
+        if (raw.path("spec", "type")?.str() != ObjectFacts.EXTERNAL_NAME) endpointsUnread = read?.exceptionOrNull()?.let { if (it is CancellationException) throw it else app.failure(it) }
         val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = all.orEmpty()
-        headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
+        headline = ObjectFacts.serviceHeadline(raw, all)
         // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
         endpoints = eps.filter { !it.ready }
         slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
@@ -1226,6 +1231,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       containers = containers,
       pods = pods,
       podsRefused = podsRefused,
+      endpointsUnread = endpointsUnread,
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
