@@ -1293,17 +1293,17 @@ the daily job and the install are all absent.
 A build belongs to the channel its versionName shows (`edge-...` or `X.Y.Z`)
 and only follows that one; a local build (`dev`) follows none, but edge
 when a test source is set (below). Edge reads
-`version.json` of the `edge` release; stable asks the GitHub API for the
+`lookout-edge.json` of the `edge` release; stable asks the GitHub API for the
 highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
 A release is an update when its versionCode is higher than the installed one.
 Each push to `main` deletes the `edge` release and creates it again; a check
-that finds no `version.json` (a 404, nothing else) in between tries again 5,
+that finds no manifest (a 404, nothing else) in between tries again 5,
 15 and 30 seconds later, then fails until the next check.
 
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery
 not low). A newer APK is downloaded on an unmetered network and kept only if
-its size and SHA-256 match `version.json`. Nothing installs while Lookout is
+its size and SHA-256 match the manifest. Nothing installs while Lookout is
 not on screen: a download that ends in the background posts a notification
 naming the release, with Install, and the release waits. The install starts
 on the first open of Lookout after its process started, once per release,
@@ -1402,7 +1402,7 @@ Without the notification permission nothing shows; the launcher icon is
 then the way back.
 
 The SHA-256 guards against a broken download, not against a forged release:
-`version.json` and the APK come from the same place. What an update can be is
+the manifest and the APK come from the same place. What an update can be is
 bounded by HTTPS to GitHub, write access to this repository, and Android
 refusing an APK signed with another key (see below for what that key proves).
 

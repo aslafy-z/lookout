@@ -564,10 +564,13 @@ read-only demo cluster held in the app to explore before importing one.
   - your clusters: the Kubernetes API server, and the Talos API with a
     talosconfig;
   - the sign-in services a config names, when a cluster signs in through
-    them (AWS SSO and STS, Google OAuth);
+    them: AWS (SSO and STS), Google, Microsoft Entra ID, DigitalOcean, a
+    Rancher server, or an OpenID Connect issuer;
+  - the object store of a Velero backup, when you open its log or one of its
+    files: Velero gives a signed link to it, which Lookout reads directly;
   - GitHub, for updates only, when you check or when automatic updates are
-    on (off by default): it downloads the release files (`version.json` and
-    the APK) straight from this repository's releases. The stable channel
+    on (off by default): it downloads the release files (`version.json`, or
+    `lookout-edge.json` for Lookout Edge, and the APK) straight from this repository's releases. The stable channel
     adds one anonymous GitHub API call to find the newest tag.
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a device without a screen lock cannot write.
@@ -632,8 +635,10 @@ Issues and pull requests are welcome. Read
 
 Lookout is licensed under the [Apache License 2.0](LICENSE). Parts of the
 cloud sign-in are ported from [kubenav](https://github.com/kubenav/kubenav)
-under the MIT License, see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The bundled
-fonts come under the SIL Open Font License and libvterm, inside the shell's
-terminal library, under the MIT License (see `app/src/main/assets/licenses/`),
-and the app lists the license of every
+under the MIT License, and the definitions of the Talos API are files of
+[Talos](https://github.com/siderolabs/talos) under the Mozilla Public License
+2.0. The bundled fonts come under the SIL Open Font License and libvterm,
+inside the shell's terminal library, under the MIT License.
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) names each part and its files, the
+license texts are in `app/src/main/assets/licenses/`, and the app lists the license of every
 dependency in Settings, About.
