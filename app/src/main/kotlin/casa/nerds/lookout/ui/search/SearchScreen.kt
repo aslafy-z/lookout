@@ -378,9 +378,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       val shown = if (state.query.isBlank()) list else found
       val top by remember(shown) { derivedStateOf { shown.firstVisibleItemIndex == 0 && shown.firstVisibleItemScrollOffset == 0 } }
       // Its word goes once the list scrolls: less of the rows is under it.
+      // The icon names it to a screen reader, as Material leaves the word out.
       ExtendedFloatingActionButton(
         text = { Text(stringResource(R.string.search_create)) },
-        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = if (top) null else stringResource(R.string.search_create)) },
+        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.search_create)) },
         onClick = { start?.let(create) },
         expanded = top,
         modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).onSizeChanged { button = it.height }.padding(16.dp),
