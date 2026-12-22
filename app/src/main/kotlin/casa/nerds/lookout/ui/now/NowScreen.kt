@@ -431,7 +431,7 @@ private fun NowContent(
           val m = s.summary
           Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused) { openTab(TopLevel.ORBIT) }
           Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused) {
-            navigate(SearchKey(if ((m.podsRunning ?: 0) < (m.pods ?: 0)) "is:failing " else "pod/"))
+            navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {

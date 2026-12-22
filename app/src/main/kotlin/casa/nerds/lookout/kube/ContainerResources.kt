@@ -97,7 +97,8 @@ object ContainerResources {
     val every = initAsks.map { it.second } + appAsks
     val asks =
       keys.associateWith { k ->
-        val request = podRequests[k] ?: podLimits[k] ?: if (every.any { it[k]?.request != null }) effective { it[k]?.request } else null
+        // A pod-level limit alone is the request too only where no container asks for any, as Kubernetes defaults it.
+        val request = podRequests[k] ?: if (every.any { it[k]?.request != null }) effective { it[k]?.request } else podLimits[k]
         // A container without a CPU, memory or ephemeral-storage limit is unbounded; one that does not
         // name an extended resource or hugepages gets none of it, so only those who name it count.
         val bounded = k !in UNBOUNDED_WITHOUT_LIMIT

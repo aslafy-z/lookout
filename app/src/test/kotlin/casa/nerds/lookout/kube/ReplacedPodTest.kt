@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.ui.objects.ObjectLists
 import java.time.Instant
@@ -30,6 +31,11 @@ class ReplacedPodTest {
     assertNull(shutdown.problem)
     assertNull(PodTrouble.of(shutdown, emptyList()))
     assertEquals(emptyList<AttentionItem>(), Attention.items(listOf(shutdown, running), emptyList(), now))
+  }
+
+  @Test
+  fun thePodsTileDoesNotCountIt() {
+    assertEquals(NowSummary(podsRunning = 1, podsFailing = 0, pods = 1), NowSummary().withPods(listOf(shutdown, running)))
   }
 
   @Test

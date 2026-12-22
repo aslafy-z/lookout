@@ -299,7 +299,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   object's item is set aside with that item; another critical alert that
   starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
   some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
-  running of those that are to run, a Completed pod in neither), then one per integration in use,
+  running of those that are to run, a Completed pod in neither, nor one its
+  ReplicaSet replaced, and opens the failing ones in Search when there are
+  some, else every pod), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed (the Argo CD tile is amber only while an
   app has an item). Now lists no event: the warnings tile and the Events tab open
@@ -499,7 +501,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   under it; one a ReplicaSet replaced (its node shut down or evicted it, its
   phase is Failed) says why it ended and is no trouble of its workload, of
   Now or of a machine: its row comes last on the workload's page, in gray,
-  "Stopped by a node shutdown · Fri 21:00", with no glyph; its containers, init containers and sidecars
+  "Stopped by a node shutdown · Fri 21:00", with no glyph; an init
+  container or a sidecar that fails is the pod's problem as a regular
+  container is, here and on every list of pods; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended
   (a container that ended in error because its pod was asked to go reads
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
@@ -2390,7 +2394,7 @@ place:
     below ordinal 2 keep the current revision").
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
-    deleted.
+    deleted, and the rollout is over once every pod took it.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the

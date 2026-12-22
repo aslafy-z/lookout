@@ -146,7 +146,8 @@ object Rollouts {
     val current = obj.text("status", "currentRevision")
     val update = obj.text("status", "updateRevision")
     val observed = observed(obj)
-    val differ = current != null && update != null && current != update
+    // Under OnDelete the controller never makes the update revision the current one: the pods on it tell when it is done.
+    val differ = current != null && update != null && current != update && !(onDelete && updated >= reach)
     val rolling = !observed || updated < reach || (differ && partition == 0)
     return Rollout(
       if (rolling) RolloutPhase.RUNNING else RolloutPhase.COMPLETE,
