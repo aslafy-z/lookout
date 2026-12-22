@@ -115,6 +115,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.kube.KindLabel
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
@@ -308,15 +309,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         // Custom kinds can number in the hundreds: they are picked by name, not shown all at once.
         // Talos resources live on the machines, not in the API server: their types are listed the same way.
         if (state.otherKinds > 0) item(key = "more kinds") { MoreKindsRow(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" } }
-        if (state.talos) item(key = "talos") { MoreKindsRow(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = "talos:" } }
+        if (state.talos) item(key = "talos") { MoreKindsRow(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = Search.talosTypes() } }
         item(key = "hint") { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp)) }
       }
     } else {
       val openType: (TalosTypeHit) -> Unit = { navigate(TalosFleetKey(it.type, state.talosFilter)) }
-      // The Talos types a search did not ask for close the list; the rest is one `talos:` away.
+      // The Talos types a search did not ask for close the list, under their own header; the rest is one `is:talos` away.
       val talosTypes: LazyListScope.() -> Unit = {
-        items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter) { openType(type) } }
-        if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = "talos:${state.talosWord}" }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
+        if (state.talosAfter && !compact) item(key = "t-header") { Text(stringResource(R.string.search_talos), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp).semantics { heading() }) }
+        items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter, headed = state.talosAfter) { openType(type) } }
+        if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = Search.talosTypes(state.talosWord) }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
       if (state.kindChoices.isNotEmpty()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -341,7 +343,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       val cluster = stringResource(R.string.search_cluster_wide)
       LazyColumn(Modifier.weight(1f), state = found, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
-          NothingFound(state, compact) { viewModel.query.value = "talos:" }
+          NothingFound(state, compact) { viewModel.query.value = Search.talosTypes() }
         }
         state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
         state.hits.forEachIndexed { i, hit ->
@@ -370,7 +372,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
-    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools)) { token ->
+    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools, state.mixed)) { token ->
       viewModel.query.value = pick(state.query, token)
     }
   }
@@ -408,10 +410,11 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
 /**
  * A Talos resource type, among the objects and as plain as one: "Talos" where their kind is, its
  * API group and what a tap reads under its name, then the lock mark of a type that holds secrets.
+ * [headed], it stands under the header that says "Talos" already.
  * A compact row is its name and "Talos" under it, as [Row1]'s, the lock at its end.
  */
 @Composable
-private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
+private fun TalosTypeRow(type: TalosTypeHit, filter: String, headed: Boolean = false, onClick: () -> Unit) {
   val compact = LocalPane.current.compact
   val talos = stringResource(R.string.search_talos)
   val locked = type.locked?.let { stringResource(R.string.files_credentials, it.text()) }
@@ -420,7 +423,7 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
     edge = if (compact) 4.dp else 16.dp,
     gap = if (compact) COMPACT_GAP else 12.dp,
     inset = if (compact) COMPACT_INSET else 8.dp,
-    leading = if (compact) { { GlyphRoom(GLYPH) } } else { { KindColumn(talos) } },
+    leading = if (compact) { { GlyphRoom(GLYPH) } } else { { KindColumn(if (headed) "" else talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)

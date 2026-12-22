@@ -41,8 +41,10 @@ data class SearchQuery(
   val labels: Map<String, String>,
   val node: String? = null,
   val failing: Boolean = false,
-  /** What follows `talos:`: the query asks for Talos resource types, not for objects. */
+  /** The word that names a type in a query of Talos resource types (`is:talos`), empty for all of them; null when the query is of objects. */
   val talos: String? = null,
+  /** `is:kubernetes`: objects only, no Talos type beside them. */
+  val kubernetes: Boolean = false,
   /** What follows `of:`: the objects it owns, through ownerReferences, at any depth. */
   val owner: KindName? = null,
   /** What follows `uses:`: the pods that read this ConfigMap, Secret or claim. */
@@ -51,7 +53,7 @@ data class SearchQuery(
   val pool: String? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && owner == null && uses == null && pool == null
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && !kubernetes && owner == null && uses == null && pool == null
 }
 
 /** [via] is the address that matched, when the name did not. */
@@ -121,8 +123,10 @@ object Search {
    * line works too: `-n media` and `pod/x` are understood, other words are ignored.
    * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `of:deploy/web`
    * keeps what that object owns, at any depth, and `uses:cm/web-config` the pods that read that
-   * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `talos:links` asks for
-   * the Talos resource types instead of objects.
+   * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `is:talos` asks for the
+   * Talos resource types instead of objects: the `kind:` beside it, or its first word, names one,
+   * and the words left are for its rows. `talos:links` is read as `is:talos kind:links`.
+   * `is:kubernetes` keeps the objects.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
@@ -130,6 +134,10 @@ object Search {
     var node: String? = null
     var failing = false
     var talos: String? = null
+    var ofTalos = false
+    var kubernetes = false
+    // The kind as typed: a Talos type goes by its own names, not by those of the objects.
+    var typed: String? = null
     var owner: KindName? = null
     var uses: KindName? = null
     var pool: String? = null
@@ -146,22 +154,31 @@ object Search {
         t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
         t.startsWith("pool:") -> pool = t.removePrefix("pool:").ifEmpty { null }
         t == "is:failing" || t == "is:broken" -> failing = true
+        t.equals(TALOS, ignoreCase = true) -> ofTalos = true
+        t.equals(KUBERNETES, ignoreCase = true) -> kubernetes = true
         t.startsWith("talos:") -> talos = t.removePrefix("talos:")
         t.startsWith("of:") -> owner = named(t.removePrefix("of:"))
         t.startsWith("uses:") -> uses = named(t.removePrefix("uses:"))
-        t.startsWith("kind:") -> kind = kindFor(t.removePrefix("kind:")) ?: t.removePrefix("kind:")
+        t.startsWith("kind:") -> {
+          typed = t.removePrefix("kind:")
+          kind = kindFor(typed) ?: typed
+        }
         '/' in t && kindFor(t.substringBefore('/')) != null -> {
           kind = kindFor(t.substringBefore('/'))
           t.substringAfter('/').takeIf { it.isNotEmpty() }?.let(words::add)
         }
         '=' in t && !t.startsWith("-") -> labels[t.substringBefore('=')] = t.substringAfter('=')
         t == "kubectl" || t.startsWith("-") || t in KUBECTL_VERBS -> Unit
-        kindFor(t) != null && kind == null && i < tokens.lastIndex -> kind = kindFor(t)
+        kindFor(t) != null && kind == null && i < tokens.lastIndex -> {
+          typed = t
+          kind = kindFor(t)
+        }
         else -> words += t
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos, owner, uses, pool)
+    if (ofTalos && talos == null) talos = typed ?: words.removeFirstOrNull().orEmpty()
+    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind.takeIf { talos == null }, labels, node, failing, talos, kubernetes && talos == null, owner, uses, pool)
   }
 
   /** `deploy/web` as a kind and a name, by the short or the full name of the kind; `web` alone names any kind. */
@@ -325,6 +342,13 @@ object Search {
   private val KIND_WEIGHT = mapOf("Deployment" to 30, "StatefulSet" to 30, "DaemonSet" to 30, "Service" to 10, "Pod" to 5, "Node" to 25, "Namespace" to 20)
 
   private const val SUBSTRING = 300
+
+  /** Keeps the Talos resource types, or the objects of Kubernetes. */
+  const val TALOS = "is:talos"
+  const val KUBERNETES = "is:kubernetes"
+
+  /** The query that lists the Talos types [word] starts, all of them when it is empty, ready for more. */
+  fun talosTypes(word: String = ""): String = if (word.isEmpty()) "$TALOS " else "$TALOS kind:$word"
 
   private val COMPLETABLE = listOf("ns:", "on:", "pool:", "kind:", "talos:", "of:", "uses:")
 

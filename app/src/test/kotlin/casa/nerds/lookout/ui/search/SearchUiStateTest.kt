@@ -187,7 +187,7 @@ class SearchUiStateTest {
     assertEquals(listOf("MachineDeployment"), s.kindChoices.map { it.kind })
     assertEquals(listOf("MachineStatuses", "MachineConfigs"), s.talosTypes.map { it.name })
     // With no kind to complete, the bar offers the Talos types.
-    assertEquals(listOf("talos:machinestatus"), talos("kind:machinest").completions)
+    assertEquals(listOf("kind:machinestatus"), talos("kind:machinest").completions)
     // `kind:` alone lists kinds only.
     assertEquals(emptyList<TalosTypeHit>(), talos("kind:").talosTypes)
   }
@@ -197,6 +197,39 @@ class SearchUiStateTest {
     assertEquals("Members", talos("kind:members ").talosNamed?.name)
     // A kind that lists objects keeps to them.
     assertEquals(null, talos("kind:pod ").talosNamed)
+  }
+
+  @Test
+  fun isTalosKeepsTheTypesAndIsKubernetesTheObjects() {
+    val idx = index + IndexedObject("ConfigMap", "kube-system", "members")
+    val all = talos("is:talos ", idx)
+    assertTrue(all.talosScope)
+    assertEquals(11, all.talosTypes.size)
+    assertEquals(emptyList<String>(), all.hits.map { it.obj.name })
+    val started = talos("is:talos kind:mount", idx)
+    assertEquals(listOf("MountStatuses", "MountStatuses"), started.talosTypes.map { it.name })
+    assertEquals("kind:mountstatus.block", started.completions.first())
+    // The kind or the first word names the type, the rest is for its rows, in any order.
+    for (q in listOf("is:talos kind:members cp-1", "members cp-1 is:talos", "talos:members cp-1")) {
+      assertEquals(q, "Members" to "cp-1", talos(q, idx).let { it.talosNamed?.name to it.talosFilter })
+    }
+    val objects = talos("members is:kubernetes", idx)
+    assertEquals(listOf("members"), objects.hits.map { it.obj.name })
+    assertFalse(objects.mixed)
+    assertTrue(talos("members", idx).mixed)
+  }
+
+  @Test
+  fun aKindOfBothSidesListsItsObjectsThenTheTalosType() {
+    val types = TalosTypes(casa.nerds.lookout.talos.TalosCatalog.of(listOf(casa.nerds.lookout.talos.CosiResource("Services", Definitions.spec("Services.v1alpha1.talos.dev", "runtime", listOf("service", "svc"))))), null)
+    val idx = listOf(IndexedObject("Service", "web", "shop"))
+    val s = talos("kind:service ", idx, types)
+    assertEquals(listOf("shop"), s.hits.map { it.obj.name })
+    assertEquals(null, s.talosNamed)
+    assertEquals(listOf("Services"), s.talosTypes.map { it.name })
+    assertTrue(s.talosAfter)
+    assertEquals(emptyList<TalosTypeHit>(), talos("kind:service is:kubernetes ", idx, types).talosTypes)
+    assertEquals("Services", talos("kind:service is:talos ", idx, types).talosNamed?.name)
   }
 
   @Test
