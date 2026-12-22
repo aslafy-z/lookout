@@ -148,6 +148,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.integrations.ArgoManaged
 import casa.nerds.lookout.ui.integrations.rememberArgoOrphans
@@ -354,8 +355,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
-            // What the fields of the kind mean is seldom what a page is opened for: it waits in the menu.
-            d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true) { navigate(it) } },
+            // The fields of a built-in kind are known or a search away; those of a custom kind are told nowhere else, so it keeps a button.
+            d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = !Owned.reads(key.kind, it.group)) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.

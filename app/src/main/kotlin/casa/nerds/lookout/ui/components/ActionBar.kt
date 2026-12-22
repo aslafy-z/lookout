@@ -57,16 +57,17 @@ enum class ActionRole {
  * One action of a page. [primary] marks the one the page is most opened for; a page has at most
  * one. An action that cannot run now is not [enabled]: it stays in its place, dimmed. A [menu]
  * action is seldom needed: it keeps a button while the row has room, and is the first to go in the
- * menu when the row is short. A [busy] action runs: dimmed, its button turns while it does.
+ * menu when the row is short. A [folded] one is always in the menu, whatever the room. A [busy]
+ * action runs: dimmed, its button turns while it does.
  */
-class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val busy: Boolean = false, val onClick: () -> Unit)
+class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val folded: Boolean = false, val busy: Boolean = false, val onClick: () -> Unit)
 
 /**
  * The actions of a page, in one row at its bottom, above the navigation bar: where the thumb
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button while they all fit; otherwise the
  * ones that do not fit go in the menu at the end, [PageAction.menu] ones first, each from the end of
- * the row ([buttonsThatFit]). Every control of the bar is [TARGET] high at any font scale. [reason] says why some are dimmed,
+ * the row, after the [PageAction.folded] ones ([buttonsThatFit]). Every control of the bar is [TARGET] high at any font scale. [reason] says why some are dimmed,
  * [notice] what the last one answered ([casa.nerds.lookout.data.ActionNotices]), with the [fixes] the page can do for it.
  * A page without actions has no bar.
  */
@@ -98,7 +99,7 @@ private fun ActionRow(actions: List<PageAction>, reason: String? = null) {
   SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
     val gap = GAP.roundToPx()
     val measured = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
-    val keeps = buttonsThatFit(measured.map { it.width }, actions.map { it.menu }, gap, TARGET.roundToPx(), constraints.maxWidth)
+    val keeps = buttonsThatFit(measured.map { it.width }, actions.map { it.menu }, gap, TARGET.roundToPx(), constraints.maxWidth, actions.map { it.folded })
     val shown = actions.indices.filter { keeps[it] }
     // Removals stay last in the menu too.
     val inMenu = actions.filterIndexed { i, _ -> !keeps[i] }
@@ -146,13 +147,15 @@ private val REASON_MIN = 160.dp
  * Which of the buttons of [widths], in the order of the row, keep their place in [max] with [gap]
  * between them. All do while they fit. Otherwise buttons go in the menu, [more] wide, until the
  * rest fit next to it: the [seldom] ones first, then the others, each from the end of the row, so
- * a later button never stays while the one before it of the same kind goes.
+ * a later button never stays while the one before it of the same kind goes. The [folded] ones are
+ * in the menu from the start, so it is there and takes its room.
  */
-internal fun buttonsThatFit(widths: List<Int>, seldom: List<Boolean>, gap: Int, more: Int, max: Int): List<Boolean> {
-  val keeps = MutableList(widths.size) { true }
+internal fun buttonsThatFit(widths: List<Int>, seldom: List<Boolean>, gap: Int, more: Int, max: Int, folded: List<Boolean> = widths.map { false }): List<Boolean> {
+  val keeps = MutableList(widths.size) { !folded[it] }
   fun row() = widths.indices.filter { keeps[it] }.let { kept -> kept.sumOf { widths[it] } + gap * (kept.size - 1).coerceAtLeast(0) }
-  if (row() <= max) return keeps
-  val folds = widths.indices.filter { seldom[it] }.reversed() + widths.indices.filterNot { seldom[it] }.reversed()
+  if (folded.none { it } && row() <= max) return keeps
+  val (first, last) = widths.indices.filter { keeps[it] }.reversed().partition { seldom[it] }
+  val folds = first + last
   for (i in folds) {
     if (keeps.none { it } || row() + gap + more <= max) break
     keeps[i] = false

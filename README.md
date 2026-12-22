@@ -375,7 +375,7 @@ Each line opens on its detail. The full description of every screen is in
   failing ones first, and explains its schema field by field (Schema tab,
   per version).
 - Any kind's schema, built-in ones too, as `kubectl explain` tells it:
-  "Schema of this kind" on an object's page, or a `lookout://explain/` link.
+  "Schema of this kind" on an object's page (in its menu for a built-in kind), or a `lookout://explain/` link.
 - Recent and pinned objects per cluster.
 
 </details>

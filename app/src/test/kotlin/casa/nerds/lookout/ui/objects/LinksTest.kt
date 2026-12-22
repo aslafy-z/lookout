@@ -9,8 +9,8 @@ class LinksTest {
   private val service = Link(raw("svc"), "web", ObjectKey("Service", "shop", "web"))
 
   @Test
-  fun theNamespaceComesFirst() {
-    assertEquals(listOf(ObjectKey("Namespace", null, "shop"), service.target), withNamespace("shop", listOf(service)).map { it.target })
+  fun theNamespaceComesLast() {
+    assertEquals(listOf(service.target, ObjectKey("Namespace", null, "shop")), withNamespace("shop", listOf(service)).map { it.target })
     assertEquals("an object with no other link has it too", 1, withNamespace("shop", emptyList()).size)
   }
 
@@ -23,6 +23,6 @@ class LinksTest {
   fun aLinkToTheSameNamespaceIsNotRepeated() {
     val same = Link(raw("namespace"), "shop", ObjectKey("Namespace", null, "shop"))
     val other = Link(raw("namespace"), "web", ObjectKey("Namespace", null, "web"))
-    assertEquals(listOf("shop", "web"), withNamespace("shop", listOf(same, other)).map { it.name })
+    assertEquals(listOf("web", "shop"), withNamespace("shop", listOf(same, other)).map { it.name })
   }
 }
