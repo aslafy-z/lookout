@@ -48,7 +48,7 @@ enum class IntegrationKind(val title: String) {
  * A found integration. [detail] tells how it was told apart or how it is installed. [service] is the in-cluster service reached through the API server
  * proxy, as namespace/name:port; [namespace] is where an integration found by an object keeps
  * it (the status of Cluster Autoscaler); [pathPrefix] is what to put before API paths behind it, and
- * [headers] go with every request to it (the tenant of a Mimir). [unread] says Lookout cannot
+ * [headers] go with every request to it (the tenant of a Mimir or a Loki). [unread] says Lookout cannot
  * use it: the credentials cannot read what would tell whether it is there, or the cluster serves
  * its kinds only at versions Lookout does not know. It adds nothing to the app, and [detail] says why.
  * [operated] says that an object of an operator ([Operated]) runs it.

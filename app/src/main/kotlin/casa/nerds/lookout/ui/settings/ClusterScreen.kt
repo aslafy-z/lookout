@@ -353,7 +353,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
       else -> {
         FlatRows(integrations.rows) { row ->
           IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
-          if (row.integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
+          TenantRow(app, row.integration.kind)
         }
       }
     }

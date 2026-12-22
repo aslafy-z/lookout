@@ -23,6 +23,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
+import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
@@ -1045,6 +1046,8 @@ class ClusterData(
       integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI)
     }
 
+  private val lokiForm = LokiFormKept()
+
   /**
    * Up to [limit] lines of [subject] written in [start, before), the newest first, from the log
    * store in use. A person scrolls for them, so the read goes ahead of the background ones.
@@ -1053,7 +1056,7 @@ class ClusterData(
     call(Priority.USER) { kube ->
       integrations.ready(kube)
       val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: refuse(txt(R.string.error_no_log_store))
-      LogStore(kube, store).page(subject, start, before, limit)
+      LogStore(kube, store, lokiForm).page(subject, start, before, limit)
     }
 
   /**
