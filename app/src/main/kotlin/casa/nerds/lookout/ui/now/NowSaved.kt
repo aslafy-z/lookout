@@ -53,7 +53,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.FLUX -> s.copy(flux = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
-      NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null))
+      NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
       NowPart.FLEET -> s.copy(fleet = emptyList())
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.KARPENTER -> s.copy(karpenter = emptyList(), summary = m.copy(nodePoolsOk = null, nodePools = null))

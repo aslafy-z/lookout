@@ -534,6 +534,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               summary =
                 m.copy(
                   firingAlerts = m.firingAlerts.takeIf { alerts },
+                  criticalAlerts = if (alerts) m.criticalAlerts else 0,
                   appsSynced = m.appsSynced.takeIf { argo },
                   apps = m.apps.takeIf { argo },
                   appsWarn = m.appsWarn && argo,
@@ -648,9 +649,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
         val firing = l.value?.second?.count { it.counted }
+        val red = l.value?.second.orEmpty().count { it.critical }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
-        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
+        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing, criticalAlerts = red), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
       }
   }
 

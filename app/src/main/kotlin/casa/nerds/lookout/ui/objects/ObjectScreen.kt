@@ -126,7 +126,9 @@ import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
-import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.CriticalAlerts
+import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
+import casa.nerds.lookout.ui.integrations.shownCritical
 import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
@@ -417,11 +419,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            val alerts = rememberFiringAlerts(key)
+            val alerts = rememberAlertsAbout(key)
+            CriticalAlerts(alerts, navigate)
+            val more = alerts.size - shownCritical(alerts)
             val links = remember(d) { d.links.filter { it.target !in d.listed() } }
-            if (links.isNotEmpty() || alerts > 0) {
+            if (links.isNotEmpty() || more > 0) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                if (more > 0) item { LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) } }
                 items(links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }

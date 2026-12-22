@@ -65,23 +65,39 @@ object AlertTargets {
 
   private val WEB = Regex("""https?://[^\s/]\S*""", RegexOption.IGNORE_CASE)
 
-  /** How many of [alerts] fire, neither silenced nor inhibited, about the object at [key]. */
-  fun firingFor(alerts: List<AmAlert>, key: ObjectKey): Int =
-    alerts.count { a -> a.firing && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
+  /**
+   * The alerts of [alerts] that count and are about the object at [key], the critical ones first,
+   * then the oldest. A machine has [hosts], its name and its address: an alert on what a node
+   * exporter measures (a full disk) names it only by the `instance` it was read from.
+   */
+  fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
+    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && machineOf(a) in hosts)) }.sortedWith(compareBy({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint }))
+
+  private fun names(alert: AmAlert, key: ObjectKey): Boolean = keyOf(alert)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true
+
+  /** The host of the `instance` of [alert] when that is what it is about: it names nothing else, or only the node exporter's own pod. */
+  private fun machineOf(alert: AmAlert): String? {
+    val exporter = alert.labels["job"].orEmpty().contains(NODE_EXPORTER) || alert.labels["container"].orEmpty().contains(NODE_EXPORTER)
+    if (alert.targetLabel != "instance" && !exporter) return null
+    return alert.subject("instance")?.replace(PORT, "")?.removeSurrounding("[", "]")
+  }
+
+  private const val NODE_EXPORTER = "node-exporter"
+  private val PORT = Regex(""":\d+$""")
 }
 
 /**
- * How many firing alerts name the object at [key], 0 when no Alertmanager is in use. The alerts
- * are the shared list, kept read while this is shown.
+ * The alerts about the object at [key] ([AlertTargets.about]), none when no Alertmanager is in
+ * use; [hosts] are the names of a machine. They come from the shared list, kept read while this is shown.
  */
 @Composable
-fun rememberFiringAlerts(key: ObjectKey): Int {
+fun rememberAlertsAbout(key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
-  if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return 0
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return 0
+  if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return emptyList()
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
   val loaded by app.data(cluster).alerts.collectOnPage()
-  val alerts = loaded.value?.second ?: return 0
-  return remember(alerts, key) { AlertTargets.firingFor(alerts, key) }
+  val alerts = loaded.value?.second ?: return emptyList()
+  return remember(alerts, key, hosts) { AlertTargets.about(alerts, key, hosts) }
 }
