@@ -1045,6 +1045,14 @@
     </plurals>
     <string name="object_gone">Gone</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
+    <string name="object_gone_here">No longer in the cluster</string>
+    <string name="object_gone_here_what">Last read at %1$s, then deleted or replaced by another.</string>
+    <string name="object_gone_here_deleted">Last read at %1$s.</string>
+    <string name="object_gone_actions">It is no longer in the cluster: nothing can change it.</string>
+    <string name="link_replaced_by">replaced by</string>
+    <string name="link_others">all</string>
+    <string name="yaml_gone">This object is no longer in the cluster. The text can be copied, not sent.</string>
+    <string name="yaml_gone_copy">Copy the text</string>
     <string name="object_gone_logs">%1$s may still hold its logs.</string>
     <string name="object_gone_no_store">No log store (VictoriaLogs, Loki) in use in this cluster: its logs are gone.</string>
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>

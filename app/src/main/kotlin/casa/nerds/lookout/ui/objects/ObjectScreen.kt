@@ -169,6 +169,8 @@ import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.ui.components.clockOf
+import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 
@@ -244,6 +246,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          LinksRow(withNamespace(key.namespace, s.ways), navigate)
         }
         // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
         val logsOffOf = rememberLogsOff()
@@ -253,12 +256,24 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
+        // The object left the cluster under the page: its last state stays, and nothing can act on it.
+        val gone = s.gone
+        // Whatever sheet was open was about an object that was there: only a text being written stays, to be copied.
+        LaunchedEffect(gone != null) {
+          if (gone == null) return@LaunchedEffect
+          pending = null
+          removing = null
+          veleroCommand = null
+          shell = null
+          debugging = null
+          forwarding = false
+        }
         // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
         val off = rememberActionsOff()
-        val readOnly = off != null
-        // A log held from an earlier visit opens offline too; another needs the cluster.
+        val readOnly = off != null || gone != null
+        // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
         val logsOff = rememberLogsOff()
-        val logsOn = { logs: NavKey -> logsOff(logs) == null }
+        val logsOn = { logs: NavKey -> logsOff(logs) == null && (gone == null || gone.logs != null) }
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
@@ -304,7 +319,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
             // A refresh asked here turns its button until Argo CD has done it.
             val busy = action is WriteAction.ArgoRefresh && argoTold?.refresh == ArgoRefreshState.Waiting
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (action is WriteAction.VeleroDownload && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && action is WriteAction.VeleroDownload && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
               if (action is WriteAction.VeleroDownload) {
                 val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
                 when {
@@ -338,9 +353,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val general =
           listOfNotNull(
             logPod?.let { pod ->
+              val kept = gone?.logs
               val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
               val logs =
                 when {
+                  kept != null -> kept
                   d.pod != null -> podLogs(pod, preferPrevious = false)
                   // One failing pod tells more than all of them merged.
                   failing != null -> podLogs(failing, preferPrevious = true)
@@ -354,7 +371,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
-            volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
+            volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
             // The fields of a built-in kind are known or a search away; those of a custom kind are told nowhere else, so it keeps a button.
             d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = !Owned.reads(key.kind, it.group)) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
@@ -372,6 +389,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
+            gone != null -> stringResource(R.string.object_gone_actions)
             volumeFiles?.reason != null -> volumeFiles.reason
             !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             off != null && actions.any { !it.enabled } -> off.reason()
@@ -394,7 +412,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
         // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
-        StaleStrip(s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
+        val left =
+          gone?.let {
+            val seen = clockOf(s.since ?: Instant.now(), Instant.now())
+            Notice(Cause.INFO, txt(if (it.deleted) R.string.delete_gone else R.string.object_gone_here), txt(if (it.deleted) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen), tone = Tone.CAUTION, freshness = Freshness.Last)
+          }
+        StaleStrip(left ?: s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
         PageBody(
           model,
           tab,
@@ -426,7 +449,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }, navigate)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
           state =
             if (alerts.isEmpty() && d.versionNote == null) null
@@ -495,7 +518,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null) { message ->
               editing = false
               if (message != null) {
                 done(message)
