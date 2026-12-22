@@ -74,7 +74,7 @@ import androidx.navigation3.runtime.NavKey
 /**
  * The metrics of a machine over time, from the metrics store: the root cgroup of its node,
  * whole, read against what the machine has (its Node's capacity, else what it offers pods), as
- * "Right now" reads it.
+ * the Overview reads it.
  */
 @Composable
 fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {

@@ -543,8 +543,6 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
   a pod that never restarts its containers counts only when it ended within
   a minute of the deletion),
-  what it asks for and may use under its image ("CPU 100m–500m · memory
-  128Mi, no limit", "No requests or limits" when nothing is set),
   a tap unfolding the full image and ports, Logs on any
   container that ran (the run that ended when it waits to start again),
   init containers included, and Open a
@@ -859,15 +857,20 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   configurations with webhooks down, and a write sheet the checks its write
   goes through. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
-  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest) and what it asks
-  for and may use: CPU and memory as request–limit, "no limit" or "not
-  set" where one is missing, ephemeral storage and extended resources
-  (`nvidia.com/gpu`) when set; a tap on a row unfolds the full image and
-  ports. Its rows say what one pod asks for and may use and, for more than
-  one, all of them (a DaemonSet: one per scheduled node; a Job or a
-  CronJob: the pods it runs at once), counted as Kubernetes does: sidecars
-  add to the app containers, and the largest init container counts when
-  it is more, which an "Init containers" row notes. Then its pods under
+  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
+  unfolds the full image and ports. Over the containers, as on the page of
+  a pod, **Resources** says what the pods that run use now, together, of
+  what they ask for and may use: a line for CPU and for memory ("420m / 2",
+  "420m, asks 1" without a limit) with a bar that ends at the limit, amber
+  from 85 %, and a dashed mark where the request stands; ephemeral storage
+  and extended resources (`nvidia.com/gpu`) when set. A tap opens the same
+  in words with what one pod asks for, and the split by container and by
+  pod, the closest to its limit first. The use comes from the metrics
+  store, else from metrics-server, which stands in when the store does not
+  answer; without either the lines say what is asked for ("100m–500m",
+  "128Mi, no limit"). With no pod running, and for a CronJob, they say what
+  one pod asks for, counted as Kubernetes does: sidecars add to the app
+  containers, and the largest init container counts when it is more. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
   more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
@@ -882,10 +885,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   down and unfolds it. Every kind also shows age, owner, conditions (one read for
   every kind, Argo CD apps too: a row for each that asks for a look, worst
   first, with what it means in plain words, for how long, its type and
-  reason as `kubectl` takes them and its message; the others fold into one
-  line; a type Lookout does not know shows as the cluster writes it; the
-  card comes right under the state when a condition is news no line above
-  tells), labels and annotations; tabs for metrics, events and YAML, swiped between.
+  reason as `kubectl` takes them and its message; one line names the
+  others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it; the
+  card comes right under the state when a condition is news the state
+  does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
   The YAML tab shows the object as `kubectl get -o yaml` does, line by
@@ -920,7 +923,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   secrets), never one the Overview lists: the pods of
   a workload are under "Pods", once. They stay above the tabs, so the
   YAML and the events lead to the owner too. What the object's state is
-  opens the Overview: the headline, what is wrong, then the critical alerts
+  opens the Overview: the headline, or for an object in trouble a card,
+  red or amber, with its state, since when, and what is wrong (the last
+  line of the log of a container that crashed, what the kubelet said of one
+  that cannot start, a long message of the cluster kept whole under
+  Technical details); then the critical alerts
   about it, each opening its page (a node exporter's alert is on the page of
   the machine it measured), and an "alerts N" chip that opens Alerts while
   others name it. The other tabs keep that room for themselves; a glyph
@@ -1075,7 +1082,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Metrics tab shows what metrics-server reports now, as `kubectl top` does:
   the pods of a pod or workload page summed against their requests and
   limits, then each pod. A machine's page has no Metrics tab then: what the
-  machine uses now is "Right now" on its Overview.
+  machine uses now is under Resources on its Overview.
   No volume figures come from metrics-server, so a claim has no Metrics tab
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
@@ -1419,17 +1426,20 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the system. The card of Machines opens its last line with the same
   distribution and version. Tabs, each
   shown only when it has something:
-  - **Overview**: "Right now": CPU and memory from the metrics store where
+  - **Overview**: **Resources**, a line each: CPU, memory, pods and what is
+    counted (a GPU, an extended resource), used now of what the machine has,
+    with a dashed mark where the requests of its pods stand (their specs,
+    read every 5 minutes); a tap adds the share in words, what the pods may
+    have where the machine keeps some for itself, which pods ask for a
+    GPU, and the load. CPU and memory come from the metrics store where
     it read the machine, so they agree with the Metrics tab, from the read
     Machines shares (never one per machine); else the Talos live numbers
     (see "Talos machine, live") when the machine is read through Talos,
     whose load is always Talos's; else what metrics-server reports, shown
-    first until the store answers. CPU and
-    memory are against what the node can allocate, or for Talos against the
-    machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
+    first until the store answers; the open section names the source. Then what Kubernetes knows: roles, zone, the
     addresses the header does not carry, kubelet (only for Talos: any other
-    node tells it above), runtime, kernel, architecture, and CPU, memory, ephemeral
-    storage and pods as what the machine has and what is left for pods;
+    node tells it above), runtime, kernel, architecture, and ephemeral
+    storage as what the machine has and what is left for pods;
     the conditions other than Ready; taints; labels and annotations.
   - **Pods**, with their count: the pods on the machine, those not running
     cleanly first (failing, pending, degraded), each opening its page, from
@@ -1446,7 +1456,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   menu. A node that does not run Talos, or a cluster without a talosconfig,
   gets the same page without System and the Talos actions. A Talos machine
   with no Node (opened from a Talos screen) gets the header, "Not a
-  Kubernetes node", its Talos line, Right now, System and the Talos
+  Kubernetes node", its Talos line, Resources, System and the Talos
   actions.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
@@ -1845,15 +1855,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     `docs/reaching-a-cluster.md`.
 - **Talos machine, live**: a machine's page reads the Talos machine API, each
   section on its own call and its own line of state (reading, the error in
-  plain words, or the data). "Right now", on the Overview, shows the load averages, the share
-  of CPU time spent working between the last two readings (so it appears with
-  the second one), memory in use with its cache ("3.1 GiB used of 16.0 GiB ·
-  6.2 GiB cache": the page cache, buffers and reclaimable kernel memory,
+  plain words, or the data). Resources, on the Overview, shows the
+  CPU time spent working between the last two readings (so it appears with
+  the second one), memory in use and, once open, the load averages, the
+  memory's cache ("6.2Gi of cache": the page cache, buffers and reclaimable kernel memory,
   mostly given back when asked; left out beside a store's memory, read at
   another time) and swap where the machine has some, read again every 10 s while the page
-  shows. A 1 minute load above the CPU count is flagged under the averages,
-  as a warning, or as a failure over twice the count, with one line saying
-  that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
+  shows. A 1 minute load above the CPU count is flagged, folded too, with one
+  line saying that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
   percent; one above 85 % is flagged, and a tap opens its files. Each
   filesystem has one line, at its shortest path: the layers of containers
   and the memory volumes of pods (tokens, secrets, shared memory) are left
