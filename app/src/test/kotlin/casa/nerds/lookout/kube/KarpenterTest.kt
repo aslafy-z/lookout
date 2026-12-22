@@ -80,6 +80,24 @@ class KarpenterTest {
     assertNull(Karpenter.goDuration("10d"))
   }
 
+  /** Karpenter keeps such a pool Ready and goes on launching: a word on its page, no pool that launches nothing. */
+  @Test
+  fun aNodePoolWhoseNodesFailToRegisterStillLaunches() {
+    val pool =
+      Json.parseToJsonElement(
+          """{"metadata":{"name":"spot"},"spec":{},"status":{"conditions":[{"type":"ValidationSucceeded","status":"True"},{"type":"NodeClassReady","status":"True"},""" +
+            """{"type":"NodeRegistrationHealthy","status":"False","reason":"RegistrationFailed","message":"Failed to register node"},{"type":"Ready","status":"True"}]}}"""
+        )
+        .jsonObject
+    assertNull(Karpenter.poolBlocked(pool))
+    val page = Karpenter.nodePool(pool, emptyList(), now)
+    assertEquals("Ready", page.headline?.en())
+    assertEquals("Its nodes fail to register: RegistrationFailed: Failed to register node", page.problem?.en())
+    assertEquals(PageHealth.WARN, page.health)
+    assertEquals(emptyList<AttentionItem.NodePool>(), Karpenter.poolItems(listOf(pool)))
+    assertEquals(1, Karpenter.read(listOf(pool), emptyList(), now).poolsOk)
+  }
+
   @Test
   fun aNodePoolWhoseNodeClassIsNotReadyLaunchesNothing() {
     val page = Karpenter.nodePool(named(pools, "gpu"), emptyList(), now).en()
