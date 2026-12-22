@@ -1118,15 +1118,10 @@ class ClusterData(
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  private val readingCatalog = Mutex()
+  /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
+  private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  /** The catalog read without a turn, once, for [versionOf] before [catalog] was ever read. */
-  @Volatile private var firstCatalog: ApiCatalog? = null
-
-  override suspend fun versionOf(group: String, kind: String): String? {
-    val known = catalog.last.value.value ?: firstCatalog ?: readingCatalog.withLock { firstCatalog ?: ApiCatalog(kube().discoverKinds()).also { firstCatalog = it } }
-    return known.version(group, kind)
-  }
+  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.get().version(group, kind)
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 

@@ -99,18 +99,27 @@ data class AccessView(
 }
 
 /**
- * What the credentials of one connection may list, learned once and kept with it. A list the
- * cluster refuses as a whole (403, or a SelfSubjectAccessReview that says so) is read in each of
- * [namespaces] in its place; a list that has no namespaces (nodes), or that no namespace lets
- * read, is refused ([ListRefusedException]): never an empty list.
+ * What the credentials of one connection may list, learned as the lists are read and kept with
+ * it. A list the cluster refuses as a whole (403, or a SelfSubjectAccessReview that says so) is
+ * read in each of [namespaces] in its place; a list that has no namespaces (nodes), or that no
+ * namespace lets read, is refused ([ListRefusedException]): never an empty list.
+ *
+ * A refusal is not for good: an API server that starts refuses for a moment what it allows, and a
+ * person may be given a role meanwhile. The list is asked across the cluster again after
+ * [ASK_AGAIN_FIRST], then after twice as long each time, [ASK_AGAIN_MOST] at most.
  */
-class Access(private val server: String, private val http: OkHttpClient, private val namespaces: suspend () -> List<String>) {
+class Access(private val server: String, private val http: OkHttpClient, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val namespaces: suspend () -> List<String>) {
+  /** The refusal of a list at [at], which holds for [holds] ms: until then the list is not asked across the cluster. */
+  private class Refusal(val at: Long, val holds: Long)
+
   /** The lists refused across the cluster. */
-  private val refused = ConcurrentHashMap.newKeySet<Listed>()
+  private val refused = ConcurrentHashMap<Listed, Refusal>()
 
   /** The API server's first 403 for each list refused across the cluster, the cause of a later refusal. */
   private val refusals = ConcurrentHashMap<Listed, KubeApiException>()
-  private val rules = ConcurrentHashMap<String, NamespaceRules>()
+
+  /** The rules of each namespace and when they were asked. */
+  private val rules = ConcurrentHashMap<String, Pair<Long, NamespaceRules>>()
   private val learning = Mutex()
   @Volatile private var asked = false
 
@@ -125,14 +134,19 @@ class Access(private val server: String, private val http: OkHttpClient, private
    */
   suspend fun <T> perScope(what: Listed, read: suspend (namespace: String?) -> T): Map<String?, T> {
     askOnce()
-    if (what !in refused) {
+    val before = refused[what]
+    if (before == null || clock() - before.at >= before.holds) {
       try {
-        return mapOf<String?, T>(null to read(null)).also { learned = true }
+        return mapOf<String?, T>(null to read(null)).also {
+          learned = true
+          refused -= what
+          refusals -= what
+        }
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
         learned = true
         refusals.putIfAbsent(what, e)
-        refused += what
+        refused[what] = Refusal(clock(), before?.let { minOf(it.holds * 2, ASK_AGAIN_MOST) } ?: ASK_AGAIN_FIRST)
       }
     }
     val said = refusals[what]
@@ -173,12 +187,12 @@ class Access(private val server: String, private val http: OkHttpClient, private
   suspend fun view(): AccessView {
     askOnce()
     if (!learned) throw AccessUnknownException()
-    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.toSet())
+    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.keys.toSet())
   }
 
   /**
    * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is
-   * never asked across the cluster. A review that fails teaches nothing, and the list is tried.
+   * read by namespace at once. A review that fails teaches nothing, and the list is tried.
    */
   private suspend fun askOnce() {
     if (asked) return
@@ -189,7 +203,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
             async {
               val allowed = runCatching { mayListEverywhere(what) }.getOrNull() ?: return@async
               learned = true
-              if (!allowed) refused += what
+              if (!allowed) refused[what] = Refusal(clock(), ASK_AGAIN_FIRST)
             }
           }
           .awaitAll()
@@ -198,7 +212,10 @@ class Access(private val server: String, private val http: OkHttpClient, private
     }
   }
 
-  private suspend fun rulesOf(namespace: String): NamespaceRules = rules[namespace] ?: (runCatching { reviewRules(namespace) }.getOrNull() ?: NamespaceRules.UNKNOWN).also { rules[namespace] = it }
+  private suspend fun rulesOf(namespace: String): NamespaceRules {
+    rules[namespace]?.let { (at, known) -> if (clock() - at < ASK_AGAIN_MOST) return known }
+    return (runCatching { reviewRules(namespace) }.getOrNull() ?: NamespaceRules.UNKNOWN).also { rules[namespace] = clock() to it }
+  }
 
   private suspend fun mayListEverywhere(what: Listed): Boolean {
     val review = buildJsonObject {
@@ -235,6 +252,12 @@ class Access(private val server: String, private val http: OkHttpClient, private
 
   companion object {
     private const val FORBIDDEN = 403
+
+    /** How long a first refusal across the cluster holds: about one poll, so what an API server refuses as it starts is read whole soon after. */
+    const val ASK_AGAIN_FIRST = 25_000L
+
+    /** How long a refusal holds at most, and the rules of a namespace. */
+    const val ASK_AGAIN_MOST = 5 * 60_000L
 
     /** A namespace name as the API server takes one: a DNS label. */
     fun isNamespaceName(name: String): Boolean = name.length <= 63 && Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?").matches(name)
