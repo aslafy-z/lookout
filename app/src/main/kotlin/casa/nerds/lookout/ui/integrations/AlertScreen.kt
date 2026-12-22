@@ -159,6 +159,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
         // The severity pill carries the glyph; firing is a state, told once in words.
         if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), null)
         if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
+        alert.elsewhere?.let { StatusPill(stringResource(R.string.alerts_of_cluster, it), null) }
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }
     }

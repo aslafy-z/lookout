@@ -14,10 +14,11 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * A Prometheus or an Alertmanager an operator runs, with what its object says of the way to its
  * API: [prefix] goes before every path (empty when it is served at the root), and [https] says
- * whether it serves TLS.
+ * whether it serves TLS. [clusterLabels] are the external labels it puts on its alerts that name
+ * its cluster ([SharedStore.LABELS]).
  */
 @Serializable
-data class Operated(val kind: IntegrationKind, val namespace: String, val name: String, val prefix: String = "", val https: Boolean = false) {
+data class Operated(val kind: IntegrationKind, val namespace: String, val name: String, val prefix: String = "", val https: Boolean = false, val clusterLabels: Map<String, String> = emptyMap()) {
 
   /** Whether the pods a Service picks by [selector] are this one's, told by a label its operator puts on them. */
   fun behind(selector: Map<String, String>): Boolean = LABELS.any { selector[it] == name }
@@ -36,13 +37,14 @@ data class Operated(val kind: IntegrationKind, val namespace: String, val name: 
         Kind(IntegrationKind.PROMETHEUS, IntegrationPages.PROMETHEUS, "Prometheus", "prometheuses"),
         Kind(IntegrationKind.ALERTMANAGER, IntegrationPages.PROMETHEUS, "Alertmanager", "alertmanagers"),
         Kind(IntegrationKind.ALERTMANAGER, IntegrationPages.VICTORIA_METRICS, "VMAlertmanager", "vmalertmanagers"),
+        Kind(IntegrationKind.VMALERT, IntegrationPages.VICTORIA_METRICS, "VMAlert", "vmalerts"),
       )
 
     /** [obj] as what an operator runs; null when it has no name. */
     fun of(kind: IntegrationKind, obj: JsonObject): Operated? {
       val namespace = obj.at("metadata", "namespace").text() ?: return null
       val name = obj.at("metadata", "name").text() ?: return null
-      return Operated(kind, namespace, name, prefix(obj), https(obj))
+      return Operated(kind, namespace, name, prefix(obj), https(obj), clusterLabels(obj))
     }
 
     /** What goes before the paths of what [obj] runs; empty for the root, which both operators default to. */
@@ -50,6 +52,10 @@ data class Operated(val kind: IntegrationKind, val namespace: String, val name: 
 
     /** [typed] as what goes before a path: empty for the root, null when it cannot go into a request as it is. */
     fun path(typed: String): String? = typed.trim('/').let { if (it.isEmpty()) "" else "/$it".takeIf(PREFIX::matches) }
+
+    /** The labels of `spec.externalLabels` that name a cluster; one filled from the environment (`$(NAME)`) says nothing here. */
+    private fun clusterLabels(obj: JsonObject): Map<String, String> =
+      SharedStore.LABELS.mapNotNull { label -> obj.at("spec", "externalLabels", label).text()?.takeIf { '$' !in it }?.let { label to it } }.toMap()
 
     /** Whether what [obj] runs serves TLS: `web.tlsConfig` of the Prometheus operator, `webConfig.tls_server_config` of the VictoriaMetrics one. */
     fun https(obj: JsonObject): Boolean = obj.at("spec", "web", "tlsConfig") is JsonObject || obj.at("spec", "webConfig", "tls_server_config") is JsonObject

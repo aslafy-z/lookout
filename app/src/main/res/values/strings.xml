@@ -1265,6 +1265,9 @@
     <string name="alerts_inhibited_what">Alertmanager does not notify for these while the alert that inhibits them fires.</string>
     <string name="alerts_by_design">Always on %1$d</string>
     <string name="alerts_by_design_what">These fire at all times by design, to show that alerting works or to serve inhibit rules. Now does not count them.</string>
+    <string name="alerts_elsewhere">Other clusters %1$d</string>
+    <string name="alerts_elsewhere_what">Other clusters send these to the same Alertmanager. They count for nothing on this one: not on Now, not on its machines and objects.</string>
+    <string name="alerts_of_cluster">Cluster %1$s</string>
     <string name="alerts_inhibited_by">Inhibited by %1$s</string>
     <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>

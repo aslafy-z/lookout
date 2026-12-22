@@ -23,7 +23,7 @@ data class StoreCluster(val label: String, val value: String, val own: Boolean =
  */
 object SharedStore {
   /** The labels collectors tell clusters apart by, the most common first. */
-  private val LABELS = listOf("cluster", "k8s_cluster", "cluster_name", "k8s_cluster_name", "kubernetes_cluster")
+  internal val LABELS = listOf("cluster", "k8s_cluster", "cluster_name", "k8s_cluster_name", "kubernetes_cluster")
 
   /** The choice that reads the whole store on purpose. */
   const val EVERY = "*"

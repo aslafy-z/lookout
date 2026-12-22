@@ -165,7 +165,7 @@ class Integrations(context: Context) {
     val c = cluster ?: return
     _storeChoice.value = choice
     prefs.edit().putString(storeChoiceKey(c), choice).apply()
-    _found.value = _found.value?.map { within(it, seen.storeClusters) }
+    _found.value = _found.value?.map { within(it, seen) }
     publish()
   }
 
@@ -198,9 +198,13 @@ class Integrations(context: Context) {
     return services.isNotEmpty() && services.none { it.namespace == service.namespace && it.name == service.name && service.port in it.ports }
   }
 
-  /** [integration] asked for the cluster picked among [held], when that is its store. */
-  private fun within(integration: Integration, held: StoreClusters?): Integration =
-    if (held?.store != integration.id) integration.copy(within = null) else integration.copy(within = SharedStore.pick(held.clusters, _storeChoice.value))
+  /** [integration] asked for the cluster picked among those of its store, and an Alertmanager with what tells this cluster's alerts from the others'. */
+  private fun within(integration: Integration, seen: Seen): Integration {
+    val held = seen.storeClusters
+    val picked = held?.let { SharedStore.pick(it.clusters, _storeChoice.value) }
+    val clusters = if (integration.kind == IntegrationKind.ALERTMANAGER) AlertClusters.of(held?.clusters.orEmpty(), picked, seen.operated.orEmpty()) else null
+    return integration.copy(within = picked.takeIf { held?.store == integration.id }, clusters = clusters)
+  }
 
   /** The source of metrics last found for [cluster], by name: a page offers its Metrics tab from its first frame. */
   fun lastMetrics(cluster: String): String? = prefs.getString(metricsKey(cluster), null)
@@ -298,7 +302,7 @@ class Integrations(context: Context) {
         seen = seen.copy(storeClusters = StoreClusters(store.id, held))
         target?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
         _storeClusters.value = seen.storeClusters
-        _found.value = _found.value?.map { within(it, seen.storeClusters) }
+        _found.value = _found.value?.map { within(it, seen) }
         publish()
       }
     }
@@ -315,7 +319,7 @@ class Integrations(context: Context) {
         Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()),
         given,
       )
-      .map { within(Loki.withTenant(Mimir.withTenant(it, _mimirTenant.value), _lokiTenant.value), seen.storeClusters) }
+      .map { within(Loki.withTenant(Mimir.withTenant(it, _mimirTenant.value), _lokiTenant.value), seen) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
@@ -333,7 +337,7 @@ class Integrations(context: Context) {
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
-      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), ListSerializer(AmAlert.serializer()))
+      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), ListSerializer(AmAlert.serializer())).let { am.clusters?.mark(it) ?: it }
 
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
       client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/silences"), ListSerializer(AmSilence.serializer()))

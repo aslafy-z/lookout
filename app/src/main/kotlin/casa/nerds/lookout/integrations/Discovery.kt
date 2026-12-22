@@ -53,7 +53,7 @@ enum class IntegrationKind(val title: String) {
  * its kinds only at versions Lookout does not know. It adds nothing to the app, and [detail] says why.
  * [operated] says that an object of an operator ([Operated]) runs it. [within] is the cluster to
  * ask for of a metrics store that holds several ([SharedStore]). [given] is what a person named, null
- * for what discovery found.
+ * for what discovery found. [clusters] tells the alerts of the clusters that share an Alertmanager apart.
  */
 data class Integration(
   val kind: IntegrationKind,
@@ -66,6 +66,7 @@ data class Integration(
   val operated: Boolean = false,
   val within: StoreCluster? = null,
   val given: GivenService? = null,
+  val clusters: AlertClusters? = null,
 ) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
