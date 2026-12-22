@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Verdict
+import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.page.KeyValue
@@ -240,9 +242,14 @@ private fun ColumnScope.PageTabs(
 private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
+  val conditions = model.sections.filterIsInstance<PageSection.Conditions>().firstOrNull()
+  val readings = remember(conditions?.conditions) { ConditionReadings.of(conditions?.conditions.orEmpty()) }
+  // A condition that asks for a look and that nothing above tells is what the page is opened for: its section goes first.
+  val news = conditions != null && ConditionReadings.news(readings, conditions.told)
+  val first: LazyListScope.() -> Unit = { if (news) conditionsSection("news", conditions.title, readings, conditions.told) }
   val sections: LazyListScope.(IntRange) -> Unit = { shown ->
     model.sections.forEachIndexed { i, section ->
-      if (i !in shown) return@forEachIndexed
+      if (i !in shown || (news && section is PageSection.Conditions)) return@forEachIndexed
       when (section) {
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
@@ -250,10 +257,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
             item(key = "s$i-facts") { Facts(section.rows, section.urls, browse, section.copies) }
           }
         is PageSection.Conditions ->
-          if (section.conditions.isNotEmpty()) {
-            item(key = "s$i") { SectionTitle(section.title.text()) }
-            items(section.conditions, key = { "s$i-" + it.type }) { c -> ConditionRow(c, model.problem ?: model.failure?.detail) }
-          }
+          conditionsSection("s$i", section.title, readings, section.told)
         is PageSection.Values ->
           if (section.values.isNotEmpty() || section.empty != null) {
             val masked = section.masked
@@ -287,17 +291,24 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
     if (pageColumnCount(width) == 1 || columns.size + (if (hasTop) 1 else 0) < 2) {
       // One column in a wide pane (a page with no sections, a Helm release) keeps a reader's line.
       LazyColumn(Modifier.readableWidth(), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        first()
         top()
         sections(model.sections.indices)
       }
     } else {
       // Wide enough for two phone columns: each scrolls by itself, so a long list of keys does not push the state away.
       Row(Modifier.fillMaxSize()) {
-        if (hasTop) LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { top() }
+        if (hasTop) LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          first()
+          top()
+        }
         columns.forEachIndexed { at, shown ->
           if (shown.isEmpty()) return@forEachIndexed
           // A column of sections starts with a title, which brings its own gap: its top stands level with a card's.
-          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { sections(shown) }
+          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (at == 0 && !hasTop) first()
+            sections(shown)
+          }
         }
       }
     }
@@ -309,7 +320,8 @@ private fun sectionWeight(section: PageSection): Int =
   1 +
     when (section) {
       is PageSection.Facts -> section.rows.size
-      is PageSection.Conditions -> section.conditions.size
+      // The rows that ask for a person, and the one that folds the others.
+      is PageSection.Conditions -> ConditionReadings.of(section.conditions).count { it.verdict != Verdict.FINE && it.type !in section.told } * 2 + 1
       is PageSection.Values -> section.values.size.coerceAtLeast(1)
     }
 

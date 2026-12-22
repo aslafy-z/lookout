@@ -40,8 +40,8 @@ fun ObjectDetail.model(cluster: String?): PageModel {
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
         PageSection.Facts(txt(R.string.object_details), facts, urls),
-        // An Argo CD app's conditions have no status: its designed Overview shows each with its message in full.
-        PageSection.Conditions(txt(R.string.object_conditions), if (designed is DesignedObject.Application) emptyList() else conditions),
+        // An Argo CD app's conditions have no status: its designed Overview reads them itself.
+        PageSection.Conditions(txt(R.string.object_conditions), if (designed is DesignedObject.Application) emptyList() else conditions, toldConditions),
         PageSection.Values(txt(R.string.object_labels), labels.map { (k, v) -> KeyValue(k, v) }),
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
       ),

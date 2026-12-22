@@ -106,6 +106,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ArgoConditions
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -1002,7 +1003,7 @@ private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
   val syncing = instant(item.syncingSince)?.let { stringResource(R.string.now_argo_syncing, ago(it, now)) }
   val health = instant(item.progressingSince)?.takeIf { syncing == null }?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
   val states = listOfNotNull(stringResource(R.string.now_argo_app), syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
-  val error = item.condition?.let { type -> listOfNotNull(type, item.message).joinToString(": ") }
+  val error = item.condition?.let { type -> listOfNotNull(type, item.message?.let(ArgoConditions::cause)).joinToString(": ") }
   return listOfNotNull(states, error).joinToString("\n")
 }
 

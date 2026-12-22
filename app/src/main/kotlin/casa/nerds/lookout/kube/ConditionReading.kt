@@ -1,0 +1,137 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+
+/** What a condition says of its object, worst first. */
+enum class Verdict {
+  /** What the object is for does not hold: Ready False, a Job that failed. */
+  BROKEN,
+
+  /** It asks for a look: a node under disk pressure. */
+  LOOK,
+
+  /** Not known, or a controller works on it. */
+  WAITING,
+
+  /** As it should be, or a fact that asks nothing of a person. */
+  FINE,
+}
+
+/**
+ * A condition read for a person: its [verdict], what it means in Lookout's words ([words], null
+ * for a type Lookout does not know, which shows as the cluster writes it), and since when.
+ */
+data class ConditionReading(val type: String, val status: String, val verdict: Verdict, val words: Txt?, val reason: String?, val message: String?, val since: Instant?) {
+  /** As `kubectl wait --for=condition=` takes it. */
+  val written: String
+    get() = "$type=$status"
+}
+
+/** The conditions of any object, read the same way whatever its kind. */
+object ConditionReadings {
+  /** [conditions] worst first, the newest change first within a rank. */
+  fun of(conditions: List<Condition>): List<ConditionReading> = conditions.map(::read).sortedWith(compareBy<ConditionReading> { it.verdict }.thenByDescending { it.since ?: Instant.EPOCH })
+
+  fun read(c: Condition): ConditionReading = ConditionReading(c.type, c.status, verdict(c), words(c)?.let(::txt), c.reason, c.message, c.since)
+
+  private fun verdict(c: Condition): Verdict {
+    val yes = c.status == "True"
+    return when {
+      c.neutral || c.type in FACTS -> Verdict.FINE
+      !yes && c.status != "False" -> Verdict.WAITING
+      c.type in UNDER_WAY -> if (yes) Verdict.WAITING else if (c.type == "Issuing" && c.reason == "Failed") Verdict.LOOK else Verdict.FINE
+      c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else Verdict.LOOK
+      c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
+      yes -> Verdict.FINE
+      c.type in MAIN -> Verdict.BROKEN
+      else -> Verdict.LOOK
+    }
+  }
+
+  private fun words(c: Condition): Int? {
+    val (yes, no) = WORDS[c.type] ?: return null
+    return when {
+      c.type == "Progressing" && c.status == "True" && c.reason == "NewReplicaSetAvailable" -> R.string.cond_rolled_out
+      c.type == "Progressing" && c.reason == PAST_DEADLINE -> R.string.cond_rollout_late
+      c.type == "Issuing" && c.status == "False" && c.reason != "Failed" -> R.string.cond_issued
+      c.status == "True" -> yes
+      c.status == "False" -> no
+      else -> null
+    }
+  }
+
+  /** What the headline of an object that does not work says already. */
+  private val HEADLINE = setOf("Ready", "ContainersReady", "Available", "Failed", "FailureTarget")
+
+  private const val PAST_DEADLINE = "ProgressDeadlineExceeded"
+
+  /** The conditions that say whether an object of their kind works. */
+  private val MAIN = setOf("Ready", "Available", "Healthy", "Synced", "Established")
+
+  /** Named after a problem that stops the object, not one it lives with. */
+  private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure")
+
+  /** True while a controller works on it, False once it is done. */
+  private val UNDER_WAY = setOf("Reconciling", "Issuing", "Resizing")
+
+  /** Named after what the object waits for: fine when False. */
+  private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget")
+
+  /** Facts that ask nothing, whichever way they hold: a claim in use, an autoscaler at its limit, how a CRD of the Kubernetes groups was approved. */
+  private val FACTS = setOf("Unused", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant")
+
+  /** What a type means when True and when False. Any other type shows as written: a rule that makes words says things that are not true. */
+  private val WORDS =
+    mapOf(
+      "Ready" to (R.string.cond_ready to R.string.cond_not_ready),
+      "Available" to (R.string.cond_available to R.string.cond_not_available),
+      "Progressing" to (R.string.cond_rolling_out to R.string.cond_not_rolling_out),
+      "ReplicaFailure" to (R.string.cond_pods_refused to R.string.cond_pods_created),
+      "MemoryPressure" to (R.string.cond_memory_pressure to R.string.cond_no_memory_pressure),
+      "DiskPressure" to (R.string.cond_disk_pressure to R.string.cond_no_disk_pressure),
+      "PIDPressure" to (R.string.cond_pid_pressure to R.string.cond_no_pid_pressure),
+      "NetworkUnavailable" to (R.string.cond_no_network to R.string.cond_network),
+      "PodScheduled" to (R.string.cond_scheduled to R.string.cond_not_scheduled),
+      "Initialized" to (R.string.cond_initialized to R.string.cond_not_initialized),
+      "ContainersReady" to (R.string.cond_containers_ready to R.string.cond_containers_not_ready),
+      "DisruptionTarget" to (R.string.cond_evicting to R.string.cond_not_evicting),
+      "Complete" to (R.string.cond_complete to R.string.cond_not_complete),
+      "Failed" to (R.string.cond_failed to R.string.cond_not_failed),
+      "Unused" to (R.string.cond_not_in_use to R.string.cond_in_use),
+      "Resizing" to (R.string.cond_resizing to R.string.cond_not_resizing),
+      "FileSystemResizePending" to (R.string.cond_resize_waits to R.string.cond_not_resizing),
+      "Established" to (R.string.cond_established to R.string.cond_not_established),
+      "NamesAccepted" to (R.string.cond_names_accepted to R.string.cond_names_refused),
+      "AbleToScale" to (R.string.cond_can_scale to R.string.cond_cannot_scale),
+      "ScalingActive" to (R.string.cond_metrics_read to R.string.cond_metrics_not_read),
+      "ScalingLimited" to (R.string.cond_at_limit to R.string.cond_within_limits),
+      "DisruptionAllowed" to (R.string.cond_disruption_allowed to R.string.cond_no_disruption),
+      "Issuing" to (R.string.cond_issuing to R.string.cond_issue_failed),
+      "Reconciling" to (R.string.cond_reconciling to R.string.cond_reconciled),
+      "Stalled" to (R.string.cond_stalled to R.string.cond_not_stalled),
+      "Accepted" to (R.string.cond_accepted to R.string.cond_not_accepted),
+      "Programmed" to (R.string.cond_programmed to R.string.cond_not_programmed),
+      "ResolvedRefs" to (R.string.cond_refs_found to R.string.cond_refs_missing),
+    )
+
+  /**
+   * Which of [conditions] the page tells above its section: those whose message [problem], the
+   * line or notice under the headline, holds; with [headline] (it says the object is not as
+   * expected) those that say whether it works; and with [rollout] (its block tells why it
+   * stopped) those of a rollout.
+   */
+  fun told(conditions: List<Condition>, problem: String?, headline: Boolean, rollout: Boolean): Set<String> =
+    conditions
+      .filter { c ->
+        (headline && c.type in HEADLINE) ||
+        (problem != null && c.message?.trim()?.let { it.isNotEmpty() && it in problem } == true) ||
+          (rollout && ((c.type == "Progressing" && c.status != "True") || (c.type == "Available" && c.status == "False") || (c.type == "ReplicaFailure" && c.status == "True")))
+      }
+      .mapTo(HashSet()) { it.type }
+
+  /** Whether a section of [readings] is the news of its page: one asks for a look, and nothing above tells it. */
+  fun news(readings: List<ConditionReading>, told: Set<String>): Boolean = readings.any { it.verdict <= Verdict.LOOK && it.type !in told }
+}

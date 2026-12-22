@@ -96,11 +96,8 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
   val shown = notice.fixes.filter { it in fixes }
   when (notice.presentation) {
     Presentation.EXPANDED -> Anatomy(notice, shown, fixes, now, modifier.readableWidth(), Frame.CARD)
-    // A strip under the header takes the page's gutter; a condition sits in content that already has it.
-    Presentation.COMPACT -> {
-      val gutter = if (notice.scope == Scope.CONDITION) 0.dp else 16.dp
-      Anatomy(notice, shown, fixes, now, modifier.padding(start = gutter, end = gutter, top = 8.dp, bottom = 4.dp), Frame.STRIP)
-    }
+    // A strip under the header takes the page's gutter.
+    Presentation.COMPACT -> Anatomy(notice, shown, fixes, now, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), Frame.STRIP)
     Presentation.INLINE -> if (notice.scope == Scope.ROW) RowNotice(notice, modifier) else Anatomy(notice, shown, fixes, now, modifier, Frame.INLINE)
     Presentation.NOTE -> Note(notice, shown.firstOrNull()?.let { it to fixes.getValue(it) }, modifier)
   }

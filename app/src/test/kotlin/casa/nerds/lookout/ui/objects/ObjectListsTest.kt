@@ -6,12 +6,14 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindName
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodCondition
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.components.Health
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,6 +36,16 @@ class ObjectListsTest {
         pod("web-0", ContainerState(waiting = StateWaiting("ImagePullBackOff")), ready = false),
       )
     assertEquals(listOf("web-0", "web-b", "web-c", "web-a", "web-d"), ObjectLists.pods(pods).map { it.metadata.name })
+  }
+
+  @Test
+  fun onlyAPodThatRunsReadyIsAsExpected() {
+    fun health(phase: String, condition: PodCondition? = null) = ObjectLists.health(KubePod(PodMeta(name = "web"), status = PodStatus(phase = phase, conditions = listOfNotNull(condition))))
+    assertEquals(Health.WARN, health("Pending", PodCondition("PodScheduled", "False", reason = "Unschedulable")))
+    assertEquals(Health.PENDING, health("Pending"))
+    assertEquals(Health.OK, health("Succeeded"))
+    assertEquals(Health.OK, ObjectLists.health(pod("web", running, ready = true)))
+    assertEquals(Health.PENDING, ObjectLists.health(pod("web", running, ready = false)))
   }
 
   @Test

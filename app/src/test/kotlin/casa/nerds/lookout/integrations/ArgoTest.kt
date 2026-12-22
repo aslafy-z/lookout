@@ -164,7 +164,6 @@ class ArgoTest {
   fun theViewHoldsEverySectionOfThePage() {
     val view = Argo.view(shop)
     assertEquals(1, view.sources.size)
-    assertEquals(2, view.conditions.size)
     assertEquals(3, view.results.size)
     assertEquals(2, view.failed)
     assertEquals(3, view.history.size)

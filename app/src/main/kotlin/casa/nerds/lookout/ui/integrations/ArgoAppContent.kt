@@ -4,7 +4,6 @@ import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.integrations.ArgoConditions
-import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.layout.Arrangement
@@ -74,9 +73,6 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.ui.objects.ResourcesRow
-import casa.nerds.lookout.data.Fix
-import casa.nerds.lookout.data.Source
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
@@ -87,7 +83,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * The Overview of an Argo CD app's page, above the sections every object has, in the order a
  * person asks: what is under way ([follow]: a refresh asked from the page, an operation), the
  * app's state line (auto-sync, an operation, what its health check says, whether its project's
- * sync windows keep it from syncing now), what Argo CD says is wrong (a strip per condition), a
+ * sync windows keep it from syncing now), what Argo CD says is wrong ([ArgoProblems]), a
  * row to the Resources tab that counts what it manages and what needs a look ([managed], once
  * worked out; [openResources] opens the tab on a filter), how its last sync went, its sources,
  * its project and its history. Copy is offered for what a person pastes elsewhere (a revision, a
@@ -130,15 +126,10 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         }
       }
       val orphans = managed?.counts?.get(ManagedFilter.ORPHANED) ?: 0
-      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c ->
-        val notice = ArgoConditions.notice(c, now)
-        // The orphan warning opens the orphans Lookout found, once it found some.
-        if (c.type == ArgoConditions.ORPHANED && orphans > 0) {
-          NoticeView(notice.copy(fixes = listOf(Fix.OPEN), source = Source("argo-orphans", plural(R.plurals.managed_orphans_open, orphans, orphans))), fixes = mapOf(Fix.OPEN to { openResources(ManagedFilter.ORPHANED) }))
-        } else {
-          NoticeView(notice)
-        }
-      }
+      // The orphan warning opens the orphans Lookout found, once it found some.
+      val ways: Map<String, () -> Unit> = if (orphans > 0) mapOf(ArgoConditions.ORPHANED to { openResources(ManagedFilter.ORPHANED) }) else emptyMap()
+      val problems = ArgoConditions.problems(a)
+      if (problems.isNotEmpty()) item(key = "argo-problems") { ArgoProblems(problems, now, ways) }
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
       managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       // While a sync runs, the block above tells it.
@@ -226,8 +217,8 @@ private fun SourceCard(line: ArgoSourceLine) {
 }
 
 /**
- * How the last sync ended, as flat lines under its title: its phase and when, Argo CD's message
- * cut to three lines (the title copies it whole when it failed), and, when it failed on [failed]
+ * How the last sync ended, as flat lines under its title: its phase and when, the cause in Argo
+ * CD's message cut to three lines (the title copies the message whole when it failed), and, when it failed on [failed]
  * resources, a row that opens them on the Resources tab.
  */
 @Composable
@@ -237,7 +228,7 @@ private fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () 
     ListRow(onClick = null, leading = { HealthGlyph(healthOf(op.phase)) }) {
       Text(listOf(op.phase ?: stringResource(R.string.argo_unknown), agoPhrase(instant(op.finishedAt ?: op.startedAt), now)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
       op.message?.takeIf { it.isNotBlank() }?.let {
-        Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        Selectable { Text(ArgoConditions.cause(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
       }
     }
     if (failed > 0) {

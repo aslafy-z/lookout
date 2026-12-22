@@ -28,8 +28,6 @@ class NoticeTest {
     assertEquals(Presentation.EXPANDED, notice(scope = Scope.OPERATION).presentation)
     assertEquals(Presentation.INLINE, notice(scope = Scope.SECTION, freshness = Freshness.Missing).presentation)
     assertEquals(Presentation.INLINE, notice(scope = Scope.ROW).presentation)
-    // A condition of the object a page shows is a strip in its content, however fresh.
-    assertEquals(Presentation.COMPACT, notice(scope = Scope.CONDITION).presentation)
   }
 
   @Test
