@@ -174,6 +174,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
@@ -264,7 +265,7 @@ private data class SnoozeTarget(val title: String, val items: List<AttentionItem
 private fun SnoozeSheet(target: SnoozeTarget, onPick: (Duration?) -> Unit, onDismiss: () -> Unit) {
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_snooze), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 8.dp))
+      SheetTitle(stringResource(R.string.now_snooze), Modifier.padding(horizontal = 8.dp))
       Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp))
       Snoozes.DURATIONS.forEach { d -> SnoozeChoice(pluralStringResource(R.plurals.now_snooze_hours, d.toHours().toInt(), d.toHours().toInt())) { onPick(d) } }
       SnoozeChoice(stringResource(R.string.now_snooze_until_change), stringResource(R.string.now_snooze_until_change_detail)) { onPick(null) }
@@ -286,7 +287,7 @@ private fun SnoozeChoice(label: String, detail: String? = null, onClick: () -> U
 private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze: (AttentionItem) -> Unit, onDismiss: () -> Unit) {
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_snoozed_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      SheetTitle(stringResource(R.string.now_snoozed_title), Modifier.padding(start = 8.dp, bottom = 8.dp))
       snoozed.forEach { (item, snooze) ->
         val id = item.id
         val until = snooze.until?.let { stringResource(R.string.now_snoozed_until, clockTime(it)) } ?: stringResource(R.string.now_snoozed_until_change)
@@ -329,7 +330,7 @@ private fun clockTime(epochMillis: Long): String {
 private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      SheetTitle(stringResource(R.string.now_switch_cluster), Modifier.padding(start = 8.dp, bottom = 8.dp))
       ClusterSwitch(onDismiss, navigate)
     }
   }
@@ -1166,13 +1167,15 @@ private val PILL_HEIGHT = 56.dp
 
 @Composable
 private fun ClusterPill(name: String, server: String?, demo: Boolean, actAs: String?, onClick: () -> Unit) {
+  // Two lines at the font scale in use, whether this cluster has a second one or not.
+  val lines = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() + MaterialTheme.typography.labelSmall.lineHeight.toDp() }
   Surface(
     onClick = onClick,
     shape = Corners.pill,
     color = MaterialTheme.colorScheme.surfaceContainer,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     // One size for every cluster, one line per text: switching cluster never resizes it.
-    modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = PILL_HEIGHT),
+    modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = maxOf(PILL_HEIGHT, lines + 16.dp)),
   ) {
     Row(Modifier.padding(start = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       // The circle takes the cluster's color, the one of the status bar.
@@ -1256,14 +1259,14 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
       val ink = if (fail) LookoutTheme.colors.healthFail else if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
-      // On a large screen a narrow tile sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
+      // A narrow tile, or one at a large font, sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
       if (refused) {
         Text(stringResource(R.string.now_tile_not_allowed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      } else if (large) {
-        val style = MaterialTheme.typography.number
-        BasicText(value, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * TILE_COUNT_LEAST, maxFontSize = style.fontSize))
       } else {
-        Text(value, style = MaterialTheme.typography.number, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        val style = MaterialTheme.typography.number
+        // The smallest is the same on screen whatever the font scale.
+        val least = TILE_COUNT_LEAST / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        BasicText(value, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize))
       }
       // A short window sets the label smaller and closer, so most hold on one line; a longer one still wraps whole.
       val labelStyle = if (short) MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp) else MaterialTheme.typography.labelMedium

@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -160,7 +161,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
       val form = kind
       if (form == null) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.edit), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.edit))
           source.kinds.forEach { k ->
             val reason =
               when {
@@ -213,7 +214,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { kind = null }, modifier = Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.edit_back)) }
-            Text(stringResource(titleOf(form)), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.offset(x = (-8).dp))
+            SheetTitle(stringResource(titleOf(form)), Modifier.offset(x = (-8).dp))
           }
           if (form in ON_CONTAINER && containers.size > 1) {
             Label(R.string.edit_container)

@@ -35,6 +35,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.theme.Mono
 
 /** The tenant the Mimir of the cluster in use is asked as, and the way to name another: one more line of Mimir's row. */
@@ -63,7 +64,7 @@ private fun MimirTenantSheet(current: String, onSave: (String) -> Unit, onDone: 
   }
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.mimir_tenant_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.mimir_tenant_title))
       Text(stringResource(R.string.mimir_tenant_hint, Mimir.TENANT_HEADER, Mimir.DEFAULT_TENANT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       InsetField(
         value = typed,

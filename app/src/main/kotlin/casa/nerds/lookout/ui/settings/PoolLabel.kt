@@ -45,6 +45,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -119,7 +120,7 @@ internal fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, onD
   }
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.cluster_pool_label), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.cluster_pool_label))
       Text(stringResource(R.string.cluster_pool_label_hint, NodePools.LABELS.take(3).joinToString(", ") { it.key }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       InsetField(
         value = typed,

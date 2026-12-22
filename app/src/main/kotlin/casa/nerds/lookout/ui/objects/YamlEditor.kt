@@ -103,6 +103,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EditHistory
@@ -563,7 +564,8 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ju
         Text(
           numbers,
           style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End),
-          modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad + top, bottom = pad + under).widthIn(min = with(density) { (column * lines.toString().length).toDp() }),
+          // Up to a few hundred numbers in one text: nothing to read out.
+          modifier = Modifier.clearAndSetSemantics {}.padding(start = 8.dp, end = 8.dp, top = pad + top, bottom = pad + under).widthIn(min = with(density) { (column * lines.toString().length).toDp() }),
         )
         Box(Modifier.weight(1f).horizontalScroll(sideways)) {
           // A YAML object holds names, paths and keys: the keyboard suggests and learns none of them.

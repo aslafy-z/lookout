@@ -68,6 +68,8 @@ import casa.nerds.lookout.page.Packing
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.page.PageCopy
@@ -100,7 +102,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
     PageBack(onBack)
     Selectable(Modifier.weight(1f)) {
       Column {
-        TitleWithHealth(health) { Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+        TitleWithHealth(health) { Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.semantics { heading() }) }
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
     }

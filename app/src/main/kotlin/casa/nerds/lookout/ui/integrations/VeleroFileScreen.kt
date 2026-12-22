@@ -47,6 +47,7 @@ import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
@@ -193,7 +194,7 @@ fun VeleroCommandSheet(file: VeleroFile, onDone: () -> Unit) {
   val command = VeleroFiles.command(file)
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.velero_command_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.velero_command_title))
       Text(stringResource(R.string.velero_command_read_only), style = MaterialTheme.typography.bodyMedium)
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
