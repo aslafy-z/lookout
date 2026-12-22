@@ -40,10 +40,12 @@ internal fun <T> decode(serializer: KSerializer<T>, body: String): T? =
 
 /**
  * An answer that is not the one hoped for: refused credentials for a 4xx (the cloud's own words
- * in [said] when it gave some), a failure to retry for anything else. [what] names the call.
+ * in [said] when it gave some), a failure to retry for anything else, a request timeout (408) and a
+ * rate limit (429) included. [what] names the call.
  */
 internal fun failure(answer: Answer, what: Txt, said: String?): java.io.IOException =
   when {
+    answer.code == 408 || answer.code == 429 -> TxtIOException(txt(R.string.cloud_http, what, answer.code))
     answer.code in 400..499 && !said.isNullOrEmpty() -> CredentialsRefused(txt(R.string.cloud_refused, what, said))
     answer.code in 400..499 -> CredentialsRefused(txt(R.string.cloud_refused_http, what, answer.code))
     answer.code in 200..299 -> TxtIOException(txt(R.string.cloud_unreadable, what))

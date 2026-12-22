@@ -65,6 +65,9 @@ sealed interface Freshness {
   /** The last content read stays on screen; [since] is when it was read. */
   data class Stale(val since: Instant) : Freshness
 
+  /** The last state of what is not there any more: no read will bring a newer one, and the notice leads with that. */
+  data object Last : Freshness
+
   /** Nothing was read: the notice takes the room of the content. */
   data object Missing : Freshness
 }
@@ -82,6 +85,9 @@ enum class Scope {
 
   /** A change asked from a sheet. */
   OPERATION,
+
+  /** The object a page shows: its state and what is wrong with it. */
+  STATE,
 }
 
 /** The footprints of one anatomy: three for what needs a look, [NOTE] for a fact or an expected result. */
@@ -111,6 +117,18 @@ enum class Fix {
 
   /** Opens what the notice names ([Notice.source]). */
   OPEN,
+
+  /** The Resources tab of the page, on those that need a look. */
+  RESOURCES,
+
+  /** Android's "Install unknown apps" page for Lookout. */
+  ALLOW_INSTALLS,
+
+  /** Android's security settings, where a Samsung phone keeps Auto Blocker. */
+  SECURITY_SETTINGS,
+
+  /** The GitHub page of the release, with its APK. */
+  RELEASE_PAGE,
 }
 
 /** Where a cause comes from, for [place]: two notices with one source and one cause are one problem told twice. [name] is how a fix names it. */
@@ -120,7 +138,8 @@ data class Source(val id: String, val name: Txt = Txt.Raw(id))
  * One piece of feedback. [title] is short ("Connection timed out"), [body] the explanation and
  * its next step, [detail] what the server or the client said, kept whole. [parts] are the
  * children of a partial result, each with its own cause. An [excerpt] body is cut to a few
- * lines: it starts what the [detail] holds whole, a failure in the cluster's own words.
+ * lines: it starts what the [detail] holds whole, a failure in the cluster's own words. What it
+ * tells has been so [since] then, when that is known.
  */
 data class Notice(
   val cause: Cause,
@@ -135,6 +154,7 @@ data class Notice(
   val fixes: List<Fix> = emptyList(),
   val parts: List<Notice> = emptyList(),
   val excerpt: Boolean = false,
+  val since: Instant? = null,
 ) {
   /** The tone a notice is drawn in: a partial result takes the loudest of its parts. */
   val loudest: Tone
@@ -163,16 +183,17 @@ data class Notice(
 
   /**
    * The footprint, which follows from what the notice stands for and never from the caller: a
-   * page with nothing to show and a change in a sheet get the whole anatomy, a page that keeps
-   * its last content a strip, a part of a page or a row stays in its host. An informational
+   * page with nothing to show, a change in a sheet and the state of an object get the whole anatomy, a page that keeps
+   * its last content and a condition of the object it shows a strip, a part of a page or a row
+   * stays in its host. An informational
    * notice is one line at any scope but a row, whose own line already is one.
    */
   val presentation: Presentation
     get() =
       when {
         informational && scope != Scope.ROW -> Presentation.NOTE
-        scope == Scope.OPERATION -> Presentation.EXPANDED
-        scope == Scope.PAGE -> if (freshness is Freshness.Stale) Presentation.COMPACT else Presentation.EXPANDED
+        scope == Scope.OPERATION || scope == Scope.STATE -> Presentation.EXPANDED
+        scope == Scope.PAGE -> if (freshness is Freshness.Stale || freshness == Freshness.Last) Presentation.COMPACT else Presentation.EXPANDED
         else -> Presentation.INLINE
       }
 
@@ -217,9 +238,13 @@ fun FailureKind.toNotice(): Notice {
       FailureKind.SERVER, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, Recovery.AUTOMATIC)
       FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, Recovery.PERSON)
+      FailureKind.IMPERSONATION -> Triple(Cause.DENIED, Tone.CRITICAL, Recovery.PERSON)
+      // Turned down by Lookout before it left: a setting to change, not a refusal of the server.
+      FailureKind.ACT_AS_INVALID -> Triple(Cause.REJECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.UNTRUSTED,
       FailureKind.WRONG_NAME,
       FailureKind.SERVER_EXPIRED,
+      FailureKind.CLOCK_LATE,
       FailureKind.CLIENT_REFUSED,
       FailureKind.CERTIFICATE_ENDED,
       FailureKind.CREDENTIALS,
@@ -257,6 +282,7 @@ private val FailureKind.title: Int
       FailureKind.UNTRUSTED -> R.string.notice_untrusted
       FailureKind.WRONG_NAME -> R.string.notice_wrong_name
       FailureKind.SERVER_EXPIRED -> R.string.notice_server_expired
+      FailureKind.CLOCK_LATE -> R.string.notice_clock_late
       FailureKind.TLS -> R.string.notice_tls
       FailureKind.CLIENT_REFUSED -> R.string.notice_client_refused
       FailureKind.CERTIFICATE_ENDED -> R.string.notice_certificate_ended
@@ -264,6 +290,8 @@ private val FailureKind.title: Int
       FailureKind.CREDENTIALS -> R.string.notice_credentials
       FailureKind.TALOS_CREDENTIALS -> R.string.notice_talos_credentials
       FailureKind.FORBIDDEN -> R.string.notice_forbidden
+      FailureKind.IMPERSONATION -> R.string.notice_impersonation
+      FailureKind.ACT_AS_INVALID -> R.string.notice_act_as_invalid
       FailureKind.SERVER -> R.string.notice_server
       FailureKind.OTHER -> R.string.notice_failed
     }

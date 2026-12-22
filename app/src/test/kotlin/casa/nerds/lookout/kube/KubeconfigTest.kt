@@ -5,6 +5,7 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -156,6 +157,53 @@ class KubeconfigTest {
     val error = runCatching { config.resolve("x") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
     assertTrue(error!!.en().contains("User \"half\" runs kubelogin without --oidc-issuer-url"))
+  }
+
+  @Test
+  fun keepsTheContextsAskedForAndNoCredentialOfTheOthers() {
+    val text =
+      """
+      apiVersion: v1
+      kind: Config
+      current-context: home
+      clusters:
+      - name: home
+        cluster: {server: "https://192.0.2.10:6443", insecure-skip-tls-verify: true}
+      - name: work
+        cluster: {server: "https://k8s.example.com"}
+      users:
+      - name: me
+        user:
+          token: "0123"
+          as: "true"
+      - name: them
+        user: {token: their-token}
+      contexts:
+      - name: home
+        context: {cluster: home, user: me, namespace: null}
+      - name: work
+        context: {cluster: work, user: them}
+      """.trimIndent()
+    val kept = Kubeconfig.keeping(text, setOf("home"))
+    assertFalse(kept.contains("their-token"))
+    assertFalse(kept.contains("k8s.example.com"))
+    val config = Kubeconfig.parse(kept)
+    assertEquals(listOf("home"), config.contexts.map { it.name })
+    assertEquals(Kubeconfig.parse(text).resolve("home"), config.resolve("home"))
+    // Nothing to leave out: the file as it came, so a problem names the lines its owner sees.
+    assertEquals(text, Kubeconfig.keeping(text, setOf("home", "work")))
+  }
+
+  @Test
+  fun keepsACertificateLongerThanAYamlKey() {
+    val ca = Base64.getEncoder().encodeToString(("-----BEGIN CERTIFICATE-----\n" + "A".repeat(4000) + "\n-----END CERTIFICATE-----\n").toByteArray())
+    val text =
+      """
+      clusters: [{name: c, cluster: {server: "https://k", certificate-authority-data: $ca}}]
+      users: [{name: u, user: {token: t}}]
+      contexts: [{name: x, context: {cluster: c, user: u}}, {name: y, context: {cluster: c, user: u}}]
+      """.trimIndent()
+    assertEquals(Kubeconfig.parse(text).resolve("x"), Kubeconfig.parse(Kubeconfig.keeping(text, setOf("x"))).resolve("x"))
   }
 
   @Test

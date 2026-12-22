@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Scope
@@ -98,6 +101,8 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val data = rememberClusterData()
   val catalog = loaded(data?.talosCatalog)
   val nodes = loaded(data?.nodes)
+  val retryCatalog = rememberPull(data?.talosCatalog)
+  val nodeFixes = clusterFixes(navigate, rememberPull(data?.nodes))
   val type = catalog.value?.find(key.type)
   val locked = type?.let(TalosGate::locked)
   val machines = remember(nodes.value) { nodes.value?.let { Fleet.talosMachines(it) } }
@@ -148,7 +153,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     val group = key.type.substringAfter('.')
     // The count sits under the name: most type names leave it no room beside them.
-    ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
+    ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(stringResource(R.string.copy_type)) { key.type } }
     ScrollEdge(listState)
     PullToRead(pull, Modifier.weight(1f), refreshing = revealed?.opening == true) {
       SensitiveCopies {
@@ -159,9 +164,9 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
             type == null ->
               item {
                 if (catalog.value != null) Text(stringResource(R.string.talos_type_refused), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                else StateLine(catalog, stringResource(R.string.machine_reading_types))
+                else StateLine(catalog, stringResource(R.string.machine_reading_types), fixes = talosFixes(retryCatalog))
               }
-            machines == null -> item { StateLine(nodes, stringResource(R.string.fleet_loading)) }
+            machines == null -> item { StateLine(nodes, stringResource(R.string.fleet_loading), fixes = nodeFixes) }
             machines.isEmpty() -> item { EmptyNote(stringResource(R.string.talos_fleet_no_machines)) }
           }
           if (revealed != null && locked != null && revealed.value == null) item { LockedType(locked, data?.demo == true, revealed, Modifier.padding(top = 8.dp), showable = true) }

@@ -1,6 +1,7 @@
 package casa.nerds.lookout
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -35,8 +36,8 @@ class MainActivity : FragmentActivity() {
   private val app
     get() = application as LookoutApplication
 
-  private val allowInstalls =
-    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (packageManager.canRequestPackageInstalls()) app.updater.install() }
+  private val unknownAppsPage =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (!app.updater.refuseIfBlocked(asked = true)) app.updater.install() }
 
   /** The notification's Install action opened this activity, which acts on it once started. */
   private var installTapped = false
@@ -112,6 +113,7 @@ class MainActivity : FragmentActivity() {
     // cluster never reads.
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
+    if (intent.hasExtra(DEMO_BUSY)) app.demoBusy = intent.getBooleanExtra(DEMO_BUSY, false)
     // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.
     if (intent.hasExtra(DEMO_STORY)) app.demoStory = casa.nerds.lookout.demo.DemoStory.of(intent.getStringExtra(DEMO_STORY))
     // The day the demo's Kubernetes API is down, from its start; false ends it.
@@ -129,9 +131,22 @@ class MainActivity : FragmentActivity() {
    */
   fun installUpdate() {
     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return app.updater.leaveToTap()
+    // A restriction also turns the switch gray: the page would only show it locked.
+    if (app.updater.refuseIfBlocked(asked = false)) return
     if (packageManager.canRequestPackageInstalls()) return app.updater.install()
+    allowInstalls()
+  }
+
+  /** Opens Android's "Install unknown apps" page for Lookout; the install starts on return when it was turned on. */
+  fun allowInstalls() {
     app.lock.ownTrip()
-    allowInstalls.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+    try {
+      unknownAppsPage.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+    } catch (e: ActivityNotFoundException) {
+      // A build without the page: the trip announced never happens, and the notice says installs are off.
+      app.lock.tripOver(confirmed = false)
+      app.updater.refuseIfBlocked(asked = true)
+    }
   }
 
   override fun onStart() {
@@ -164,6 +179,9 @@ class MainActivity : FragmentActivity() {
 
     /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
     const val DEMO_QUIET = "demo_quiet"
+
+    /** Whether the demo's Argo CD app `monitoring` is the busy one of `DemoBusy`. */
+    const val DEMO_BUSY = "demo_busy"
 
     /** The story the demo cluster is on the day of (`DemoStory`), by the name of its road. */
     const val DEMO_STORY = "demo_story"

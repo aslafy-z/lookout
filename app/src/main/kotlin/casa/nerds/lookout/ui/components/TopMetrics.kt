@@ -104,34 +104,6 @@ fun rememberNodeUsage(): Loaded<NodeUsages>? {
   return app.data(cluster).nodeUsage.collectOnPage().value
 }
 
-/** CPU and memory [node] uses now in [usage], against what it can give to pods, and where they were read. */
-@Composable
-fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL_PADDING, toldAbove: Boolean = false) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val nodes = cluster?.let { app.data(it).nodes.collectOnPage().value.value }
-  val allocatable = nodes?.firstOrNull { it.metadata.name == node }?.status?.allocatable.orEmpty()
-  val read = usage?.value
-  val now = read?.byNode?.get(node)
-  val source = read?.sourceOf?.get(node) ?: METRICS_SERVER
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (now != null) {
-      UsageCard(stringResource(R.string.metrics_cpu), now.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
-      UsageCard(stringResource(R.string.metrics_memory), now.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
-    }
-    val failure = usage?.error
-    when {
-      // The page's notice already tells this cause: the numbers keep their last values, dated, and say no more.
-      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source_at, source, clockOf(Instant.ofEpochMilli(usage?.fetchedAt ?: 0), rememberNow()).text()))
-      failure != null -> TopFailed(failure, now != null, usage?.fetchedAt ?: 0) { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } }
-      usage == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
-      now != null -> SourceLine(stringResource(R.string.top_source, source))
-      read == null -> Reading(stringResource(R.string.metrics_reading_now), style = MaterialTheme.typography.labelSmall)
-      else -> SourceLine(stringResource(R.string.top_node_unread))
-    }
-  }
-}
-
 /** CPU and memory [pods] of [namespace] use now, together against their requests and limits, then each pod. */
 @Composable
 internal fun PodsTop(namespace: String, pods: List<KubePod>) {
@@ -167,7 +139,7 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
     loaded?.value?.let { cards(it) }
     val failure = loaded?.error
     when {
-      failure != null -> TopFailed(failure, loaded?.value != null, loaded?.fetchedAt ?: 0) { read.refresh(Priority.USER) }
+      failure != null -> TopFailed(failure, loaded.value != null, loaded.fetchedAt) { read.refresh(Priority.USER) }
       read == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       loaded?.value == null -> Reading(stringResource(R.string.metrics_reading, METRICS_SERVER), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_source, METRICS_SERVER))
@@ -177,7 +149,7 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
 
 /** Why the numbers cannot be read: in their place, or under them, dated, when they were read before ([shown], at [readAt]). */
 @Composable
-private fun TopFailed(failure: ReadFailure, shown: Boolean, readAt: Long, retry: () -> Unit) {
+internal fun TopFailed(failure: ReadFailure, shown: Boolean, readAt: Long, retry: () -> Unit) {
   val notice = failure.toNotice(Scope.SECTION, txt(R.string.metrics_not_read))
   NoticeView(if (shown) notice.stale(Instant.ofEpochMilli(readAt)) else notice, fixes = mapOf(Fix.RETRY to retry), now = rememberNow())
 }
@@ -186,17 +158,6 @@ private fun TopFailed(failure: ReadFailure, shown: Boolean, readAt: Long, retry:
 @Composable
 private fun SourceLine(text: String) {
   Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** [used] against [of], what the node can give: a bar and how much of it is used. */
-@Composable
-private fun UsageCard(title: String, used: Double?, of: Double?, format: (Double) -> String) {
-  ChartCard(title, used?.let(format)) {
-    if (used != null && of != null && of > 0) {
-      ProgressBar({ (used / of).toFloat() }, Modifier.padding(top = 8.dp), warnFrom = USAGE_WARN)
-      Text(stringResource(R.string.top_of_allocatable, format(of), (used / of * 100).toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-    }
-  }
 }
 
 /** [used] against the pods' limit (or their request without one): a bar, then the request and the limit. */

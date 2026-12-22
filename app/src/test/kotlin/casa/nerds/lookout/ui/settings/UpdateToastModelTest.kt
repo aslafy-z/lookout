@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.update.BlockedInstall
+import casa.nerds.lookout.update.InstallBlock
 import casa.nerds.lookout.update.ReleaseManifest
 import casa.nerds.lookout.update.UpdateError
 import casa.nerds.lookout.update.UpdateState
@@ -69,5 +71,13 @@ class UpdateToastModelTest {
     }
     assertFalse(UpdateToastModel.gearDot(UpdateState.Idle, dismissed = release.versionCode))
     assertFalse(UpdateToastModel.gearDot(UpdateState.Checking, dismissed = release.versionCode))
+  }
+
+  @Test
+  fun aBlockedInstallIsSaidButAStopThatMayBeACancelIsNot() {
+    val blocked = UpdateError(UpdateError.Step.INSTALL, "blocked", BlockedInstall(InstallBlock.RESTRICTED, samsung = true, said = null))
+    assertEquals(UpdateToastModel.Offer(release, "blocked"), of(UpdateState.Ready(release), error = blocked))
+    val stopped = blocked.copy(blocked = BlockedInstall(InstallBlock.STOPPED, samsung = true, said = null))
+    assertEquals(UpdateToastModel.Offer(release, null), of(UpdateState.Ready(release), error = stopped))
   }
 }

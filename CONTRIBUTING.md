@@ -11,6 +11,8 @@ filled in (Lookout, channel, commit, Kubernetes and Talos) and nothing that
 names a cluster. Remove cluster names, addresses and secrets from logs and
 screenshots before posting them.
 
+A security problem is reported in private: see [SECURITY.md](SECURITY.md).
+
 ## Build and test
 
 The toolchain (a JDK, the Android SDK, the emulator) is described in
@@ -24,8 +26,8 @@ mise run emulator          # start the medium_phone emulator
 mise run run               # build, install and launch
 ```
 
-A change is ready when `mise run test` and `./gradlew assembleRelease` both
-pass, and UI changes have been looked at on the emulator in light and dark. The
+A Kotlin warning stops the build. A change is ready when `mise run test` and
+`./gradlew assembleRelease` both pass, and UI changes have been looked at on the emulator in light and dark. The
 CI workflow runs both on every pull request.
 
 Test against local clusters only: a `kind` cluster filled with

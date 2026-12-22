@@ -22,11 +22,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FileTransfers
-import casa.nerds.lookout.talos.FileKind
 import casa.nerds.lookout.talos.FileType
+import casa.nerds.lookout.talos.TalosDownload
 import casa.nerds.lookout.talos.TalosFiles
-import casa.nerds.lookout.talos.TalosFileGate
-import casa.nerds.lookout.talos.TalosTransfer
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.resolve
@@ -39,7 +37,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -83,13 +80,9 @@ class FileTransfer internal constructor(private val start: (FileTransfer, FileTa
  * Talos API into a copy in the cache, a chunk at a time, so its size never weighs on memory;
  * the copy then goes to the place picked in the system's file picker, or to the share sheet
  * through the FileProvider. The picker is asked for a document of no particular type, so it
- * keeps the name of the file as it is. A file that holds credentials leaves only once the
- * device unlock confirmed it, with a prompt that says so: before the transfer when its path
- * names them, and in the middle of it, the call held open, when a text is found to hold some
- * on the way. Other bytes cannot be judged: they take the unlock too, asked before the
- * transfer when the name says so and after it when the bytes did. The copy
- * is deleted once downloaded, when the transfer fails or is cancelled, and, for a share, when
- * the page is left or the next transfer starts.
+ * keeps the name of the file as it is. [FileSteps] keeps the order, the device unlocks among
+ * it. The copy is deleted once downloaded, when the transfer fails or is cancelled, and, for a
+ * share, when the page is left or the next transfer starts.
  */
 @Composable
 fun rememberFileTransfer(data: ClusterData?, node: String?, machine: String): FileTransfer {
@@ -104,7 +97,7 @@ fun rememberFileTransfer(data: ClusterData?, node: String?, machine: String): Fi
       val waiting = picked.value
       picked.value = null
       // A document made for a transfer that is no longer there to fill it is removed.
-      if (waiting == null || !waiting.complete(uri)) uri?.let { discard(context, it) }
+      if (waiting == null || !waiting.complete(uri)) uri?.let { removeDocument(context, it) }
     }
   val sharer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
   val transfer =
@@ -148,66 +141,10 @@ private suspend fun run(
 ) {
   state.notice = null
   state.failure = null
-  var destination: Uri? = null
-  var copy: File? = null
-  var kept = false
-  var done = false
+  val doors = PhoneDoors(context, data, node, machine, target, if (share) FileUse.SHARE else FileUse.DOWNLOAD, pick, send)
+  val steps = FileSteps(doors) { received, size -> state.running = TransferProgress(target.name, received, size, share) }
   try {
-    val use = if (share) FileUse.SHARE else FileUse.DOWNLOAD
-    val rule = TalosFileGate.actions(target.path, target.type.kind)
-    if (!rule.export) throw TxtException(TalosFileGate.refusal(target.path) ?: txt(R.string.files_not_a_file))
-    // Which unlock was given: the one for credentials covers the whole file, the other only bytes nobody can judge.
-    var forCredentials = false
-    var asked = false
-    if (rule.credentials != null || target.credentials != null) {
-      unlockFile(context, machine, target.name, target.size, use, credentials = true)
-      forCredentials = true
-    } else if (rule.unlock) {
-      unlockFile(context, machine, target.name, target.size, use, credentials = false)
-      asked = true
-    }
-    if (!share) destination = pick(target.name) ?: return
-    val download = data.talosDownload(node, target.path)
-    // A link the listing did not show may lead to credentials: known only now.
-    if (download.credentials != null && !forCredentials) {
-      unlockFile(context, machine, target.name, download.size, use, credentials = true)
-      forCredentials = true
-    }
-    val place = withContext(Dispatchers.IO) { FileTransfers.place(context, target.name) }
-    copy = place
-    if (withContext(Dispatchers.IO) { place.parentFile?.usableSpace ?: Long.MAX_VALUE } < download.size + SPARE) throw TxtException(txt(R.string.files_no_room))
-    state.running = TransferProgress(target.name, 0, download.size, share)
-    var shown = 0L
-    val received =
-      withContext(Dispatchers.IO) {
-        place.outputStream().buffered(BUFFER).use { out ->
-          TalosTransfer.receive(
-            download.chunks,
-            out,
-            scan = !forCredentials,
-            progress = { bytes ->
-              if (bytes - shown >= STEP) {
-                shown = bytes
-                state.running = TransferProgress(target.name, bytes, download.size, share)
-              }
-            },
-            // The read waits, open, while the prompt shows: nothing is asked of the machine twice.
-            confirm = { withContext(Dispatchers.Main) { unlockFile(context, machine, target.name, download.size, use, credentials = true) } },
-          )
-        }
-      }
-    state.running = TransferProgress(target.name, received.bytes, maxOf(download.size, received.bytes), share)
-    if (TalosFileGate.unlockAfter(received, asked = asked || forCredentials)) unlockFile(context, machine, target.name, received.bytes, use, credentials = false)
-    if (share) {
-      kept = true
-      // A name that promised text over bytes that are none is shared as bytes.
-      send(shareIntent(context, place, if (!received.text && target.type.kind == FileKind.TEXT) TalosFiles.BYTES else target.type.mime))
-    } else {
-      val to = destination ?: return
-      withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")!!.use { out -> place.inputStream().use { it.copyTo(out, BUFFER) } } }
-      done = true
-      state.notice = context.getString(R.string.files_downloaded)
-    }
+    if (steps.run(target, share) && !share) state.notice = context.getString(R.string.files_downloaded)
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
@@ -216,15 +153,41 @@ private suspend fun run(
     state.failure = data.failure(e).told(if (share) R.string.files_not_shared else R.string.files_not_downloaded).resolve(context.resources)
   } finally {
     state.running = null
-    val leftover = copy.takeIf { !kept }
-    val unfinished = destination.takeIf { !done }
-    if (leftover != null || unfinished != null) {
-      withContext(NonCancellable + Dispatchers.IO) {
-        leftover?.delete()
-        unfinished?.let { discard(context, it) }
-      }
-    }
   }
+}
+
+/** The machine at [node] and this phone, for [target] on its way to its [use]. */
+private class PhoneDoors(
+  private val context: Context,
+  private val data: ClusterData,
+  private val node: String?,
+  private val machine: String,
+  private val target: FileTarget,
+  private val use: FileUse,
+  private val picker: suspend (String) -> Uri?,
+  private val sharer: (Intent) -> Unit,
+) : FileDoors<Uri> {
+  // A text found to hold credentials asks from the thread that receives it.
+  override suspend fun unlock(size: Long, credentials: Boolean) = withContext(Dispatchers.Main) { unlockFile(context, machine, target.name, size, use, credentials) }
+
+  override suspend fun pick(): Uri? = picker(target.name)
+
+  override suspend fun open(): TalosDownload = data.talosDownload(node, target.path)
+
+  override suspend fun place(size: Long): File =
+    withContext(Dispatchers.IO) {
+      val place = FileTransfers.place(context, target.name)
+      if ((place.parentFile?.usableSpace ?: Long.MAX_VALUE) < size + SPARE) throw TxtException(txt(R.string.files_no_room))
+      place
+    }
+
+  override suspend fun save(copy: File, to: Uri) {
+    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")!!.use { out -> copy.inputStream().use { it.copyTo(out, BUFFER) } } }
+  }
+
+  override fun send(copy: File, mime: String) = sharer(shareIntent(context, copy, mime))
+
+  override suspend fun discard(to: Uri) = removeDocument(context, to)
 }
 
 /** What a file is unlocked for. */
@@ -253,7 +216,7 @@ suspend fun unlockFile(context: Context, machine: String, name: String, size: Lo
 }
 
 /** Removes the document the picker made at [uri], which a transfer that did not finish leaves empty or cut. */
-private fun discard(context: Context, uri: Uri) {
+private fun removeDocument(context: Context, uri: Uri) {
   val _ = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
 }
 
@@ -268,8 +231,3 @@ private fun shareIntent(context: Context, file: File, mime: String): Intent {
 
 /** Room left on the phone beyond the file itself. */
 private const val SPARE = 16L * 1024 * 1024
-
-/** How far a transfer goes between two updates of its progress. */
-private const val STEP = 256L * 1024
-
-private const val BUFFER = 64 * 1024

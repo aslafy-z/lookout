@@ -43,7 +43,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.Copies
+import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AmAlert
@@ -153,8 +156,10 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
-        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), Health.WARN)
+        // The severity pill carries the glyph; firing is a state, told once in words.
+        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), null)
         if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
+        alert.elsewhere?.let { StatusPill(stringResource(R.string.alerts_of_cluster, it), null) }
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }
     }
@@ -283,12 +288,7 @@ private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> U
             }
             CopyMenu(
               name,
-              listOfNotNull(
-                stringResource(R.string.copy_value) to { value },
-                stringResource(R.string.copy_key) to { name },
-                stringResource(R.string.copy_pair) to { "$name=$value" },
-                if (i == 0 && link != null) stringResource(R.string.copy_link) to { link } else null,
-              ),
+              Copies.keyValue(name, value) + listOfNotNull(if (i == 0 && link != null) PageCopy(txt(R.string.copy_link), link) else null),
             )
           }
         }

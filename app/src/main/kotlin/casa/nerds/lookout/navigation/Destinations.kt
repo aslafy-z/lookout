@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.talos.TalosDebugRun
 import kotlinx.serialization.Serializable
 
@@ -15,7 +16,7 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
   NOW(R.string.tab_now, R.drawable.ic_now),
   ORBIT(R.string.tab_orbit, R.drawable.ic_machines),
   EVENTS(R.string.tab_events, R.drawable.ic_events),
-  SEARCH(R.string.tab_search, R.drawable.ic_search),
+  SEARCH(R.string.tab_browse, R.drawable.ic_browse),
 }
 
 /** The stored clusters and the app's own settings. */
@@ -33,6 +34,14 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 /** Any object the API can name; pods get their containers and logs on top. */
 /** One object; [group] tells kinds of the same name apart (null for Lookout's built-in kinds). */
 @Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String, val group: String? = null) : NavKey
+
+/**
+ * The built-in kind this key is of, null for a custom kind that only shares its name: a Service of
+ * serving.knative.dev has neither the page nor the actions of the core one. A kind no built-in one
+ * shares its name with is itself.
+ */
+val ObjectKey.builtIn: String?
+  get() = kind.takeIf { group.isNullOrEmpty() || (ResourceTypes.forKind(kind)?.group ?: group) == group }
 
 /**
  * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in
@@ -65,6 +74,16 @@ data class ShellKey(
 @Serializable data class VeleroFileKey(val file: casa.nerds.lookout.kube.VeleroFile) : NavKey
 
 @Serializable data class SearchKey(val query: String = "") : NavKey
+
+/** Every object of the custom [kind] of [group], the list the Instances tab of its CustomResourceDefinition shows. */
+@Serializable data class KindKey(val kind: String, val group: String? = null) : NavKey
+
+/**
+ * The schema of the [kind] of [group] (null for a built-in kind, found by its name), field by
+ * field: at [version], else the version the cluster prefers; [field], a path, unfolded and
+ * brought into view.
+ */
+@Serializable data class ExplainKey(val kind: String, val group: String? = null, val version: String? = null, val field: String? = null) : NavKey
 
 @Serializable data object AlertsKey : NavKey
 

@@ -1,5 +1,15 @@
 package casa.nerds.lookout.ui.search
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.widthIn
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
@@ -11,9 +21,8 @@ import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.ListSkeleton
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.runtime.mutableIntStateOf
+import casa.nerds.lookout.ui.components.KeepSideways
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +49,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -62,15 +70,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -83,18 +88,29 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.first
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.CreateFlow
-import casa.nerds.lookout.ui.objects.CreateRow
+import casa.nerds.lookout.ui.components.rememberActionsOff
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.ExtendedFloatingActionButton
 import casa.nerds.lookout.ui.objects.CreateStart
+import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
@@ -107,20 +123,27 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.kube.KindLabel
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
 
-/** [onBack] is null when Search is a tab, with nothing behind it. */
+/**
+ * Browse, and the search of the cluster's objects: with an empty field, every namespace and every
+ * kind, a tap from its list; with a query, what it finds. [onBack] is null as a tab, with nothing
+ * behind it. The keyboard comes up when the field is tapped, or when the magnifier of another tab
+ * asked for it ([raise]), which [onRaised] then ends.
+ */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit, active: Boolean = true) {
+fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit, active: Boolean = true, raise: Boolean = false, onRaised: () -> Unit = {}) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
   val viewModel: SearchViewModel = viewModel { SearchViewModel(app, page).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()
+  val views = rememberViews()
   val focus = remember { FocusRequester() }
   var typing by remember { mutableStateOf(false) }
   // Text set by a chip or handed over by another screen goes into the field, cursor at its end.
@@ -133,9 +156,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
     }
   }
-  // As a tab, the field takes the keyboard only once the swipe has settled on Search.
   val focusManager = LocalFocusManager.current
-  // Beside another pane the page is read before anything is typed: the keyboard waits for a tap on the field.
   val beside = LocalPane.current.beside
   // A compact list is its rows, the pinned and recent objects or what was found: the menu of kinds and namespaces belongs to the full width.
   val compact = LocalPane.current.compact
@@ -151,13 +172,18 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         listed.mapNotNull { key -> shown[key.second]?.let { key to it } }.toMap()
       }
     }
-  // The field takes the keyboard once the page has settled: while Back previews it under another, the keyboard stays down.
-  val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(active, beside) {
-    if (active && !beside) {
-      lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+  // The keyboard asked for comes once the swipe to this tab has settled, with the last query selected: typing replaces it.
+  LaunchedEffect(active, raise) {
+    if (active && raise) {
+      field = field.copy(selection = TextRange(0, field.text.length))
       focus.requestFocus()
+      onRaised()
     } else if (!active) focusManager.clearFocus()
+  }
+  // Back leaves the list or the typing for the kinds, before it leaves the tab; beside a page, it is that page's.
+  BackHandler(enabled = onBack == null && active && !beside && (typing || state.query.isNotEmpty())) {
+    focusManager.clearFocus()
+    viewModel.query.value = ""
   }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
   OfferRest(state.key, settled = !state.indexing || state.problem != null, state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
@@ -171,6 +197,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating = start
   }
 
+  val start = remember(state.query) { createStart(state.query) }
+  // Never over what is typed, in a compact list, which is its rows, or where changes are off.
+  val creates = start != null && !typing && !compact && state.cluster != null && rememberActionsOff() == null
+  val list = rememberLazyListState()
+  val found = rememberSaveable(state.query, saver = LazyListState.Saver) { LazyListState() }
+  // The last rows scroll clear of the button, as high as it is at this font.
+  var button by remember { mutableIntStateOf(0) }
+  val room = PaddingValues(start = side, top = side, end = side, bottom = if (creates) with(LocalDensity.current) { button.toDp() } + 16.dp else side)
+
+  Box(Modifier.fillMaxSize()) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = side, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,14 +268,17 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     if (beside && state.key != null && state.key != selectedKey) {
       ListSkeleton(Modifier.weight(1f))
     } else if (state.query.isBlank()) {
-      // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.
-      var allKinds by rememberSaveable { mutableStateOf(false) }
       var allNamespaces by rememberSaveable { mutableStateOf(false) }
       var allRecent by rememberSaveable { mutableStateOf(false) }
-      var kindsHidden by remember(state.kinds.size) { mutableIntStateOf(0) }
-      var namespacesHidden by remember(state.namespaces.size) { mutableIntStateOf(0) }
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (!compact) item {
+      val recent = recents.filter { it !in pins }
+      val row: @Composable (ObjectKey) -> Unit = { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
+      LazyColumn(Modifier.weight(1f), state = list, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (compact) {
+          items(pins, key = { "p-$it" }) { row(it) }
+          items(recent.take(RECENT_SHOWN), key = { "r-$it" }) { row(it) }
+          return@LazyColumn
+        }
+        item(key = "top") {
           // With a rail the cluster is named there.
           val rail = LocalPane.current.clusterInRail
           if (state.indexing) Reading(if (rail) stringResource(R.string.search_indexing_here) else stringResource(R.string.search_indexing, state.cluster.orEmpty()))
@@ -250,49 +289,53 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (pins.isNotEmpty() && !compact) item { SectionHeader(stringResource(R.string.search_pinned)) }
-        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
-        if (state.kinds.isNotEmpty() && !compact) {
-          item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
-          item {
-            BrowseChips(state.kinds, allKinds, { kindsHidden = it }) { kind ->
-              // Browsing reads the list, so the keyboard steps aside.
+        if (state.namespaces.isNotEmpty()) item(key = "namespaces") {
+          NamespaceChips(state.namespaces, allNamespaces, { allNamespaces = !allNamespaces }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }, pinned = { ns -> ObjectKey("Namespace", null, ns) in pins }, onPin = { ns -> app.recents.togglePin(ObjectKey("Namespace", null, ns)) }) { ns ->
+            focusManager.clearFocus()
+            viewModel.query.value = "ns:$ns "
+          }
+        }
+        // Pinned and recent objects stay in one place, whether the person browses or is about to type.
+        if (pins.isNotEmpty() || recent.isNotEmpty()) {
+          item(key = "recent") {
+            RecentChips(pins, recent, allRecent, { allRecent = !allRecent }, marked = { isSelected(it) }) { key ->
               focusManager.clearFocus()
-              viewModel.query.value = "kind:${Search.short(kind)} "
+              navigate(key)
             }
           }
-          // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
-          // Talos resources live on the machines, not in the API server: their types are listed the same way.
-          if (state.otherKinds > 0 || state.talos) item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              if (state.otherKinds > 0) LinkChip(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" }
-              if (state.talos) LinkChip(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = "talos:" }
-            }
+          if (allRecent) {
+            items(pins, key = { "p-$it" }) { row(it) }
+            items(recent, key = { "r-$it" }) { row(it) }
           }
         }
-        if (state.namespaces.isNotEmpty() && !compact) {
-          item { SectionHeader(stringResource(R.string.search_namespaces), foldLabel(allNamespaces, namespacesHidden, state.namespaces.size)) { allNamespaces = !allNamespaces } }
-          item {
-            BrowseChips(state.namespaces, allNamespaces, { namespacesHidden = it }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }) { ns ->
-              focusManager.clearFocus()
-              viewModel.query.value = "ns:$ns "
-            }
+        val sections = KindSection.of(state.kinds)
+        items(sections, key = { it.first.name }) { (section, counts) ->
+          KindRows(section, counts, state.failing) { kind ->
+            // Browsing reads the list, so the keyboard steps aside.
+            focusManager.clearFocus()
+            viewModel.query.value = Search.withKind("", state.kindWords[kind] ?: kind)
           }
         }
-        val recent = recents.filter { it !in pins }
-        if (recent.isNotEmpty() && !compact) item {
-          SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
+        // The screens of the integrations close their section, which is the last one.
+        if (views.isNotEmpty() && !state.indexing) item(key = "views") {
+          Column {
+            if (sections.lastOrNull()?.first != KindSection.OTHER) SectionTitle(stringResource(KindSection.OTHER.title))
+            views.forEach { view -> MoreKindsRow(view.title.text()) { navigate(view.key) } }
+          }
         }
-        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key), shown = told[key.kind to key.name]) { navigate(key) } }
-        if (state.cluster != null && !compact) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
-        if (!compact) item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        // Custom kinds can number in the hundreds: they are picked by name, not shown all at once.
+        // Talos resources live on the machines, not in the API server: their types are listed the same way.
+        if (state.otherKinds > 0) item(key = "more kinds") { MoreKindsRow(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" } }
+        if (state.talos) item(key = "talos") { MoreKindsRow(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = Search.talosTypes() } }
+        item(key = "hint") { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp)) }
       }
     } else {
       val openType: (TalosTypeHit) -> Unit = { navigate(TalosFleetKey(it.type, state.talosFilter)) }
-      // The Talos types a search did not ask for close the list; the rest is one `talos:` away.
+      // The Talos types a search did not ask for close the list, under their own header; the rest is one `is:talos` away.
       val talosTypes: LazyListScope.() -> Unit = {
-        items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter) { openType(type) } }
-        if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = "talos:${state.talosWord}" }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
+        if (state.talosAfter && !compact) item(key = "t-header") { Text(stringResource(R.string.search_talos), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 2.dp).semantics { heading() }) }
+        items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter, headed = state.talosAfter) { openType(type) } }
+        if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = Search.talosTypes(state.talosWord) }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
       if (state.kindChoices.isNotEmpty()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -315,13 +358,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
       }
       val cluster = stringResource(R.string.search_cluster_wide)
-      // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
-      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
-      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // A compact list is its rows: creating belongs to the full width.
-        if (listed != null && state.cluster != null && !compact) item(key = "create") { CreateRow(listed) { create(listed) } }
+      LazyColumn(Modifier.weight(1f), state = found, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
-          NothingFound(state, compact) { viewModel.query.value = "talos:" }
+          NothingFound(state, compact) { viewModel.query.value = Search.talosTypes() }
         }
         state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
         state.hits.forEachIndexed { i, hit ->
@@ -337,7 +376,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           if (group != null && changed) {
             item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
           }
-          item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
+          item(key = rowKey(hit.obj)) {
             val target = ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)
             Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target), shown = told[hit.obj.kind to hit.obj.name]) { navigate(target) }
           }
@@ -350,8 +389,22 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
-    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools)) { token ->
+    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools, state.mixed)) { token ->
       viewModel.query.value = pick(state.query, token)
+    }
+  }
+    if (creates) {
+      val shown = if (state.query.isBlank()) list else found
+      val top by remember(shown) { derivedStateOf { shown.firstVisibleItemIndex == 0 && shown.firstVisibleItemScrollOffset == 0 } }
+      // Its word goes once the list scrolls: less of the rows is under it.
+      // The icon names it to a screen reader, as Material leaves the word out.
+      ExtendedFloatingActionButton(
+        text = { Text(stringResource(R.string.search_create)) },
+        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.search_create)) },
+        onClick = { create(start) },
+        expanded = top,
+        modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).onSizeChanged { button = it.height }.padding(16.dp),
+      )
     }
   }
 }
@@ -374,10 +427,11 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
 /**
  * A Talos resource type, among the objects and as plain as one: "Talos" where their kind is, its
  * API group and what a tap reads under its name, then the lock mark of a type that holds secrets.
+ * [headed], it stands under the header that says "Talos" already.
  * A compact row is its name and "Talos" under it, as [Row1]'s, the lock at its end.
  */
 @Composable
-private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
+private fun TalosTypeRow(type: TalosTypeHit, filter: String, headed: Boolean = false, onClick: () -> Unit) {
   val compact = LocalPane.current.compact
   val talos = stringResource(R.string.search_talos)
   val locked = type.locked?.let { stringResource(R.string.files_credentials, it.text()) }
@@ -386,7 +440,7 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
     edge = if (compact) 4.dp else 16.dp,
     gap = if (compact) COMPACT_GAP else 12.dp,
     inset = if (compact) COMPACT_INSET else 8.dp,
-    leading = if (compact) { { Spacer(Modifier.width(GLYPH)) } } else { { KindColumn(talos) } },
+    leading = if (compact) { { GlyphRoom(GLYPH) } } else { { KindColumn(if (headed) "" else talos) } },
     trailing = locked?.takeIf { compact }?.let { why -> { Icon(painterResource(R.drawable.ic_lock), contentDescription = why, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) } },
   ) {
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -451,81 +505,107 @@ private fun foldLabel(all: Boolean, hidden: Int, total: Int): String? =
     else -> null
   }
 
-/** A chip that opens another list rather than filtering this one. */
-@Composable
-private fun LinkChip(label: String, onClick: () -> Unit) {
-  AssistChip(
-    onClick = onClick,
-    label = { Text(label) },
-    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp)) },
-  )
-}
-
 /**
- * One chip per entry with its count, on two lines at most until [all]. [onHidden] gets how many
- * the two lines leave out. A tap on a chip browses it.
+ * The namespaces with their counts, the busiest first: one line that scrolls sideways past the
+ * page's edges, or every one with [all] ([onAll] changes it). A tap on a chip browses it, a long
+ * press pins its namespace to Now, or takes the pin off ([onPin]).
  */
 @Composable
-private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden: (Int) -> Unit, marked: @Composable (String) -> Boolean = { false }, onPick: (String) -> Unit) {
-  ChipLines(if (all) Int.MAX_VALUE else CHIP_LINES, onHidden) {
-    entries.forEach { (name, count) ->
-      // The chip of what shows beside the list (the busiest namespace's page, at rest) is marked as its row would be.
-      val mark = marked(name)
-      AssistChip(
-        onClick = { onPick(name) },
-        colors = if (mark) AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer, labelColor = MaterialTheme.colorScheme.onPrimaryContainer) else AssistChipDefaults.assistChipColors(),
-        border = if (mark) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
-        label = {
-          Text(
-            buildAnnotatedString {
-              append(Search.short(name).takeIf { name.first().isUpperCase() } ?: name)
-              withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  $count") }
-            },
-            fontFamily = Mono,
-          )
-        },
-      )
-    }
+private fun NamespaceChips(namespaces: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, marked: @Composable (String) -> Boolean, pinned: (String) -> Boolean, onPin: (String) -> Unit, onPick: (String) -> Unit) {
+  val row = rememberLazyListState()
+  Column {
+    SectionHeader(stringResource(R.string.search_namespaces), foldLabel(all, if (row.scrolls()) 1 else 0, namespaces.size), onAll)
+    val chip: @Composable (Pair<String, Int>) -> Unit = { (name, count) -> NamespaceChip(name, count, marked(name), pinned(name), { onPin(name) }) { onPick(name) } }
+    if (all) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { namespaces.forEach { chip(it) } }
+    else ChipLine(row) { items(namespaces, key = { it.first }) { chip(it) } }
   }
 }
 
 /**
- * [content] laid out left to right in lines, at most [maxLines] of them; [onHidden] is told how
- * many items those lines leave out, once they are measured.
+ * The [pins], then the [recent] objects, the last opened first: one line that scrolls sideways as
+ * the namespaces', or with [all] their rows, which the page lists under the title. A tap opens one.
  */
 @Composable
-private fun ChipLines(maxLines: Int, onHidden: (Int) -> Unit, content: @Composable () -> Unit) {
-  Layout(content) { measurables, constraints ->
-    val gap = 8.dp.roundToPx()
-    val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-    val lines = mutableListOf<MutableList<Placeable>>()
-    var width = 0
-    for (p in placeables) {
-      if (lines.isEmpty() || (width > 0 && width + gap + p.width > constraints.maxWidth)) {
-        lines += mutableListOf<Placeable>()
-        width = 0
-      }
-      width += (if (width > 0) gap else 0) + p.width
-      lines.last() += p
-    }
-    val shown = lines.take(maxLines)
-    onHidden(placeables.size - shown.sumOf { it.size })
-    val height = shown.sumOf { line -> line.maxOf { it.height } }
-    layout(constraints.maxWidth, height) {
-      var y = 0
-      for (line in shown) {
-        var x = 0
-        for (p in line) {
-          p.placeRelative(x, y)
-          x += p.width + gap
-        }
-        y += line.maxOf { it.height }
-      }
+private fun RecentChips(pins: List<ObjectKey>, recent: List<ObjectKey>, all: Boolean, onAll: () -> Unit, marked: @Composable (ObjectKey) -> Boolean, onPick: (ObjectKey) -> Unit) {
+  val row = rememberLazyListState()
+  // What was opened last comes in view: a row keeps its first chip in place by its key.
+  LaunchedEffect(recent.firstOrNull()) { row.scrollToItem(0) }
+  Column {
+    SectionHeader(stringResource(if (recent.isEmpty()) R.string.search_pinned else R.string.search_recent), foldLabel(all, if (row.scrolls()) 1 else 0, pins.size + recent.size), onAll)
+    if (!all) ChipLine(row) {
+      items(pins, key = { "p-$it" }) { key -> ObjectChip(key, pinned = true, marked(key)) { onPick(key) } }
+      items(recent, key = { "r-$it" }) { key -> ObjectChip(key, pinned = false, marked(key)) { onPick(key) } }
     }
   }
 }
 
-private const val CHIP_LINES = 2
+/** Whether the row holds more than its width shows. */
+@Composable
+private fun LazyListState.scrolls(): Boolean = remember(this) { derivedStateOf { canScrollForward || canScrollBackward } }.value
+
+/** Chips on one line that scrolls sideways to the edges of the page. */
+@Composable
+private fun ChipLine(state: LazyListState, chips: LazyListScope.() -> Unit) {
+  LazyRow(Modifier.bleed(16.dp).nestedScroll(KeepSideways), state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = chips)
+}
+
+/** An object to open again: its kind in short, then its name, cut in its middle past [CHIP_NAME]; a pin before a [pinned] one. */
+@Composable
+private fun ObjectChip(key: ObjectKey, pinned: Boolean, mark: Boolean, onClick: () -> Unit) {
+  val said = listOfNotNull(stringResource(R.string.search_pinned).takeIf { pinned }, key.kind, key.name, key.namespace).joinToString(", ")
+  BrowseChip(mark, onClick, Modifier.semantics { contentDescription = said }, if (pinned) { { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(20.dp)) } } else null) {
+    Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(Search.short(key.kind), fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(key.name, fontFamily = Mono, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = CHIP_NAME))
+    }
+  }
+}
+
+/** The widest name of a chip: two chips still show on a phone. */
+private val CHIP_NAME = 160.dp
+
+/** Laid out [by] past each side of its parent, for a row that scrolls to the edges of the page. */
+private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints ->
+  val more = by.roundToPx() * 2
+  val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + more, maxWidth = constraints.maxWidth + more))
+  layout(placeable.width - more, placeable.height) { placeable.place(-more / 2, 0) }
+}
+
+@Composable
+private fun NamespaceChip(name: String, count: Int, mark: Boolean, pinned: Boolean, onPin: () -> Unit, onClick: () -> Unit) {
+  BrowseChip(mark, onClick, onLong = onPin, longLabel = stringResource(if (pinned) R.string.search_unpin else R.string.search_pin), leading = if (pinned) { { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = stringResource(R.string.search_pinned), modifier = Modifier.size(20.dp)) } } else null) {
+    Text(
+      buildAnnotatedString {
+        append(name)
+        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  $count") }
+      },
+      fontFamily = Mono,
+    )
+  }
+}
+
+/**
+ * A chip of the browse page. The one of what shows beside the list, at rest the busiest
+ * namespace's page, is [mark]ed as its row would be. A long press does [onLong], named by
+ * [longLabel] for a screen reader.
+ */
+@Composable
+private fun BrowseChip(mark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onLong: (() -> Unit)? = null, longLabel: String? = null, label: @Composable () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val ink = if (mark) colors.onPrimaryContainer else colors.onSurface
+  Surface(
+    shape = AssistChipDefaults.shape,
+    color = if (mark) colors.primaryContainer else Color.Transparent,
+    contentColor = ink,
+    border = if (mark) BorderStroke(2.dp, colors.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
+    modifier = modifier.minimumInteractiveComponentSize().clip(AssistChipDefaults.shape).combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onLong, onClick = onClick),
+  ) {
+    Row(Modifier.heightIn(min = AssistChipDefaults.Height).padding(start = if (leading != null) 8.dp else 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (leading != null) CompositionLocalProvider(LocalContentColor provides if (mark) ink else colors.primary) { leading() }
+      ProvideTextStyle(MaterialTheme.typography.labelLarge) { label() }
+    }
+  }
+}
 
 /** The lines a compact field wraps its query on: it keeps the whole query in sight in 152 dp. */
 private const val COMPACT_QUERY_LINES = 3
@@ -576,7 +656,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     inset = if (compact) COMPACT_INSET else 8.dp,
     // A compact row starts with its glyph, as a compact row of Now: a problem's, else its room.
     leading =
-      if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else Spacer(Modifier.width(GLYPH)) } }
+      if (compact) { { if (problem != null) HealthGlyph(Health.FAIL, Modifier.semantics { contentDescription = problem }, describe = false) else GlyphRoom(GLYPH) } }
       else if (showKind) { { KindColumn(kind) } }
       else null,
     trailing = problem?.takeIf { !compact }?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },

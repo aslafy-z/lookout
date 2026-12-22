@@ -11,12 +11,15 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
   toolchain (`jvmToolchain(17)` in `app/build.gradle.kts`): Gradle uses an
   installed JDK 17, or downloads one (the foojay resolver in
   `settings.gradle.kts`).
-- Android SDK in `/opt/android-sdk` with cmdline-tools, platform 37.2
+- Android SDK where `ANDROID_HOME` says, `/opt/android-sdk` when it is not
+  set, with cmdline-tools, platform 37.2
   (`sdkmanager "platforms;android-37.2"`), build-tools 37 and the emulator.
   On Arch, the AUR packages `android-sdk-cmdline-tools-latest`,
   `android-sdk-build-tools` and `android-emulator` provide the tools.
-- Write access to the SDK for Gradle (group `android-sdk` with an ACL on
-  `/opt/android-sdk`).
+- Write access to the SDK for Gradle (for one in `/opt/android-sdk`, a group
+  `android-sdk` with an ACL on it).
+- The `android` command line tool, which the emulator and run tasks call:
+  [Android CLI](https://developer.android.com/tools/agents/android-cli).
 - An emulator named `medium_phone`: `android emulator create medium_phone`.
 
 The SDK names the platform `android-37.2`, so `app/build.gradle.kts` declares
@@ -66,6 +69,38 @@ earlier runs of one that restarted are made (`history`): a stand-in writes
 the same lines at every run, and each earlier run is the run before the
 current one, written when the kubelet's restart delays (none, 10 s, 20 s,
 up to 5 min) say it started, never before its pod did.
+Each line is moved with the rest of the cluster, and so is the time the app
+printed in it when it is within a day of the line's own (`[12/07/26
+16:37:10]`, klog's `I1207 16:37:10`, ISO, `2026/12/07`; read as UTC): a
+line reads as written when the store says it was. A build date or an
+expiry printed in a line stays as written.
+The metrics store is not captured either (its answers too are bound to the
+time asked): `DemoMetrics` adds a Service `monitoring/vmsingle-homelab` and
+answers the range queries Lookout asks of it with made-up series. Each
+starts from what metrics-server said of the machine or the pods at the
+capture and moves with the time of day: a daily wave at 1 at 16:30 UTC
+(a chart ending then meets the Overview; at other hours its CPU ends up to
+a quarter under it), some noise, a burst from 14:05 to 14:20 UTC that is
+loud on `worker-1` and the `media` pods, and a backup bump at 02:14.
+Its node-exporter series (load, cache, pressure stall, disk and network
+throughput, filesystems, temperature) give `worker-2` some memory pressure
+all day and fill `worker-3`'s `/var` to 88 %. The
+same instant always gives the same value, so a zoom finds what the wide
+view showed.
+The schemas are not captured either: the homelab's CRDs are schemaless
+stand-ins, and the OpenAPI v3 documents weigh megabytes. `mise run
+dev:demo:schemas` (`dev/demo/schemas.py`) writes them from upstream into
+`app/src/main/assets/demo/schemas/`, gzipped and the same at every run: for
+each CRD the demo holds, a file with the `openAPIV3Schema` of each of its
+versions from the release the homelab runs (`CRD_SOURCES`; a CRD with no
+source stops the script), and for each built-in group version it holds a
+list of, the document Kubernetes publishes (`api/openapi-spec/v3`), without
+its paths.
+`DemoSchemas` puts the schemas in the CRDs as the API server serves them
+and answers `/openapi/v3/...` from the documents, so explain pages, the
+Schema tab and the create skeleton can be tried in the demo
+(`DemoSchemasTest`). Run it again after a capture changes the demo's CRDs
+or groups.
 The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
 made from the pods held as their controllers make it: an autoscaler reads
 the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;
@@ -100,7 +135,14 @@ swap or disk size, a `/dev/mapper/` device, its processor count in a Node's
 capacity, a log or a machine's CPUs), and the second when it holds a
 private key or a token secret. `DemoDataSetTest` holds the committed data
 sets to the same: every Node's capacity is what it allocates, and every
-machine's CPUs, memory and disk are its Node's. Run it again and commit `app/src/main/assets/demo/cluster.json`
+machine's CPUs, memory and disk are its Node's. The homelab runs no
+Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
+definition, its composition, the apps it publishes and what they are made
+of, one of them not ready) and `dev/demo/devices.py` the GPUs of its
+machines, one of them held by Jellyfin through a claim; `capture.py` adds
+both at every run;
+`python3 dev/demo/capture.py --rewrite` alone puts a change of them in the data
+held, with no cluster. Run the capture again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
 
 `dev:talos` (`dev/talos/up.sh`) needs Docker and `talosctl`, no root. It
@@ -210,11 +252,22 @@ what a homelab runs, healthy overall:
   lets one pod go and one over the single Home Assistant pod that lets none
   go, and a quota and a LimitRange in `media`, its memory requests 90 %
   used and its memory limits 96 %.
+- Pods of several containers, for the container chips of a log and the
+  Containers of a pod: Grafana as its chart runs it, two `k8s-sidecar`
+  containers next to it and `kubectl.kubernetes.io/default-container:
+  grafana`, whose first run ends on PostgreSQL not answering yet, so its
+  previous run has lines; `gateway/cloudflared`, whose second revision adds
+  a Fluent Bit native sidecar (an init container with `restartPolicy:
+  Always`) to both replicas; and CloudNativePG's `bootstrap-controller` init
+  container on each `pg-main` instance, which writes three lines and ends.
+  The capture of 2026-12-07 predates them: they were written into
+  `cluster.json` as a capture reads them.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
 writes the application's log lines, picked by the name of its pod out of
-`dev/demo/standin/apps/`. It is pushed to the cluster's own registry under
+`dev/demo/standin/apps/` (a sidecar or an init container names its file in
+`STANDIN_APP`, which the capture leaves out). It is pushed to the cluster's own registry under
 the name of each real image (`ghcr.io/jellyfin/jellyfin:10.11.4`), and the
 mirrors ask that registry first, so the pods carry the real names and no
 application image is pulled. The workloads are a table in
@@ -242,9 +295,9 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 
 `dev/screenshots/shots.py` installs the debug build (or `--apk`, such as a
 pull request's release APK from CI) and, for each theme,
-clears its data, explores the demo from the introduction and walks a fixed
+clears its data, explores the demo from the welcome and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `restart` (the
-sheet of a restart, its dry run answered), `pod`, `object`, `pod-logs`, `argo`, `events`,
+sheet of a restart, its dry run answered), `restart-refused` (its dry run failed), `pod`, `object`, `pod-logs`, `argo`, `events`,
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
 `now-quiet`. The last one is Now on a day when nothing needs a person: the
 app started with the `demo_quiet` extra (`--ez demo_quiet true`)
@@ -270,7 +323,16 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
-Any build honours `demo_now`, `demo_quiet`, `demo_story` and `demo_down`, release builds
+The `demo_busy` extra (`--ez demo_busy true`) makes the demo's Argo CD app
+`monitoring` a busy one (`demo/DemoBusy.kt`), for the pictures of an app's
+page: 47 resources of the monitoring and logging namespaces, of
+kube-system and the metrics store's Service, a long ComparisonError, a last sync that failed on a Deployment
+and a PreSync hook, resources out of sync, missing and to prune, and the
+eight objects of its namespace that Helm installed or that were left behind
+as the orphans Argo CD warns about. The objects it adds to the app carry no
+tracking annotation, so their pages name no owner.
+
+Any build honours `demo_now`, `demo_quiet`, `demo_busy`, `demo_story` and `demo_down`, release builds
 too: they only change what the demo cluster answers, which a real cluster
 never reads, so another app sending them changes nothing else.
 
@@ -409,6 +471,20 @@ it. It clears what Lookout kept of the demo cluster first (the cluster's Clear
 cache), so Now starts with nothing saved, as on a cluster
 never read: with a saved state Now would show it, dated, over the failure.
 
+The README's third journey (`docs/assets/journey-tied-*.gif`), over
+"Privacy and security", is what Lookout does not let happen by accident:
+
+```bash
+ANDROID_SERIAL=emulator-5554 mise run screenshots:journey:tied   # docs/assets/journey-tied-light.gif and journey-tied-dark.gif
+```
+
+`dev/screenshots/journey_tied.py` films the demo a person explores, on no
+made-up day: a Secret masked then shown, a restart the API server accepts in
+a dry run and one it refuses, and the cluster set read-only. Nothing is
+confirmed, so it needs no PIN. A shown value leaves the screenshot black
+(`SecureWindow`): the recorder stops if it does not, and writes on the black
+screen why it is. The read-only switch is put back off.
+
 The README's demo loop (`docs/assets/loop-*.gif`) comes from the same demo
 cluster:
 
@@ -452,7 +528,7 @@ gives the token of a kubeconfig for one.
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
-operators, Flux, Velero) in good and bad states (`ceph.yaml` has two CephClusters,
+operators, Flux, Velero, Crossplane) in good and bad states (`ceph.yaml` has two CephClusters,
 pools of each kind, their StorageClasses, OSDs that crash, cannot be
 scheduled or are scaled down, and a stand-in for the metrics of each
 ceph-mgr), an Alertmanager with two test alerts
@@ -462,6 +538,10 @@ stats) and a kube-state-metrics that watches pods, and in the namespace
 container logs of each node (seven days kept, on a 1 Gi claim), so every
 integration screen, kind page, chart, Now item and log history has data. No operator runs: the objects carry
 the status a real one would write, with dates set relative to the load.
+`crossplane.yaml` holds a platform in the namespace `platform`: a composite
+`Website` that is ready (`shop`), one a bucket holds back and whose route is
+missing (`blog`), one its composition cannot make (`wiki`), one paused
+(`docs`), and a provider that is not healthy; `crossplane.sh` loads it.
 `autoscalers.yaml` and `autoscaling.yaml` hold the node autoscalers:
 Karpenter's NodePools (`default` at its limits, `gpu` whose EC2NodeClass
 finds no subnet), NodeClaims ready, drifted and being replaced, failing to
@@ -755,6 +835,11 @@ mise run screenshots   # the same, then docs/screenshots and the README images
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 
+A release APK built here is about 10 MB larger than CI's: the terminal
+library ships its debug symbols, and the build strips them only where
+`ANDROID_NDK_HOME` names an NDK, as on GitHub's runners. The build needs none
+otherwise. CI fails above 28 MB.
+
 ## Measuring performance
 
 Measure the release build, never the debug one, and compile its baseline
@@ -836,6 +921,23 @@ host's load. Compare them between two builds on the same emulator, in
 alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
+
+### Numbers of 2026-12-22: lists read as they arrive
+
+One run on the development laptop, JVM 17, median of 15. A list is
+decoded from the body as it comes (`KubeClient.decode`, `PodTable.read`),
+where reading it as text first holds it as bytes, then as text. The time
+is the same.
+
+| Derivation | Held as text | As it arrives |
+| --- | --- | --- |
+| Pods: Table JSON of 3000 rows (8049 KiB) | 29.9 ms, 44993 KiB | 29.5 ms, 36999 KiB |
+| Argo CD: 300 apps of 40 resources (6366 KiB) | 25.6 ms, 38342 KiB | 25.3 ms, 32020 KiB |
+
+The bytes of the body, as long as the list, come on top of the first
+column only. What a list costs on the network is what `ListPoll` answers:
+an app with 40 resources is about 21 kB of JSON at each read. The sizes of
+real clusters of hundreds of apps are not measured.
 
 ### Numbers of 2026-12-10: opening a log
 
@@ -1170,10 +1272,33 @@ index), drawing the lists.
 
 ## Releases
 
+Lookout is built as three apps, one per channel, which install next to each
+other. `-Plookout.channel=` picks the app of a release build
+(`app/build.gradle.kts`); a debug build is always Lookout Dev. Edge and dev
+take their name and launcher tile color from `app/src/edge/res` and
+`app/src/dev/res`; the icon drawing is the same.
+
+| App | Application id | Built by | Signed with | Updates from |
+| --- | --- | --- | --- | --- |
+| Lookout | `casa.nerds.lookout` | a tag `vX.Y.Z` (`lookout.channel` release, the default) | the release key | the stable releases (`version.json`) |
+| Lookout Edge | `casa.nerds.lookout.edge` | each push to `main` (`lookout.channel=edge`) | the release key | the `edge` release (`lookout-edge.json`) |
+| Lookout Dev | `casa.nerds.lookout.dev` | pull requests in CI (`lookout.channel=dev`), every debug build | `dev/debug.keystore` | never |
+
+Each manifest names the application id of its APK (`id`), and an app takes
+no APK of another. The OpenID Connect return (`<application id>:/oidc`), the
+FileProvider and the widget follow the application id, so two apps never
+take each other's sign-ins or files; `lookout://` links are shared, and
+Android asks which app opens one.
+
+`.github/workflows/device.yml` runs the instrumented tests on an emulator
+(Android 14, no window) for a pull request that touches the app or its build:
+what stands over what when the app locks, the clipboard, the lists of the app
+over the demo cluster. A failure keeps the report and the emulator's log.
+
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
-the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
-like local builds. That APK takes the demo's intent extras and the test
+same way, unit tests of the release build then `assembleRelease -Plookout.channel=dev`, and keeps
+the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
+`dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an
 emulator"), so no check needs a debug build. To try a pull request on an
 emulator without building it:
@@ -1183,21 +1308,37 @@ gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xarg
 adb -s <serial> install -r /tmp/pr-apk/*.apk
 ```
 
-A pull request's APK cannot install over an edge build, which is signed with
-the release key (see "Signing"): uninstall edge first.
+A pull request's APK installs next to Lookout and Lookout Edge, as Lookout
+Dev (amber launcher tile), with data of its own: add a cluster or open the
+demo in it.
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
-publishes it on one of two channels:
+publishes it on one of two channels. The build and the publish are two jobs:
+the one that runs Gradle has a read-only token and no secret, and the one that
+has the release key and may write to the repository runs no Gradle. A push
+cancels the build of the push before it, never a publish, and a publish that
+fails is tried again. Actions are named by commit; Renovate updates them.
 
-- **edge**: each push to `main` replaces the `edge` release. versionName
-  `edge-<code>-<sha>`; `lookout-edge.apk` is always the newest build.
-- **stable**: a tag `vX.Y.Z` creates the release of that tag. versionName
-  `X.Y.Z`.
+- **edge**: each push to `main` replaces the `edge` release with a build of
+  Lookout Edge. versionName `edge-<code>-<sha>`; `lookout-edge.apk` is always
+  the newest build, `lookout-edge.json` its manifest.
+- **stable**: a tag `vX.Y.Z` creates the release of that tag, a build of
+  Lookout. versionName `X.Y.Z`, manifest `version.json`. The tag must be on
+  `main`, or nothing is built. Its notes list the pull requests since the
+  stable release before; the first one has none to list, so write them by hand
+  once it is out, and add its download to Install in the README.
 
 The versionCode is 100 plus the workflow's run number, one counter for both
-channels: a build made later installs over any earlier one, edge or stable.
-Each release also carries `SHA256SUMS` and `version.json` (versionCode,
-versionName, channel, apk, sha256, size, signer).
+channels. Each release also carries `SHA256SUMS`; a manifest holds
+versionCode, versionName, channel, apk, sha256, size, signer and id.
+
+Edge ran under the id of Lookout until it became Lookout Edge. Those builds
+read the `edge` release's `version.json`, so the edge release also carries the
+same build as Lookout (`lookout-edge-<code>-<sha>-moved.apk`) under that
+name. They update to it, and it follows no channel any more: once, a toast
+says that edge now installs as Lookout Edge, with its download, and Settings,
+Updates keeps saying it. Clusters do not move from one app to another: their
+credentials are sealed by the Android Keystore of the app that stored them.
 
 ### Updates in the app
 
@@ -1210,17 +1351,17 @@ the daily job and the install are all absent.
 A build belongs to the channel its versionName shows (`edge-...` or `X.Y.Z`)
 and only follows that one; a local build (`dev`) follows none, but edge
 when a test source is set (below). Edge reads
-`version.json` of the `edge` release; stable asks the GitHub API for the
+`lookout-edge.json` of the `edge` release; stable asks the GitHub API for the
 highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
 A release is an update when its versionCode is higher than the installed one.
 Each push to `main` deletes the `edge` release and creates it again; a check
-that finds no `version.json` (a 404, nothing else) in between tries again 5,
+that finds no manifest (a 404, nothing else) in between tries again 5,
 15 and 30 seconds later, then fails until the next check.
 
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery
 not low). A newer APK is downloaded on an unmetered network and kept only if
-its size and SHA-256 match `version.json`. Nothing installs while Lookout is
+its size and SHA-256 match the manifest. Nothing installs while Lookout is
 not on screen: a download that ends in the background posts a notification
 naming the release, with Install, and the release waits. The install starts
 on the first open of Lookout after its process started, once per release,
@@ -1242,6 +1383,28 @@ card installs it. The first install also asks to allow Lookout to install
 apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
+
+When the phone refuses installs from Lookout, the toast says so in one line
+and the Updates card of Settings tells why and the way out
+(`InstallBlock`, `BlockedInstall`). Before a session, a user restriction
+(`no_install_apps`, `no_install_unknown_sources`,
+`no_install_unknown_sources_globally`, which Android's package installer
+checks) stops the install at once: it also turns that switch gray and makes
+`canRequestPackageInstalls()` false (seen on API 37), so Lookout does not
+send the person to a switch they cannot turn. The "Install unknown apps" switch
+still off when the person comes back from it is told with Allow installs.
+After a session, `STATUS_FAILURE_BLOCKED` is told as a refusal, and an abort
+is read with the restriction and the switch again; an abort with neither is
+the person's cancel and stays silent, except on a Samsung phone, where
+it is told in Settings only, as it may still be a cancel. Samsung's
+Auto Blocker (One UI 6 and later, on by default from One UI 6.1.1) lets only
+Google Play and the Galaxy Store install apps and has no public API or
+intent, so on a Samsung phone every refusal, an abort and a plain failure
+name Settings > Security and privacy > Auto Blocker, and Security settings
+opens the page that holds it. Every such notice also names the release page
+and says that updaters such as Obtainium meet the same rule. Checked on an
+emulator with the restriction set and with the switch denied; Auto Blocker
+itself was not reproduced.
 
 Android ends Lookout's process to replace it, once the person confirmed the
 install and Play Protect, when present, had its say, and Lookout's screen
@@ -1297,7 +1460,7 @@ Without the notification permission nothing shows; the launcher icon is
 then the way back.
 
 The SHA-256 guards against a broken download, not against a forged release:
-`version.json` and the APK come from the same place. What an update can be is
+the manifest and the APK come from the same place. What an update can be is
 bounded by HTTPS to GitHub, write access to this repository, and Android
 refusing an APK signed with another key (see below for what that key proves).
 
@@ -1306,17 +1469,18 @@ refusing an APK signed with another key (see below for what that key proves).
 A local or pull request build follows no channel, so it never shows the
 update toast by itself. To check the toast through the real check, download
 and install, serve an APK as a newer edge release from the PC, here the
-pull request's APK from CI (see above):
+pull request's APK from CI (see above), installed as Lookout Dev:
 
 ```bash
 ANDROID_SERIAL=emulator-5554 dev/update/serve.py /tmp/pr-apk/app-release.apk --rate 300   # until Ctrl-C
-adb -s emulator-5554 shell am force-stop casa.nerds.lookout   # in another terminal, then open Lookout
+adb -s emulator-5554 shell am force-stop casa.nerds.lookout.dev   # in another terminal, then open Lookout Dev
 ```
 
-`dev/update/serve.py` serves `edge/version.json` (versionCode 999999, the
-APK's size and SHA-256) and `edge/lookout-edge.apk` on port 8765, reaches
-it from the emulator with `adb reverse`, and writes `http://127.0.0.1:8765`
-to `/sdcard/Android/data/casa.nerds.lookout/files/update-source`. Lookout
+`dev/update/serve.py` serves `edge/lookout-edge.json` (versionCode 999999,
+the APK's size, SHA-256 and application id) and `edge/lookout-edge.apk` on
+port 8765, reaches it from the emulator with `adb reverse`, and writes
+`http://127.0.0.1:8765` to the test source of the app the APK is,
+`/sdcard/Android/data/<application id>/files/update-source`. Lookout
 reads that file when it starts (`UpdateTestSource`): a build without a
 channel then follows edge, and checks, downloads and installs from that URL
 in place of GitHub. Check for updates in Settings, Updates, or turn them on:
@@ -1358,7 +1522,7 @@ Signature Scheme v3, Android 9 and later). `dev/signing-lineage.bin` is the
 proof, signed by the debug key, that the release key follows it; it holds
 certificates only and is committed. When the repository has the secrets
 `LOOKOUT_KEYSTORE_BASE64`, `LOOKOUT_KEYSTORE_PASSWORD` and
-`LOOKOUT_KEY_ALIAS`, the release workflow signs the APK again with
+`LOOKOUT_KEY_ALIAS`, the publish job signs the APK again with
 `apksigner sign --lineage`, old signer the debug key, next signer the release
 key. A device with a debug-signed Lookout installs that APK as an update and
 keeps its data; from then on it refuses any APK signed only with the debug

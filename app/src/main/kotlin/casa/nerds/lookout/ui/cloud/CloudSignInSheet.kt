@@ -347,7 +347,11 @@ private fun Choices(labels: List<String>, selected: Int, onSelect: (Int) -> Unit
 /**
  * A field of the form. A [secret] one shows dots only, and asks the keyboard for a password so
  * it keeps and suggests nothing of it.
+ *
+ * On the text field that takes a value: the masked one that holds a state gives an accessibility
+ * service the secret behind its dots.
  */
+@Suppress("DEPRECATION")
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, label: String, secret: Boolean = false, hint: String? = null, keyboard: KeyboardType = KeyboardType.Ascii) {
   OutlinedTextField(

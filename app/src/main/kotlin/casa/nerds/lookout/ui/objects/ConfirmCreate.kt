@@ -58,6 +58,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
@@ -101,7 +102,7 @@ fun ConfirmCreate(
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(title, style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(title)
           OnCluster(target)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))
@@ -114,12 +115,15 @@ fun ConfirmCreate(
           !batch.started && batch.accepted -> pluralStringResource(R.plurals.create_status_accepted, count, count)
           !batch.started -> batch.steps.count { it == CreateStep.REFUSED }.let { pluralStringResource(R.plurals.create_status_refused, it, it) }
           !batch.done -> stringResource(R.string.create_status_sending)
+          batch.unconfirmed != null -> stringResource(R.string.create_status_unconfirmed, batch.createdCount, count, batch.unconfirmed!!)
           batch.failed == null -> pluralStringResource(R.plurals.create_status_done, count, count)
           else -> stringResource(R.string.create_status_partial, batch.createdCount, count, batch.failed!!)
         }
-      val refused = batch.checked && !batch.accepted
-      Selectable(enabled = refused || batch.failed != null) {
-        Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || batch.failed != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+      // Stopped on the way: the text is still there to fix or to send again.
+      val stopped = batch.failed != null || batch.unconfirmed != null
+      val refused = !batch.started && batch.checked && !batch.accepted
+      Selectable(enabled = refused || stopped) {
+        Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || stopped) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       }
       error?.let { NoticeView(it) }
       if (!batch.started) {
@@ -145,8 +149,8 @@ fun ConfirmCreate(
         TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       } else if (batch.done) {
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
-        // After a failure the text is still there to fix; the documents created are in it too.
-        if (batch.failed != null) TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
+        // The documents created are in the text too.
+        if (stopped) TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       }
     }
   }
@@ -162,7 +166,7 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
           when (step) {
             CreateStep.ACCEPTED, CreateStep.CREATED -> Health.OK
             CreateStep.REFUSED, CreateStep.FAILED -> Health.FAIL
-            CreateStep.NOT_SENT -> Health.WARN
+            CreateStep.UNCONFIRMED, CreateStep.NOT_SENT -> Health.WARN
             else -> Health.PENDING
           }
         )
@@ -173,7 +177,7 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
         if (step == CreateStep.CREATED) FilledTonalButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_open)) }
       }
       val failing = step == CreateStep.REFUSED || step == CreateStep.FAILED
-      Selectable(enabled = failing) {
+      Selectable(enabled = failing || step == CreateStep.UNCONFIRMED) {
         Text(
           when (step) {
             CreateStep.CHECKING -> stringResource(R.string.create_step_checking)
@@ -183,10 +187,11 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
             CreateStep.SENDING -> stringResource(R.string.create_step_sending)
             CreateStep.CREATED -> stringResource(R.string.create_step_created, created ?: o.name)
             CreateStep.FAILED -> stringResource(R.string.create_step_failed, said.orEmpty())
+            CreateStep.UNCONFIRMED -> stringResource(R.string.create_step_unconfirmed, said.orEmpty())
             CreateStep.NOT_SENT -> stringResource(R.string.create_step_not_sent)
           },
           style = MaterialTheme.typography.bodySmall,
-          color = if (failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (failing) MaterialTheme.colorScheme.error else if (step == CreateStep.UNCONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       // The request as the dry run checked it, else as it will be sent: the same method, path and body.

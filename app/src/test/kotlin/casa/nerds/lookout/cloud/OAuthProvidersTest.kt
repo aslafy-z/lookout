@@ -122,6 +122,10 @@ class OAuthProvidersTest {
     server.enqueue(MockResponse(code = 502, body = "bad gateway"))
     val e = assertThrows(IOException::class.java) { entra.refresh(AzureCloud.PUBLIC, "t", "cid", "srv", "rt", 1000) }
     assertFalse(e is CredentialsRefused)
+    // A rate limit says nothing of the credentials, whatever words come with it.
+    server.enqueue(MockResponse(code = 429, body = """{"error":"rate_limited","error_description":"Try again later"}"""))
+    val limited = assertThrows(IOException::class.java) { entra.clientCredentials(AzureCloud.PUBLIC, "t", "app", "s", "srv", 1000) }
+    assertFalse(limited is CredentialsRefused)
   }
 
   @Test

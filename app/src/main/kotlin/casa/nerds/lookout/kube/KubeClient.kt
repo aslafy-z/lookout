@@ -20,12 +20,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromStream
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -42,7 +45,7 @@ import kotlin.coroutines.resumeWithException
 class KubeClient(private val server: String, private val http: OkHttpClient, namespaces: suspend () -> List<String> = { emptyList() }) {
 
   /** What these credentials may list, learned on this connection and kept with it. */
-  val access = Access(server, http, namespaces)
+  val access = Access(server, http, namespaces = namespaces)
 
   val writes = KubeWrites(server, http)
 
@@ -60,9 +63,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     withContext(Dispatchers.IO) {
       http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(deserializer, response.body.string())
+        decode(deserializer, response)
       }
     }
+
+  /** The body of [response] decoded as it arrives: a list of thousands of objects is never held whole, as bytes or as text. */
+  @OptIn(ExperimentalSerializationApi::class)
+  private fun <T> decode(deserializer: DeserializationStrategy<T>, response: Response): T = json.decodeFromStream(deserializer, response.body.byteStream())
 
   /** Every event of [namespace], or of every namespace, read in pages of 500 from one consistent snapshot. */
   suspend fun listEvents(namespace: String? = null): EventList {
@@ -90,6 +97,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     return get(base + (labelSelector?.let { "?labelSelector=" + enc(it) } ?: ""), PodList.serializer())
   }
 
+  /** The pods of [namespace] that [labelSelector] picks as they change, from the list read at [resourceVersion]. */
+  fun watchPods(namespace: String, labelSelector: String?, resourceVersion: String): Flow<WatchEvent<KubePod>> =
+    watch(collection("/api/v1", "pods", namespace) + (labelSelector?.let { "?labelSelector=" + enc(it) } ?: ""), resourceVersion, KubePod.serializer())
+
   suspend fun getPod(namespace: String, name: String): KubePod =
     get("/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}", KubePod.serializer())
 
@@ -108,11 +119,36 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     withContext(Dispatchers.IO) {
       val select = fieldSelector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
       val req = Request.Builder().url(server + collection("/api/v1", "pods", namespace) + "?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
-      http.newCall(req).await().use { response ->
-        if (!response.isSuccessful) throw KubeApiException.from(response)
-        PodTable.parse(response.body.string())
+      try {
+        http.newCall(req).await().use { response ->
+          if (!response.isSuccessful) throw KubeApiException.from(response)
+          PodTable.read(response.body.byteStream())
+        }
+      } catch (_: SerializationException) {
+        // A row that does not read as the others: the list is asked for again, and read row by row.
+        http.newCall(req).await().use { response ->
+          if (!response.isSuccessful) throw KubeApiException.from(response)
+          PodTable.leniently(response.body.string())
+        }
       }
     }
+
+  /**
+   * [podSummaries], with the pods that ended for good told apart from those whose container just
+   * crashed: their phase is asked for, in one more list of these pods alone, only while a line
+   * could be either. When that list fails the lines stand as they are.
+   */
+  suspend fun podLines(namespace: String? = null): List<PodSummary> {
+    val lines = podSummaries(namespace = namespace)
+    if (lines.none { it.mayHaveEnded }) return lines
+    val ended =
+      try {
+        podSummaries("status.phase=Failed", namespace).mapTo(HashSet()) { it.namespace to it.name }
+      } catch (_: IOException) {
+        return lines
+      }
+    return lines.map { if (it.namespace to it.name in ended) it.copy(ended = true) else it }
+  }
 
   /**
    * Every Deployment, StatefulSet or DaemonSet ([kind]), or those of [namespace], by how many
@@ -146,7 +182,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           .build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(MetadataList.serializer(), response.body.string()).items.map {
+        decode(MetadataList.serializer(), response).items.map {
           IndexedObject(
             type.kind,
             it.metadata.namespace,
@@ -160,26 +196,18 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
-  /**
-   * The CronJob that owns each Job it started, by the Job's namespace and name, from a
-   * metadata-only list of every Job, or of those of [namespace].
-   */
-  suspend fun cronJobsOfJobs(namespace: String? = null): Map<Pair<String, String>, String> =
+  /** Which CronJob started each Job and which Jobs are over, from the Table lines of every Job, or of those of [namespace], without the objects. */
+  suspend fun jobRuns(namespace: String? = null): JobHistory =
     withContext(Dispatchers.IO) {
       val req =
         Request.Builder()
           .url(server + collection("/apis/batch/v1", "jobs", namespace) + "?resourceVersion=0")
-          .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
+          .header("Accept", PodTable.ACCEPT)
           .get()
           .build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(MetadataList.serializer(), response.body.string()).items
-          .mapNotNull { job ->
-            val owner = job.metadata.ownerReferences.firstOrNull { it.kind == "CronJob" } ?: return@mapNotNull null
-            (job.metadata.namespace.orEmpty() to job.metadata.name) to owner.name
-          }
-          .toMap()
+        JobHistory.of(Jobs.parse(response.body.string()))
       }
     }
 
@@ -213,10 +241,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** The tag of a [probe]'s request: its own timeout says nothing more than the ask does. */
   object Probe
 
-  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document. */
-  suspend fun text(path: String): String =
+  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document, with [headers] on the request. */
+  suspend fun text(path: String, headers: Map<String, String> = emptyMap()): String =
     withContext(Dispatchers.IO) {
-      http.newCall(request(path)).await().use { response ->
+      http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
       }
@@ -271,7 +299,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
-   * second, so lines of that second come again). Over HTTP/1.1, which has no ping, a stream
+   * second, so lines of that second come again), the last [tailLines] of them when it is more than 0. Over HTTP/1.1, which has no ping, a stream
    * quiet for [idleMs] ends with [StreamIdleException]: its connection may be gone without a word.
    */
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null, answered: () -> Unit = {}, idleMs: Long = STREAM_IDLE_MS): Flow<String> = callbackFlow {
@@ -302,7 +330,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun logPath(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int, follow: Boolean, since: java.time.Instant? = null) =
     buildString {
       append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/log?timestamps=true")
-      if (since != null) append("&sinceTime=").append(enc(since.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString())) else append("&tailLines=$tailLines")
+      if (since != null) append("&sinceTime=").append(enc(since.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()))
+      if (since == null || tailLines > 0) append("&tailLines=$tailLines")
       if (container != null) append("&container=").append(enc(container))
       if (previous) append("&previous=true")
       if (follow) append("&follow=true")
@@ -319,10 +348,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun CoroutineScope.unlessLeft(e: Exception): Exception? = e.takeIf { isActive }
 
   /**
-   * Streams watch events from [path] (a collection URL) starting after [resourceVersion].
-   * The flow ends when the server closes the watch; callers restart it.
+   * Streams watch events from [path] (a collection URL) starting after [resourceVersion];
+   * [answered] is called, on the stream's thread, once the server opened the watch. The flow
+   * ends when the server closes the watch; callers restart it. So it does over HTTP/1.1, which
+   * has no ping, after [idleMs] with nothing said: a server sends a bookmark about every minute,
+   * and a connection quiet for longer may be gone without a word.
    */
-  fun <T> watch(path: String, resourceVersion: String?, objectSerializer: KSerializer<T>): Flow<WatchEvent<T>> =
+  fun <T> watch(path: String, resourceVersion: String?, objectSerializer: KSerializer<T>, answered: () -> Unit = {}, idleMs: Long = WATCH_IDLE_MS): Flow<WatchEvent<T>> =
     callbackFlow {
       val separator = if ('?' in path) '&' else '?'
       val url = buildString {
@@ -334,9 +366,17 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
+            answered()
             val source = response.body.source()
+            val pinged = response.protocol == Protocol.HTTP_2
+            if (!pinged) source.timeout().timeout(idleMs, TimeUnit.MILLISECONDS)
             while (true) {
-              val line = source.readUtf8Line() ?: break
+              val line =
+                try {
+                  source.readUtf8Line() ?: break
+                } catch (e: java.net.SocketTimeoutException) {
+                  if (pinged) throw e else break
+                }
               if (line.isBlank()) continue
               send(decodeWatchLine(line, objectSerializer))
             }
@@ -350,8 +390,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /** The events of [namespace], or of every namespace, as they change. */
-  fun watchEvents(resourceVersion: String?, namespace: String? = null): Flow<WatchEvent<KubeEvent>> =
-    watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer())
+  fun watchEvents(resourceVersion: String?, namespace: String? = null, answered: () -> Unit = {}): Flow<WatchEvent<KubeEvent>> =
+    watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer(), answered)
 
   /**
    * For streams that stay open (watches, followed logs): no read timeout, and a ping that fails a
@@ -380,6 +420,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
     /** How long a followed log over HTTP/1.1 (no ping) may stay quiet before it is opened again. */
     const val STREAM_IDLE_MS = 120_000L
+
+    /** How long a watch over HTTP/1.1 (no ping) may stay quiet before it is opened again: three bookmarks missed. */
+    const val WATCH_IDLE_MS = 180_000L
 
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {

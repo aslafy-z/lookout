@@ -20,6 +20,20 @@ object TemplateRefs {
       else -> obj.at("spec", "template", "spec")
     } as? JsonObject
 
+  /** The labels the workload [obj] writes on its pods, a CronJob's on those of its Jobs; what its controller adds on top (a Job's own name) is not told. */
+  fun podLabels(obj: JsonObject, kind: String): Map<String, String> {
+    val template = if (kind == "CronJob") obj.at("spec", "jobTemplate", "spec", "template") else obj.at("spec", "template")
+    return (template?.at("metadata", "labels") as? JsonObject)?.mapValues { (_, v) -> v.text().orEmpty() }.orEmpty()
+  }
+
+  /** Whether the workload [obj] creates pods now, or at its next run: not one scaled to 0, a CronJob suspended, nor a Job suspended or ended. */
+  fun createsPods(obj: JsonObject, kind: String): Boolean =
+    when (kind) {
+      "Job" -> obj.at("spec", "suspend") != JsonPrimitive(true) && (obj.at("status", "conditions") as? JsonArray).orEmpty().none { c -> c.at("type")?.text() in setOf("Complete", "Failed") && c.at("status")?.text() == "True" }
+      "CronJob" -> obj.at("spec", "suspend") != JsonPrimitive(true)
+      else -> obj.at("spec", "replicas") != JsonPrimitive(0)
+    }
+
   fun of(spec: JsonObject?, namespace: String): List<Ref> {
     if (spec == null) return emptyList()
     val refs = mutableListOf<Ref>()

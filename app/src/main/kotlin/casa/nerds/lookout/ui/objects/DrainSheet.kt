@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
  * Drains [node] as `kubectl drain` does. The sheet opens on the plan: the cordon, each pod to
@@ -146,14 +147,14 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(title, style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(title)
           OnCluster(cluster)
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
                 Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
               }
-              CopyButton(node) { node }
+              CopyButton(stringResource(R.string.copy_node_name)) { node }
             }
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
@@ -292,11 +293,12 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       }
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      // What held it at the time of the plan says nothing of a pod that has left.
+      // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
+      // the API server's answer is the better one.
       // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
       // selects it may be the one (one that allowed a disruption may have given it to another pod).
       val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
-      if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
         if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -377,7 +379,7 @@ private fun DrainRequests(state: DrainState, withBare: Boolean) {
         Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
         if (first != null && plan.targets(withBare).size > 1) Text(stringResource(R.string.drain_requests_each, plan.targets(withBare).size - 1), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Box { CopyButton(stringResource(R.string.drain_requests)) { shown } }
+      Box { CopyButton(stringResource(R.string.copy_requests)) { shown } }
     }
   }
 }

@@ -210,7 +210,7 @@ object Helm {
     release.latest.modifiedAt?.takeIf { isPending(release.latest.status) && Duration.between(it, now) > PENDING_GRACE }
 
   /**
-   * The state of a revision of [status] when it is not as expected, for the headline of its
+   * The state of a revision of [status] when it is not as expected, for the page of its
    * release and the glyph of its row: failed is broken, a pending one under way until it is
    * [stuck], then a look, as one that uninstalls; deployed, superseded and uninstalled are as
    * expected (null).

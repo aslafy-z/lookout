@@ -43,6 +43,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
  * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
+ * [image] is the image a container runs, as its spec writes it: it folds first under the row, with the copies of an image.
  */
 data class Entry(
   val title: String,
@@ -55,6 +56,7 @@ data class Entry(
   val url: String? = null,
   val search: String? = null,
   val look: Boolean = false,
+  val image: String? = null,
 )
 
 /**
@@ -77,7 +79,7 @@ val Entry.tap: RowTap
   get() =
     when {
       target != null || search != null -> RowTap.OPEN
-      more.isNotEmpty() -> RowTap.UNFOLD
+      more.isNotEmpty() || image != null -> RowTap.UNFOLD
       else -> RowTap.NONE
     }
 
@@ -94,7 +96,8 @@ val Entry.tap: RowTap
  * there is no entry; [failed] is told there instead when what the entries are read from could
  * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a Karpenter
  * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
- * the page's details leave the phase out.
+ * the page's details leave the phase out. [details] are rows of that section, before the ones
+ * every object has: facts of the kind that say nothing of its state.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -113,11 +116,14 @@ data class KindPage(
   val failed: ReadFailure? = null,
   val limits: List<QuotaUse> = emptyList(),
   val phaseTold: Boolean = false,
+  val details: List<Pair<Txt, Txt>> = emptyList(),
 )
 
 object KindPages {
 
-  /** Deployment, StatefulSet, DaemonSet: how a rollout goes, and the containers. How many are ready is the headline of the page. */
+  /**
+   * Deployment, StatefulSet, DaemonSet: how a rollout goes and the containers. How many are ready is the headline of the page.
+   */
   fun workload(obj: JsonObject, kind: String): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
@@ -151,7 +157,8 @@ object KindPages {
         obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(spec?.at("template", "spec")))
+    val template = spec?.at("template", "spec")
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
   }
 
   /**
@@ -162,14 +169,16 @@ object KindPages {
     val available = obj.at("status").int("availableReplicas")
     val stats = listOf(stat("$available", R.string.stat_available, available < obj.at("spec").int("replicas", 1)))
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
+    val template = obj.at("spec", "template", "spec")
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
   }
 
   /**
    * A Node as the page of its machine shows it: what it is and what it offers in the rows, its
    * taints as the list. The rest is told elsewhere on that page and left out here: whether it is
-   * ready is the headline, the name and the first internal address are the header, and a Talos
-   * image is the Talos version under the headline.
+   * ready is the headline, the name and the first internal address are the header, and the line
+   * under the headline tells how it was installed ([NodeOrigin]): its system, and the kubelet's
+   * version for a node not on Talos.
    */
   fun node(obj: JsonObject): KindPage {
     val capacity = obj.at("status", "capacity")
@@ -177,6 +186,9 @@ object KindPages {
     val info = obj.at("status", "nodeInfo")
     val name = obj.at("metadata", "name")?.text()
     val labels = (obj.at("metadata", "labels") as? JsonObject).orEmpty()
+    val annotations = (obj.at("metadata", "annotations") as? JsonObject).orEmpty()
+    fun texts(o: Map<String, JsonElement>) = o.mapValues { it.value.text().orEmpty() }
+    val origin = NodeOrigin.of(info?.at("kubeletVersion")?.text().orEmpty(), info?.at("osImage")?.text().orEmpty(), obj.at("spec", "providerID")?.text().orEmpty(), texts(labels), texts(annotations))
     val roles = labels.keys.filter { it.startsWith("node-role.kubernetes.io/") }.map { raw(it.substringAfter('/')) }.ifEmpty { listOf(txt(R.string.page_role_worker)) }
     val addresses = (obj.at("status", "addresses") as? JsonArray).orEmpty().mapNotNull { a -> a.at("type")?.text()?.let { it to a.at("address")?.text().orEmpty() } }
     val header = addresses.firstOrNull { it.first == "InternalIP" }
@@ -193,15 +205,11 @@ object KindPages {
         labels["topology.kubernetes.io/zone"]?.text()?.let { row(R.string.label_zone, it) },
       ) + addresses.filter { it !== header && it.second != name }.map { (type, address) -> raw(type) to raw(address) } +
         listOfNotNull(
-          info?.at("kubeletVersion")?.text()?.let { row(R.string.label_kubelet, it) },
+          info?.at("kubeletVersion")?.text()?.takeUnless { origin.tellsKubelet }?.let { row(R.string.label_kubelet, it) },
           info?.at("containerRuntimeVersion")?.text()?.let { row(R.string.label_runtime, it) },
-          info?.at("osImage")?.text()?.takeUnless { it.startsWith("Talos") }?.let { row(R.string.label_os, it) },
           info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
           info?.at("architecture")?.text()?.let { row(R.string.label_architecture, it) },
-          offered("cpu", R.string.label_cpu, ::cores),
-          offered("memory", R.string.label_memory) { raw(bytes(it)) },
           offered("ephemeral-storage", R.string.label_ephemeral_storage) { raw(bytes(it)) },
-          offered("pods", R.string.label_pods, ::raw),
         )
     return KindPage(rows = rows, listTitle = txt(R.string.label_taints), entries = taints.map { Entry(it) })
   }
@@ -233,8 +241,11 @@ object KindPages {
     val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
     val size = data.values.sumOf { it.toByteArray().size } + binary.values.sumOf { decodedSize(it) }
     val values =
-      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), packing = Packing.ofBase64(v)?.let { Packing(it, base64 = true) }) } +
-        binary.map { (k, b64) -> KeyValue(k, null, detail = Packing.ofBase64(b64)?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64))) }
+      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), packing = Packing.ofBase64(v)?.let { Packing(it, base64 = true) }).unpackable(v) } +
+        binary.map { (k, b64) ->
+          val format = Packing.ofBase64(b64)
+          KeyValue(k, null, detail = format?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64)), packing = format?.let { Packing(it, base64 = false) }).unpackable(b64)
+        }
     return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
@@ -245,9 +256,15 @@ object KindPages {
     return KindPage(
       listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
       listTitle = txt(R.string.list_keys),
-      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)) } },
+      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (type == HELM_RELEASE) v else v.unpackable(s) } } },
     )
   }
+
+  /** This value with the gzip bytes [base64] writes, when that is what it is packed as. */
+  private fun KeyValue.unpackable(base64: String): KeyValue = if (packing?.reads == true) copy(gzip = base64) else this
+
+  /** The state of a Helm release, whose Secret links to the release's page: its JSON holds the chart, base64 again. */
+  private const val HELM_RELEASE = "helm.sh/release.v1"
 
   private fun decode(base64: String): ByteArray = runCatching { Base64.getDecoder().decode(base64) }.getOrDefault(ByteArray(0))
 
@@ -289,11 +306,13 @@ object KindPages {
     val last = obj.at("status", "lastScheduleTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val suspended = obj.at("spec", "suspend")?.text() == "true"
+    val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
     val stats =
       listOfNotNull(
         stat(obj.at("spec", "schedule")?.text().orEmpty(), if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
-        stat("${(obj.at("status", "active") as? JsonArray)?.size ?: 0}", R.string.stat_running),
-        last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, ok == null || ok.isBefore(it)) },
+        stat("$running", R.string.stat_running),
+        // While a run is under way, the last success is older than the last schedule as it should be.
+        last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, running == 0 && (ok == null || ok.isBefore(it))) },
       )
     val rows =
       listOfNotNull(
@@ -309,7 +328,7 @@ object KindPages {
   fun job(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val s = obj.at("status")
     val start = s?.at("startTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    val end = s?.at("completionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val end = Jobs.finishedAt(obj)
     val stats =
       listOfNotNull(
         stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
@@ -324,17 +343,20 @@ object KindPages {
         start?.let { row(R.string.label_started, it.toString()) },
         end?.let { row(R.string.label_finished, it.toString()) },
       )
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
+    val template = obj.at("spec", "template", "spec")
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
   }
 
+  /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. */
   private fun jobEntry(j: JsonObject, ns: String?): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
-    val s = j.at("status")
+    val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =
       when {
-        s.int("active") > 0 -> R.string.stat_running to null
-        s.int("succeeded") > 0 -> R.string.stat_succeeded to true
-        s.int("failed") > 0 -> R.string.stat_failed to false
+        ended == Jobs.COMPLETE -> R.string.stat_succeeded to true
+        ended == Jobs.FAILED -> R.string.stat_failed to false
+        j.at("spec", "suspend")?.text() == "true" -> R.string.stat_suspended to null
+        j.at("status").int("active") > 0 -> R.string.stat_running to null
         else -> R.string.word_pending to null
       }
     return Entry(name, txt(state), ok = ok, target = Ref("Job", ns, name))
@@ -351,25 +373,15 @@ object KindPages {
     val named = entries.mapTo(HashSet()) { it.title }
     fun row(spec: Entry, status: ContainerStatus?) = PodContainer(spec, status, stopped = status != null && PodDeletion.stoppedBy(pod, status))
     return entries.map { row(it, statuses[it.title]) } +
-      statuses.values.filter { it.name !in named }.map { row(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
+      statuses.values.filter { it.name !in named }.map { row(it.image.takeIf { i -> i.isNotBlank() }.let { i -> Entry(it.name, i?.let { raw(shortImage(it)) }, image = i) }, it) }
   }
 
   /**
    * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
-   * each on one line: its name and its image as people say it. The full image, resources and
-   * ports fold under it.
+   * each with its name and its image as people say it. The full image and the ports fold under it.
    */
   private fun containers(podSpec: JsonElement?): List<Entry> =
     ((podSpec?.at("initContainers") as? JsonArray).orEmpty().map { it to true } + (podSpec?.at("containers") as? JsonArray).orEmpty().map { it to false }).map { (c, init) ->
-      val req = c.at("resources", "requests")
-      val lim = c.at("resources", "limits")
-      // Request and limit side by side; a resource with neither is left out.
-      fun res(k: String, show: (String) -> String): Txt? {
-        val r = req?.at(k)?.text()
-        val l = lim?.at(k)?.text()
-        if (r == null && l == null) return null
-        return listOf(r?.let { txt(R.string.page_request, show(it)) } ?: txt(R.string.page_no_request), l?.let { txt(R.string.page_limit, show(it)) } ?: txt(R.string.page_no_limit)).joined(" · ")
-      }
       // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
       val ports =
         (c.at("ports") as? JsonArray).orEmpty().mapNotNull { p ->
@@ -382,11 +394,9 @@ object KindPages {
       Entry(
         c.at("name")?.text().orEmpty(),
         detail = listOfNotNull(role, image?.let { raw(shortImage(it)) }).joined(" · ").takeIf { role != null || image != null },
+        image = image,
         more =
           listOfNotNull(
-            image?.let { row(R.string.label_image, it) },
-            res("cpu") { it }?.let { row(R.string.label_cpu, it) },
-            res("memory", ::bytes)?.let { row(R.string.label_memory, it) },
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
           ),
       )

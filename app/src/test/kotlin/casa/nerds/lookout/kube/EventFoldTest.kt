@@ -5,6 +5,21 @@ import org.junit.Test
 
 class EventFoldTest {
 
+  @Test
+  fun anEventKeepsTheGroupOfItsObject() {
+    fun about(kind: String, apiVersion: String?) =
+      KubeEvent(ObjectMeta(name = "e", uid = "$kind-$apiVersion"), ObjectReference(kind = kind, name = "web", namespace = "shop", apiVersion = apiVersion), reason = "R", type = "Warning", lastTimestamp = "2026-12-04T13:00:00Z")
+    fun group(kind: String, apiVersion: String?) = EventFold.rows(listOf(about(kind, apiVersion)), warningsOnly = false, foldRepeats = true).single().objectGroup
+    // A built-in kind is told by its name alone, as everywhere else.
+    assertEquals(listOf(null, null, null), listOf(group("Service", "v1"), group("Deployment", "apps/v1"), group("Service", null)))
+    assertEquals("serving.knative.dev", group("Service", "serving.knative.dev/v1"))
+    // Two objects that share a kind and a name are two rows, with no uid to tell them apart.
+    assertEquals(2, EventFold.rows(listOf(about("Service", "v1"), about("Service", "serving.knative.dev/v1")), warningsOnly = false, foldRepeats = true).size)
+    // The StatefulSet of another group is no workload Now counts.
+    assertEquals(1, EventFold.lastWorkloadWarnings(listOf(about("StatefulSet", "apps/v1"))).size)
+    assertEquals(0, EventFold.lastWorkloadWarnings(listOf(about("StatefulSet", "apps.kruise.io/v1beta1"))).size)
+  }
+
   private fun event(
     uid: String,
     reason: String,

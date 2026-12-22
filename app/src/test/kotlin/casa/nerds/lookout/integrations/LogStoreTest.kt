@@ -1,8 +1,14 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.net.URLDecoder
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +47,29 @@ class LogStoreTest {
     assertFalse(matches("DaemonSet", "kindnet", "kindnet-agent-hx95s"))
     assertTrue(matches("Job", "backup", "backup-m5k2x"))
     assertTrue(matches("ReplicaSet", "web-7d4b9c6f5", "web-7d4b9c6f5-x2x7q"))
+    // An Indexed Job puts the index before the random end.
+    assertTrue(matches("Job", "train", "train-12-m5k2x"))
+    assertFalse(matches("Job", "train", "train-data-m5k2x"))
+  }
+
+  /** The API server cuts a generated name's start to 58 characters. */
+  @Test
+  fun thePodsOfAWorkloadWithALongNameAreFound() {
+    fun pod(start: String) = start.take(58) + "x2x7q"
+    for (length in 40..63) {
+      val name = "a".repeat(length)
+      fun found(kind: String, start: String) = assertTrue("$kind of $length", Regex(LogQueries.podPattern(kind, name)).matches(pod(start)))
+      found("Deployment", "$name-7d4b9c6f5-")
+      found("Deployment", "$name-7d4b9c6f54-")
+      found("DaemonSet", "$name-")
+      found("Job", "$name-")
+      if (length <= 52) found("CronJob", "$name-29400000-")
+      // The Job controller cuts the name of the Job, not the index.
+      for (index in listOf("0", "12", "345")) assertTrue("index $index of $length", Regex(LogQueries.podPattern("Job", name)).matches(name.take(58 - 2 - index.length) + "-$index-x2x7q"))
+    }
+    // Still not the pods of another workload whose name starts the same.
+    val long = "a".repeat(50)
+    assertFalse(Regex(LogQueries.podPattern("Deployment", long)).matches("$long-api-7d4b-x2x7q"))
   }
 
   @Test
@@ -122,6 +151,57 @@ not json
   }
 
   @Test
+  fun aLokiThatKeepsPodsOutOfItsLabelsIsAskedAfterTheSelector() {
+    assertEquals("""{namespace="media"} | pod="web-7d4b9c6f5-x2x7q" | container="app"""", LogQueries.loki(pod.copy(container = "app"), LokiForm.METADATA))
+    assertEquals("""{k8s_namespace_name="db"} | k8s_pod_name=~"^pg-[0-9]+$"""", LogQueries.loki(LogSubject("StatefulSet", "db", "pg"), LokiForm.OPEN_TELEMETRY))
+    val line = LogQueries.parseLoki("""{"status":"success","data":{"result":[{"stream":{"k8s_pod_name":"web-1","k8s_container_name":"app"},"values":[["1780000000000000000","x"]]}]}}""").single()
+    assertEquals("web-1", line.pod)
+    assertEquals("app", line.container)
+  }
+
+  private val nothing = """{"status":"success","data":{"resultType":"streams","result":[]}}"""
+  private val one = """{"status":"success","data":{"resultType":"streams","result":[{"stream":{"pod":"web-1"},"values":[["1780000000000000000","x"]]}]}}"""
+
+  /** The LogQL queries a Loki gets for each of [reads] pages, and their tenants, when it answers [answers] in turn. */
+  private fun asked(store: Integration, reads: Int, vararg answers: String): List<Pair<String, String?>> {
+    val server = MockWebServer()
+    server.start()
+    try {
+      answers.forEach { server.enqueue(MockResponse(body = it)) }
+      val logs = LogStore(KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()), store)
+      runBlocking { repeat(reads) { logs.page(pod, Instant.parse("2026-12-06T00:00:00Z"), Instant.parse("2026-12-06T01:00:00Z")) } }
+      assertEquals(answers.size, server.requestCount)
+      return List(answers.size) { server.takeRequest().let { r -> r.url.queryParameter("query").orEmpty() to r.headers["X-Scope-OrgID"] } }
+    } finally {
+      server.close()
+    }
+  }
+
+  private val loki = Integration(IntegrationKind.LOKI, raw(""), ServiceRef("logging", "loki-gateway", 80))
+
+  @Test
+  fun theFormThatFindsLinesIsTheOnlyOneAskedFromThenOn() {
+    val queries = asked(loki, reads = 2, nothing, one, nothing).map { it.first }
+    assertEquals(listOf(LokiForm.LABELS, LokiForm.METADATA, LokiForm.METADATA).map { LogQueries.loki(pod, it) }, queries)
+  }
+
+  @Test
+  fun everyFormIsAskedBeforeALogIsSaidToHoldNothing() {
+    assertEquals(LokiForm.entries.map { LogQueries.loki(pod, it) }, asked(loki, reads = 1, nothing, nothing, nothing).map { it.first })
+  }
+
+  @Test
+  fun theTenantOfALokiGoesWithItsQueries() {
+    assertEquals(listOf("team-a"), asked(Loki.withTenant(loki, "team-a"), reads = 1, one).map { it.second })
+    assertEquals("none is named until a person does", listOf(null), asked(Loki.withTenant(loki, Loki.NO_TENANT), reads = 1, one).map { it.second })
+    val prometheus = loki.copy(kind = IntegrationKind.PROMETHEUS)
+    assertEquals(prometheus, Loki.withTenant(prometheus, "team-a"))
+    assertEquals(Loki.NO_TENANT, Loki.tenant("  "))
+    assertEquals("1", Loki.tenant(" 1 "))
+    assertNull(Loki.tenant("a/b"))
+  }
+
+  @Test
   fun tellsWhyAStoreDidNotAnswerInPlainWords() {
     assertEquals(
       "VictoriaLogs has no running pod (its Service has no endpoints).",
@@ -133,7 +213,7 @@ not json
       "Loki refused the query: parse error at line 1, col 12: syntax error: unexpected \$end, expecting STRING",
       explain("Loki", 400, "HTTP 400: parse error at line 1, col 12: syntax error: unexpected \$end, expecting STRING"),
     )
-    assertEquals("Loki keeps its logs per tenant and Lookout names none (HTTP 401).", explain("Loki", 401, "HTTP 401: no org id"))
+    assertEquals("Loki keeps its logs per tenant (HTTP 401). Name yours on the cluster's page, under Loki.", explain("Loki", 401, "HTTP 401: no org id"))
     assertEquals(
       "These credentials may not reach Loki through the API server (no access to services/proxy).",
       explain("Loki", 403, """services "loki:3100" is forbidden: User "viewer" cannot get resource "services/proxy" in API group "" in the namespace "logging""""),

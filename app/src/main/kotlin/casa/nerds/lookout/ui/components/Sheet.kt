@@ -6,8 +6,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -45,6 +47,15 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
   if ((start + end) / 2 < (fold.first + fold.second) / 2) 0.dp to fold.first else fold.second to window
 
 /**
+ * What opens over a pane is as wide as itself, not as the pane: from a compact list, a sheet or a
+ * dialog still draws its [content] whole.
+ */
+@Composable
+internal fun OverPane(content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalPane provides LocalPane.current.copy(compact = false), content = content)
+}
+
+/**
  * Every modal sheet of the app. On a phone it is Material's sheet as it is. In a window with two
  * panes it is 560 dp wide at most and opens over the pane that asked for it, so it stays by the
  * control that opened it. On a vertical fold it keeps to the half of that pane, at most as wide.
@@ -52,20 +63,20 @@ internal fun foldHalf(window: Dp, start: Dp, end: Dp, fold: Pair<Dp, Dp>): Pair<
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismissRequest: () -> Unit, sheetState: SheetState = rememberBottomSheetState(SheetValue.Hidden), marked: StoredCluster? = null, content: @Composable ColumnScope.() -> Unit) {
   val pane = LocalPane.current
   val span = pane.span
   val fill = fillOf(marked)
   val handle: @Composable () -> Unit = { if (fill != null) BottomSheetDefaults.DragHandle(width = MARKED_HANDLE, color = fill) else BottomSheetDefaults.DragHandle() }
   if (span == null) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content)
+    UnderLock { OverPane { ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, dragHandle = handle, content = content) } }
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val (start, end) = pane.fold?.let { foldHalf(window, span.first, span.second, it) } ?: span
   val width = min(SHEET_MAX_WIDTH, if (pane.fold != null) end - start else window)
   val shift = if (pane.fold != null) (start + end) / 2 - window / 2 else sheetOffset(window, width, start, end)
-  ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content)
+  UnderLock { OverPane { ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = Modifier.offset(x = shift), sheetState = sheetState, sheetMaxWidth = width, dragHandle = handle, content = content) } }
 }
 
 /**

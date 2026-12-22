@@ -10,4 +10,14 @@ private val BREAK_AFTER = Regex("[-./_:]")
  */
 fun breakable(name: String): String = BREAK_AFTER.replace(name) { it.value + ZERO_WIDTH_SPACE }
 
+/**
+ * A kind's name, or a field's, for a text that wraps: a line may end between two of its words
+ * (`Persistent|Volume|Claim`, `readiness|Probe`), so a large font does not cut a word in the
+ * middle. Only for display.
+ */
+fun breakableKind(kind: String): String = KIND_WORD.replace(kind, ZERO_WIDTH_SPACE)
+
+/** The place between a lower-case letter and the capital that starts the next word of a kind. */
+private val KIND_WORD = Regex("(?<=[a-z])(?=[A-Z])")
+
 private const val ZERO_WIDTH_SPACE = "​"

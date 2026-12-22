@@ -1,9 +1,10 @@
 # Checks a pull request the way release.yml checks main: unit tests, then the
 # release build (R8, baseline profiles). It needs no secret: without a release
-# key the APK is signed with dev/debug.keystore. The APK is kept as an artifact
-# of the run, to install on an emulator without building it locally; it honours
-# the demo's intent extras and the test source of updates, so no debug build is
-# needed for a check.
+# key the APK is signed with dev/debug.keystore. The APK is Lookout Dev
+# (casa.nerds.lookout.dev), which installs next to Lookout and Lookout Edge. It
+# is kept as an artifact of the run, to install on an emulator without building
+# it locally; it honours the demo's intent extras and the test source of
+# updates, so no debug build is needed for a check.
 name: CI
 
 on:
@@ -22,22 +23,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest
+        # Of the release build, which the next step packages: its sources are compiled once.
+        run: ./gradlew testReleaseUnitTest -Plookout.channel=dev
 
       - name: Release build
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease -Plookout.channel=dev
 
-      - uses: actions/upload-artifact@v7
+      # What makes the APK jump (a library that ships its debug symbols) shows here, not on a phone's data plan.
+      - name: Size of the APK
+        run: |
+          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
+          echo "$size bytes"
+          test "$size" -lt 28000000
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
           path: app/build/outputs/apk/release/*.apk

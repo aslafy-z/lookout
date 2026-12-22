@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
@@ -16,6 +17,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
@@ -28,6 +30,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Shown
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -73,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -119,6 +123,11 @@ sealed interface NowUiState {
     val vpas: List<AttentionItem> = emptyList(),
     /** Scrape objects of the Prometheus and VictoriaMetrics operators with targets down or a selector that picks nothing. */
     val scrapes: List<AttentionItem> = emptyList(),
+    /** Admission webhook configurations with webhooks whose Service has no ready endpoint. */
+    val webhooks: List<AttentionItem> = emptyList(),
+    /** When each webhook configuration listed or waiting was first read down, by `kind|name`, as the read at [webhooksAt] left it. */
+    val webhooksSince: Map<String, Long> = emptyMap(),
+    val webhooksAt: Long? = null,
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
@@ -130,6 +139,8 @@ sealed interface NowUiState {
     val velero: List<AttentionItem> = emptyList(),
     /** Kopiur's schedules, snapshots, repositories, restores and maintenances that need a person. */
     val kopiur: List<AttentionItem> = emptyList(),
+    /** Crossplane's composites and packages that need a person. */
+    val crossplane: List<AttentionItem> = emptyList(),
     /** Karpenter's NodePools that launch nothing and NodeClaims stuck before they are ready, and Cluster Autoscaler's trouble. */
     val karpenter: List<AttentionItem> = emptyList(),
     val autoscaler: List<AttentionItem> = emptyList(),
@@ -198,7 +209,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate, velero, kopiur) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, kubeconfigCertificate, velero, kopiur, crossplane) }
   }
 }
 
@@ -248,6 +259,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** What the screen last showed, for the moment it is shown again. */
   private var last: NowUiState.Ready? = null
 
+  /** The [ClusterData.generation] [last] was read in: after a cleared cache (another identity, say) it is not shown again. */
+  private var lastGeneration = 0
+
   fun refresh() {
     refreshRequests.trySend(Unit)
   }
@@ -255,17 +269,18 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** The selected cluster's state as its calls answer, before its items are arranged into cards. */
   private val gathered: Flow<NowUiState> =
     app.clusters.selected
-      .flatMapLatest { cluster ->
+      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).generation.map { cluster to it } }
+      .flatMapLatest { (cluster, generation) ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
         else
           channelFlow {
             // The last state of this cluster shows at once while the shared lists fill it again.
-            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server }
+            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server && lastGeneration == generation }
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, crossplane = it.crossplane, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -273,6 +288,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
               current = change(current)
               last = current
+              lastGeneration = generation
               trySend(current)
               // Saved a moment after the last change, as soon as there is something worth opening on, with
               // the time the nodes and pods were read: a change after a failed read is not newer data.
@@ -281,7 +297,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, kopiur = fresh.kopiur, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  // Read before a cleared cache (another Act as identity): not saved after the forget.
+                  if (app.data(cluster).generation.value != generation) return@launch
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, velero = fresh.velero, kopiur = fresh.kopiur, crossplane = fresh.crossplane, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -293,7 +311,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
               combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
-                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.jobRuns, data.alertRules, data.admission) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
               }
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
@@ -304,7 +322,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             while (true) {
               refreshRequests.receive()
               coroutineScope {
-                launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
+                launch { data.refresh(data.nodes, data.pods, data.jobRuns, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, data.admission, *(followed + etcd).toTypedArray()) }
                 launch { data.events.refresh() }
               }
             }
@@ -322,7 +340,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val (live, list, alertsOn) =
           withContext(Dispatchers.Default) {
             val folded = Attention.foldAlerts(items)
-            val live = Snoozes.live(mine, folded.items, now)
+            val live = Snoozes.live(mine, folded.items, now, folded.alerts)
             Triple(live, Snoozes.arrange(folded.items, live, now, s.argoUnderWay), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
@@ -331,10 +349,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
-  /** Sets [items] aside for [duration], or until their trouble or severity changes when it is null. */
+  /** Sets [items] aside for [duration], or until their trouble or severity changes when it is null; a new critical alert on one brings it back either way. */
   fun snooze(items: List<AttentionItem>, duration: Duration?) {
-    val cluster = (state.value as? NowUiState.Ready)?.key ?: return
-    app.snoozes.add(cluster, Snoozes.of(items, System.currentTimeMillis(), duration))
+    val shown = state.value as? NowUiState.Ready ?: return
+    app.snoozes.add(shown.key, Snoozes.of(items, System.currentTimeMillis(), duration, shown.alertsOn))
   }
 
   fun unsnooze(item: AttentionItem) {
@@ -350,7 +368,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
-    var cronJobs: Map<Pair<String, String>, String>? = null
+    var jobs: JobHistory? = null
     var warnings: Map<Pair<String, String>, String> = emptyMap()
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
@@ -360,8 +378,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
-      val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings, scaleUps) }
+      val j = jobs ?: return
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas, workloadWarnings, scaleUps, j.over) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
     }
@@ -408,14 +426,26 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
     launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)).read(NowPart.VOLUMES) } } }
+    // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
+    launch {
+      data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+        val down = Admission.attention(read)
+        update {
+          val now = System.currentTimeMillis()
+          val lasting = Admission.lasting(down, it.webhooksSince, it.webhooksAt, now)
+          it.copy(webhooks = lasting.items, webhooksSince = lasting.since, webhooksAt = now).read(NowPart.WEBHOOKS)
+        }
+      }
+    }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
       data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)).read(NowPart.ALERT_RULES) } }
     }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
-      data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->
-        cronJobs = c
+      data.jobRuns.state.mapNotNull { it.value ?: JobHistory().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { j ->
+        jobs = j
+        pods?.let { p -> update { it.copy(summary = it.summary.withPods(p, j.over)) } }
         reassess()
       }
     }
@@ -430,7 +460,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
     launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
-    val coreReads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs)
+    val coreReads = listOf(data.nodes, data.pods, data.jobRuns, data.shortWorkloads, data.pendingClaims, data.cronJobs)
     launch {
       // A list refused across the cluster is learned when it is first read: what the access said before every list Now
       // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
@@ -455,11 +485,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       data.pods.state.filter { !it.held }.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
-        update { it.copy(summary = it.summary.withPods(light)) }
+        update { it.copy(summary = it.summary.withPods(light, jobs?.over.orEmpty())) }
         reassess()
         // The few pods that need a person are read whole: container names, the scheduler's message,
         // and for a running pod not ready, since when (the table line carries no time).
-        val troubled = Attention.troubled(light)
+        val troubled = Attention.troubled(light, jobs?.over.orEmpty())
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = Attention.withDetails(light, whole)
@@ -467,14 +497,14 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         // The container and run its Logs opens on, so the line shown is the first one read there.
         val target = PodLogs.target(firstFailing, preferPrevious = true)
-        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, previous = target.previous) }.getOrNull()
+        val log = runCatching { data.call { it.lastLogLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
     }
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators, Velero and Kopiur while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators, Velero, Kopiur and Crossplane while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -497,6 +527,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val flux = IntegrationKind.FLUX in inUse
           val velero = IntegrationKind.VELERO in inUse
           val kopiur = IntegrationKind.KOPIUR in inUse
+          val crossplane = IntegrationKind.CROSSPLANE in inUse
           val karpenter = IntegrationKind.KARPENTER in inUse
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
@@ -509,6 +540,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               summary =
                 m.copy(
                   firingAlerts = m.firingAlerts.takeIf { alerts },
+                  criticalAlerts = if (alerts) m.criticalAlerts else 0,
                   appsSynced = m.appsSynced.takeIf { argo },
                   apps = m.apps.takeIf { argo },
                   appsWarn = m.appsWarn && argo,
@@ -537,6 +569,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               flux = if (flux) it.flux else emptyList(),
               velero = if (velero) it.velero else emptyList(),
               kopiur = if (kopiur) it.kopiur else emptyList(),
+              crossplane = if (crossplane) it.crossplane else emptyList(),
               runsAhead = (if (velero) it.runsAhead else it.runsAhead - VELERO_RUNS).let { r -> if (kopiur) r else r - KOPIUR_RUNS },
               karpenter = if (karpenter) it.karpenter else emptyList(),
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
@@ -572,6 +605,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items).read(NowPart.FLUX) } } }
             if (velero) launch { followVelero(data, update) }
             if (kopiur) launch { followKopiur(data, update) }
+            if (crossplane) launch { data.crossplaneTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(crossplane = items).read(NowPart.CROSSPLANE) } } }
             if (karpenter)
               launch {
                 data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -623,9 +657,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
         val firing = l.value?.second?.count { it.counted }
+        val red = l.value?.second.orEmpty().count { it.critical }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
-        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
+        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing, criticalAlerts = red), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
       }
   }
 
@@ -723,7 +758,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followTalosServices(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(talos = emptyList()) }
     data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { it.metadata.name to it.internalIp } }
+      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { it.metadata.name to it.address } }
       .distinctUntilChanged()
       .collectLatest { machines ->
         if (machines.isEmpty()) return@collectLatest update { it.copy(talos = emptyList()) }
@@ -746,7 +781,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followFleetHealth(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(fleet = emptyList()) }
     data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { Triple(it.metadata.name, it.internalIp, it.status.nodeInfo.kubeletVersion) } }
+      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { Triple(it.metadata.name, it.address, it.status.nodeInfo.kubeletVersion) } }
       .distinctUntilChanged()
       .collectLatest { machines ->
         if (machines.isEmpty()) return@collectLatest update { it.copy(fleet = emptyList()) }
@@ -766,20 +801,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
       }
-  }
-
-  /**
-   * The kubelet answers 200 with "unable to retrieve container logs ..." once a previous run's
-   * log is gone, so that text counts as no log and the current run is read instead.
-   */
-  private suspend fun lastLogLine(data: ClusterData, ns: String, pod: String, container: String?, previous: Boolean): String? {
-    for (prev in listOf(previous, false).distinct()) {
-      val text = runCatching { data.call { it.logs(ns, pod, container, prev, tailLines = 3) } }.getOrNull()?.trim().orEmpty()
-      if (text.isNotEmpty() && !text.startsWith("unable to retrieve container logs")) {
-        return casa.nerds.lookout.ui.logs.LogLine.parse(text.lines().last()).text
-      }
-    }
-    return null
   }
 
   private companion object {

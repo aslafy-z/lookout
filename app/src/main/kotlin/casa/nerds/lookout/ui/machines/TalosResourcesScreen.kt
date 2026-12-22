@@ -134,7 +134,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TalosGate.locked(type)?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
               }
-              CopyButton(type.type) { type.type }
+              CopyButton(stringResource(R.string.copy_type)) { type.type }
             }
           }
           if (types.isEmpty()) item { EmptyNote(stringResource(R.string.talos_types_none)) }

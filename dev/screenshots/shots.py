@@ -3,7 +3,7 @@
 
 On the emulator named by ANDROID_SERIAL: installs the APK (the local debug build, or --apk, a
 release build such as a pull request's CI artifact), starts it with a clean state
-for each theme, explores the demo from the introduction, and walks a fixed list of screens,
+for each theme, explores the demo from the welcome, and walks a fixed list of screens,
 saving build/shots/<screen>-<theme>.png, then looks at the Machines tab of the same demo with 194
 made-up nodes more (the `demo_machines` extra). With --readme it also writes the screenshots
 the README is drawn from (docs/screenshots) and draws the README images (compose.py).
@@ -34,7 +34,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build/shots"
 README_SHOTS = ROOT / "docs/screenshots"
-PACKAGE = "casa.nerds.lookout"
+# Lookout Dev: the debug build, and a pull request's APK from CI.
+PACKAGE = "casa.nerds.lookout.dev"
 DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 CAPTURED = DATA["capturedAt"]
 LARGE = 194
@@ -102,6 +103,18 @@ def scroll_to(text):
         adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
         time.sleep(1)
     sys.exit(f"no '{text}' after scrolling")
+
+
+def counted():
+    """Waits until Browse has counted every object: its total stays the same."""
+    before = None
+    for _ in range(30):
+        total = next((text for text, _, _ in texts() if "objects in" in text), None)
+        if total and total == before:
+            return
+        before = total
+        time.sleep(3)
+    sys.exit("Browse is still counting")
 
 
 def no_keyboard():
@@ -180,19 +193,21 @@ def walk(theme):
     adb("shell", "pm", "clear", PACKAGE)
     adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED)
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED)
     wait("Explore a demo cluster")
     shot("intro", theme)
-    tap("Explore", "lookout-demo", "Next")
-    tap("Next", "Open Lookout")
     at_capture()
-    tap("Open Lookout", "need you", "CrashLoopBackOff")
+    tap("Explore a demo cluster", "need you", "Keeps crashing")
     shot("now", theme, readme="now")
     at_capture()
-    tap("Logs", "· previous run")
+    tap("Logs", "Previous run", "Errors only")
     shot("crash-logs", theme)
     link("object/deployment/media/immich-machine-learning", "Deployment", "Rollout")
     shot("workload", theme)
+    tap("Restart", "Check again", "no endpoints available")
+    shot("restart-refused", theme)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    link("object/deployment/monitoring/grafana", "Deployment", "Strategy")
     tap("Restart", "Confirm with screen lock", "accepts this change (dry run)")
     shot("restart", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -248,16 +263,15 @@ def walk(theme):
     shot("helm-failed", theme)
     link("object/Release.helm.sh/home/homepage", "Helm release", "Rollback to 2", "History")
     shot("helm-release", theme)
+    # Masked: once shown, the values keep the page out of screenshots.
     scroll_to("Values")
-    tap("Show", "Hide")
-    adb("shell", "input", "swipe", "540", "1700", "540", "500", "400")
-    wait("HOMEPAGE_ALLOWED_HOSTS")
     shot("helm-values", theme)
     link("now", "need you")
     tap("Events", "events")
     shot("events", theme)
     at_capture()
-    tap("Search", "Browse")
+    tap("Browse", "Workloads")
+    counted()
     no_keyboard()
     shot("search", theme, readme="search")
     at_capture()
@@ -280,7 +294,7 @@ def walk(theme):
     # The same cluster on a day when nothing needs a person: a new process, which reads it again.
     adb("shell", "am", "force-stop", PACKAGE)
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
     wait("Nothing needs you", "Coming up", "recyclarr", "pg-main-1", "Changed lately")
     shot("now-quiet", theme)
     large(theme)
@@ -290,7 +304,7 @@ def large(theme):
     """The demo as a large cluster: its six machines and LARGE made-up nodes, which the app lists when asked."""
     adb("shell", "am", "force-stop", PACKAGE)
     at_capture()
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
     wait("need you")
     at_capture()
     tap("Machines", f"/{LARGE + 6} ready", "others as expected")
@@ -301,7 +315,7 @@ def large(theme):
     shot("machines-large-grid", theme)
     tap("Group and layout", "Rows")
     tap("Rows", "others as expected")
-    tap("Search", "Browse")
+    tap("Search", "Name, kind or namespace")
     adb("shell", "input", "text", "pool:batch")
     wait("batch-")
     no_keyboard()

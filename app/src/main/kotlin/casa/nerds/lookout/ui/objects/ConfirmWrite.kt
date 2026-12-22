@@ -1,8 +1,12 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,13 +37,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.DiffLine
 import casa.nerds.lookout.kube.DiffMark
@@ -64,11 +71,17 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.operationNotice
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
@@ -76,6 +89,8 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.text
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -83,11 +98,12 @@ import casa.nerds.lookout.ui.components.OnCluster
  * it. [managed] is the caution of an object Argo CD or Flux keeps as Git has it, if it is one:
  * what becomes of the change. A check or a send that does not go through is a notice of its kind
  * ([operationNotice]); when the next step is to read the live state again, the sheet's button
- * does it ("Check again"). [onDone] gets a message to show, or null when cancelled.
+ * does it ("Check again"). [admission] is what the page's object goes through, which the sheet
+ * tells of the change. [onDone] gets a message to show, or null when cancelled.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, cluster: StoredCluster? = null, admission: AdmissionView? = null, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -127,6 +143,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   }
   // What the sheet's button does next: read the live state again when that is the way on, else send.
   val recheck = nextIsRecheck(error, checkNotice)
+  val failure = error ?: checkNotice
+  val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
   val pinned by rememberUpdatedState(busy)
@@ -135,7 +153,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(stringResource(titleOf(action)))
         OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
@@ -144,6 +162,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
         }
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
+        // While the request is out the change stays the one that was sent: its answer is about that one.
         when (val a = action) {
           is WriteAction.Scale -> {
             // The page read another count than the cluster has now: the stepper counts from the live one.
@@ -153,15 +172,16 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
                 Text(stringResource(R.string.write_scale_live, a.from, shown), style = MaterialTheme.typography.bodyMedium)
               }
             }
-            a.autoscaler?.let { hold -> AutoscalerOwns(hold) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
-            Stepper(stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+            a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
+            Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), stringResource(R.string.write_replicas_fewer), stringResource(R.string.write_replicas_more), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
           }
           is WriteAction.AutoscalerRange -> {
-            Stepper(stringResource(R.string.write_range_min, a.fromMin, a.min), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
-            Stepper(stringResource(R.string.write_range_max, a.fromMax, a.max), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), stringResource(R.string.write_range_max_lower), stringResource(R.string.write_range_max_raise), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
           }
           is WriteAction.ArgoSync ->
             Options(
+              !busy,
               Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
               Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
               Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
@@ -170,17 +190,18 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           is WriteAction.ArgoRollback -> {
             Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             Options(
+              !busy,
               Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
               Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
             )
           }
-          is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
+          is WriteAction.FluxReconcile -> if (a.helm) Options(!busy, Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
           is WriteAction.DatabasePromote -> {
             Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               a.candidates.forEach { instance ->
-                FilterChip(selected = a.instance == instance, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+                FilterChip(selected = a.instance == instance, enabled = !busy, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
               }
             }
           }
@@ -191,7 +212,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           is WriteAction.KopiurBackupNow -> Text(stringResource(R.string.write_kopiur_snapshot_name, a.snapshot), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.KopiurRestore -> Text(stringResource(R.string.write_kopiur_restore_names, a.restore, a.target), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
+          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(!busy, Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -200,13 +221,22 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
                 Selectable { Text(a.fromImages.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
               }
             }
-            RollbackHistory(a) { picked -> action = a.copy(holder = picked.holder, revision = picked.revision, images = picked.images) }
+            RollbackHistory(a, enabled = !busy) { picked -> action = a.copy(holder = picked.holder, revision = picked.revision, images = picked.images) }
           }
           else -> Unit
         }
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
         managed?.let { NoticeView(it) }
+        request?.caution?.let { said ->
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+            Text(said.text(), style = MaterialTheme.typography.bodyMedium)
+          }
+        }
         request?.diff?.let { DiffBlock(it) }
+        // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
+        // length (a Job's whole template) would leave it out of view.
+        AdmissionThroughBlock(admission, action, request)
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -220,8 +250,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             }
           }
         }
+        if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
-      CheckLine(passed, error ?: checkNotice)
+      if (failure == null || !failureScrolls) CheckLine(passed, failure)
       Button(
         enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
@@ -260,13 +291,13 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   }
 }
 
-/** A count to step down or up, [shown] between its two buttons. */
+/** A count to step down or up, [shown] between its two buttons, which a screen reader calls [fewer] and [more]; it reads the count again as it changes. */
 @Composable
-private fun Stepper(shown: String, down: () -> Unit, up: () -> Unit) {
+private fun Stepper(enabled: Boolean, shown: String, fewer: String, more: String, down: () -> Unit, up: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    FilledTonalButton(onClick = down, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
-    Text(shown, style = MaterialTheme.typography.titleMedium)
-    FilledTonalButton(onClick = up, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+    FilledTonalButton(onClick = down, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("−", modifier = Modifier.clearAndSetSemantics { contentDescription = fewer }) }
+    Text(shown, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
+    FilledTonalButton(onClick = up, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("+", modifier = Modifier.clearAndSetSemantics { contentDescription = more }) }
   }
 }
 
@@ -275,12 +306,12 @@ private fun Stepper(shown: String, down: () -> Unit, up: () -> Unit) {
  * sync, and its range is what to change; [edit] turns the sheet to that change.
  */
 @Composable
-private fun AutoscalerOwns(hold: AutoscalerHold, edit: () -> Unit) {
+private fun AutoscalerOwns(hold: AutoscalerHold, enabled: Boolean, edit: () -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
     Text(stringResource(R.string.write_scale_autoscaled, hold.name, hold.min, hold.max), style = MaterialTheme.typography.bodyMedium)
   }
-  TextButton(onClick = edit) { Text(stringResource(R.string.write_scale_edit_range)) }
+  TextButton(onClick = edit, enabled = enabled) { Text(stringResource(R.string.write_scale_edit_range)) }
 }
 
 /**
@@ -295,6 +326,19 @@ internal fun CheckLine(passed: Boolean?, failed: Notice?) {
     passed == true -> NoticeView(Notice(Cause.SUCCESS, txt(R.string.write_dry_run_ok), scope = Scope.OPERATION))
     else -> Reading(stringResource(R.string.write_checking))
   }
+}
+
+/** [failed] as the last thing of a sheet's scrolling part, brought into view when it shows. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ScrolledFailure(failed: Notice) {
+  val view = remember { BringIntoViewRequester() }
+  LaunchedEffect(failed) {
+    // It has a place to scroll to once the frame that adds it is laid out.
+    withFrameNanos {}
+    view.bringIntoView()
+  }
+  Box(Modifier.bringIntoViewRequester(view)) { NoticeView(failed) }
 }
 
 /**
@@ -353,9 +397,9 @@ private fun DiffBlock(lines: List<DiffLine>) {
 /** The choices of a change, as chips: each a label, whether it is on, and what a tap does. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Options(vararg options: Triple<Int, Boolean, () -> Unit>) {
+private fun Options(enabled: Boolean, vararg options: Triple<Int, Boolean, () -> Unit>) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    options.forEach { (label, on, toggle) -> FilterChip(selected = on, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+    options.forEach { (label, on, toggle) -> FilterChip(selected = on, enabled = enabled, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
   }
 }
 
@@ -372,6 +416,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.ArgoSync -> R.string.write_argo_sync
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause else R.string.write_crossplane_resume
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
@@ -421,6 +466,7 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.ArgoRollback -> R.string.write_argo_rollback_title
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_title
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_title else R.string.write_crossplane_resume_title
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
     is WriteAction.RenewCertificate -> R.string.write_renew_title
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
@@ -488,6 +534,7 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.ArgoRollback -> R.string.write_argo_rollback_effect
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_effect
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_effect else R.string.write_crossplane_resume_effect
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_effect else R.string.write_flux_resume_effect
     is WriteAction.RenewCertificate -> R.string.write_renew_effect
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect

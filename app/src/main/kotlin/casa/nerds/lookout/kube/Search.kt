@@ -41,17 +41,21 @@ data class SearchQuery(
   val labels: Map<String, String>,
   val node: String? = null,
   val failing: Boolean = false,
-  /** What follows `talos:`: the query asks for Talos resource types, not for objects. */
+  /** The word that names a type in a query of Talos resource types (`is:talos`), empty for all of them; null when the query is of objects. */
   val talos: String? = null,
+  /** `is:kubernetes`: objects only, no Talos type beside them. */
+  val kubernetes: Boolean = false,
   /** What follows `of:`: the objects it owns, through ownerReferences, at any depth. */
   val owner: KindName? = null,
   /** What follows `uses:`: the pods that read this ConfigMap, Secret or claim. */
   val uses: KindName? = null,
   /** What follows `pool:`: the nodes of that pool. */
   val pool: String? = null,
+  /** Every word typed, when [kind] was read from a bare one of them (`node exporter`), which may be a part of a name instead; null otherwise. */
+  val words: String? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && owner == null && uses == null && pool == null
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && !kubernetes && owner == null && uses == null && pool == null
 }
 
 /** [via] is the address that matched, when the name did not. */
@@ -118,11 +122,14 @@ object Search {
 
   /**
    * Reads `ns:media`, `kind:deploy` or `deploy/name`, `app=x` and free text. A pasted kubectl
-   * line works too: `-n media` and `pod/x` are understood, other words are ignored.
+   * line works too ([pasted]): its verb and its flags are left out, `-n media`, `-l app=web` and
+   * `pod/x` are understood, and the word after the verb is the kind.
    * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `of:deploy/web`
    * keeps what that object owns, at any depth, and `uses:cm/web-config` the pods that read that
-   * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `talos:links` asks for
-   * the Talos resource types instead of objects.
+   * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `is:talos` asks for the
+   * Talos resource types instead of objects: the `kind:` beside it, or its first word, names one,
+   * and the words left are for its rows. `talos:links` is read as `is:talos kind:links`.
+   * `is:kubernetes` keeps the objects.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
@@ -130,39 +137,114 @@ object Search {
     var node: String? = null
     var failing = false
     var talos: String? = null
+    var ofTalos = false
+    var kubernetes = false
+    // The kind as typed: a Talos type goes by its own names, not by those of the objects.
+    var typed: String? = null
+    // The kind word written beside other words, which may be a part of a name.
+    var beside: String? = null
     var owner: KindName? = null
     var uses: KindName? = null
     var pool: String? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
-    val tokens = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val tokens = input.trim().split(WHITESPACE).filter { it.isNotEmpty() }.dropWhile { it == "$" }
+    val pasted = pasted(tokens)
+    // A kind given as such: a bare word is then one of the text.
+    val given = tokens.any { it.startsWith("kind:") || ('/' in it && kindOf(it.substringBefore('/')) != null) }
+    var next = if (pasted) Next.VERB else Next.WORD
     var i = 0
     while (i < tokens.size) {
       val t = tokens[i]
       when {
+        // What follows is a command to run in a container.
+        t == "--" && pasted -> i = tokens.size
         t == "-n" || t == "--namespace" -> namespace = tokens.getOrNull(++i)
-        t.startsWith("--namespace=") -> namespace = t.substringAfter('=')
+        t.startsWith("--namespace=") || t.startsWith("-n=") -> namespace = t.substringAfter('=')
+        t == "-l" || t == "--selector" -> labels += selector(tokens.getOrNull(++i).orEmpty())
+        t.startsWith("--selector=") || t.startsWith("-l=") -> labels += selector(t.substringAfter('='))
+        t in VALUE_FLAGS -> i++
+        t.startsWith("-") -> Unit
         t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
         t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
         t.startsWith("pool:") -> pool = t.removePrefix("pool:").ifEmpty { null }
         t == "is:failing" || t == "is:broken" -> failing = true
+        t.equals(TALOS, ignoreCase = true) -> ofTalos = true
+        t.equals(KUBERNETES, ignoreCase = true) -> kubernetes = true
         t.startsWith("talos:") -> talos = t.removePrefix("talos:")
         t.startsWith("of:") -> owner = named(t.removePrefix("of:"))
         t.startsWith("uses:") -> uses = named(t.removePrefix("uses:"))
-        t.startsWith("kind:") -> kind = kindFor(t.removePrefix("kind:")) ?: t.removePrefix("kind:")
-        '/' in t && kindFor(t.substringBefore('/')) != null -> {
-          kind = kindFor(t.substringBefore('/'))
-          t.substringAfter('/').takeIf { it.isNotEmpty() }?.let(words::add)
+        t.startsWith("kind:") -> {
+          typed = t.removePrefix("kind:")
+          kind = kindOf(typed) ?: typed
         }
-        '=' in t && !t.startsWith("-") -> labels[t.substringBefore('=')] = t.substringAfter('=')
-        t == "kubectl" || t.startsWith("-") || t in KUBECTL_VERBS -> Unit
-        kindFor(t) != null && kind == null && i < tokens.lastIndex -> kind = kindFor(t)
-        else -> words += t
+        '/' in t && (kindOf(t.substringBefore('/')) != null || (pasted && !t.startsWith("/"))) -> {
+          kind = t.substringBefore('/').let { kindOf(it) ?: it }
+          t.substringAfter('/').takeIf { it.isNotEmpty() }?.let(words::add)
+          next = Next.WORD
+        }
+        '=' in t -> labels += selector(t)
+        next == Next.VERB && (t == "kubectl" || t == "k" || t == "rollout") -> Unit
+        next == Next.VERB && t in VERBS -> next = if (t in KIND_VERBS) Next.KIND else Next.WORD
+        next == Next.KIND -> {
+          // `all` and a list of kinds name no single one: the line's other filters stay.
+          if (!given && t != "all" && ',' !in t) {
+            typed = t
+            kind = kindOf(t) ?: t
+          }
+          next = Next.WORD
+        }
+        // The ports of a port-forward.
+        pasted && PORTS.matches(t) -> Unit
+        !given && !pasted && kindFor(t) != null && kind == null && i < tokens.lastIndex -> {
+          typed = t
+          kind = kindFor(t)
+          beside = t
+          words += t
+        }
+        else -> {
+          words += t
+          next = Next.WORD
+        }
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos, owner, uses, pool)
+    val whole = words.joinToString(" ").lowercase()
+    beside?.let(words::remove)
+    if (ofTalos && talos == null) talos = typed ?: words.removeFirstOrNull().orEmpty()
+    val text = words.joinToString(" ").lowercase()
+    return SearchQuery(text, namespace, kind.takeIf { talos == null }, labels, node, failing, talos, kubernetes && talos == null, owner, uses, pool, words = whole.takeIf { beside != null && talos == null && text.isNotEmpty() })
   }
+
+  /** What the next word of a kubectl line is: its verb, the kind most verbs take, or a name. */
+  private enum class Next {
+    VERB,
+    KIND,
+    WORD,
+  }
+
+  /**
+   * Whether [tokens] are a kubectl line: they start with `kubectl`, or `k` before a verb, or a verb
+   * with a flag or a `kind/name` after it. A verb among other words is a word (`edit`, `logs`).
+   */
+  private fun pasted(tokens: List<String>): Boolean {
+    val first = tokens.firstOrNull() ?: return false
+    val rest = tokens.drop(1)
+    return first == "kubectl" ||
+      (first == "k" && rest.firstOrNull()?.let { it in VERBS || it == "rollout" || it.startsWith("-") } == true) ||
+      ((first in VERBS || first == "rollout") && rest.any { it.startsWith("-") || ('/' in it && kindOf(it.substringBefore('/')) != null) })
+  }
+
+  /** The labels a selector asks a value of (`app=web,tier==front`); a requirement of another form narrows nothing. */
+  private fun selector(text: String): Map<String, String> =
+    text
+      .trim('\'', '"')
+      .split(',')
+      .filter { '=' in it && "!=" !in it }
+      .associate { it.substringBefore('=') to it.substringAfter('=').removePrefix("=") }
+
+  /** The kind [word] names: by its short name, else by its name or its plural. */
+  private fun kindOf(word: String): String? = kindFor(word) ?: ResourceTypes.forWord(word)?.kind
 
   /** `deploy/web` as a kind and a name, by the short or the full name of the kind; `web` alone names any kind. */
   fun named(word: String): KindName? {
@@ -170,7 +252,7 @@ object Search {
     if ('/' !in word) return KindName(null, word)
     val (k, name) = word.substringBefore('/') to word.substringAfter('/')
     if (name.isEmpty()) return null
-    return KindName(kindFor(k) ?: ResourceTypes.forWord(k)?.kind ?: k, name)
+    return KindName(kindOf(k) ?: k, name)
   }
 
   /** How a query names [o] after `of:` or `uses:`. */
@@ -180,7 +262,8 @@ object Search {
    * The index of a cluster: its pods with their machine, address and problem, then [others] (the
    * metadata of every other indexed kind) with workloads marked failing through their pods and
    * nodes carrying their addresses from [nodeAddresses] and their pool from [nodePools]. A workload short of pods with no pod to
-   * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too.
+   * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too; a pod of a Job of [jobsOver]
+   * ([JobHistory.over]) is not.
    */
   fun index(
     pods: List<PodSummary>,
@@ -190,15 +273,16 @@ object Search {
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     now: Instant = Instant.now(),
     nodePools: Map<String, String> = emptyMap(),
+    jobsOver: Set<Pair<String, String>> = emptySet(),
   ): List<IndexedObject> {
     val kubePods = pods.map { it.asPod() }
     val short = Attention.shortWorkloads(replicas, kubePods, workloadWarnings, now).filterIsInstance<AttentionItem.ShortWorkload>().associateBy { it.workload }
-    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short)
+    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short, jobsOver)
   }
 
   /** Pods with their machine and problem, and workloads marked failing through their pods or as [short] of them. */
-  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>): List<IndexedObject> {
-    val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>, jobsOver: Set<Pair<String, String>>): List<IndexedObject> {
+    val troubles = pods.filterNot { Attention.ofJobOver(it, jobsOver) }.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
     val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
     val workloads =
       others.map { o ->
@@ -326,6 +410,13 @@ object Search {
 
   private const val SUBSTRING = 300
 
+  /** Keeps the Talos resource types, or the objects of Kubernetes. */
+  const val TALOS = "is:talos"
+  const val KUBERNETES = "is:kubernetes"
+
+  /** The query that lists the Talos types [word] starts, all of them when it is empty, ready for more. */
+  fun talosTypes(word: String = ""): String = if (word.isEmpty()) "$TALOS " else "$TALOS kind:$word"
+
   private val COMPLETABLE = listOf("ns:", "on:", "pool:", "kind:", "talos:", "of:", "uses:")
 
   private val SHORT =
@@ -335,5 +426,19 @@ object Search {
       "HorizontalPodAutoscaler" to "hpa", "PodDisruptionBudget" to "pdb",
     )
 
-  private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")
+  /** The verbs of kubectl, and those of its `rollout`, that a kind follows. */
+  private val KIND_VERBS =
+    setOf("get", "describe", "edit", "delete", "top", "scale", "patch", "label", "annotate", "explain", "expose", "autoscale", "restart", "status", "history", "undo", "pause", "resume")
+
+  private val VERBS = KIND_VERBS + setOf("logs", "exec", "port-forward", "attach", "debug", "cordon", "uncordon", "drain")
+
+  /** The flags of kubectl whose value is the next word, but for the namespace and the selector. */
+  private val VALUE_FLAGS =
+    setOf(
+      "-o", "--output", "-c", "--container", "--context", "--cluster", "--user", "--kubeconfig", "-s", "--server", "--token", "--as", "--as-group", "--request-timeout", "--field-selector", "--sort-by", "-L", "--label-columns",
+      "--tail", "--since", "--since-time", "--max-log-requests", "--limit-bytes", "--grace-period", "--timeout", "--replicas", "--type", "--patch", "--image", "--target", "--address", "--to-revision", "--revision", "--subresource", "--template",
+    )
+
+  /** `8080:80` and `:80`, as a port-forward takes them. */
+  private val PORTS = Regex("\\d*:\\d+")
 }

@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HostTestBuilder
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -21,7 +23,28 @@ val commit =
       ?.ifEmpty { null }
     ?: "dev"
 
+// Which app a release build is: `-Plookout.channel=` release (the default: casa.nerds.lookout,
+// "Lookout"), edge (casa.nerds.lookout.edge, "Lookout Edge", the edge releases) or dev
+// (casa.nerds.lookout.dev, "Lookout Dev", pull request builds). A debug build is always dev. Each
+// installs next to the others; edge and dev take their name and launcher tile color from
+// src/<channel>/res, and only release and edge update themselves (update/UpdateSettings.kt).
+val releaseChannel = providers.gradleProperty("lookout.channel").getOrElse("release")
+require(releaseChannel in listOf("release", "edge", "dev")) { "lookout.channel is release, edge or dev, not $releaseChannel" }
+
+fun com.android.build.api.dsl.ApplicationBuildType.channel(name: String) {
+  if (name != "release") applicationIdSuffix = ".$name"
+  buildConfigField("String", "CHANNEL", "\"$name\"")
+}
+
+/** The NDK that strips the native libraries, when the machine names one. */
+val ndkHome: String? = providers.environmentVariable("ANDROID_NDK_HOME").orNull
+
 android {
+  ndkHome?.let { home ->
+    ndkPath = home
+    // Another version than the one the plugin expects is refused unless it is named.
+    ndkVersion = file("$home/source.properties").readLines().first { it.startsWith("Pkg.Revision") }.substringAfter('=').trim()
+  }
   namespace = "casa.nerds.lookout"
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
@@ -39,8 +62,8 @@ android {
   // Release signing comes from the environment (CI secrets); without it the release APK is unsigned.
   val keystore = providers.environmentVariable("LOOKOUT_KEYSTORE").orNull
   signingConfigs {
-    // A debug key kept in the repo (its password is the public "android"), so local and edge
-    // builds share one signature and each installs over the other.
+    // A debug key kept in the repo (its password is the public "android"), so local and CI builds
+    // share one signature.
     getByName("debug") {
       storeFile = rootProject.file("dev/debug.keystore")
       storePassword = "android"
@@ -58,13 +81,15 @@ android {
   }
 
   buildTypes {
+    debug { channel("dev") }
     release {
-      // Without a release key the repo's debug key signs it, so it installs over edge builds.
+      // Without a release key the repo's debug key signs it.
       signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
       // R8 and the baseline profiles are what make Compose smooth; debug builds stutter.
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      channel(releaseChannel)
     }
     // The release build with readable names, open to simpleperf and Perfetto from adb: it shows
     // where the release build spends its time. Never shipped.
@@ -73,6 +98,10 @@ android {
       matchingFallbacks += "release"
       proguardFiles("proguard-profile.pro")
     }
+  }
+  sourceSets {
+    getByName("debug").res.directories.add("src/dev/res")
+    if (releaseChannel != "release") listOf("release", "profile").forEach { getByName(it).res.directories.add("src/$releaseChannel/res") }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -93,16 +122,27 @@ android {
       // Bouncy Castle jars each ship the same license and version files.
       excludes += "/META-INF/{LICENSE.md,NOTICE.md,versions/9/OSGI-INF/MANIFEST.MF}"
     }
-    // These libraries come stripped from their AARs; the build has no NDK to strip them again.
+    // These libraries come stripped from their AARs. The terminal's does not: 10 of its 12 MB are debug symbols, which
+    // the NDK named by ANDROID_NDK_HOME takes out, as on the runners of CI. Without one it is packaged as it comes.
     jniLibs {
       keepDebugSymbols +=
-        listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libjni_cb_term.so", "libsurface_util_jni.so").map { "**/$it" }
+        (listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libsurface_util_jni.so") + listOfNotNull("libjni_cb_term.so".takeIf { ndkHome == null })).map { "**/$it" }
     }
   }
 }
 
+// CI tests the build it packages, so it compiles the sources once: testReleaseUnitTest next to testDebugUnitTest.
+androidComponents {
+  beforeVariants(selector().withBuildType("release")) { it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
+}
+
 kotlin {
   jvmToolchain(17)
+}
+
+// A warning stops the build, so none is left to hide the next one. The instrumented tests keep theirs for now.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+  if ("AndroidTest" !in name) compilerOptions.allWarningsAsErrors = true
 }
 
 dependencies {
@@ -147,9 +187,12 @@ dependencies {
   // Writes ask for the screen lock or a fingerprint first
   implementation(libs.androidx.biometric)
 
+  // Expressions typed by a person or held by the cluster
+  implementation(libs.re2j)
+
   // Cluster access
   implementation(libs.okhttp)
-  implementation(libs.kaml)
+  implementation(libs.snakeyaml.engine)
   implementation(libs.bouncycastle.pkix)
   implementation(libs.kotlinx.serialization.json)
   testImplementation(libs.okhttp.mockwebserver)

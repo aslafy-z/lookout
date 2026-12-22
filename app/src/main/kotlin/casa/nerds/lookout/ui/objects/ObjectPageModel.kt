@@ -1,13 +1,23 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.kube.ConditionReadings
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.Verdict
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
 /** What the header of [key]'s page says under its name: its kind and namespace. */
@@ -21,23 +31,26 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
  * its conditions, its labels and annotations, its events and its YAML. What only its kind has
  * (tiles, containers, pods, endpoints, a rollout, the designed Overview of an integration's
- * object) is drawn above these by the screen.
+ * object) is drawn above these by the screen. [log] is the last line of what crashed.
  */
-fun ObjectDetail.model(cluster: String?): PageModel {
+fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
   val kind = page
+  val card = card(log)
   return PageModel(
     title = key.name,
     subtitle = key.subtitle(),
     copies = key.copies(cluster),
-    headline = headline,
-    problem = problem,
+    // The kind stands under the name already: an object with nothing more to say of itself has no headline.
+    headline = named,
+    problem = problem.takeIf { card == null },
     health = health,
+    failure = card,
     sections =
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
         PageSection.Facts(txt(R.string.object_details), facts, urls),
-        // An Argo CD app's conditions have no status: its designed Overview shows each with its message in full.
-        PageSection.Conditions(txt(R.string.object_conditions), if (designed is DesignedObject.Application) emptyList() else conditions),
+        // An Argo CD app's conditions have no status: its designed Overview reads them itself.
+        PageSection.Conditions(txt(R.string.object_conditions), if (designed is DesignedObject.Application) emptyList() else conditions, toldConditions),
         PageSection.Values(txt(R.string.object_labels), labels.map { (k, v) -> KeyValue(k, v) }),
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
       ),
@@ -46,4 +59,32 @@ fun ObjectDetail.model(cluster: String?): PageModel {
     events = events,
     eventsFailure = eventsFailure,
   )
+}
+
+/** The state of the object; null for one that has no more to say of itself than its kind. */
+private val ObjectDetail.named: Txt?
+  get() = headline.takeUnless { it == raw(key.kind) }
+
+/** The pod the state of the page tells of: the pod itself or the first of the workload that fails. */
+val ObjectDetail.failingPod: KubePod?
+  get() = (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
+
+/**
+ * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
+ * and what to read first, the last [log] line of what crashed or what the kubelet said. The
+ * state of an Argo CD app stays a headline: its designed Overview tells each cause in a row.
+ */
+fun ObjectDetail.card(log: String? = null): Notice? {
+  if (designed is DesignedObject.Application && problem == null) return null
+  val since = ConditionReadings.of(conditions).firstOrNull { it.type in toldConditions && it.verdict <= Verdict.LOOK }?.since
+  val failing = failingPod
+  if (failing == null) {
+    // When a CronJob runs next is no trouble: what went wrong is the title.
+    return if (key.builtIn == "CronJob" && problem != null) PageProblem.card(problem, named, health, since) else PageProblem.card(named, problem, health, since)
+  }
+  val words = PodTrouble.words(failing.problem, failing.restarts)
+  val cause = PodTrouble.cause(failing, log)?.let(::raw)
+  // The page of the pod is titled by what happens to it; that of a workload by how many of its pods are ready.
+  val (title, rest) = if (pod != null) words to listOfNotNull(cause, named) else named to listOfNotNull(words, cause)
+  return PageProblem.card(title, rest.joined("\n"), health, since, said = cause)
 }

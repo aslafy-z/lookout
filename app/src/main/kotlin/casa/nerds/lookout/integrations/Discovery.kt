@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
@@ -25,6 +26,7 @@ enum class IntegrationKind(val title: String) {
   FLUX("Flux"),
   HELM("Helm"),
   ROOK_CEPH("Rook Ceph"),
+  CROSSPLANE("Crossplane"),
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
@@ -46,9 +48,12 @@ enum class IntegrationKind(val title: String) {
  * A found integration. [detail] tells how it was told apart or how it is installed. [service] is the in-cluster service reached through the API server
  * proxy, as namespace/name:port; [namespace] is where an integration found by an object keeps
  * it (the status of Cluster Autoscaler); [pathPrefix] is what to put before API paths behind it, and
- * [headers] go with every request to it (the tenant of a Mimir). [unread] says Lookout cannot
+ * [headers] go with every request to it (the tenant of a Mimir or a Loki). [unread] says Lookout cannot
  * use it: the credentials cannot read what would tell whether it is there, or the cluster serves
  * its kinds only at versions Lookout does not know. It adds nothing to the app, and [detail] says why.
+ * [operated] says that an object of an operator ([Operated]) runs it. [within] is the cluster to
+ * ask for of a metrics store that holds several ([SharedStore]). [given] is what a person named, null
+ * for what discovery found. [clusters] tells the alerts of the clusters that share an Alertmanager apart.
  */
 data class Integration(
   val kind: IntegrationKind,
@@ -58,20 +63,29 @@ data class Integration(
   val headers: Map<String, String> = emptyMap(),
   val unread: Boolean = false,
   val namespace: String? = null,
+  val operated: Boolean = false,
+  val within: StoreCluster? = null,
+  val given: GivenService? = null,
+  val clusters: AlertClusters? = null,
 ) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
 }
 
-data class ServiceRef(val namespace: String, val name: String, val port: Int) {
+@Serializable
+data class ServiceRef(val namespace: String, val name: String, val port: Int, val https: Boolean = false) {
   override fun toString() = "$namespace/$name:$port"
 
-  /** The API server proxy path to this service, with an optional path behind it. */
-  fun proxyPath(path: String = "") = "/api/v1/namespaces/$namespace/services/$name:$port/proxy$path"
+  /** The API server proxy path to this service, asked over TLS when it is [https], with an optional path behind it. */
+  fun proxyPath(path: String = "") = "/api/v1/namespaces/$namespace/services/${if (https) "https:" else ""}$name:$port/proxy$path"
 }
 
-/** A Service as discovery keeps it; [labels] are its `app.kubernetes.io/` ones, which name what a chart installed. */
-@Serializable data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>, val labels: Map<String, String> = emptyMap())
+/**
+ * A Service as discovery keeps it; [labels] are its `app.kubernetes.io/` ones, which name what a
+ * chart installed. [selector] is kept for the Services of a monitoring stack only, where it tells
+ * two Services of one backend from two backends; null when not kept.
+ */
+@Serializable data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>, val labels: Map<String, String> = emptyMap(), val selector: Map<String, String>? = null)
 
 object Discovery {
 
@@ -81,6 +95,7 @@ object Discovery {
       "argoproj.io" to IntegrationKind.ARGO_CD,
       "kustomize.toolkit.fluxcd.io" to IntegrationKind.FLUX,
       "ceph.rook.io" to IntegrationKind.ROOK_CEPH,
+      CrossplanePages.API to IntegrationKind.CROSSPLANE,
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
@@ -130,22 +145,35 @@ object Discovery {
   /**
    * Integrations told by the API groups the cluster serves. One whose groups serve none of its
    * kinds at a version Lookout knows ([KnownVersions], by the [versions] each group serves) is
-   * listed as unread, with what the cluster serves: it adds nothing to the app.
+   * listed as unread, with what the cluster serves: it adds nothing to the app. Argo Rollouts,
+   * Workflows and Events share the group of Argo CD: [argoApps] says whether the group serves
+   * its Application, null when that was not read.
    */
-  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null): List<Integration> =
-    groups.filter { it.first in served }.map { (group, kind) ->
+  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null, argoApps: Boolean? = null): List<Integration> =
+    groups.filter { it.first in served && (it.second != IntegrationKind.ARGO_CD || argoApps != false) }.map { (group, kind) ->
       if (versions == null || KnownVersions.servesAny(listOf(group) + alsoReads[kind].orEmpty().filter { it in served }, versions)) Integration(kind, raw(group))
       else Integration(kind, txt(R.string.integration_version_unknown, group, versions[group].orEmpty().joinToString()), unread = true)
     }
 
+  /** [service] with what discovery tells an integration by. */
+  fun kept(service: ServiceItem): ServiceInfo {
+    val name = service.metadata.name
+    val labels = service.metadata.labels.filterKeys { it.startsWith("app.kubernetes.io/") }
+    val selector = service.spec.selector?.takeIf { it.isNotEmpty() && STACK.any { part -> part in name || part in labels[APP].orEmpty() } }
+    return ServiceInfo(service.metadata.namespace, name, service.spec.ports.map { it.port }, labels, selector)
+  }
+
+  /** What the Services of a monitoring stack have in their name or their chart's. */
+  private val STACK = listOf("prometheus", "alertmanager", "vmselect", "vmsingle", "vmalert", "victoria-metrics")
+
   /**
-   * Integrations reached over HTTP, told apart by service names: the defaults of the
-   * VictoriaMetrics operator, kube-prometheus-stack and the plain charts. Mimir and the log
-   * stores are told by their chart's labels as well, and the Service that answers queries is
-   * picked among theirs.
+   * Integrations reached over HTTP, told apart by service names and by the labels of their
+   * charts: the VictoriaMetrics operator, kube-prometheus-stack and the plain charts of both,
+   * Mimir and the log stores, whose Service that answers queries is picked among theirs. What an
+   * operator runs ([operated]) is asked under the prefix and the scheme its object gives.
    */
-  fun fromServices(services: List<ServiceInfo>): List<Integration> {
-    val found = mutableListOf<Integration>()
+  fun fromServices(services: List<ServiceInfo>, operated: List<Operated> = emptyList()): List<Integration> {
+    val found = mutableListOf<Pair<ServiceInfo, Integration>>()
     val ranked = mutableListOf<Pair<Int, Integration>>()
     for (s in services) {
       val store = mimir(s) ?: victoriaLogs(s) ?: loki(s)
@@ -153,22 +181,58 @@ object Discovery {
         ranked += store
         continue
       }
-      val n = s.name
-      fun port(p: Int) = if (p in s.ports) p else null
-      when {
-        n.startsWith("vmselect-") -> port(8481)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_cluster), ServiceRef(s.namespace, n, it), "/select/0/prometheus") }
-        n.startsWith("vmsingle-") -> port(8429)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_single_node), ServiceRef(s.namespace, n, it)) }
-        n == "prometheus-operated" || (n.contains("prometheus") && !n.contains("node-exporter") && !n.contains("operator") && 9090 in s.ports) ->
-          port(9090)?.let { found += Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef(s.namespace, n, it)) }
-        n.startsWith("vmalertmanager-") || n == "alertmanager-operated" || (n.contains("alertmanager") && 9093 in s.ports) ->
-          port(9093)?.let { found += Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef(s.namespace, n, it)) }
-        n.startsWith("vmalert-") -> port(8080)?.let { found += Integration(IntegrationKind.VMALERT, raw(""), ServiceRef(s.namespace, n, it)) }
-      }
+      monitoring(s)?.let { found += s to it }
     }
     // Mimir or a log store has several Services in a namespace: the one closest to its readers is asked.
-    found += ranked.groupBy { it.second.kind to it.second.service?.namespace }.values.map { same -> same.minBy { it.first }.second }
-    // Operators often publish the same backend twice (a headless "-operated" and a named one).
-    return found.distinctBy { it.kind to it.service?.namespace }.sortedBy { it.kind.ordinal }
+    val stores = ranked.groupBy { it.second.kind to it.second.service?.namespace }.values.map { same -> same.minBy { it.first }.second }
+    val stack = found.groupBy { (s, i) -> i.kind to s.namespace }.values.flatMap { same -> perBackend(same, operated) }
+    return (stack + stores).sortedBy { it.kind.ordinal }
+  }
+
+  /**
+   * One integration per backend among [same], the Services of one kind in one namespace.
+   * Operators and charts publish a backend several times (a headless "-operated" Service and a
+   * named one): Services of one operator's object, or with one selector, are the same. A Service
+   * nothing tells the backend of counts for no other.
+   */
+  private fun perBackend(same: List<Pair<ServiceInfo, Integration>>, operated: List<Operated>): List<Integration> {
+    val here = operated.filter { o -> same.first().let { (s, i) -> o.kind == i.kind && o.namespace == s.namespace } }
+    val backends =
+      same.map { (s, i) ->
+        val owner = s.selector?.let { selector -> here.firstOrNull { it.behind(selector) } } ?: here.singleOrNull()?.takeIf { s.name.endsWith(OPERATED) }
+        val asked = if (owner == null) i else i.copy(service = i.service?.copy(https = owner.https), pathPrefix = owner.prefix + i.pathPrefix, operated = true)
+        // The "-operated" Service picks the pods of every object of its operator in the namespace.
+        val backend: Any? = owner?.name ?: s.selector?.takeIf { !s.name.endsWith(OPERATED) }
+        backend to asked
+      }
+    val told = backends.filter { it.first != null }.distinctBy { it.first }
+    return (if (told.size > 1) told else backends.take(1)).map { it.second }
+  }
+
+  private const val OPERATED = "-operated"
+
+  /**
+   * A metrics store, an Alertmanager or a vmalert, by the names its operator or its chart gives
+   * its Service, or by its chart's label. VictoriaMetrics listens on 8428 and vmalert on 8880
+   * where their charts install them, on 8429 and 8080 where the operator does.
+   */
+  private fun monitoring(s: ServiceInfo): Integration? {
+    val n = s.name
+    val app = s.labels[APP].orEmpty()
+    val component = s.labels[COMPONENT].orEmpty()
+    fun chart(name: String) = app == name || name in n
+    fun on(kind: IntegrationKind, detail: Txt, vararg ports: Int, prefix: String = "") = ports.firstOrNull { it in s.ports }?.let { Integration(kind, detail, ServiceRef(s.namespace, n, it), prefix) }
+    return when {
+      n.startsWith("vmselect-") || (chart("victoria-metrics-cluster") && ("vmselect" in n || component == "vmselect")) ->
+        on(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_cluster), 8481, prefix = "/select/0/prometheus")
+      n.startsWith("vmsingle-") || chart("victoria-metrics-single") -> on(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_single_node), 8429, 8428)
+      // The community chart publishes its server on 80.
+      n.endsWith("prometheus-server") || (app == "prometheus" && component == "server") -> on(IntegrationKind.PROMETHEUS, raw(""), 9090, 80)
+      n.contains("prometheus") && !n.contains("node-exporter") && !n.contains("operator") && 9090 in s.ports -> on(IntegrationKind.PROMETHEUS, raw(""), 9090)
+      n.contains("alertmanager") -> on(IntegrationKind.ALERTMANAGER, raw(""), 9093)
+      n.startsWith("vmalert-") || chart("victoria-metrics-alert") -> on(IntegrationKind.VMALERT, raw(""), 8080, 8880)
+      else -> null
+    }
   }
 
   private const val APP = "app.kubernetes.io/name"

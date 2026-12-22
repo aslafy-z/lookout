@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 8 things that need a person, and an Argo CD application out of sync.">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 10 things that need a person, and an Argo CD application out of sync.">
   </picture>
 </p>
 
@@ -81,7 +81,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-dark.gif">
-    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a pod in CrashLoopBackOff under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page opens its Git repository in the browser, on a mock forge: the pull request behind sync 87 is reverted and the revert merged. Back in Lookout, Refresh shows its request, the API server accepts the dry run, and the screen lock confirms. Argo CD syncs the revert as 88, the app is healthy, and Now says nothing needs you.">
+    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a workload that keeps crashing under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page opens its Git repository in the browser, on a mock forge: the pull request behind sync 87 is reverted and the revert merged. Back in Lookout, Refresh shows its request, the API server accepts the dry run, and the screen lock confirms. Argo CD syncs the revert as 88, the app is healthy, and Now says nothing needs you.">
   </picture>
 </p>
 
@@ -115,7 +115,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.gif">
-    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
+    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a workload that keeps crashing with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
   </picture>
 </p>
 
@@ -129,12 +129,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
-    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
+    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Browse: every kind and namespace with its count, or type to search. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
   </picture>
 </p>
 
 <p align="center">
-  <b>Search</b>: browse kinds and namespaces, or type.
+  <b>Browse</b>: every kind and namespace with its count, or type to search.
   <b>Machines</b>: nodes with pods and capacity.
   <b>Cluster</b>: the integrations found, each opening its view.
 </p>
@@ -150,10 +150,11 @@ Lookout is not on an app store. It needs Android 10 or later.
 1. On the device, download
    [`lookout-edge.apk`](https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk)
    from the [edge release](https://github.com/aslafy-z/lookout/releases/tag/edge).
-   It is rebuilt on every push to `main`.
+   It is rebuilt on every push to `main` and installs as **Lookout Edge**,
+   an app of its own (`casa.nerds.lookout.edge`, teal launcher tile).
 2. Open the file and allow your browser or file manager to install apps when
    Android asks.
-3. Optional: turn on automatic updates in the introduction or in Settings.
+3. Optional: turn on automatic updates in the first run or in Settings.
    Lookout then downloads each new build from the same release and
    installs it when you open the app or tap Install on its notification,
    after Android asks you to confirm.
@@ -161,15 +162,20 @@ Lookout is not on an app store. It needs Android 10 or later.
 The APK is signed with the project's release key, certificate SHA-256
 `6119c2139f54e6dd007c9cfefc1ecd2d0bd6c4d62ad87170589090621c7b3b03`, also
 given in each release's notes. A build signed with the earlier debug key
-updates to it in place. See
-[docs/development.md](docs/development.md#signing) for the release channels,
-signing and how updates work.
+updates to it in place.
+
+An edge build installed before edge became Lookout Edge runs under the id of
+the regular app (`casa.nerds.lookout`) and updates no more: it says so once,
+with a link to Lookout Edge. Install Lookout Edge, add your clusters there
+(they do not move: Android keeps them sealed to each app), then uninstall the
+old one. See [docs/development.md](docs/development.md#releases) for the
+release channels, signing and how updates work.
 
 ### First steps
 
 1. Get a kubeconfig onto the device, as a file or on the clipboard, or show
    it as QR codes on another screen.
-2. On first start, the introduction offers to add it. Later, use Settings
+2. On first start, tap **Add a cluster**. Later, use Settings
    (the gear on Now), **Add a kubeconfig**, then **File**, **Paste** or
    **Scan**. Sharing the text or the file to Lookout from another app, or
    opening the file with it, works too. Whichever way, Lookout shows what
@@ -193,6 +199,9 @@ certificates or a token. The exceptions are [kubelogin](https://github.com/int12
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
 given once on the device, see [OIDC sign-in and Cloud sign-in](docs/features.md).
+A cluster can act as another user and its groups, as `kubectl --as` does,
+from the kubeconfig's `as` fields or its page's Act as setting, see
+[Acting as another user](docs/reaching-a-cluster.md#acting-as-another-user).
 [Reaching a cluster from a device](docs/reaching-a-cluster.md) has the ways
 to give the device that path, and a read-only identity to hand it.
 
@@ -207,6 +216,7 @@ ones that add screens can be turned off per cluster.
 | Logs | VictoriaLogs, Loki |
 | Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
+| Platform | Crossplane |
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
@@ -311,6 +321,9 @@ Each line opens on its detail. The full description of every screen is in
 - Machines grouped by zone, or by a node label chosen per cluster, a machine that is down first, with pod counts and
   capacity, CPU and memory in use, and links to etcd, Ceph and the Talos
   resources.
+- How each node was installed: its distribution and version (k3s, RKE2,
+  EKS, GKE, AKS, OpenShift, kind, kubeadm and more), system and cloud,
+  from what its Node tells.
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
@@ -319,7 +332,8 @@ Each line opens on its detail. The full description of every screen is in
   opening its page, and etcd still opens. Without a leader, etcd lists no
   member: each control plane then tells of its own, and Now's etcd tile
   counts those that answer.
-- Per machine, from the Talos API: load, CPU and memory right now, mounts
+- Per machine, from the Talos API: load, CPU, memory with its cache and
+  swap right now, mounts
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.
 - Files of a machine, read-only: list a directory, read the first 256 KiB of
@@ -353,9 +367,15 @@ Each line opens on its detail. The full description of every screen is in
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
   `deploy/name`, `app=x`, `of:deploy/web` (what it owns), `uses:cm/name`
   (the pods that read it), or a pasted `kubectl` line.
-- An empty search browses every indexed kind and the busiest namespaces,
-  with counts.
+- The Browse tab lists every namespace and every indexed kind by what it is
+  for, with counts and how many fail.
+- A magnifier on every other tab opens the search ready to type.
 - Every kind the cluster serves can be opened, CRDs included.
+- A CRD's page lists its objects (Instances tab), with their health,
+  failing ones first, and explains its schema field by field (Schema tab,
+  per version).
+- Any kind's schema, built-in ones too, as `kubectl explain` tells it:
+  "Schema of this kind" on an object's page (in its menu for a built-in kind), or a `lookout://explain/` link.
 - Recent and pinned objects per cluster.
 
 </details>
@@ -365,8 +385,11 @@ Each line opens on its detail. The full description of every screen is in
 
 - A page per kind (workloads, Pods, Services, EndpointSlices, Nodes, PVCs,
   ConfigMaps, Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
-  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
-  Any other kind gets a generic page. A workload names its autoscaler and
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML,
+  and a last Admission tab when webhooks or admission policies apply to
+  the object, its label telling the webhooks that are down (red when one
+  fails closed, amber when they fail open). Any
+  other kind gets a generic page. A workload names its autoscaler and
   the budgets over its pods; a namespace shows its quotas used against
   their caps.
 - Network policies of Kubernetes, Cilium and Calico on one page: the pods a
@@ -390,7 +413,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -402,10 +425,10 @@ Each line opens on its detail. The full description of every screen is in
   and the manifest in a YAML tab, hidden the same way.
 - Argo CD apps, filtered by state (In progress among them), project or
   text, a sync under way told live on its row: why one is not synced
-  or healthy (conditions, the result of the last sync per resource, every
-  source, which opens in the browser), the images it runs, each copied
-  pinned to the digest its pods run when they run on the cluster, its
-  resources by kind, each opening its object, and its history,
+  or healthy (conditions, the last sync, every
+  source, which opens in the browser), its
+  resources on their own tab, worst first, filtered by state or kind, each
+  with its sync, health and last sync result and opening its object, and its history,
   with a refresh or a sync under way followed live (hooks, waves, what
   waits or fails, how it ended), on its object page with Events and YAML, as a CephCluster and a Ceph
   pool have.
@@ -438,7 +461,7 @@ Each line opens on its detail. The full description of every screen is in
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
-  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
+  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Crossplane pause and resume, cert-manager renew,
   CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and
@@ -463,6 +486,12 @@ Each line opens on its detail. The full description of every screen is in
   Ready node) and hand off etcd leadership, through the Talos API. It has
   no dry run: the call is shown field by field before the screen lock. A
   reboot or a restart of etcd that would cost etcd its quorum is refused.
+- An etcd snapshot, as `talosctl etcd snapshot` takes it, from the etcd
+  screen or a control plane's page: written straight to a file you pick,
+  with its progress, a Cancel and the checksum etcd sends checked. It holds
+  every Secret of the cluster, so it asks for the screen lock each time and
+  Lookout keeps no copy. Restoring is `talosctl bootstrap --recover-from`
+  from a computer: the sheet gives the steps and the Talos guide.
 - A debug shell on a Talos machine, as `talosctl debug` gives, through the
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.
@@ -517,10 +546,24 @@ Each line opens on its detail. The full description of every screen is in
 
 </details>
 
-Also: light, dark and auto themes, an introduction on first start, and a
+Also: light, dark and auto themes, a welcome on first start, and a
 read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-tied-dark.gif">
+    <img src="docs/assets/journey-tied-light.gif" width="300" alt="A Secret lists its keys with their values masked. Once one is shown, the screenshot is black. Restart on a Deployment shows its exact request, which the API server accepts in a dry run. On another the dry run fails on a webhook that is down, and nothing is sent. Then the cluster is set read-only on its page, and the same Deployment has Shell, Edit and Restart dimmed.">
+  </picture>
+</p>
+
+<p align="center">
+  Hands tied on purpose: a <b>Secret</b> stays masked and out of
+  screenshots, a change shows its request and passes a <b>dry run</b> before
+  the screen lock, and a <b>read-only</b> cluster takes none. Filmed on the
+  demo cluster, where nothing is confirmed.
+</p>
 
 - Configs stay on the device, encrypted (AES-GCM) with a key held in the
   Android Keystore. So are the last Now and Events states. A config shared
@@ -535,10 +578,13 @@ read-only demo cluster held in the app to explore before importing one.
   - your clusters: the Kubernetes API server, and the Talos API with a
     talosconfig;
   - the sign-in services a config names, when a cluster signs in through
-    them (AWS SSO and STS, Google OAuth);
+    them: AWS (SSO and STS), Google, Microsoft Entra ID, DigitalOcean, a
+    Rancher server, or an OpenID Connect issuer;
+  - the object store of a Velero backup, when you open its log or one of its
+    files: Velero gives a signed link to it, which Lookout reads directly;
   - GitHub, for updates only, when you check or when automatic updates are
-    on (off by default): it downloads the release files (`version.json` and
-    the APK) straight from this repository's releases. The stable channel
+    on (off by default): it downloads the release files (`version.json`, or
+    `lookout-edge.json` for Lookout Edge, and the APK) straight from this repository's releases. The stable channel
     adds one anonymous GitHub API call to find the newest tag.
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a device without a screen lock cannot write.
@@ -603,8 +649,10 @@ Issues and pull requests are welcome. Read
 
 Lookout is licensed under the [Apache License 2.0](LICENSE). Parts of the
 cloud sign-in are ported from [kubenav](https://github.com/kubenav/kubenav)
-under the MIT License, see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The bundled
-fonts come under the SIL Open Font License and libvterm, inside the shell's
-terminal library, under the MIT License (see `app/src/main/assets/licenses/`),
-and the app lists the license of every
+under the MIT License, and the definitions of the Talos API are files of
+[Talos](https://github.com/siderolabs/talos) under the Mozilla Public License
+2.0. The bundled fonts come under the SIL Open Font License and libvterm,
+inside the shell's terminal library, under the MIT License.
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) names each part and its files, the
+license texts are in `app/src/main/assets/licenses/`, and the app lists the license of every
 dependency in Settings, About.

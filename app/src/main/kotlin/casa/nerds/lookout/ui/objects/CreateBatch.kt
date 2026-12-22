@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.components.mayHaveGone
 import kotlinx.coroutines.CancellationException
 
 /** Where one document of a creation is: its dry run, then its request. */
@@ -20,12 +21,15 @@ enum class CreateStep {
   SENDING,
   CREATED,
   FAILED,
+
+  /** Its request left and no answer came back: the object may exist. */
+  UNCONFIRMED,
   NOT_SENT,
 }
 
 /**
  * The objects of one YAML text being created: a dry run of each first, in order, then, once
- * every one passed, each request in order. The first that fails stops the rest, which are not
+ * every one passed, each request in order. The first that fails, or gets no answer, stops the rest, which are not
  * sent; what was created stays, nothing is undone. [said] holds the API server's words for a
  * refusal or a failure, [requests] the request each dry run checked, to show.
  */
@@ -51,6 +55,9 @@ class CreateBatch(val objects: List<NewObject>) {
 
   /** The document, counted from 1, whose request failed. */
   val failed: Int? get() = steps.indexOf(CreateStep.FAILED).takeIf { it >= 0 }?.plus(1)
+
+  /** The document, counted from 1, whose request got no answer: it may have been created. */
+  val unconfirmed: Int? get() = steps.indexOf(CreateStep.UNCONFIRMED).takeIf { it >= 0 }?.plus(1)
 
   /** Checks every document with a dry run, one after the other. */
   suspend fun check(write: suspend (WriteAction, dryRun: Boolean) -> Sent) {
@@ -81,7 +88,7 @@ class CreateBatch(val objects: List<NewObject>) {
         throw e
       } catch (e: Exception) {
         said[i] = e.message
-        steps[i] = CreateStep.FAILED
+        steps[i] = if (mayHaveGone(e)) CreateStep.UNCONFIRMED else CreateStep.FAILED
         for (rest in i + 1 until objects.size) steps[rest] = CreateStep.NOT_SENT
         return
       }

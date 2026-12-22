@@ -64,6 +64,24 @@ class LogChoiceTest {
   }
 
   @Test
+  fun thePreviousRunIsOneTapAwayWhicheverContainerIsRead() {
+    // The proxy never ran before, the app did: read alone or shown alone, the proxy gives way.
+    val alone = pod.copy(all = false, container = "istio-proxy")
+    assertEquals(listOf("app"), alone.ranBefore)
+    val next = alone.toPrevious()
+    assertTrue(next.previous)
+    assertFalse(next.follow)
+    assertTrue("app" in next.read)
+    assertNull(pod.copy(onlyContainer = "istio-proxy").toPrevious().onlyContainer)
+    // The one that ran before stays the one shown.
+    assertEquals("app", pod.copy(onlyContainer = "app").toPrevious().onlyContainer)
+    assertEquals("app", pod.copy(all = false, container = "app").toPrevious().container)
+    // One All containers leaves out (a debug one) is read alone.
+    val debug = alone.copy(allContainers = listOf("istio-proxy"))
+    assertEquals(listOf("app"), debug.toPrevious().read)
+  }
+
+  @Test
   fun aRestartMarkerOpensThatContainersPreviousRunInAPod() {
     val next = pod.previousOf(pod = "web-0", container = "app", tagged = false)!!
     assertTrue(next.previous)

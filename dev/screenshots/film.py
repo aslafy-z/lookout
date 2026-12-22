@@ -16,12 +16,13 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs/assets"
 INTER = ROOT / "app/src/main/res/font/inter.ttf"
-PACKAGE = "casa.nerds.lookout"
+# Lookout Dev: the debug build, and a pull request's APK from CI.
+PACKAGE = "casa.nerds.lookout.dev"
 CAPTURED = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())["capturedAt"]
 
 # The README shows a film 300 pixels wide: twice that, for the screens that draw two pixels for one.
@@ -95,6 +96,15 @@ def box(screen, text):
     return same[0] if same else next(bounds for found, bounds in screen if found.startswith(text))
 
 
+# Where the text of a line of a log starts and ends across a phone's screen, after its time.
+LINE = (114, 1055)
+
+
+def lines(screen, words):
+    """The bounds of the text of each line of a log that starts with [words]: a line is named whole, its time first."""
+    return [(LINE[0], bounds[1], LINE[1], bounds[3]) for text, bounds in screen if f", {words}" in text]
+
+
 def middle(bounds):
     return (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2
 
@@ -152,17 +162,15 @@ def status_bar(on, clock="1200"):
 def start(now, *extras):
     """Lookout started with the demo's clock on [now] and the [extras] of its day."""
     set_clock(now)
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", now, *extras)
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", now, *extras)
 
 
 def open_demo(now=CAPTURED, *extras):
     """Lookout on Now with the demo cluster in use, its clock on [now], whatever the app held."""
     start(now, *extras)
-    screen = wait(until=lambda s: any(t in ("Explore", "Settings") for t, _ in s))
+    screen = wait(until=lambda s: any(t in ("Explore a demo cluster", "Settings") for t, _ in s))
     if not any(t == "Settings" for t, _ in screen):
-        tap("Explore", "lookout-demo", "Next")
-        tap("Next", "Open Lookout")
-        tap("Open Lookout", DEMO, "need you")
+        tap("Explore a demo cluster", DEMO, "need you")
         return
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
     if any(t == DEMO for t, _ in wait("Settings", "Now")):
@@ -233,7 +241,11 @@ def taps(base, at, scale):
 def lens(base, screen, bounds, theme, scale):
     """The line at [bounds] of the screenshot magnified to the film's width, in a frame, over where it is."""
     t = THEMES[theme]
-    pad, margin, border = 20, 10, 3
+    pad, margin, border = 12, 10, 3
+    # The words alone, without the ground after them.
+    row = screen.crop(bounds)
+    ink = ImageChops.difference(row, Image.new("RGB", row.size, row.getpixel((row.width - 1, 0)))).convert("L").point(lambda v: 255 if v > 60 else 0).getbbox()
+    bounds = (bounds[0] + ink[0], bounds[1], bounds[0] + ink[2], bounds[3])
     x1, y1, x2, y2 = bounds[0] - pad, bounds[1] - pad // 5, bounds[2] + pad, bounds[3] + pad // 5
     width = WIDTH - 2 * (margin + border)
     line = screen.crop((x1, y1, x2, y2))

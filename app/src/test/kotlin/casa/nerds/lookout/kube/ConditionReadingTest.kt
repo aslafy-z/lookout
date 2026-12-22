@@ -1,0 +1,91 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.en
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConditionReadingTest {
+
+  private fun read(type: String, status: String, reason: String? = null) = ConditionReadings.read(Condition(type, status, reason, null))
+
+  private fun ConditionReading.said() = verdict to words?.en()
+
+  @Test
+  fun aConditionSaysWhatItMeansWhicheverWayItsTypeIsNamed() {
+    assertEquals(Verdict.BROKEN to "Not ready", read("Ready", "False").said())
+    assertEquals(Verdict.FINE to "Ready", read("Ready", "True").said())
+    assertEquals(Verdict.LOOK to "Disk pressure", read("DiskPressure", "True").said())
+    assertEquals(Verdict.FINE to "No memory pressure", read("MemoryPressure", "False").said())
+    assertEquals(Verdict.FINE to "Network set up", read("NetworkUnavailable", "False").said())
+    assertEquals(Verdict.BROKEN to "Failed", read("Failed", "True").said())
+  }
+
+  @Test
+  fun aFactOrASettledControllerAsksForNothing() {
+    // A claim in use, a Flux object at rest, a CRD of the Gateway API.
+    assertEquals(Verdict.FINE to "In use", read("Unused", "False").said())
+    assertEquals(Verdict.FINE to "Reconciled", read("Reconciling", "False").said())
+    assertEquals(Verdict.FINE, read("KubernetesAPIApprovalPolicyConformant", "False").verdict)
+    assertEquals(Verdict.FINE to "Not being issued", read("Issuing", "False", "Issued").said())
+    assertEquals(Verdict.WAITING to "Being issued", read("Issuing", "True").said())
+  }
+
+  @Test
+  fun theReasonTellsAnEndFromARest() {
+    assertEquals(Verdict.LOOK to "Last issuance failed", read("Issuing", "False", "Failed").said())
+    assertEquals(Verdict.BROKEN to "Rollout past its deadline", read("Progressing", "False", "ProgressDeadlineExceeded").said())
+    assertEquals(Verdict.FINE to "Rolled out", read("Progressing", "True", "NewReplicaSetAvailable").said())
+  }
+
+  @Test
+  fun anUnknownTypeOrStatusIsWrittenAsTheClusterDoes() {
+    val other = read("PolicyApproved", "False", "NotEvaluated")
+    assertEquals(Verdict.LOOK, other.verdict)
+    assertNull(other.words)
+    assertEquals("PolicyApproved=False", other.written)
+    assertEquals(Verdict.WAITING to null, read("Ready", "Unknown").said())
+  }
+
+  @Test
+  fun aNodeNamesItsConditionsAfterProblems() {
+    fun verdicts(apiVersion: String, vararg conditions: Pair<String, String>) =
+      ObjectFacts.conditions(
+          Json.parseToJsonElement("""{"apiVersion":"$apiVersion","kind":"Node","status":{"conditions":[${conditions.joinToString { (type, status) -> """{"type":"$type","status":"$status"}""" }}]}}""").jsonObject
+        )
+        .associate { it.type to ConditionReadings.read(it).verdict }
+    // What the node problem detector sets on every node of a managed cluster: a healthy one has them all False.
+    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "VMEventScheduled", "KernelDeadlock", "MemoryPressure")
+    assertEquals(setOf(Verdict.FINE), verdicts("v1", *detector.map { it to "False" }.toTypedArray()).values.toSet())
+    assertEquals(setOf(Verdict.LOOK), verdicts("v1", *detector.map { it to "True" }.toTypedArray()).values.toSet())
+    // Those that say a part works, and Ready itself.
+    assertEquals(mapOf("Ready" to Verdict.FINE, "KernelReady" to Verdict.FINE, "EtcdIsVoter" to Verdict.FINE), verdicts("v1", "Ready" to "True", "KernelReady" to "True", "EtcdIsVoter" to "True"))
+    assertEquals(mapOf("Ready" to Verdict.BROKEN, "KernelReady" to Verdict.LOOK), verdicts("v1", "Ready" to "False", "KernelReady" to "False"))
+    // The Node of a storage system has conditions of its own.
+    assertEquals(mapOf("Schedulable" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "Schedulable" to "True"))
+  }
+
+  @Test
+  fun theWorstComesFirstThenTheNewest() {
+    fun at(type: String, status: String, hour: Int) = Condition(type, status, null, null, since = Instant.parse("2026-12-10T%02d:00:00Z".format(hour)))
+    val read = ConditionReadings.of(listOf(at("PodScheduled", "True", 9), at("DiskPressure", "True", 1), at("PIDPressure", "True", 3), at("Ready", "False", 2)))
+    assertEquals(listOf("Ready", "PIDPressure", "DiskPressure", "PodScheduled"), read.map { it.type })
+  }
+
+  @Test
+  fun aSectionIsTheNewsOnlyForWhatNothingAboveTells() {
+    val conditions = listOf(Condition("Ready", "False", "DoesNotExist", "Issuing certificate as Secret does not exist"), Condition("DiskPressure", "True", null, "kubelet has disk pressure"))
+    val readings = ConditionReadings.of(conditions)
+    assertEquals(setOf("Ready"), ConditionReadings.told(conditions, null, headline = true, rollout = false))
+    assertEquals(setOf("DiskPressure"), ConditionReadings.told(conditions, "NodeNotReady: kubelet has disk pressure", headline = false, rollout = false))
+    assertTrue(ConditionReadings.news(readings, setOf("Ready")))
+    assertFalse(ConditionReadings.news(readings, setOf("Ready", "DiskPressure")))
+    val rollout = listOf(Condition("Progressing", "False", "ProgressDeadlineExceeded", "x"), Condition("Available", "True", null, "y"))
+    assertEquals(setOf("Progressing"), ConditionReadings.told(rollout, null, headline = false, rollout = true))
+  }
+}

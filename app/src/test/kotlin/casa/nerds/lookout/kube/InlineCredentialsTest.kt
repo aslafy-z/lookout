@@ -85,6 +85,17 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun aSecretAnObjectOfCrossplaneWritesIsMaskedToo() {
+    fun wrapper(kind: String) =
+      Json.parseToJsonElement("""{"apiVersion":"kubernetes.m.crossplane.io/v1alpha1","kind":"Object","spec":{"forProvider":{"manifest":{"kind":"$kind","metadata":{"name":"a"},"stringData":{"password":"not-a-real-one"}}}},"status":{"atProvider":{"manifest":{"kind":"$kind","data":{"password":"bm90LWEtcmVhbA=="}}}}}""").jsonObject
+    val shown = YamlView.render(wrapper("Secret"), redact = true)
+    assertFalse(shown.contains("not-a-real"))
+    assertFalse(shown.contains("bm90"))
+    assertTrue("the key tells what is there", shown.contains("password"))
+    assertFalse(InlineCredentials.holds(wrapper("ConfigMap")))
+  }
+
+  @Test
   fun aCreationShowsNoCredential() {
     val shown = YamlCreate.shown(YamlEdit.clean(user))
     assertFalse(shown.contains("not-a-real"))

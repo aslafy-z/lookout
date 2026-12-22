@@ -9,20 +9,22 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 
-/** What applied an object and keeps it as its source says: an Argo CD app, a Flux object or a Helm release. */
+/** What applied an object and keeps it as its source says: an Argo CD app, a Flux object, a Helm release, or what made it through Crossplane. */
 enum class OwnerKind {
   ARGO_APP,
   FLUX_KUSTOMIZATION,
   FLUX_HELM_RELEASE,
   HELM_RELEASE,
+  CROSSPLANE,
 }
 
 /**
  * The owner of an object, by [name]. [target] is the page that opens it, null when this cluster
- * has no screen for it (its integration is off, or its labels do not say its namespace).
+ * has no screen for it (its integration is off, or its labels do not say its namespace). [type] is
+ * the kind of a Crossplane composite, which each cluster names its own way.
  */
-data class Owner(val kind: OwnerKind, val name: String, val target: NavKey?) {
-  /** "Argo CD app media", "Flux Kustomization apps", "Helm release podinfo". */
+data class Owner(val kind: OwnerKind, val name: String, val target: NavKey?, val type: String = "") {
+  /** "Argo CD app media", "Flux Kustomization apps", "Helm release podinfo", "PostgresInstance shop-db". */
   val label: Txt
     get() =
       when (kind) {
@@ -30,9 +32,10 @@ data class Owner(val kind: OwnerKind, val name: String, val target: NavKey?) {
         OwnerKind.FLUX_KUSTOMIZATION -> txt(R.string.gitops_flux, "Kustomization", name)
         OwnerKind.FLUX_HELM_RELEASE -> txt(R.string.gitops_flux, "HelmRelease", name)
         OwnerKind.HELM_RELEASE -> txt(R.string.gitops_helm, name)
+        OwnerKind.CROSSPLANE -> txt(R.string.owner_object, type, name)
       }
 
-  /** Whether the owner puts the object back as Git has it, which a change made from the phone has to reckon with. */
+  /** Whether the owner puts the object back as its source has it, which a change made from the phone has to reckon with. */
   val gitOps: Boolean
     get() = kind != OwnerKind.HELM_RELEASE
 }
@@ -63,11 +66,11 @@ object Owners {
 
   /**
    * Who owns an object, the first that marks it of: the Argo CD app [argo] (its page when [apps]
-   * holds it, else the list of apps), the Flux object [flux], the Helm release [helm] (given only
-   * when Helm stores it). An owner whose integration is off ([argoOn], [fluxOn]) is still named, with
+   * holds it, else the list of apps), the Flux object [flux], what made it through Crossplane
+   * ([crossplane]), the Helm release [helm] (given only when Helm stores it). An owner whose integration is off ([argoOn], [fluxOn]) is still named, with
    * no page to open.
    */
-  fun of(argo: String?, argoOn: Boolean, apps: List<ArgoApp>?, flux: FluxOwner?, fluxOn: Boolean, helm: HelmReleaseKey?): Owner? =
+  fun of(argo: String?, argoOn: Boolean, apps: List<ArgoApp>?, flux: FluxOwner?, fluxOn: Boolean, helm: HelmReleaseKey?, crossplane: Owner? = null): Owner? =
     when {
       argo != null -> Owner(OwnerKind.ARGO_APP, argo, if (argoOn) owningApp(apps, argo)?.let(::appKey) ?: ArgoAppsKey else null)
       flux != null -> {
@@ -75,6 +78,7 @@ object Owners {
         val target = flux.namespace?.takeIf { fluxOn }?.let { ObjectKey(flux.kind, it, flux.name, if (kustomization) IntegrationPages.FLUX_KUSTOMIZE else IntegrationPages.FLUX_HELM) }
         Owner(if (kustomization) OwnerKind.FLUX_KUSTOMIZATION else OwnerKind.FLUX_HELM_RELEASE, flux.name, target)
       }
+      crossplane != null -> crossplane
       helm != null -> Owner(OwnerKind.HELM_RELEASE, helm.name, helm)
       else -> null
     }

@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -147,6 +150,17 @@ class DeletesTest {
   fun summarySaysWhatANamespaceHolds() {
     assertEquals(listOf("7 objects go with it: 3 Pod, 2 ReplicaSet, 1 Deployment, 1 Service."), Deletes.summary("Namespace", null, DeleteScope(held = Deletes.held(index, "shop"))).map { it.en() })
     assertEquals(listOf("Lookout indexes no object in it."), Deletes.summary("Namespace", null, DeleteScope(held = emptyList())).map { it.en() })
+  }
+
+  @Test
+  fun summaryNeverSaysNothingGoesWhenItWasNotCounted() {
+    val failed = ReadFailure(FailureKind.NO_ANSWER, raw("The cluster did not answer."), raw("timeout"))
+    assertEquals(emptyList<String>(), Deletes.summary("Namespace", null, DeleteScope(uncounted = failed)).map { it.en() })
+    assertEquals(emptyList<String>(), Deletes.summary("Deployment", "apps", DeleteScope(uncounted = failed)).map { it.en() })
+    // What is read apart is still said.
+    assertEquals(listOf("Its volume pv-2 stays, with its data, as Released (reclaim policy Retain)."), Deletes.summary("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList(), volume = "pv-2", reclaimPolicy = "Retain", uncounted = failed)).map { it.en() })
+    val crd = Deletes.CRD_GROUP
+    assertEquals(listOf("No Widget exists: no object goes with it."), Deletes.summary("CustomResourceDefinition", crd, DeleteScope(custom = 0, customKind = "Widget", uncounted = failed)).map { it.en() })
   }
 
   @Test

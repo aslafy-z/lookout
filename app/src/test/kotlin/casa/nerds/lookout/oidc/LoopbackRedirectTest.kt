@@ -27,6 +27,21 @@ class LoopbackRedirectTest {
 
   private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { it.code to it.header("Location") }
 
+  /** The status of a visit to [target] written as it is: OkHttp would mend a broken escape. */
+  private fun visit(uri: String, target: String): Int =
+    Socket(InetAddress.getByName("127.0.0.1"), uri.substringAfterLast(':').toInt()).use { s ->
+      s.getOutputStream().write("GET $target HTTP/1.1\r\n\r\n".toByteArray())
+      s.getInputStream().bufferedReader().readLine().split(' ')[1].toInt()
+    }
+
+  private fun refused(uri: String): Boolean =
+    try {
+      Socket(InetAddress.getByName("127.0.0.1"), uri.substringAfterLast(':').toInt()).close()
+      false
+    } catch (_: ConnectException) {
+      true
+    }
+
   @Test
   fun skipsATakenPortOnLoopback() {
     ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { taken ->
@@ -42,6 +57,7 @@ class LoopbackRedirectTest {
       assertEquals(404 to null, get(loopback.uri + "/favicon.ico"))
       assertEquals(404 to null, get(loopback.uri + "/"))
       assertEquals(400 to null, get(loopback.uri + "/?code=stolen&state=other"))
+      assertEquals(400, visit(loopback.uri, "/?a=%zz&state=st"))
       assertEquals(302 to "app:/back", get(loopback.uri + "/?code=c1&state=st"))
       assertEquals(AuthAnswer.Code("c1"), answer.await())
     }
@@ -63,8 +79,13 @@ class LoopbackRedirectTest {
       val answer = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { loopback.await(request) }
       answer.cancelAndJoin()
       assertTrue(answer.isCancelled)
-      // Nothing listens any more: the connection is refused, not accepted and left unanswered.
-      assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), loopback.uri.substringAfterLast(':').toInt()).close() }
+      // Nothing listens any more: a connection is refused, not accepted and left unanswered. The
+      // system may keep the listener until the thread blocked on it has returned.
+      val until = System.currentTimeMillis() + 5_000
+      while (!refused(loopback.uri)) {
+        assertTrue("still accepted after 5 s", System.currentTimeMillis() < until)
+        Thread.sleep(10)
+      }
     }
   }
 }

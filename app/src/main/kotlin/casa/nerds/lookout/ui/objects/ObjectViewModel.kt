@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
@@ -37,6 +38,12 @@ import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.kube.view
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.Budgets
@@ -56,6 +63,11 @@ import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.CustomKind
+import casa.nerds.lookout.kube.CustomKinds
+import casa.nerds.lookout.kube.KindSchemas
+import casa.nerds.lookout.kube.SchemaVersion
+import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EndpointSlices
 import casa.nerds.lookout.kube.GatewayPages
@@ -73,12 +85,14 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
+import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.PodInfo
@@ -93,8 +107,14 @@ import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
+import casa.nerds.lookout.kube.DeviceGroup
+import casa.nerds.lookout.kube.NodeResources
+import casa.nerds.lookout.kube.NodeRoom
+import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.ResourceType
@@ -105,6 +125,7 @@ import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.FluxOwner
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.Owner
@@ -112,8 +133,14 @@ import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.kube.GoneWays
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.joined
@@ -154,6 +181,15 @@ import kotlinx.serialization.json.jsonObject
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
 data class Link(val label: Txt, val name: String, val target: NavKey)
 
+/**
+ * [links], then the chip of [namespace], on every page of an object in one: last, as what is
+ * around the object tells more of it. A link that opens the same page is left out.
+ */
+fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
+  val own = ObjectKey("Namespace", null, namespace ?: return links)
+  return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
+}
+
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
 private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> =
   if (namespace == null) emptyList()
@@ -167,7 +203,7 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
-  /** The state of the headline when it is not as expected: its glyph stands before it. */
+  /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
@@ -175,6 +211,9 @@ data class ObjectDetail(
   val gitOpsDrift: ArgoDrift? = null,
   /** The Flux object that manages it. */
   val fluxOwner: FluxOwner? = null,
+  /** What made the object through Crossplane, and whether it puts back a live edit. */
+  val crossplaneOwner: Owner? = null,
+  val crossplaneReverts: Boolean = false,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
   val owner: Owner? = null,
   /** What that Flux object does with a live edit; null when it could not be read. */
@@ -184,8 +223,16 @@ data class ObjectDetail(
   /** The containers of a Pod, each with what its spec says and how it runs. */
   val containers: List<PodContainer> = emptyList(),
   val pods: List<KubePod>,
+  /** What the pod, or a pod the workload makes, asks for; null on any other page. */
+  val asks: PodAsks? = null,
+  /** The devices given through claims: those of a pod or of the pods of a workload, or those a Node offers. */
+  val devices: List<DeviceGroup> = emptyList(),
+  /** What a Node has and what its pods may have of it; null on any other page. */
+  val room: NodeRoom? = null,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
   val podsRefused: ReadFailure? = null,
+  /** Why the endpoints of a Service could not be read: [endpoints] is then empty and says nothing. */
+  val endpointsUnread: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
   val events: List<EventRow>,
@@ -197,6 +244,8 @@ data class ObjectDetail(
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
+  /** The types of the [conditions] the page tells above their section ([ConditionReadings.told]). */
+  val toldConditions: Set<String> = emptySet(),
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
   /** A Service's addresses, with the pods behind them. */
@@ -209,6 +258,10 @@ data class ObjectDetail(
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
   val edits: ObjectEdits.Source? = null,
+  /** A Crossplane composite as read, which names what it is made of, for its Resources tab; null on any other page. */
+  val composite: JsonObject? = null,
+  /** A Flux Kustomization as read, whose inventory lists what it applied, for its Resources tab; null on any other page. */
+  val kustomization: JsonObject? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
@@ -245,6 +298,16 @@ data class ObjectDetail(
   val policies: PodPolicies? = null,
   /** Why a Service cannot be forwarded whatever its pods do (no selector, no TCP port); null when it can or for any other kind. */
   val forwardBlock: Txt? = null,
+  /** The admission webhooks and policies the object's writes go through; null when none applies or they could not be read. */
+  val admission: AdmissionView? = null,
+  /** The kind a CustomResourceDefinition defines, whose objects its Instances tab lists; null on any other page. */
+  val customKind: CustomKind? = null,
+  /** The versions of a CustomResourceDefinition with their schemas, for its Schema tab; null on any other page. */
+  val schemas: List<SchemaVersion>? = null,
+  /** The epoch of the cluster's schema shelf before this page was read ([ClusterData.schemaEpoch]): its [schemas] are kept only on that shelf. */
+  val schemaEpoch: Int = 0,
+  /** The page that explains the kind of the object, at the version it was read at. */
+  val explain: ExplainKey? = null,
 )
 
 /** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
@@ -282,7 +345,7 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
       }
 
     /** The kinds of a read whose credentials the cluster refused or never got, a client certificate refused at the handshake too. */
-    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED)
+    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
   }
 }
 
@@ -295,20 +358,30 @@ sealed interface ObjectUiState {
   data class Failed(val failure: ReadFailure) : ObjectUiState
 
   /**
-   * The object is not in the cluster any more. [logged] tells a pod or a workload, whose lines a
-   * log store may have kept: [logs] opens them in the store named [store], both null without one.
+   * The object is not in the cluster any more, [deleted] from this page or some other way.
+   * [logged] tells a pod or a workload, whose lines a log store may have kept: [logs] opens them
+   * in the store named [store], both null without one. [ways] lead to what is there: the one that
+   * took its place, what made it, the others of its kind.
    */
-  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
+  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false, val ways: List<Link> = emptyList()) : ObjectUiState
 
-  /** [problem] is why the last read failed while [detail], read at [since], stays on the page. */
-  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null) : ObjectUiState
+  /**
+   * [problem] is why the last read failed while [detail], read at [since], stays on the page.
+   * [gone] once the object left the cluster while the page showed it: the page keeps its last
+   * state, and nothing on it can change the object any more.
+   */
+  data class Ready(val detail: ObjectDetail, val problem: ReadFailure? = null, val since: Instant? = null, val gone: Gone? = null) : ObjectUiState
 }
 
 /**
  * The page after a read that failed with [failure]: a page that showed the object keeps it, dated
  * by the read that showed it, and says why it is old; a page with nothing shows the failure.
  */
-internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = failure) else ObjectUiState.Failed(failure)
+internal fun ObjectUiState.failedWith(failure: ReadFailure): ObjectUiState =
+  if (this is ObjectUiState.Ready) if (gone != null) this else copy(problem = failure) else ObjectUiState.Failed(failure)
+
+/** The page once the API server has the object no longer, as [gone] tells it: a page that showed the object keeps it, dated by the read that showed it. */
+internal fun ObjectUiState.goneWith(gone: ObjectUiState.Gone): ObjectUiState = if (this is ObjectUiState.Ready) copy(problem = null, gone = gone) else gone
 
 /** Whether the page of this object is held for a page opened again ([ClusterData.pages]): never a Secret's, which shows its values. */
 internal val ObjectKey.holdable: Boolean
@@ -410,7 +483,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
 
   /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
-  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int)
+  /** [creates] is whether a workload creates pods now ([TemplateRefs.createsPods]): no other has a pod that a webhook could turn away. */
+  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int, val admissionObject: JsonObject? = null, val creates: Boolean = false)
 
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
@@ -426,7 +500,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     rolling
       .flatMapLatest { on ->
         val data = data
-        val type = ResourceTypes.forKind(key.kind)
+        val type = key.builtIn?.let(ResourceTypes::forKind)
         val namespace = key.namespace
         if (!on || data == null || type == null || namespace == null) flowOf<Rollout?>(null)
         else
@@ -470,6 +544,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val reach = app.currentData()?.reach ?: return@launch
       reach.state.drop(1).filter { it is ReachState.Reachable }.collect { if (_state.value.let { s -> s is ObjectUiState.Failed || (s as? ObjectUiState.Ready)?.problem != null }) refresh() }
     }
+    // The cluster's cache was cleared (another identity, say): what the page holds goes, and it reads anew.
+    viewModelScope.launch {
+      val generation = app.currentData()?.generation ?: return@launch
+      generation.drop(1).collect {
+        _state.value = ObjectUiState.Loading
+        refresh()
+      }
+    }
   }
 
   /** Reads the object again at once, dropping a read already under way (it may predate a write). */
@@ -491,6 +573,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /**
+   * The page is on screen again: what it shows may be old by now (the device was locked, a log
+   * was read), so it is read at once when a poll is due, and the page waits for that read as it
+   * does for an overdue [Resource].
+   */
+  fun shownAgain() {
+    val age = System.currentTimeMillis() - readAt
+    if (readAt == 0L || age < Resource.POLL || reading?.isActive == true) return
+    reading = read(Wait.OVERDUE.takeIf { age >= Resource.POLL + Resource.OVERDUE_SLACK })
+  }
+
+  /**
    * Reads the page. Its page waits for it ([Waiting]) when a person asked ([why]) or a change
    * was sent since the last read; the first read and the polls are not waited for.
    */
@@ -499,6 +592,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val seen = writes
       readAt = System.currentTimeMillis()
       val startedAt = readAt
+      var follow: (() -> Unit)? = null
       _state.value =
         try {
           app.clusters.awaitLoaded()
@@ -507,6 +601,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           cluster = app.clusters.nameOf(stored)
           target = stored
           this@ObjectViewModel.data = data
+          val schemaEpoch = data.schemaEpoch()
           val heldAt = openHeld(data)
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
@@ -518,6 +613,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
+          // So do the admission checks of the cluster, shared by every object's page. An admission object's own page waits
+          // for them; any other page shows those held and takes a newer read once it comes, without waiting for it.
+          val ownAdmission = AdmissionPages.designs(at.type.group, key.kind)
+          val admission = if (ownAdmission) async { runCatching { data.admission.current(priority) }.getOrNull() } else null
+          val heldAdmission = data.admission.last.value.value
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
           val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } } }
@@ -525,7 +625,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.builtIn in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -536,7 +636,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
           val helm = if (managing != null && detail.links.any { it.target == managing }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
           val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
-          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } })
+          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } }, detail.crossplaneOwner)
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
@@ -546,18 +646,84 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
               gitOpsDrift = argoApp?.drift,
               owner = owner,
+              schemaEpoch = schemaEpoch,
             )
           if (shown.holdable) data.pages.keep(key.toString(), shown, startedAt)
+          if (!ownAdmission) follow = { followAdmission(data, heldAdmission, at.type) }
           ObjectUiState.Ready(since = Instant.ofEpochMilli(startedAt), detail = shown)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else _state.value.failedWith(app.failure(e))
+          if (e.code == 404) _state.value.goneWith(gone()) else _state.value.failedWith(app.failure(e))
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }
+      follow?.invoke()
       readWrites = maxOf(readWrites, seen)
     }
+
+  /** The labels of the pods the workload shown creates, for the checks that turn them away; null for any other page. */
+  @Volatile private var admissionPods: Map<String, String>? = null
+
+  /** Whether the workload shown creates pods now, or only once a write makes it again. */
+  @Volatile private var admissionCreates: Boolean = true
+
+  /** The read of [followAdmission] on its way. */
+  private var admissionFollow: Job? = null
+
+  /**
+   * Once [data]'s admission checks are newer than [held], those the page showed (read again
+   * when older than their poll), the page shown takes them: the page's own read never waits for
+   * that read, which lists six kinds and the endpoints of every webhook.
+   */
+  private fun followAdmission(data: ClusterData, held: AdmissionRead?, type: ResourceType) {
+    admissionFollow?.cancel()
+    admissionFollow =
+      viewModelScope.launch {
+        val fresh =
+          try {
+            data.admission.current(priority)
+          } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            null
+          }
+        if (fresh == null || fresh === held) return@launch
+        val shown = _state.value as? ObjectUiState.Ready ?: return@launch
+        val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods, admissionCreates) }
+        if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
+      }
+    }
+
+  /**
+   * [detail] with what admission says of it: the checks its writes go through, from [read]; or,
+   * for an admission object ([obj]), its own page, with how the Services of its webhooks answer
+   * and the kinds of [catalog] it catches.
+   */
+  private fun admitted(detail: ObjectDetail, obj: JsonObject?, read: AdmissionRead?, type: ResourceType, catalog: ApiCatalog?, podLabels: Map<String, String>? = null, creates: Boolean = true): ObjectDetail {
+    if (obj != null) {
+      val own = AdmissionPages.of(key.kind, obj, read, catalog?.kinds) ?: return detail
+      return detail.copy(
+        page = own.copy(entries = ObjectLists.entries(own.entries), lists = own.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }),
+        headline = own.headline ?: detail.headline,
+        problem = own.problem,
+        health = PageHealth.of(own.health, own.problem, false),
+        links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
+      )
+    }
+    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) })
+  }
+
+  /**
+   * The checks of [read] that apply to this object, with its [labels], and for a workload those
+   * down that turn away its pods, which carry [podLabels], now or once it makes pods again when
+   * it [creates] none now; null when none does.
+   */
+  private fun admissionView(read: AdmissionRead, type: ResourceType, labels: Map<String, String>, catalog: ApiCatalog?, podLabels: Map<String, String>?, creates: Boolean): AdmissionView? {
+    val served = catalog?.kinds?.firstOrNull { it.type.group == type.group && it.type.plural == type.plural }?.versions
+    val target = AdmissionTarget(type.group, type.version, type.plural, type.namespaced, key.namespace, key.name, labels, served = served)
+    return read.view(target, podLabels, creates).takeIf { it.shows || it.ahead.isNotEmpty() }
+  }
 
   /**
    * A page opened again opens on what [data] held of it ([ClusterData.pages]), dated by the read
@@ -572,17 +738,43 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return held?.readAt
   }
 
-  /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
-  private suspend fun gone(): ObjectUiState {
+  /**
+   * What is left of an object the API server no longer has: for a pod or a workload, its lines in
+   * the log store, and for any the ways to what is still there. A rollout or an operation that was
+   * followed on it ends here.
+   */
+  private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
+    rolling.value = false
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
-    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, goneWays())
+  }
+
+  /** The chips of a page whose object is gone. What made it is among the links of a page that showed it: it is looked for only on one that did not. */
+  private suspend fun goneWays(): List<Link> {
+    val data = data ?: return emptyList()
+    val ns = key.namespace
+    val shown = (_state.value as? ObjectUiState.Ready)?.detail
+    val links = mutableListOf<Link>()
+    if (ns != null && key.group.isNullOrEmpty() && key.kind == "Pod") {
+      val pods = runCatching { data.pods.current(priority) }.getOrNull().orEmpty().map { it.asPod() }
+      val workload = shown?.pod?.workload?.takeIf { it.kind != "Pod" } ?: GoneWays.workload(ns, key.name, pods)
+      workload?.let { w ->
+        GoneWays.replacement(w, key.name, pods)?.let { links += Link(txt(R.string.link_replaced_by), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        if (shown == null) links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
+      }
+    } else if (ns != null && key.group.isNullOrEmpty() && shown == null) {
+      GoneWays.maker(key.kind, ns, key.name, data.metadata.last.value.value?.objects.orEmpty())?.let { links += Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)) }
+    }
+    // The others of its kind, where it was.
+    links += Link(txt(R.string.link_others), listOfNotNull(key.kind, ns).joinToString(" · "), SearchKey(listOfNotNull(ns?.let { "ns:$it" }, Search.withKind("", key.kind).trim()).joinToString(" ") + " "))
+    return links
   }
 
   /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */
-  private fun services(data: ClusterData?) = key.namespace?.takeIf { key.kind in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
+  private fun services(data: ClusterData?) = key.namespace?.takeIf { key.builtIn in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
 
   /**
    * [designed] is false for a kind of an integration served at no version its designed page
@@ -591,6 +783,38 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
    * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
+  /** The page of [o], an owner of the object: in its namespace, unless its kind is of the whole cluster. */
+  private suspend fun ownerKey(o: ObjectFacts.Owner): ObjectKey {
+    // Without the catalog (offline, say) the owner is taken to be in the object's namespace, as nearly all are.
+    val served =
+      try {
+        data?.kindOf(o.kind, o.group.orEmpty())?.type
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    // A page of a built-in kind is keyed without its group.
+    return ObjectKey(o.kind, key.namespace.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })
+  }
+
+  /**
+   * What made the object [raw] through Crossplane, and whether it puts back a live edit: the
+   * composite, whatever its kind, or the provider's Object where no composite made that one.
+   * Reads that Object, only for an object the provider wrote.
+   */
+  private suspend fun crossplaneOwner(client: KubeClient, raw: JsonObject): Pair<ObjectFacts.Owner, Boolean>? {
+    Crossplane.composite(raw)?.let { return it to true }
+    val name = Crossplane.objectOf(raw) ?: return null
+    for (group in listOf(Crossplane.OBJECTS, Crossplane.CLUSTER_OBJECTS)) {
+      val type = data?.kindOf(Crossplane.OBJECT, group)?.type ?: continue
+      if (type.namespaced && key.namespace == null) continue
+      val wrapper = runCatching { client.raw(type.path(key.namespace, name)) }.getOrNull() ?: continue
+      if (Crossplane.holds(wrapper, key.kind, key.name)) return (Crossplane.composite(wrapper) ?: ObjectFacts.Owner(Crossplane.OBJECT, group, name)) to Crossplane.reverts(wrapper)
+    }
+    return null
+  }
+
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
@@ -619,15 +843,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val selector =
       async {
         when {
-          key.kind !in SELECTED -> null
+          key.builtIn !in SELECTED -> null
           known != null -> known.query
           else -> LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) }
         }
       }
     val bySelector: suspend () -> String = { selector.await()?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
-    val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
-    val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
-    val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
+    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
+    val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
+    val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
@@ -674,12 +898,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           .firstOrNull { (name, text) -> "cluster-autoscaler" in name || "cluster-autoscaler" in text }
           ?.first
       }
-    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
+    val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
-        val version = if (key.kind == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
-        if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
+        if (key.builtIn != "Service" || ns == null) return@async null
+        runCatching { versionOf(EndpointSlices.GROUP, "EndpointSlice")?.let { version -> client.raw(EndpointSlices.listPath(version, ns, key.name)) } }
       }
+    val deviceReads = async { DeviceReads.read(key, objectRead.await()) { group, kind, path -> versionOf(group, kind)?.let { v -> runCatching { items(client.raw(path(v))) }.getOrNull() } } }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -697,9 +922,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it, labels, annotations) }
       }
 
+    // Argo CD and Flux mark what they apply themselves: Crossplane is looked for on the rest.
+    val crossplaneRead = async { if (gitOps != null || flux != null) null else runCatching { crossplaneOwner(client, raw) }.getOrNull() }
+
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
     var podsRefused: ReadFailure? = null
+    var endpointsUnread: ReadFailure? = null
     var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
@@ -726,7 +955,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var servicesAt = 0
     var policies: PodPolicies? = null
 
-    when (key.kind) {
+    // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
+    when (key.builtIn) {
       "Pod" -> {
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
@@ -742,7 +972,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         }
         val now = Instant.now()
-        headline = PodDeletion.said(p, now) ?: containersReady(p)
+        headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else containersReady(p)
         // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring.
         health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming }
         underWay = PageHealth.underWay(p, now)
@@ -768,7 +998,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         // The Services in front of the pods are found by the labels of the template: they show with the pods refused too.
         if ((selected != null || read?.refused != null) && ns != null) {
-          podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+          podLabels = TemplateRefs.podLabels(raw, key.kind)
           servicesAt = links.size
         }
         replicas = raw.path("spec", "replicas")?.int()
@@ -776,21 +1006,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+        if (problem == null) {
+          ObjectStates.unscheduled(pods, java.time.Instant.now())?.let {
+            problem = it.problem
+            health = it.health
+          }
+        }
         underWay = ready < want
-        // A Job that ended has no pod to be ready: its headline is how it ended.
+        // A Job is no number of pods to be ready: its headline is how it ended, or what it does.
         if (key.kind == "Job") {
-          val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
+          val ended = Jobs.ended(raw)
+          headline = Jobs.headline(raw)
           // A suspended Job waits for a person, not for itself: no ring.
           underWay = ended == null && raw.path("spec", "suspend")?.str() != "true"
           when (ended?.path("type")?.str()) {
-            "Complete" -> {
-              headline = txt(R.string.object_job_complete)
-              // A try that failed before the one that completed is no problem of the Job any more.
-              problem = null
-            }
-            "Failed" -> {
-              headline = txt(R.string.state_failed)
+            // A try that failed before the one that completed is no problem of the Job any more.
+            Jobs.COMPLETE -> problem = null
+            Jobs.FAILED -> {
               health = PageHealth.FAIL
               problem = problem ?: ended.path("message")?.str()?.let(::raw)
             }
@@ -838,6 +1070,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
         // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
         if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
+        // Its fill is on the page as a bar, told by nothing else: the glyph is the one Now gives it.
+        else if (problem == null && ns != null) health = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
         val own =
@@ -887,6 +1121,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
+        ObjectStates.cronJob(raw, jobs, java.time.Instant.now()).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
+        podLabels = TemplateRefs.podLabels(raw, key.kind)
+        servicesAt = links.size
         links += templateLinks(raw, key.kind, ns)
       }
       "Service" -> {
@@ -894,10 +1135,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         urls = ObjectFacts.serviceUrls(raw)
         forwardBlock = ForwardPorts.serviceBlock(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        val slices = endpointSlices.await()
+        val read = endpointSlices.await()
+        val slices = read?.getOrNull()
+        if (raw.path("spec", "type")?.str() != ObjectFacts.EXTERNAL_NAME) endpointsUnread = read?.exceptionOrNull()?.let { if (it is CancellationException) throw it else app.failure(it) }
         val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = all.orEmpty()
-        headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
+        headline = ObjectFacts.serviceHeadline(raw, all)
         // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
         endpoints = eps.filter { !it.ready }
         slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
@@ -905,15 +1148,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
-        // Any other kind, CRDs included: the condition most kinds report, or else the phase.
-        val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
-        headline =
-          ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
-            ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
-        // A condition that is not known yet is under way, its reason under a ring; one that is False is broken.
-        if (ready?.path("status")?.str() == "Unknown") health = PageHealth.PENDING
-        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        // Any other kind, CRDs included, as the list of its kind reads it.
+        ObjectStates.custom(raw).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
@@ -942,7 +1182,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
             type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
             policy != null -> policyPage(client, policy)
-            else -> IntegrationPages.of(type.group, key.kind, raw)
+            else -> IntegrationPages.of(type.group, key.kind, raw) ?: CrossplanePages.of(type.group, key.kind, raw)
           }
         // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
         if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
@@ -951,8 +1191,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           it.headline?.let { h ->
             headline = h
             problem = it.problem
+            // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
+            health = health.takeIf { it == PageHealth.PENDING }
           }
           health = it.health ?: health
+          facts = facts + it.details
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
@@ -975,7 +1218,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
     val finalizers = listOfNotNull(raw.path("metadata", "finalizers"), raw.path("spec", "finalizers").takeIf { namespaced }).flatMap { (it as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { f -> (f as? JsonPrimitive)?.contentOrNull } }
-    if (deleting != null && key.kind != "Pod") {
+    if (deleting != null && key.builtIn != "Pod") {
       val now = java.time.Instant.now()
       headline = ObjectFacts.deleting(deleting, finalizers, now)
       runCatching { java.time.Instant.parse(deleting) }.getOrNull()?.let { health = PageHealth.deletion(it, finalizers.isNotEmpty(), now) }
@@ -983,6 +1226,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
+    val conditions = ObjectFacts.conditions(raw)
+    // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
+    val crossplane = crossplaneRead.await()
+    if (key.builtIn != "Pod" && managedBy == null && crossplane == null) {
+      ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
+        links.add(0, Link(raw(o.kind.lowercase()), o.name, ownerKey(o)))
+      }
+    }
     if (app.integrations.active(IntegrationKind.HELM) != null) {
       Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
       // A Secret or ConfigMap Helm keeps a revision in links to its release, whose page tells the revisions.
@@ -1006,11 +1257,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       gitOpsOwner = gitOps,
       fluxOwner = flux,
       fluxDrift = fluxRead.await(),
+      crossplaneOwner = crossplane?.let { (o, _) -> Owner(OwnerKind.CROSSPLANE, o.name, ownerKey(o), o.kind) },
+      crossplaneReverts = crossplane?.second == true,
       links = links,
       pod = pod,
       containers = containers,
       pods = pods,
+      asks = key.builtIn?.takeIf { it == "Pod" || it in WORKLOADS }?.let { ResourceUse.asks(raw, it) },
+      devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
+      room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = podsRefused,
+      endpointsUnread = endpointsUnread,
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
@@ -1019,14 +1276,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
-      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null),
-      conditions = ObjectFacts.conditions(raw),
+      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
+      conditions = conditions,
+      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
       urls = urls,
       forwardBlock = forwardBlock,
+      customKind = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) CustomKinds.of(raw) else null,
+      schemas = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) KindSchemas.fromCrd(raw) else null,
+      // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
+      explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
       path = type.path(key.namespace, key.name),
       uid = uid,
@@ -1045,8 +1307,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
+      composite = raw.takeIf { Crossplane.isComposite(it) },
+      kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
-    Read(detail, podLabels, servicesAt)
+    Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates = TemplateRefs.createsPods(raw, key.kind))
   }
 
   /**
@@ -1093,10 +1357,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
    */
   private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
-    val shared = data?.cronJobsOfJobs?.last?.value?.takeIf { it.value != null }?.let { Runs(it.value!!, it.fetchedAt) }
+    val shared = data?.jobRuns?.last?.value?.let { l -> l.value?.let { Runs(it.cronJobs, l.fetchedAt) } }
     val owners =
       listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
-        ?: client.cronJobsOfJobs(namespace).also { knownRuns = Runs(it, System.currentTimeMillis()) }
+        ?: client.jobRuns(namespace).cronJobs.also { knownRuns = Runs(it, System.currentTimeMillis()) }
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
@@ -1236,6 +1500,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
+    /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
+    private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob")
+
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")
 
@@ -1284,6 +1551,3 @@ private fun listPath(type: ResourceType, namespace: String?): String {
 private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
-
-/** Conditions that say whether an object of any kind is working, in the order they are looked for. */
-private val STATUS_CONDITIONS = setOf("Ready", "Available", "Healthy", "Synced", "Established")

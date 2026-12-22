@@ -1,7 +1,7 @@
 # Links
 
-Lookout runs nothing in the background and sends no notification of its own
-about a cluster. What already notifies you (Alertmanager through ntfy, a
+Lookout watches no cluster for you in the background, its home-screen widget
+apart, and sends no notification of its own about one. What already notifies you (Alertmanager through ntfy, a
 pager, a chat) can carry a link that opens the right page in Lookout.
 
 ## The scheme
@@ -15,6 +15,8 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
 | `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page, which the page of its workload replaces once the pod is read |
 | `lookout://machine/<node>` | The machine's page: its Node, and what Talos tells of it where a talosconfig is paired and the node runs Talos. `lookout://object/Node/<node>` opens the same page |
+| `lookout://kind/<kind>[.<group>]` | Every object of a custom kind, with its health: the list the Instances tab of its CustomResourceDefinition shows. A built-in kind is refused: Browse lists those |
+| `lookout://explain/<kind>[.<group>][/<version>]` | The kind's schema, field by field, as `kubectl explain` tells it, built-in kinds too; at the version the cluster prefers when none is written. `?field=<path>` unfolds that field and brings it into view, written as the page copies it (`spec.template.spec.containers[].image`) or as kubectl takes it (`spec.template.spec.containers.image`) |
 
 One optional parameter, `?cluster=<context or server>`, on any link names
 the cluster: a kubeconfig context name, or the server address
@@ -64,12 +66,15 @@ Rules of writing:
   opens a shell, and none ever will: `lookout://` names pages, not actions.
   Any app on the device, and any web page, can send one, so a link is read as
   untrusted text.
+- A name in a link names one thing. A link with a name that would be a path
+  or a query in a request (`.`, `..`, or one with `/`, `%`, `?`, `#` or `\`
+  once decoded) is not read.
 - A link Lookout does not read (another page name, a missing or empty name)
   opens Now with one line that shows it.
 - With the app lock on, the lock asks first. The link waits and opens after
   the unlock.
 - Back from a linked page goes to the tab the page belongs to (Now for
-  alerts and integration screens, Machines for a machine or a Node, Search
+  alerts and integration screens, Machines for a machine or a Node, Browse
   for any other object and for logs, from the page of the pod or its workload), whatever was in front when the link
   came: Settings or any other page opened over the tabs closes first. From
   that tab Back does what it does from any tab: to Now, then out of the app.

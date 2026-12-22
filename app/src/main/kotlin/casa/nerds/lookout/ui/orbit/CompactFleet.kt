@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.FleetGroup
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.kube.GroupKind
@@ -60,6 +62,8 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.kube.NodeUsage
+import kotlin.math.roundToInt
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -69,9 +73,9 @@ import java.time.Instant
 internal val MachineRank.health: Health
   get() =
     when (this) {
-      MachineRank.DOWN -> Health.FAIL
+      MachineRank.DOWN,
+      MachineRank.ALERT -> Health.FAIL
       MachineRank.LOOK -> Health.WARN
-      MachineRank.WAITING -> Health.PENDING
       MachineRank.FINE -> Health.OK
     }
 
@@ -83,53 +87,77 @@ private val CELL_GAP = 4.dp
 internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GAP)).toInt().coerceAtLeast(1)
 
 /**
- * The menu at the end of the summary line of a large cluster: what its machines are grouped by,
- * the one in use checked, and whether each is a row or a cell. Both are kept for the cluster.
+ * The menu at the end of the summary line: while the machines are rows ([compact]), what they
+ * are grouped by; how they are drawn (by their number, cards, rows or a grid); and the label
+ * that names the cluster's pools, which [onLabel] asks for. The choices in use are checked, and
+ * all are kept for the cluster.
  */
 @Composable
-internal fun ViewMenu(grouping: FleetGrouping, grid: Boolean, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
+internal fun ViewMenu(compact: Boolean, grouping: FleetGrouping, layout: FleetLayoutChoice, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
       Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.fleet_view_menu), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      Text(stringResource(R.string.fleet_group_by), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-      FleetGrouping.entries.forEach { g ->
-        val chosen = g == grouping
-        DropdownMenuItem(
-          text = {
-            Text(
-              stringResource(
-                when (g) {
-                  FleetGrouping.POOL -> R.string.fleet_group_pool
-                  FleetGrouping.ZONE -> R.string.fleet_group_zone
-                  FleetGrouping.ROLE -> R.string.fleet_group_role
-                  FleetGrouping.NONE -> R.string.fleet_group_none
-                }
-              )
-            )
-          },
-          // Every item keeps the room of the mark, so the names stay in one column.
-          leadingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) },
-          modifier = Modifier.semantics { selected = chosen },
-          onClick = {
+      if (compact) {
+        MenuTitle(stringResource(R.string.fleet_group_by))
+        FleetGrouping.entries.forEach { g ->
+          val name =
+            when (g) {
+              FleetGrouping.POOL -> R.string.fleet_group_pool
+              FleetGrouping.ZONE -> R.string.fleet_group_zone
+              FleetGrouping.ROLE -> R.string.fleet_group_role
+              FleetGrouping.NONE -> R.string.fleet_group_none
+            }
+          CheckedItem(stringResource(name), g == grouping) {
             open = false
             onGroup(g)
-          },
-        )
+          }
+        }
+        HorizontalDivider()
+      }
+      MenuTitle(stringResource(R.string.fleet_show_as))
+      FleetLayoutChoice.entries.forEach { c ->
+        val name =
+          when (c) {
+            FleetLayoutChoice.AUTOMATIC -> R.string.fleet_layout_automatic
+            FleetLayoutChoice.CARDS -> R.string.fleet_layout_cards
+            FleetLayoutChoice.ROWS -> R.string.fleet_rows
+            FleetLayoutChoice.GRID -> R.string.fleet_grid
+          }
+        CheckedItem(stringResource(name), c == layout) {
+          open = false
+          onLayout(c)
+        }
       }
       HorizontalDivider()
       DropdownMenuItem(
-        text = { Text(stringResource(if (grid) R.string.fleet_rows else R.string.fleet_grid)) },
+        text = { Text(stringResource(R.string.fleet_pool_label_menu)) },
         leadingIcon = { Spacer(Modifier.size(20.dp)) },
         onClick = {
           open = false
-          onGrid(!grid)
+          onLabel()
         },
       )
     }
   }
+}
+
+@Composable
+private fun MenuTitle(text: String) {
+  Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+}
+
+/** An item of the menu, checked when [chosen]: every item keeps the room of the mark, so the names stay in one column. */
+@Composable
+private fun CheckedItem(text: String, chosen: Boolean, onClick: () -> Unit) {
+  DropdownMenuItem(
+    text = { Text(text) },
+    leadingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp)) },
+    modifier = Modifier.semantics { selected = chosen },
+    onClick = onClick,
+  )
 }
 
 /**
@@ -164,7 +192,7 @@ internal fun LazyListScope.compactFleet(
       itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
         Column {
           if (i > 0) Hairline()
-          CompactRow(m, isSelected(target(m))) { open(m) }
+          MachineLine(m.name, m.rank.health, why(m), isSelected(target(m))) { open(m) }
         }
       }
       val rest = group.machines.size - shown.size
@@ -185,8 +213,8 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
   val trouble =
     listOfNotNull(
         counts[MachineRank.DOWN]?.let { stringResource(R.string.fleet_group_down, it) },
+        counts[MachineRank.ALERT]?.let { stringResource(R.string.fleet_group_alert, it) },
         counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
-        counts[MachineRank.WAITING]?.let { stringResource(R.string.fleet_group_waiting, it) },
       )
       .joinToString(" · ")
   ListRow(
@@ -233,7 +261,7 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
     ListRow(
       onClick = onClick,
       edge = listEdge(),
-      leading = { Spacer(Modifier.width(12.dp)) },
+      leading = { GlyphRoom() },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp).rotate(90f)) },
     ) {
       Text(pluralStringResource(R.plurals.fleet_group_rest, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -242,19 +270,18 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * One machine in one line: its glyph, its name, and the one thing to know of it when there is
+ * One machine in one line: its glyph, its [name], and the one thing to know of it when there is
  * one ([why]). A tap opens its page, which has the rest.
  */
 @Composable
-private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) {
-  val why = why(m)
+internal fun MachineLine(name: String, health: Health, why: Why?, selected: Boolean, onClick: () -> Unit) {
   // In a narrow pane the one thing to know goes under the name, which keeps the width.
   val narrow = LocalPane.current.compact
   ListRow(
     onClick = onClick,
     selected = selected,
     edge = listEdge(),
-    leading = { HealthGlyph(m.rank.health) },
+    leading = { HealthGlyph(health) },
     trailing = {
       if (why != null && !narrow) {
         Text(
@@ -268,7 +295,7 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
       }
     },
   ) {
-    Text(m.name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+    Text(name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
     if (why != null && narrow) {
       Text(why.text, style = MaterialTheme.typography.bodySmall, color = if (why.failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
@@ -280,10 +307,10 @@ private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) 
 private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 
 /** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
-private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
+internal class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
 
 /**
- * The one thing to know of [m], the worst first: that it is down, then what is said of the
+ * The one thing to know of [m], the worst first: that it is down, then a critical alert, then what is said of the
  * machine itself, then of its pods, then a usage that nears its room. Null for a machine as
  * expected: its row is its name.
  */
@@ -295,14 +322,19 @@ private fun why(m: FleetMachine): Why? {
   return when {
     !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
     m.talosError != null -> Why(m.talosError.text(), failing = true)
+    m.criticalAlerts.isNotEmpty() -> Why(m.criticalAlerts.joinToString(", "))
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
+    m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
     m.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, m.unhealthyServices.size, m.unhealthyServices.size))
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
     finding != null -> Why(finding.line(Instant.now()).text())
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
-    m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing))
-    m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded))
+    (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
+    (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
+    // Its pods are told, quietly: they do not make the machine need a look ([MachineRank]).
+    m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing), look = false)
+    m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded), look = false)
     m.pending > 0 -> Why(stringResource(R.string.fleet_pending, m.pending), look = false)
     cpu != null && cpu >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_cpu_short, cpu), look = false)
     memory != null && memory >= USAGE_WARN * 100 -> Why(stringResource(R.string.fleet_memory_short, memory), look = false)

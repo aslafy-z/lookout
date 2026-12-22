@@ -24,6 +24,9 @@ enum class ChartUnit(val sizes: List<AxisSize>, val whole: Boolean = false) {
   BYTES_PER_SECOND(listOf("B/s", "kB/s", "MB/s").mapIndexed { i, name -> AxisSize(BigDecimal(1000).pow(i)) { raw("${it.plain()} $name") } }),
   PERCENT(listOf(AxisSize(BigDecimal.ONE) { raw("${it.plain()} %") })),
   COUNT(listOf(AxisSize(BigDecimal.ONE) { raw(it.plain()) }), whole = true),
+  /** A load average: a count that takes fractions. */
+  LOAD(listOf(AxisSize(BigDecimal.ONE) { raw(it.plain()) })),
+  CELSIUS(listOf(AxisSize(BigDecimal.ONE) { raw("${it.plain()} °C") })),
 }
 
 /** A gridline of a value axis: where it sits, in the unit of the data, and what its label says. */

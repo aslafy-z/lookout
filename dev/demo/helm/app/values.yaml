@@ -9,3 +9,5 @@ env: {}
 config: {}
 # Written to a Secret the container reads as TUNNEL_TOKEN, when set.
 tunnelToken: ""
+# A Fluent Bit sidecar that ships the file the application logs to, when set: image, host, port.
+logShipper: {}

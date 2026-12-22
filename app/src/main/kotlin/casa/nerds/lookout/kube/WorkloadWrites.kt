@@ -164,6 +164,9 @@ object WorkloadWrites {
   fun images(template: JsonElement?): List<String> =
     listOf("initContainers", "containers").flatMap { part -> (template?.at("spec", part) as? JsonArray).orEmpty().mapNotNull { it.text("image") } }
 
+  /** Refuses a restart of [deployment] while it is paused. */
+  fun checkRestart(deployment: JsonObject) = checkTxt(deployment.text("spec", "paused") != "true") { txt(R.string.write_restart_paused) }
+
   /**
    * What `kubectl rollout undo` sends to take [deployment] back to [revision], held by
    * [replicaSet]: a JSON patch that replaces its whole pod template with the ReplicaSet's, less

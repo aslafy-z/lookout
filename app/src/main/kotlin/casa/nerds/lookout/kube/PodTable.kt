@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import java.io.InputStream
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.KSerializer
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -29,7 +32,7 @@ enum class PodState {
   /** Terminating: on its way out, still on its machine, not trouble (Now lists one that stays). */
   LEAVING,
 
-  /** Finished (Completed, Evicted): it runs nothing and is left out of the picture. */
+  /** Finished (Completed, Evicted, or ended and replaced): it runs nothing and is left out of the picture. */
   DONE,
 }
 
@@ -52,6 +55,8 @@ data class PodSummary(
   @Serializable(with = DurationMillis::class) val lastRestart: java.time.Duration? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
+  /** Its phase is Failed: it ended for good, which the line does not tell from a container that just crashed ([mayHaveEnded]). */
+  val ended: Boolean = false,
 ) {
   /**
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
@@ -63,7 +68,7 @@ data class PodSummary(
   @Transient val state: PodState = run {
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     when {
-      status == "Completed" || status == "Evicted" -> PodState.DONE
+      status == "Completed" || status == "Evicted" || ended && meta.ownedByReplicaSet -> PodState.DONE
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
       status == "Terminating" -> PodState.LEAVING
       status.startsWith("Init:") || status in PENDING -> PodState.PENDING
@@ -76,6 +81,10 @@ data class PodSummary(
   /** The status to show: a crash loop read while its container runs for a moment is told as the loop it is. */
   val shownStatus: String
     get() = if (crashLooping) CRASH_LOOP else status
+
+  /** A pod of a ReplicaSet whose line reads as one whose containers all stopped ("Error"): its phase says whether it ended, and was [KubePod.replaced], or is about to run again. */
+  val mayHaveEnded: Boolean
+    get() = meta.ownedByReplicaSet && status != "Running" && (state == PodState.WARN || state == PodState.FAIL && status.removePrefix("Init:") !in KubePod.FAILING_WAIT_REASONS)
 
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean
@@ -91,6 +100,9 @@ data class PodSummary(
     val phase =
       when {
         status == "Completed" -> "Succeeded"
+        ended -> "Failed"
+        // Its phase was asked for, and is not Failed: its container runs again in a moment.
+        status == "Error" && meta.ownedByReplicaSet -> "Running"
         status == "Error" || status == "Evicted" -> "Failed"
         state == PodState.PENDING -> "Pending"
         else -> "Running"
@@ -145,13 +157,17 @@ object PodTable {
    * is skipped without being built. An answer that does not fit that shape is read again
    * [leniently].
    */
-  fun parse(text: String): List<PodSummary> {
-    val table =
-      try {
-        json.decodeFromString(Table.serializer(), text)
-      } catch (_: SerializationException) {
-        return leniently(text)
-      }
+  fun parse(text: String): List<PodSummary> =
+    try {
+      lines(json.decodeFromString(Table.serializer(), text))
+    } catch (_: SerializationException) {
+      leniently(text)
+    }
+
+  /** The lines of the Table [body] holds, read as it arrives; fails with a [SerializationException] on a row [leniently] would still read. */
+  @OptIn(ExperimentalSerializationApi::class) fun read(body: InputStream): List<PodSummary> = lines(json.decodeFromStream(Table.serializer(), body))
+
+  private fun lines(table: Table): List<PodSummary> {
     val columns = table.columnDefinitions.map { it.name.orEmpty() }
     val name = columns.indexOf("Name")
     val ready = columns.indexOf("Ready")

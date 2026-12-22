@@ -1,6 +1,9 @@
 package casa.nerds.lookout.ui.settings
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.LocalActivity
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.BuildConfig
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
@@ -50,7 +54,12 @@ import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.update.Channel
+import casa.nerds.lookout.update.InstallBlock
+import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.UpdateState
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -92,8 +101,16 @@ fun UpdatesSettings() {
   val lastCheck by app.updater.lastCheck.collectAsStateWithLifecycle()
   val toggle = rememberUpdatesToggle()
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val supporting =
+    when {
+      channel != null -> updatesSummary(channel)
+      installed.moved -> stringResource(R.string.updates_moved)
+      BuildConfig.CHANNEL == "dev" -> stringResource(R.string.updates_dev)
+      else -> stringResource(R.string.updates_local)
+    }
   Column(Modifier.fillMaxWidth()) {
-    SwitchRow(stringResource(R.string.updates_setting), enabled, toggle, supporting = if (channel == null) stringResource(R.string.updates_local) else updatesSummary(channel), enabled = channel != null)
+    SwitchRow(stringResource(R.string.updates_setting), enabled, toggle, supporting = supporting, enabled = channel != null)
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column {
         Text(stringResource(R.string.updates_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -102,6 +119,9 @@ fun UpdatesSettings() {
           style = MaterialTheme.typography.bodyMedium,
           fontFamily = Mono,
         )
+      }
+      if (installed.moved) {
+        FilledTonalButton(onClick = { downloadEdgeApp(context) }) { Text(stringResource(R.string.updates_moved_download)) }
       }
       if (channel == null) return@Column
 
@@ -117,11 +137,20 @@ fun UpdatesSettings() {
           is UpdateState.Available -> stringResource(R.string.updates_available, s.release.versionName)
           is UpdateState.Downloading -> stringResource(R.string.updates_downloading, s.release.versionName, (s.progress * 100).toInt())
           is UpdateState.Ready ->
-            stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
+            // A blocked install says why below: no promise of Android's question.
+            stringResource(if (error?.blocked != null || app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
           is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
         }
       status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-      error?.let { Text(it.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      error?.let { e ->
+        val blocked = e.blocked
+        if (blocked == null) {
+          Text(e.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else {
+          val release = (state as? UpdateState.Ready)?.release ?: (state as? UpdateState.Available)?.release
+          NoticeView(blocked.notice(), fixes = blockedFixes(activity, release?.tag))
+        }
+      }
       (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
 
       when (state) {
@@ -141,6 +170,20 @@ fun UpdatesSettings() {
         is UpdateState.Downloading, is UpdateState.Installing -> Unit
       }
     }
+  }
+}
+
+/** What the notice of a blocked install can open: the "Install unknown apps" page, the security settings, the release page of [tag]. */
+@Composable
+private fun blockedFixes(activity: MainActivity?, tag: String?): Map<Fix, () -> Unit> {
+  val context = LocalContext.current
+  return buildMap {
+    activity?.let { put(Fix.ALLOW_INSTALLS) { it.allowInstalls() } }
+    put(Fix.SECURITY_SETTINGS) {
+      // A trip of the app's own, once it started: coming back from Settings must not lock the app.
+      if (runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.isSuccess) (context.applicationContext as LookoutApplication).lock.ownTrip()
+    }
+    put(Fix.RELEASE_PAGE) { val _ = openBrowser(context, InstallBlock.releasePage(tag)) }
   }
 }
 
@@ -245,4 +288,41 @@ fun UpdateToast(modifier: Modifier = Modifier) {
       }
     }
   }
+}
+
+/**
+ * Once, on an edge build of the regular app ([casa.nerds.lookout.update.InstalledBuild.moved]):
+ * where edge went, with its download. Closing
+ * it or following the download hides it for good; the Updates section of Settings keeps saying it.
+ */
+@Composable
+fun MovedToast(modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val shows by app.updates.movedToast.collectAsStateWithLifecycle()
+  if (!shows) return
+  Snackbar(
+    modifier = modifier,
+    action = {
+      TextButton(
+        onClick = { downloadEdgeApp(context) },
+        colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+      ) {
+        Text(stringResource(R.string.updates_moved_toast_download))
+      }
+    },
+    dismissAction = {
+      IconButton(onClick = { app.updates.movedSaid() }) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.updates_moved_toast_dismiss))
+      }
+    },
+  ) {
+    Text(stringResource(R.string.updates_moved))
+  }
+}
+
+/** Opens the download of Lookout Edge in the browser; the toast of the move has done its part then. */
+private fun downloadEdgeApp(context: Context) {
+  (context.applicationContext as LookoutApplication).updates.movedSaid()
+  val _ = openBrowser(context, UpdateSettings.EDGE_APP_APK)
 }

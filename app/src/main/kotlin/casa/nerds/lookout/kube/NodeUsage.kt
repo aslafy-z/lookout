@@ -13,8 +13,24 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.serialization.Serializable
 
-/** What a machine uses right now: CPU in cores, memory (working set) in bytes. */
-data class NodeUsage(val cpuCores: Double?, val memoryBytes: Double?) {
+/**
+ * What a machine uses right now: CPU in cores, memory (working set) in bytes. A metrics store
+ * with node-exporter also tells the percent of time tasks waited on memory ([memoryPressure])
+ * and how full its fullest filesystem is ([fullest], percent), which the Machines row warns of.
+ */
+data class NodeUsage(val cpuCores: Double?, val memoryBytes: Double?, val memoryPressure: Double? = null, val fullest: Double? = null) {
+  companion object {
+    /** Memory pressure (percent of time tasks waited on memory) from which the Machines row warns. */
+    const val PRESSURE_WARN = 10.0
+
+    /** How full a filesystem is (percent) when the Machines row warns of it: where a usage bar turns amber. */
+    const val FULL_WARN = 85.0
+  }
+
+  /** The store says the machine runs short: tasks wait on memory, or a filesystem fills up. */
+  val short: Boolean
+    get() = (memoryPressure ?: 0.0) >= PRESSURE_WARN || (fullest ?: 0.0) >= FULL_WARN
+
   /** Both numbers are known. */
   val complete: Boolean
     get() = cpuCores != null && memoryBytes != null
@@ -143,33 +159,25 @@ object NodeUsageParse {
     }
 
   /** A Kubernetes CPU quantity in cores: "2", "250m", "1500u", "123456789n". */
-  fun cores(q: String): Double? {
-    val (number, scale) =
-      when {
-        q.endsWith("n") -> q.dropLast(1) to 1e-9
-        q.endsWith("u") -> q.dropLast(1) to 1e-6
-        q.endsWith("m") -> q.dropLast(1) to 1e-3
-        else -> q to 1.0
-      }
-    return number.toDoubleOrNull()?.times(scale)
-  }
+  fun cores(q: String): Double? = ContainerResources.quantity(q)
 
-  /** A Kubernetes memory or storage quantity in bytes: binary (Ki to Ei) or decimal (k to E) suffixes. */
-  fun bytes(q: String): Double? {
-    val unit = UNITS.firstOrNull { q.endsWith(it.first) }
-    val number = if (unit != null) q.removeSuffix(unit.first) else q
-    return number.toDoubleOrNull()?.times(unit?.second ?: 1.0)
-  }
+  /**
+   * A Kubernetes memory or storage quantity in bytes: binary (Ki to Ei) or decimal (k to E)
+   * suffixes, and `m`, in which the API server writes `1.6Gi`, no whole number of bytes, back.
+   */
+  fun bytes(q: String): Double? = ContainerResources.quantity(q)
 
   fun fromMetricsServer(list: NodeMetricsList): Map<String, NodeUsage> =
     list.items.associate { it.metadata.name to NodeUsage(it.usage["cpu"]?.let(::cores), it.usage["memory"]?.let(::bytes)) }
 
-  /** Per-node series from [Queries]: the last point of each, keyed by the `node` label. */
-  fun fromSeries(cpu: List<Series>, memory: List<Series>): Map<String, NodeUsage> {
-    fun last(series: List<Series>) = series.mapNotNull { s -> s.labels["node"]?.let { n -> s.points.lastOrNull()?.let { n to it.value } } }.toMap()
+  /** Per-node series from [Queries]: the last point of each, keyed by the `node` label. A node with only [pressure] or [fullest] is not one of them. */
+  fun fromSeries(cpu: List<Series>, memory: List<Series>, pressure: List<Series> = emptyList(), fullest: List<Series> = emptyList()): Map<String, NodeUsage> {
+    fun last(series: List<Series>) = series.mapNotNull { s -> s.labels["node"]?.let { n -> s.points.lastOrNull { !it.value.isNaN() }?.let { n to it.value } } }.toMap()
     val cpuBy = last(cpu)
     val memoryBy = last(memory)
-    return (cpuBy.keys + memoryBy.keys).associateWith { NodeUsage(cpuBy[it], memoryBy[it]) }
+    val pressureBy = last(pressure)
+    val fullestBy = last(fullest)
+    return (cpuBy.keys + memoryBy.keys).associateWith { NodeUsage(cpuBy[it], memoryBy[it], pressureBy[it], fullestBy[it]) }
   }
 
   /** [used] as a whole percent of [total]; null when either is unknown. */
@@ -181,19 +189,4 @@ object NodeUsageParse {
     val MEMORY = "sum by (node) (container_memory_working_set_bytes{id=\"/\"}) or " + Prom.NodeExporter.byNode(Prom.NodeExporter.MEMORY)
   }
 
-  private val UNITS =
-    listOf(
-      "Ki" to 1024.0,
-      "Mi" to 1024.0 * 1024,
-      "Gi" to 1024.0 * 1024 * 1024,
-      "Ti" to 1024.0 * 1024 * 1024 * 1024,
-      "Pi" to 1024.0 * 1024 * 1024 * 1024 * 1024,
-      "Ei" to 1024.0 * 1024 * 1024 * 1024 * 1024 * 1024,
-      "k" to 1e3,
-      "M" to 1e6,
-      "G" to 1e9,
-      "T" to 1e12,
-      "P" to 1e15,
-      "E" to 1e18,
-    )
 }

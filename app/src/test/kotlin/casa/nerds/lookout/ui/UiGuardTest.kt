@@ -9,7 +9,7 @@ import org.junit.Test
 /** A rule of `docs/ui.md` that can be read off the sources: [quote] is its sentence on the page, under [section]. */
 enum class UiRule(val section: String, val quote: String) {
   THEME_COLOR("Color", "A screen takes colors from the theme tokens only"),
-  FILL("Color, rule 7", "`errorContainer` is for what Now puts first and for a banner; never for a chip or a pill."),
+  FILL("Color, rule 7", "A status fill is for a banner and for a notice; never for an item of a list, a chip or a pill."),
   FONT_SIZE("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
   FONT_WEIGHT("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
   FONT_FAMILY("Type", "A screen names a slot and never a size, a weight or a family other than `Mono`"),
@@ -138,7 +138,7 @@ class UiScan(private val sources: Map<String, String>) {
     private val SCALE = setOf(0.0, 2.0, 4.0, 8.0, 12.0, 16.0, 24.0)
     private val ICON_SIZES = setOf(20.0, 24.0)
 
-    /** "A notice's icon is 24 dp expanded, 20 dp compact or inline, and 16 dp on a row, a note (its chevron too) or a part of a partial result." */
+    /** "A notice's icon is 20 dp in a card, a strip or inline, on the title's first line, and 16 dp on a row, a note (its chevron too), a part of a partial result or a gray `ReadFailed`." */
     private const val NOTICE_ICON = 16.0
 
     private val HEX_COLOR = Regex("""\bColor\(\s*(0x|[0-9]|red\s*=)""")
@@ -242,7 +242,6 @@ class UiGuardTest {
     /** What the page allows in its own words, or what its rules do not reach. */
     val ALLOWED =
       listOf(
-        Kept("ui/now/NowScreen.kt", UiRule.FILL, "errorContainer", "The failing card is \"what Now puts first\" (Color, rule 7): a group, a card and its header.", count = 3),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.FILL, "errorContainer", "\"`healthOkContainer` and `errorContainer` mark the added and the removed lines in the diff of a change\" (Color)."),
         Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "if (s.bold) FontWeight.SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color).", count = 2),
         Kept("ui/logs/LogLines.kt", UiRule.FONT_WEIGHT, "LevelTone.ERROR -> SpanStyle(color = p.healthFail, fontWeight = FontWeight.SemiBold)", "\"an error red in the semibold cut\" (Color, the level words of a log).", count = 2),

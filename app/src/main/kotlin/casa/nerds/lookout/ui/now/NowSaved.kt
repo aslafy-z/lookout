@@ -19,8 +19,10 @@ enum class NowPart {
   AUTOSCALER,
   VPAS,
   SCRAPES,
+  WEBHOOKS,
   VELERO,
   KOPIUR,
+  CROSSPLANE,
   VOLUMES,
   ALERT_RULES,
 }
@@ -52,15 +54,17 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.FLUX -> s.copy(flux = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
-      NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null))
+      NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
       NowPart.FLEET -> s.copy(fleet = emptyList())
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.KARPENTER -> s.copy(karpenter = emptyList(), summary = m.copy(nodePoolsOk = null, nodePools = null))
       NowPart.AUTOSCALER -> s.copy(autoscaler = emptyList(), summary = m.copy(autoscalerState = null, autoscalerGroups = null, autoscalerGroupsOk = null))
       NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
+      NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.VELERO -> s.copy(velero = emptyList())
       NowPart.KOPIUR -> s.copy(kopiur = emptyList())
+      NowPart.CROSSPLANE -> s.copy(crossplane = emptyList())
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

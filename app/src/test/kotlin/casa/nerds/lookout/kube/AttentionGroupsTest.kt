@@ -114,4 +114,12 @@ class AttentionGroupsTest {
     val items = List(3) { AttentionItem.Storage("HEALTH_WARN", "1 osd down") }
     assertEquals(items.map { AttentionEntry.One(it) }, AttentionGroups.entries(items))
   }
+
+  @Test
+  fun nowListsOneItemPerId() {
+    val worst = AttentionItem.Storage("HEALTH_ERR", "1 pg down", "rook", "main")
+    val same = AttentionItem.Storage("HEALTH_WARN", "1 osd down", "rook", "main")
+    val other = AttentionItem.Storage("HEALTH_WARN", "1 osd down", "rook-2", "main")
+    assertEquals(listOf(worst, other), Attention.listed(listOf(same), listOf(other, worst)))
+  }
 }

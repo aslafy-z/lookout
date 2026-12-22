@@ -1,10 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
 import android.graphics.BitmapFactory
-import android.view.Window
-import android.view.WindowManager
-import java.util.WeakHashMap
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +29,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -166,7 +161,7 @@ fun TextFile(file: TalosPath.File, content: FileContent.Text, credentials: Boole
         color = if (content.truncated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
-      CopyButton(file.path, sensitive = credentials) { content.text }
+      CopyButton(stringResource(R.string.copy_file_content), sensitive = credentials) { content.text }
     }
     Selectable(Modifier.weight(1f)) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
@@ -256,36 +251,6 @@ fun LockedFile(target: FileTarget, unlockable: Boolean, failure: ReadFailure?) {
     else if (failure != null) ReadFailed(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
   }
 }
-
-/**
- * Keeps the window out of screenshots and of the recent apps while [on]: what it shows is
- * credentials. Counted per window, so a screen that leaves does not clear the flag under the one
- * that comes in, both secure.
- */
-@Composable
-fun SecureWindow(on: Boolean) {
-  val window = LocalActivity.current?.window ?: return
-  DisposableEffect(window, on) {
-    if (on) {
-      val holders = (secureHolders[window] ?: 0) + 1
-      secureHolders[window] = holders
-      if (holders == 1) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
-    onDispose {
-      if (on) {
-        val holders = (secureHolders[window] ?: 1) - 1
-        if (holders > 0) secureHolders[window] = holders
-        else {
-          secureHolders.remove(window)
-          window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-      }
-    }
-  }
-}
-
-/** How many screens of each window ask for [SecureWindow]; touched on the main thread only. */
-private val secureHolders = WeakHashMap<Window, Int>()
 
 /** A file of a directory that has no preview: what it is, and the two things it can do. */
 @OptIn(ExperimentalMaterial3Api::class)

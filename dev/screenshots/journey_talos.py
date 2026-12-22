@@ -80,11 +80,9 @@ def shown(text):
 def forgotten():
     """The demo cluster in use with nothing kept of it, and Lookout stopped: its next start reads everything anew."""
     start(NOW, *DOWN)
-    screen = wait(until=lambda s: any(t in ("Explore", "Settings") for t, _ in s))
+    screen = wait(until=lambda s: any(t in ("Explore a demo cluster", "Settings") for t, _ in s))
     if not any(t == "Settings" for t, _ in screen):
-        tap("Explore", "lookout-demo", "Next")
-        tap("Next", "Open Lookout")
-        tap("Open Lookout", IN_USE)
+        tap("Explore a demo cluster", IN_USE)
     else:
         adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
         if not any(t.startswith(IN_USE) for t, _ in wait("Settings")):
@@ -111,8 +109,7 @@ def record(theme, pin):
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
-    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering")
-    wait(until=lambda s: any(seen == SERVICE for seen, _ in s))
+    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering", "1 service unhealthy")
     shots["machines"] = still()
     shots["on_machine"] = touch(at(MACHINE))
     wait("Kubernetes node not read", "member of", "System")
@@ -153,7 +150,8 @@ def record(theme, pin):
     wait("3 members", "quorum 2")
     shots["etcd"] = still()
     shots["on_now"] = exact("Now")
-    wait(IN_USE, "Nothing needs you")
+    # The tiles of the integrations are read after the rest.
+    wait(IN_USE, "Nothing needs you", "7/7", "3/3", "Ceph, 34% full")
     shots["after"] = still()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     return shots
@@ -212,4 +210,4 @@ with stage(clock=NOW[11:13] + NOW[14:16]):
         # The demo as a person explores it: the down day ends with the film.
         adb("shell", "am", "force-stop", PACKAGE)
         set_clock(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--ez", "demo_down", "false")
+        adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--ez", "demo_down", "false")

@@ -47,36 +47,38 @@ fun PaneDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Un
   val span = pane.span
   val fold = pane.fold
   if (span == null || fold == null) {
-    AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton, title = title, text = text)
+    UnderLock { OverPane { AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, dismissButton = dismissButton, title = title, text = text) } }
     return
   }
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val (start, end) = foldHalf(window, span.first, span.second, fold)
   // The dialog window takes the whole screen, so the card can stand in its half; a tap beside the card dismisses it.
-  Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
-    Box(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxSize().pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } })
-      Box(Modifier.fillMaxHeight().offset(x = start).width(end - start).safeDrawingPadding().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        // A screen reader names it a dialog, as Material's.
-        val dialog = stringResource(R.string.dialog_pane)
-        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = dialog }, shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
-          Column(Modifier.padding(24.dp)) {
-            title?.let {
-              CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
-                ProvideTextStyle(MaterialTheme.typography.headlineSmall) { Box(Modifier.padding(bottom = 16.dp)) { it() } }
+  UnderLock {
+    Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+      Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } })
+        Box(Modifier.fillMaxHeight().offset(x = start).width(end - start).safeDrawingPadding().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+          // A screen reader names it a dialog, as Material's.
+          val dialog = stringResource(R.string.dialog_pane)
+          Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = dialog }, shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
+            Column(Modifier.padding(24.dp)) {
+              title?.let {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
+                  ProvideTextStyle(MaterialTheme.typography.headlineSmall) { Box(Modifier.padding(bottom = 16.dp)) { it() } }
+                }
               }
-            }
-            text?.let {
-              CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.padding(bottom = 24.dp)) { it() } }
+              text?.let {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
+                  ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box(Modifier.padding(bottom = 24.dp)) { it() } }
+                }
               }
-            }
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-              ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                // Wrapped buttons keep 12 dp between their rows, as in Material's dialog.
-                FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  dismissButton?.invoke()
-                  confirmButton()
+              CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                  // Wrapped buttons keep 12 dp between their rows, as in Material's dialog.
+                  FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                  }
                 }
               }
             }

@@ -66,4 +66,11 @@ class VeleroCronTest {
     assertNull(words("0 2 * * 1-5"))
     assertNull(words("0 2 1 6 *"))
   }
+
+  @Test
+  fun aScheduleOfEverySeventhDayIsNotLateTheDayAfter() {
+    val from = Instant.parse("2026-12-08T14:00:00Z")
+    assertEquals(Duration.ofDays(7), VeleroCron.parse("0 2 */7 * *")!!.period(from))
+    assertEquals(Duration.ofDays(1), VeleroCron.parse("0 2 */1 * *")!!.period(from))
+  }
 }

@@ -118,12 +118,16 @@ object NetworkPolicies {
     // A rule with a nodeSelector applies to nodes, not to pods.
     val nodes = s.at("nodeSelector") != null
     val raw = labelSelector(s.at("endpointSelector")) ?: PolicySelector.Match(emptyList())
-    val (selects, scope) = ciliumEndpoints(raw, ns)
+    val own = ns?.let { PolicyNamespaces.Own(it) } ?: PolicyNamespaces.Any
+    val (selects, reached) = ciliumEndpoints(raw, own)
+    // A namespaced policy selects in its own namespace whatever its selector says.
+    val scope = if (ns != null) own else reached
     val sections = mapOf(TrafficDirection.INGRESS to listOf("ingress" to PolicyAction.ALLOW, "ingressDeny" to PolicyAction.DENY), TrafficDirection.EGRESS to listOf("egress" to PolicyAction.ALLOW, "egressDeny" to PolicyAction.DENY))
     val defaults = s.at("enableDefaultDeny")
     val governs =
       sections.filter { (d, keys) ->
-        val present = keys.any { (k, _) -> s.at(k) is JsonArray }
+        // A list with no rule in it turns no default deny on.
+        val present = keys.any { (k, _) -> s.list(k).isNotEmpty() }
         val off = defaults?.at(if (d == TrafficDirection.INGRESS) "ingress" else "egress")?.text() == "false"
         present && !off
       }.keys
@@ -134,21 +138,20 @@ object NetworkPolicies {
     return PolicySpec(if (nodes) PolicySelector.Written(compact(s.at("nodeSelector")!!)) else selects, scope, governs, rules, nodes = nodes, description = s.at("description")?.text())
   }
 
-  /** What a Cilium endpoint selector picks: its namespace, from the labels Cilium gives each pod, and the rest. */
-  private fun ciliumEndpoints(sel: PolicySelector, ns: String?): Pair<PolicySelector, PolicyNamespaces> {
-    if (sel !is PolicySelector.Match) return sel to (ns?.let { PolicyNamespaces.Own(it) } ?: PolicyNamespaces.Any)
+  /**
+   * What a Cilium endpoint selector picks: the pods, and their namespaces, taken from the labels Cilium gives each pod
+   * for its namespace (its name, and its labels). A selector that asks nothing of the namespace, by no operator, reaches [default].
+   */
+  private fun ciliumEndpoints(sel: PolicySelector, default: PolicyNamespaces): Pair<PolicySelector, PolicyNamespaces> {
+    if (sel !is PolicySelector.Match) return sel to default
     val reqs = sel.requirements.map { it.copy(key = ciliumKey(it.key)) }
-    val named = reqs.firstOrNull { it.key == CILIUM_NAMESPACE && it.op == SelectorOp.IN && it.values.size == 1 }
-    val nsLabels = reqs.filter { it.key.startsWith(CILIUM_NAMESPACE_LABELS) }.map { it.copy(key = it.key.removePrefix(CILIUM_NAMESPACE_LABELS)) }
-    val rest = reqs.filter { it !== named && !it.key.startsWith(CILIUM_NAMESPACE_LABELS) }
-    val scope =
-      when {
-        ns != null -> PolicyNamespaces.Own(ns)
-        named != null -> PolicyNamespaces.Named(named.values.single())
-        nsLabels.isNotEmpty() -> namespacesOf(PolicySelector.Match(nsLabels), NAMESPACE_NAME)
-        else -> PolicyNamespaces.Any
-      }
-    return PolicySelector.Match(rest) to scope
+    val names = reqs.filter { it.key == CILIUM_NAMESPACE }
+    val labels = reqs.filter { it.key.startsWith(CILIUM_NAMESPACE_LABELS) }
+    val pods = PolicySelector.Match(reqs - names.toSet() - labels.toSet())
+    if (names.isEmpty() && labels.isEmpty()) return pods to default
+    // Every pod has a namespace: that it exists asks nothing more, and is how "from every namespace" is written.
+    val asked = names.filter { it.op != SelectorOp.EXISTS }.map { it.copy(key = NAMESPACE_NAME) } + labels.map { it.copy(key = it.key.removePrefix(CILIUM_NAMESPACE_LABELS)) }
+    return pods to namespacesOf(PolicySelector.Match(asked), NAMESPACE_NAME)
   }
 
   private fun ciliumRule(r: JsonElement, d: TrafficDirection, action: PolicyAction, ns: String?): PolicyRule? {
@@ -156,9 +159,9 @@ object NetworkPolicies {
     val pre = if (from) "from" else "to"
     val peers = mutableListOf<PolicyPeer>()
     r.list(pre + "Endpoints").forEach { e ->
-      val (pods, scope) = ciliumEndpoints(labelSelector(e) ?: PolicySelector.Match(emptyList()), null)
-      // A rule of a namespaced policy reaches its own namespace unless its selector names another.
-      peers += PolicyPeer.Pods(pods, if (ns != null && scope !is PolicyNamespaces.Named) PolicyNamespaces.Own(ns) else scope)
+      // A rule of a namespaced policy reaches its own namespace unless its selector says something of the namespace.
+      val (pods, scope) = ciliumEndpoints(labelSelector(e) ?: PolicySelector.Match(emptyList()), ns?.let { PolicyNamespaces.Own(it) } ?: PolicyNamespaces.Any)
+      peers += PolicyPeer.Pods(pods, scope)
     }
     r.list(pre + "CIDR").mapNotNull { it.text() }.forEach { peers += PolicyPeer.Cidr(it, emptyList()) }
     r.list(pre + "CIDRSet").forEach { c ->
@@ -204,8 +207,9 @@ object NetworkPolicies {
     val ingress = spec.list("ingress")
     val egress = spec.list("egress")
     val types = spec.list("types").mapNotNull { it.text() }
-    // Without types, a policy governs ingress, and egress when it has egress rules.
-    val governs = if (types.isNotEmpty()) types.mapNotNull(::direction).toSet() else setOfNotNull(TrafficDirection.INGRESS, TrafficDirection.EGRESS.takeIf { egress.isNotEmpty() })
+    // Without types, Calico governs the directions that have rules, and ingress when none has: unlike Kubernetes, egress
+    // rules alone leave ingress open.
+    val governs = if (types.isNotEmpty()) types.mapNotNull(::direction).toSet() else setOfNotNull(TrafficDirection.INGRESS.takeIf { ingress.isNotEmpty() || egress.isEmpty() }, TrafficDirection.EGRESS.takeIf { egress.isNotEmpty() })
     val selector = spec?.at("selector")?.text()?.let(CalicoSelectors::parse) ?: PolicySelector.Match(emptyList())
     val (selects, fromSelector) = calicoNamespaces(selector)
     val scope =

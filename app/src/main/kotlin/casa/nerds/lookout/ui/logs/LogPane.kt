@@ -197,6 +197,9 @@ fun LogPane(
   head: (@Composable () -> Unit)? = null,
   held: Int = 0,
 ) {
+  // One list while the lines are the same: a caller that filters its lines makes a new, equal one at each recomposition,
+  // which starts no work below and must not count as lines still to work out.
+  val given = remember(lines) { lines }
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // The filter has the focus.
   var typing by remember { mutableStateOf(false) }
@@ -210,8 +213,8 @@ fun LogPane(
   // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
   var viewFor by remember { mutableStateOf<Any?>(null) }
   val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
-  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly, sources) {
-    val worked = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly, runKey = sources?.label) }
+  val view by produceState(LogView.EMPTY, given, filter, raw, errorsOnly, sources) {
+    val worked = withContext(Dispatchers.Default) { reader.view(given, filter, raw, errorsOnly, runKey = sources?.label) }
     viewFor = listOf(filter, raw, errorsOnly, logNow)
     value = worked
   }
@@ -222,7 +225,7 @@ fun LogPane(
   val keys = view.keys
   val looks = view.looks
   // Lines that are there but not worked out yet are still loading, not an empty log.
-  val pending = view.source !== lines && lines.isNotEmpty()
+  val pending = view.source !== given && given.isNotEmpty()
   val newestFirst = shown.asReversed()
   val newestRestarts = restartLinks ?: remember(shown) { LogMarker.newestRestarts(shown) }
   val longestTime = remember(shown) { timeChars(shown) }
@@ -381,7 +384,7 @@ fun LogPane(
   val following = onFollow != null && followEnabled
   // A wide dock shares its one row with the name and the selector: its tools are as short of room as a small phone's.
   val oneRow = maxWidth >= DOCK_ONE_ROW_FROM
-  val tools = logTools(store = time?.store != null, previous = time?.previous != null, live = time == null || time.now == LogRun.LIVE, follows = following, fontScale = LocalDensity.current.fontScale, narrow = maxWidth < CLOCK_IN_MENU_BELOW || dock != null && oneRow, lines = shown.isNotEmpty())
+  val tools = logTools(follows = following, lines = shown.isNotEmpty())
   // The top of the lines: a followed log pauses as a scroll pauses it, and the source is read back to its start.
   val toOldest = {
     cause = pauseOnJump(follow && following, cause)
@@ -408,7 +411,6 @@ fun LogPane(
         onResult = { text, failed -> exported = text to failed },
         structured = if (structured) !raw else null,
         onStructured = { raw = !raw },
-        time = time.takeIf { tools.clockInMenu },
         oldest = toOldest,
       )
     }
@@ -422,18 +424,17 @@ fun LogPane(
           })
         } else FollowButton(held, onFollow)
       }
-      // Not followed: the way to the newest line, quiet, as the clock is the way back to live.
+      // Not followed: the way to the newest line, quiet, as the row over the lines has the way back to live.
       if (tools.newest) BarButton(painterResource(R.drawable.ic_follow), stringResource(R.string.logs_newest), {
         atOldest = false
         scope.launch { list.scrollToItem(0) }
       }, enabled = away)
     }
-  // The filter, the errors chip, the clock, Pause, then the menu last, as in the action bar: the same in every place.
+  // The filter, the errors chip, Pause, then the menu last, as in the action bar: the same in every place.
   val toolRow =
     @Composable { fieldModifier: Modifier ->
       field(fieldModifier)
       ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
-      if (tools.clock && !tools.clockInMenu && time != null) ClockButton(time)
       pauseButton()
       menu()
     }
@@ -443,16 +444,15 @@ fun LogPane(
   // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
   val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
   // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
-  val notice =
-    @Composable {
-      exported?.let { (text, failed) ->
-        LaunchedEffect(exported) {
-          delay(NOTICE_MS)
-          exported = null
-        }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+  val notice: @Composable () -> Unit = {
+    exported?.let { (text, failed) ->
+      LaunchedEffect(exported) {
+        delay(NOTICE_MS)
+        exported = null
       }
+      Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
+  }
   Column(Modifier.fillMaxSize()) {
     if (dock != null && head != null) {
       // The dock is the foot of the window already: its header row, which it is dragged by, holds the controls.
@@ -474,8 +474,10 @@ fun LogPane(
       }
       notice()
     }
+    // What is read, over the lines; nothing while there is nothing to choose.
+    if (time?.choice == true) RunRow(time, Modifier.fillMaxWidth())
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = lines.isNotEmpty(), olderFailed = older?.failed != null)) {
+      when (logBody(failed = error != null, reading = loading || pending || older?.loading == true, empty = shown.isEmpty(), hidden = given.isNotEmpty(), olderFailed = older?.failed != null)) {
         LogBody.FAILED -> error?.let { NoticeView(it.toNotice(), Modifier.padding(16.dp), fixes = fixes) }
         LogBody.READING -> LogSkeleton(reading ?: stringResource(R.string.logs_reading))
         // A live log with no line yet says so in its last row ("Live · no lines yet"), not in a sentence over it; where the newest line would be.

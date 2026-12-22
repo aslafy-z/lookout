@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
+import casa.nerds.lookout.data.NotUnlockedException
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.data.Unlocked
@@ -177,6 +178,9 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
       }
     } catch (e: ReadOnlyException) {
       stop(e.message)
+    } catch (_: NotUnlockedException) {
+      // The window ends between two looks at it: this key is the first to ask.
+      stop(app.getString(R.string.shell_term_locked))
     }
   }
 

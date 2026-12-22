@@ -34,8 +34,7 @@ data class StoredLine(val time: Instant, val text: String, val pod: String? = nu
  * The queries Lookout asks of Loki and VictoriaLogs, and the reading of their answers.
  *
  * A pod is found by the fields its collector sets, not by its labels, which differ from one
- * chart to the next. Loki is asked for the labels `namespace`, `pod` and `container`, the ones
- * promtail's and Alloy's Kubernetes defaults set. VictoriaLogs can ask for any of several
+ * chart to the next. Loki is asked by one [LokiForm] at a time. VictoriaLogs can ask for any of several
  * fields at once, so it is asked for every convention: `kubernetes.pod_namespace` (vlagent,
  * Vector), `kubernetes.namespace_name` (Fluent Bit), `k8s.namespace.name` (OpenTelemetry) and
  * the plain `namespace` of a Loki-style collector, with their `pod` and `container` fields.
@@ -54,26 +53,46 @@ object LogQueries {
   /**
    * A regular expression (RE2) of the whole name of the pods of the workload [name]: what its
    * controller appends to it. Tighter than a prefix, which would take the pods of `web-api` for
-   * those of `web`.
+   * those of `web`. The API server cuts what comes before the five random characters to
+   * [GENERATED] ones, so a long name loses its end, or the hash or the time after it.
    */
   fun podPattern(kind: String, name: String): String {
-    val base = name.replace(".", "\\.")
+    val base = escaped(name)
+    val room = GENERATED - name.length - 1
+    /** A name with [middle] between it and the random end, and as many characters of it, [part], as fit when it is cut. */
+    fun generated(middle: String, part: String, longest: Int) =
+      when {
+        room <= 0 -> escaped("$name-".take(GENERATED)) + "$RAND{5}"
+        room <= longest -> "$base-($middle-|$part{$room})$RAND{5}"
+        else -> "$base-$middle-$RAND{5}"
+      }
     return when (kind) {
-      "Deployment" -> "$base-$RAND{1,10}-$RAND{5}"
+      "Deployment" -> generated("$RAND{1,10}", RAND, longest = 10)
       "StatefulSet" -> "$base-[0-9]+"
-      "CronJob" -> "$base-[0-9]+-$RAND{5}"
-      "ReplicaSet", "DaemonSet", "Job" -> "$base-$RAND{5}"
+      "CronJob" -> generated("[0-9]+", "[0-9]", longest = 8)
+      "Job" -> if (room >= INDEX) "$base(-[0-9]+)?-$RAND{5}" else (listOf(escaped("$name-".take(GENERATED)) + "$RAND{5}") + (1..INDEX - 1).map { escaped(name.take(GENERATED - 2 - it)) + "-[0-9]{$it}-$RAND{5}" }).joinToString("|", "(", ")")
+      "ReplicaSet", "DaemonSet" -> escaped("$name-".take(GENERATED)) + "$RAND{5}"
       else -> "$base-.+"
     }
   }
 
+  private fun escaped(name: String) = name.replace(".", "\\.")
+
+  /** The most characters the API server keeps before the random ones of a generated name. */
+  private const val GENERATED = 58
+
+  /** The room an Indexed Job's pods take for the index and its dash: up to 99,999. */
+  private const val INDEX = 6
+
   /** [value] as a double-quoted string of LogQL or LogsQL. */
   private fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-  /** The LogQL stream selector of [subject]. */
-  fun loki(subject: LogSubject): String {
-    val pod = if (subject.kind == "Pod") "pod=" + quoted(subject.name) else "pod=~" + quoted(podPattern(subject.kind, subject.name))
-    return listOfNotNull("namespace=" + quoted(subject.namespace), pod, subject.container?.let { "container=" + quoted(it) }).joinToString(",", "{", "}")
+  /** The LogQL query of [subject], in one [form]. A pattern is anchored: a filter after the selector may match a part of the value. */
+  fun loki(subject: LogSubject, form: LokiForm = LokiForm.LABELS): String {
+    val namespace = form.namespace + "=" + quoted(subject.namespace)
+    val pod = form.pod + if (subject.kind == "Pod") "=" + quoted(subject.name) else "=~" + quoted(podPattern(subject.kind, subject.name).let { if (form.filtered) "^$it$" else it })
+    val container = subject.container?.let { form.container + "=" + quoted(it) }
+    return if (form.filtered) listOfNotNull("{$namespace}", pod, container).joinToString(" | ") else listOfNotNull(namespace, pod, container).joinToString(",", "{", "}")
   }
 
   /** The LogsQL filter of [subject]. */
@@ -86,8 +105,8 @@ object LogQueries {
   private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
   /** Loki's range query for the [limit] newest lines of [subject] written in [start, before). */
-  fun lokiPath(subject: LogSubject, start: Instant, before: Instant, limit: Int): String =
-    "/loki/api/v1/query_range?query=" + enc(loki(subject)) + "&start=" + nanos(start) + "&end=" + nanos(before) + "&limit=$limit&direction=backward"
+  fun lokiPath(subject: LogSubject, start: Instant, before: Instant, limit: Int, form: LokiForm = LokiForm.LABELS): String =
+    "/loki/api/v1/query_range?query=" + enc(loki(subject, form)) + "&start=" + nanos(start) + "&end=" + nanos(before) + "&limit=$limit&direction=backward"
 
   /** The same of VictoriaLogs, which answers its newest lines first when given a limit. */
   fun victoriaPath(subject: LogSubject, start: Instant, before: Instant, limit: Int): String =
@@ -97,7 +116,7 @@ object LogQueries {
 
   private val json = Json { ignoreUnknownKeys = true }
 
-  /** The lines of a Loki answer, newest first. Loki answers one stream per set of labels. */
+  /** The lines of a Loki answer, newest first. Loki answers one stream per set of labels, with the structured metadata of its lines among them. */
   fun parseLoki(text: String): List<StoredLine> {
     val answer = json.decodeFromString(LokiAnswer.serializer(), text)
     if (answer.status != "success") throw TxtException(answer.error?.let(::raw) ?: txt(R.string.log_store_query_failed))
@@ -107,7 +126,7 @@ object LogQueries {
           val pair = v as? JsonArray ?: return@mapNotNull null
           val ns = (pair.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
           val line = (pair.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-          StoredLine(Instant.ofEpochSecond(ns / 1_000_000_000, ns % 1_000_000_000), line, stream.stream["pod"], stream.stream["container"])
+          StoredLine(Instant.ofEpochSecond(ns / 1_000_000_000, ns % 1_000_000_000), line, LokiForm.entries.firstNotNullOfOrNull { stream.stream[it.pod] }, LokiForm.entries.firstNotNullOfOrNull { stream.stream[it.container] })
         }
       }
       .sortedByDescending { it.time }
@@ -155,6 +174,27 @@ object LogQueries {
 }
 
 /**
+ * Where a Loki keeps the namespace, the pod and the container of a line. When [filtered], only
+ * the namespace is taken for a label of the stream, and the others are asked after the selector,
+ * where Loki matches labels and structured metadata alike.
+ */
+enum class LokiForm(val namespace: String, val pod: String, val container: String, val filtered: Boolean) {
+  /** The labels promtail's and Alloy's Kubernetes defaults set. */
+  LABELS("namespace", "pod", "container", filtered = false),
+
+  /** The pod kept as structured metadata, as Grafana's guide for Kubernetes sets it up. */
+  METADATA("namespace", "pod", "container", filtered = true),
+
+  /** The attributes of OpenTelemetry, as Loki names them. */
+  OPEN_TELEMETRY("k8s_namespace_name", "k8s_pod_name", "k8s_container_name", filtered = true),
+}
+
+/** The [LokiForm] that answered with lines in one cluster: the only one asked from then on. */
+class LokiFormKept {
+  @Volatile var form: LokiForm? = null
+}
+
+/**
  * How a history is read, a page at a time from the newest line back. Both stores answer the
  * lines written before a time, that time left out.
  */
@@ -185,23 +225,39 @@ object LogPaging {
   }
 }
 
-/** Reads of the log store [integration], Loki or VictoriaLogs, through the API server proxy. */
-class LogStore(private val kube: KubeClient, private val integration: Integration) {
+/** Reads of the log store [integration], Loki or VictoriaLogs, through the API server proxy; [kept] is how the Loki of the cluster is asked. */
+class LogStore(private val kube: KubeClient, private val integration: Integration, private val kept: LokiFormKept = LokiFormKept()) {
 
-  /** Up to [limit] lines of [subject] written in [start, before), newest first. */
+  /**
+   * Up to [limit] lines of [subject] written in [start, before), newest first. A Loki that has
+   * not answered with a line yet is asked in each [LokiForm] until one finds some: an empty
+   * answer may only mean that its pods are no label there.
+   */
   suspend fun page(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE, timeoutMs: Long = TIMEOUT_MS): List<StoredLine> {
-    val loki = integration.kind == IntegrationKind.LOKI
-    val query = if (loki) LogQueries.lokiPath(subject, start, before, limit) else LogQueries.victoriaPath(subject, start, before, limit)
-    val title = integration.kind.title
-    val text =
-      try {
-        withTimeout(timeoutMs) { kube.text(integration.service!!.proxyPath(integration.pathPrefix + query)) }
-      } catch (e: TimeoutCancellationException) {
-        throw TxtException(txt(R.string.log_store_timeout, title, timeoutMs / 1000))
-      } catch (e: KubeApiException) {
-        throw TxtException(LogQueries.explain(title, e.code, e.message.orEmpty()))
+    if (integration.kind != IntegrationKind.LOKI) {
+      val text = ask(LogQueries.victoriaPath(subject, start, before, limit), timeoutMs)
+      return withContext(Dispatchers.Default) { LogQueries.parseVictoria(text) }
+    }
+    for (form in kept.form?.let(::listOf) ?: LokiForm.entries) {
+      val text = ask(LogQueries.lokiPath(subject, start, before, limit, form), timeoutMs)
+      val lines = withContext(Dispatchers.Default) { LogQueries.parseLoki(text) }
+      if (lines.isNotEmpty()) {
+        kept.form = form
+        return lines
       }
-    return withContext(Dispatchers.Default) { if (loki) LogQueries.parseLoki(text) else LogQueries.parseVictoria(text) }
+    }
+    return emptyList()
+  }
+
+  private suspend fun ask(query: String, timeoutMs: Long): String {
+    val title = integration.kind.title
+    return try {
+      withTimeout(timeoutMs) { kube.text(integration.service!!.proxyPath(integration.pathPrefix + query), integration.headers) }
+    } catch (e: TimeoutCancellationException) {
+      throw TxtException(txt(R.string.log_store_timeout, title, timeoutMs / 1000))
+    } catch (e: KubeApiException) {
+      throw TxtException(LogQueries.explain(title, e.code, e.message.orEmpty()))
+    }
   }
 
   companion object {

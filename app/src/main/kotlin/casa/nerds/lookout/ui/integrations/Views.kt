@@ -59,7 +59,7 @@ object Views {
     if (!talosPaired) return null
     if (nodes == null && unread) return EtcdKey(null)
     val controlPlanes = nodes?.filter { it.isControlPlane }.orEmpty()
-    return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.internalIp) }
+    return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.address) }
   }
 
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */

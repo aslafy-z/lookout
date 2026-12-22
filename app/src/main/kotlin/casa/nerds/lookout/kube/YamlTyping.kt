@@ -45,7 +45,8 @@ object YamlTyping {
 
   /**
    * [after] with an indent put in when [after] is [before] with one line break typed: the
-   * indent of the line above, two spaces deeper under a line that opens a block (`key:`). Null
+   * indent of the line above, to where its key starts under a list item (`- name: web` goes on
+   * with the item's next key), two spaces deeper under a line that opens a block (`key:`). Null
    * when [after] is any other change, or when there is no indent to put in.
    */
   fun newline(before: Typed, after: Typed): Typed? {
@@ -53,7 +54,7 @@ object YamlTyping {
     if (after.text.length != before.text.length - (before.end - before.start) + 1 || after.start != before.start + 1) return null
     if (!after.text.startsWith(before.text.substring(0, before.start)) || !after.text.endsWith(before.text.substring(before.end))) return null
     val above = after.text.substring(lineStart(after.text, after.start - 1), after.start - 1)
-    val indent = above.takeWhile { it == ' ' } + if (above.trimEnd().endsWith(':')) INDENT else ""
+    val indent = " ".repeat(LEAD.find(above)!!.value.length) + if (above.trimEnd().endsWith(':')) INDENT else ""
     if (indent.isEmpty()) return null
     return Typed(after.text.replaceRange(after.start, after.start, indent), after.start + indent.length)
   }
@@ -69,6 +70,9 @@ object YamlTyping {
   }
 
   private fun lineStart(text: String, at: Int): Int = text.lastIndexOf('\n', at - 1) + 1
+
+  /** The indent of a line and the dashes of the list items it starts, up to its key. */
+  private val LEAD = Regex("""^(?: *- +)* *""")
 }
 
 /**

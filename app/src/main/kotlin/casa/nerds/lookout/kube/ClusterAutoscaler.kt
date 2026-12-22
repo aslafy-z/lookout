@@ -8,11 +8,6 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlScalar
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -107,7 +102,7 @@ object ClusterAutoscaler {
   // The YAML of 1.30 and later
 
   private fun structured(text: String): CaStatus? {
-    val root = runCatching { Yaml.default.parseToYamlNode(text) }.getOrNull() as? YamlMap ?: return null
+    val root = runCatching { YamlTree.parse(text) }.getOrNull() as? YamlTree.Mapping ?: return null
     val doc = root.json() as? JsonObject ?: return null
     val wide = doc.at("clusterWide") ?: return null
     return CaStatus(
@@ -380,11 +375,11 @@ object ClusterAutoscaler {
 
   // Reading JSON
 
-  private fun YamlNode.json(): JsonElement =
+  private fun YamlTree.json(): JsonElement =
     when (this) {
-      is YamlMap -> JsonObject(entries.entries.associate { (k, v) -> k.content to v.json() })
-      is YamlList -> kotlinx.serialization.json.JsonArray(items.map { it.json() })
-      is YamlScalar -> JsonPrimitive(content)
+      is YamlTree.Mapping -> JsonObject(entries.associate { (k, v) -> k.content to v.json() })
+      is YamlTree.Sequence -> kotlinx.serialization.json.JsonArray(items.map { it.json() })
+      is YamlTree.Scalar -> JsonPrimitive(content)
       else -> JsonNull
     }
 

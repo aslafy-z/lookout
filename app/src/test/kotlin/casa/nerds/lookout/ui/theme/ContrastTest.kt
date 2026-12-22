@@ -69,6 +69,8 @@ class ContrastTest {
     // A snackbar: its words and its action on the inverse surface.
     check(theme, "inverseOnSurface on inverseSurface", s.inverseOnSurface, s.inverseSurface, TEXT)
     check(theme, "inversePrimary on inverseSurface", s.inversePrimary, s.inverseSurface, TEXT)
+    // What a failing workload's row writes, while its page shows beside the list.
+    for ((text, fg) in mapOf("onSurfaceVariant" to s.onSurfaceVariant, "primary" to s.primary)) check(theme, "$text on a marked row", fg, s.primaryContainer, TEXT)
     // The colors of YAML, on the fill that marks what a search found in it.
     for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
@@ -87,7 +89,12 @@ class ContrastTest {
       check(theme, "OK glyph on $surface", c.glyphOk, bg, GLYPH)
       check(theme, "WARN glyph on $surface", c.glyphWarn, bg, GLYPH)
       check(theme, "FAIL glyph on $surface", c.glyphFail, bg, GLYPH)
+      check(theme, "PENDING ring on $surface", c.healthPending, bg, GLYPH)
     }
+    // The mark inside each filled circle (check, "!", "×") is a shape on its circle.
+    check(theme, "mark on the OK circle", c.glyphMark, c.glyphOk, GLYPH)
+    check(theme, "mark on the WARN circle", c.glyphMark, c.glyphWarn, GLYPH)
+    check(theme, "mark on the FAIL circle", c.glyphMark, c.glyphFail, GLYPH)
     // A usage bar on its track, neutral and warm, and the lines of a chart on the page and on a card.
     check(theme, "usage on its track", c.usage, s.surfaceContainerHighest, GLYPH)
     for ((surface, bg) in mapOf("background" to s.background, "surfaceContainer" to s.surfaceContainer)) {
@@ -95,14 +102,14 @@ class ContrastTest {
       check(theme, "usageSoft on $surface", c.usageSoft, bg, GLYPH)
     }
     check(theme, "the two lines of a chart apart", c.usage, c.usageSoft, APART)
-    // A notice: neutral words, the accent of its fixes and the age on the wash of each tone, its icon on it,
-    // and the technical details on their inset block.
+    // A notice: its title, reason, parts and icon and the accent of its fixes on the container of each tone;
+    // inline, its icon on the page and on a card; the technical details on their inset block.
     val notices = mapOf("neutral" to c.noticeNeutral, "positive" to c.noticePositive, "caution" to c.noticeCaution, "critical" to c.noticeCritical)
     for ((tone, n) in notices) {
-      for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant, "textTertiary" to c.textTertiary, "primary" to s.primary)) {
-        check(theme, "$text on the $tone notice", fg, n.wash, TEXT)
+      for ((text, fg) in mapOf("its title and a part's title" to n.content, "its reason and a part's words" to n.secondary, "primary" to s.primary)) {
+        check(theme, "$text on the $tone notice", fg, n.container, TEXT)
       }
-      check(theme, "$tone notice icon on its wash", n.glyph, n.wash, GLYPH)
+      check(theme, "$tone notice icon on its container", n.content, n.container, GLYPH)
       check(theme, "$tone notice icon on the page", n.glyph, s.background, GLYPH)
       check(theme, "$tone notice icon on a card", n.glyph, s.surfaceContainer, GLYPH)
     }
@@ -123,7 +130,7 @@ class ContrastTest {
     // The fail glyph on the wash.
     check(theme, "fail glyph on an error line", c.glyphFail, c.logErrorWash, GLYPH)
     check(theme, "onSurface on technical details", s.onSurface, s.surfaceContainerLowest, TEXT)
-    // The tonal button of an expanded notice.
+    // A tonal button.
     check(theme, "onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, TEXT)
     // A disabled tab ("Events 0") on the tab row, the page's surface: its words still read, yet fainter than any
     // text that can be used, and far from the enabled tabs beside it.
@@ -141,16 +148,17 @@ class ContrastTest {
   }
 
   @Test
-  fun aNoticeWashIsFaintAndTinted() {
+  fun aNoticeIsFilledWithItsTone() {
     for ((theme, c, s) in listOf(Triple("light", LightColors, LightScheme), Triple("dark", DarkColors, DarkScheme))) {
-      for (n in listOf(c.noticeCaution, c.noticeCritical, c.noticePositive)) {
-        // Faint: close to the container gray, far from a status fill; tinted: not the gray itself.
-        assertTrue("$theme: a wash stands out", ratio(n.wash, s.surfaceContainer) in 1.0..1.25)
-        assertTrue("$theme: a wash is tinted", n.wash != s.surfaceContainer)
-        assertTrue("$theme: the edge is stronger than the wash", ratio(n.edge, s.surfaceContainer) > ratio(n.wash, s.surfaceContainer))
-      }
-      assertEquals(s.surfaceContainer, c.noticeNeutral.wash)
+      // A critical notice is the status fill itself; each tone stands apart from the cards around it and from the others.
+      assertEquals("$theme: a critical notice fills with errorContainer", s.errorContainer, c.noticeCritical.container)
+      val fills = listOf(c.noticeNeutral, c.noticePositive, c.noticeCaution, c.noticeCritical).map { it.container }
+      assertEquals("$theme: four tones, four fills", 4, fills.toSet().size)
+      for (n in listOf(c.noticePositive, c.noticeCaution, c.noticeCritical)) assertTrue("$theme: a tone is not a card's gray", n.container != s.surfaceContainer)
     }
+    // In dark the caution fill is calmer than the palette's warn container, which reads as olive brown: less saturated.
+    val chroma = { c: Color -> maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) }
+    assertTrue("dark: a calm caution fill", chroma(DarkColors.noticeCaution.container) < chroma(DarkColors.healthWarnContainer) * 0.6f)
   }
 
   @Test

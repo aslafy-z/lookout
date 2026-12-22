@@ -41,6 +41,10 @@ object KnownVersions {
       Known(CEPH, "CephBlockPool", listOf("v1")),
       Known(CEPH, "CephFilesystem", listOf("v1")),
       Known(CEPH, "CephObjectStore", listOf("v1")),
+      Known(CrossplanePages.API, "Composition", listOf("v1")),
+      Known(CrossplanePages.API, "CompositionRevision", listOf("v1")),
+      // v2 only adds the scope of the composites.
+      Known(CrossplanePages.API, "CompositeResourceDefinition", listOf("v2", "v1")),
       Known(IntegrationPages.CERT_MANAGER, "Certificate", listOf("v1")),
       Known(IntegrationPages.CERT_MANAGER, "Issuer", listOf("v1")),
       Known(IntegrationPages.CERT_MANAGER, "ClusterIssuer", listOf("v1")),
@@ -58,6 +62,9 @@ object KnownVersions {
       Known(IntegrationPages.GATEWAY, "UDPRoute", listOf("v1", "v1alpha2")),
       Known(IntegrationPages.GATEWAY, "ReferenceGrant", listOf("v1", "v1beta1")),
       Known(EndpointSlices.GROUP, "EndpointSlice", listOf("v1")),
+      // v1beta1 nests a device's fields under `basic`; v1beta2 has the shape of v1 where Dra reads it.
+      Known(Dra.GROUP, Dra.CLAIM, listOf("v1", "v1beta2")),
+      Known(Dra.GROUP, Dra.SLICE, listOf("v1", "v1beta2")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMSingle", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMCluster", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMAgent", listOf("v1beta1")),
@@ -86,6 +93,12 @@ object KnownVersions {
       Known(IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", listOf("v1")),
       // v2beta1 has no history: the page reads the last applied revision instead.
       Known(IntegrationPages.FLUX_HELM, "HelmRelease", listOf("v2", "v2beta2", "v2beta1")),
+      // The sources of both keep the shape of their conditions from v1beta2 to v1.
+      Known(IntegrationPages.FLUX_SOURCE, "GitRepository", listOf("v1", "v1beta2")),
+      Known(IntegrationPages.FLUX_SOURCE, "OCIRepository", listOf("v1", "v1beta2")),
+      Known(IntegrationPages.FLUX_SOURCE, "Bucket", listOf("v1", "v1beta2")),
+      Known(IntegrationPages.FLUX_SOURCE, "HelmRepository", listOf("v1", "v1beta2")),
+      Known(IntegrationPages.FLUX_SOURCE, "HelmChart", listOf("v1", "v1beta2")),
       Known(Karpenter.GROUP, "NodePool", listOf("v1")),
       Known(Karpenter.GROUP, "NodeClaim", listOf("v1")),
       Known(Karpenter.AWS, "EC2NodeClass", listOf("v1")),
@@ -101,7 +114,15 @@ object KnownVersions {
       Known(NetworkPolicies.CALICO, "GlobalNetworkPolicy", listOf("v3")),
       Known(NetworkPolicies.CALICO_CRD, "NetworkPolicy", listOf("v1")),
       Known(NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy", listOf("v1")),
+      // The admission objects keep their shape from beta to v1.
+      Known(Admission.GROUP, "MutatingWebhookConfiguration", listOf("v1")),
+      Known(Admission.GROUP, "ValidatingWebhookConfiguration", listOf("v1")),
+      Known(Admission.GROUP, "ValidatingAdmissionPolicy", listOf("v1", "v1beta1")),
+      Known(Admission.GROUP, "ValidatingAdmissionPolicyBinding", listOf("v1", "v1beta1")),
+      Known(Admission.GROUP, "MutatingAdmissionPolicy", listOf("v1", "v1beta1", "v1alpha1")),
+      Known(Admission.GROUP, "MutatingAdmissionPolicyBinding", listOf("v1", "v1beta1", "v1alpha1")),
     ) +
+      CrossplanePages.PACKAGE_KINDS.map { Known(CrossplanePages.PACKAGES, it, listOf("v1")) } +
       VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
       listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) } +
       KOPIUR_V1ALPHA1.map { Known(KopiurPages.GROUP, it, listOf("v1alpha1")) }

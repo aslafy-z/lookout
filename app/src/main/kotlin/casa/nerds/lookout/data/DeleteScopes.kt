@@ -80,6 +80,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     argoCascade = argo.await()?.first ?: false,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
     unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
+    uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,
   )
 }
 
@@ -113,6 +114,10 @@ internal fun countable(namespace: Boolean, kinds: List<String>): List<String> =
 /** The kinds a delete's sheet could not count because the credentials may not list them. */
 internal fun deleteUnlisted(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): List<String> =
   (listOfNotNull("Pod".takeIf { pods.refused }) + metadata.value?.refused.orEmpty()).distinct().sorted()
+
+/** Why [deleteIndex] knows nothing: the failure of the list that was never read. */
+internal fun deleteUncounted(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): ReadFailure =
+  listOf<Loaded<*>>(pods, metadata).firstNotNullOfOrNull { l -> l.error?.takeIf { l.value == null && !l.refused } } ?: ReadFailure.of(IllegalStateException())
 
 /**
  * The index a delete's sheet finds what goes with an object in; null while a list is unknown. A

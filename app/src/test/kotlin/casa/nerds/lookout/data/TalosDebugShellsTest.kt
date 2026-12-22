@@ -46,6 +46,7 @@ class TalosDebugShellsTest {
   private fun shells(pulls: Flow<Image.ImageServicePullResponse> = flowOf(Image.ImageServicePullResponse.newBuilder().setName("docker.io/library/busybox:stable").build())) =
     TalosDebugShells(
       WriteGate { readOnly },
+      TalosTarget { "worker-1" },
       { covered },
       { target, _ -> opened += target },
       {
@@ -66,6 +67,14 @@ class TalosDebugShellsTest {
     assertTrue(runCatching { shells().terminal(run, "worker-1", "busybox:stable") }.exceptionOrNull() is ReadOnlyException)
     assertEquals(0, pulled)
     assertEquals(0, ran)
+  }
+
+  @Test
+  fun aRunForAnotherMachineOrForNoneAtAllPullsNothingAndOpensNoWindow() = runTest {
+    assertTrue(runCatching { shells().pull(run, "worker-2", freshProof()).toList() }.isFailure)
+    assertTrue(runCatching { shells().pull(run.copy(node = null), "worker-1", freshProof()).toList() }.isFailure)
+    assertEquals(0, pulled)
+    assertTrue(opened.isEmpty())
   }
 
   @Test

@@ -7,7 +7,7 @@ class LogView(
   /** The lines this was worked out from: a pane holding other ones is still waiting for theirs. */
   val source: List<LogLine>,
   val shown: List<LogLine>,
-  /** How many of the lines matching the text filter are errors, shown alone or not. */
+  /** How many failures the lines matching the text filter hold: an error line and the lines of its block ([ErrorBlocks]) are one. */
   val errors: Int,
   /** Whether the log is written in JSON or logfmt, so reading it apart can be offered. */
   val structured: Boolean,
@@ -55,12 +55,16 @@ class LogReader {
     val structured = lines.takeLast(DETECT).any { kept[it] !== it }
     val readable = if (structured && !raw) lines.map { kept.getValue(it) } else lines
     val matching = LogLine.filter(readable, filter)
-    val errors = matching.count { it.isError }
-    val shown = if (errorsOnly) matching.filter { it.isError } else matching
+    // An error and the lines written with it (its traceback) are one failure: counted once, shown whole.
+    val blocks = ErrorBlocks()
+    val places = matching.map(blocks::next)
+    val errors = places.count { it == ErrorBlocks.Place.OPENS }
+    val alone = if (errorsOnly) matching.indices.filter { places[it] != ErrorBlocks.Place.OUTSIDE } else null
+    val shown = alone?.map { matching[it] } ?: matching
     // What a line shows of itself is kept while the filter is the same.
     if (filter != lookFilter) looked = IdentityHashMap()
     lookFilter = filter
-    val looks = LineLooks.of(shown, filter, runKey, looked)
+    val looks = LineLooks.of(shown, filter, runKey, looked, places = alone?.map { places[it] })
     // Only the lines still in the log are kept.
     if (looked.size > shown.size * 2) looked = IdentityHashMap<LogLine, LineLook>().also { kept -> shown.forEach { l -> looked[l]?.let { kept[l] = it } } }
     return LogView(lines, shown, errors, structured, looks = looks)

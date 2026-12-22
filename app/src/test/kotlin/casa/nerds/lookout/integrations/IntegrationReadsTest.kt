@@ -72,6 +72,14 @@ class IntegrationReadsTest {
   }
 
   @Test
+  fun theSourcesOfFluxAreReadToo() = runTest {
+    answers["/apis/source.toolkit.fluxcd.io/v1/gitrepositories"] = list("homelab")
+    answers["/apis/source.toolkit.fluxcd.io/v1beta2/buckets"] = list("a", "b")
+    val lists = IntegrationReads.flux(kube(), versions("source.toolkit.fluxcd.io/GitRepository" to "v1", "source.toolkit.fluxcd.io/GitRepository" to "v1beta2", "source.toolkit.fluxcd.io/Bucket" to "v1beta2"))
+    assertEquals(mapOf("GitRepository" to 1, "Bucket" to 2), lists.sources.associate { (kind, items) -> kind to items.size }.filterValues { it > 0 })
+  }
+
+  @Test
   fun aFluxKindAtAnUnknownVersionLeavesTheOther() = runTest {
     answers["/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"] = list("apps")
     val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v3", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))

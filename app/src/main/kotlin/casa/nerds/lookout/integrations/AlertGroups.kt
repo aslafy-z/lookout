@@ -16,6 +16,12 @@ enum class AlertState {
 
   /** Held back by an alert that fires, and by no silence. */
   INHIBITED,
+
+  /** Of severity `none`: fires at all times by design, and asks for nobody ([AmAlert.counted]). */
+  BY_DESIGN,
+
+  /** About another cluster that sends to the same Alertmanager, whatever is done with it ([AmAlert.elsewhere]). */
+  ELSEWHERE,
 }
 
 /** The alert list as the Alerts screen shows it: filtered, then grouped by name. */
@@ -24,8 +30,10 @@ object AlertGroups {
   /** A silenced alert counts as silenced even when another alert inhibits it too: its silences are what can be acted on. */
   fun stateOf(alert: AmAlert): AlertState =
     when {
+      alert.elsewhere != null -> AlertState.ELSEWHERE
       alert.silenced -> AlertState.SILENCED
       alert.inhibited -> AlertState.INHIBITED
+      !alert.counted -> AlertState.BY_DESIGN
       else -> AlertState.FIRING
     }
 

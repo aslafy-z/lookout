@@ -20,7 +20,8 @@ class StatusPillTest {
     for ((s, c) in listOf(LightScheme to LightColors, DarkScheme to DarkColors)) {
       assertEquals(s.surfaceContainerHigh to s.onSurfaceVariant, pillColors(Health.OK, s, c))
       assertEquals(s.surfaceContainerHigh to s.onSurfaceVariant, pillColors(null, s, c))
-      assertEquals(c.healthWarnContainer to c.onHealthWarnContainer, pillColors(Health.WARN, s, c))
+      // No amber fill: an amber pill beside a red one never reads louder.
+      assertEquals(s.surfaceContainerHigh to s.onSurfaceVariant, pillColors(Health.WARN, s, c))
       assertEquals(s.surfaceContainerHigh to c.textTertiary, pillColors(Health.PENDING, s, c))
     }
   }

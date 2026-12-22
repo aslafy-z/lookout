@@ -36,7 +36,12 @@ class ResourceRegistry : AbstractCoroutineContextElement(ResourceRegistry) {
   fun clearAll() = synchronized(resources) { resources.toList() }.forEach { it.clear() }
 
   /** Every read held whose last read failed on the way is read again: now where a screen shows it, else by the next one that does; no page waits for it. */
-  fun retryFailed() = synchronized(resources) { resources.toList() }.filter { it.last.value.error?.kind?.passes == true }.forEach { it.stale(Priority.VISIBLE) }
+  fun retryFailed() = retry { it.passes }
+
+  /** Every read held that failed for its credentials, or on the way to the server, is read again the same way: they were just replaced. */
+  fun retryRefused() = retry { it.connection || it == FailureKind.FORBIDDEN }
+
+  private fun retry(which: (FailureKind) -> Boolean) = synchronized(resources) { resources.toList() }.filter { r -> r.last.value.error?.kind?.let(which) == true }.forEach { it.stale(Priority.VISIBLE) }
 }
 
 /** The last value read, when it was read, and how the latest read went. */
@@ -91,12 +96,14 @@ val Loaded<*>.unread: Boolean
 class Resource<T>(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
-  private val poll: Long = POLL,
+  poll: Long = POLL,
   private val clock: () -> Long = System::currentTimeMillis,
   private val live: Flow<T>? = null,
   private val retryLive: (Exception) -> Boolean = { true },
   /** Where the last value is kept across a restart of the app, read before the first poll and written at most every [SAVE_EVERY] ms. */
   private val saved: Saved<T>? = null,
+  /** The poll as of each use, for a read whose poll changes while it lives; [poll] by default. */
+  private val pollOf: () -> Long = { poll },
   private val fetch: suspend () -> T,
 ) : Awaited {
   private val _state = MutableStateFlow(Loaded<T>())
@@ -207,7 +214,7 @@ class Resource<T>(
   private fun overdue(now: Long): Wait? {
     val last = _state.value
     val current = maxOf(last.fetchedAt, liveAt)
-    return Wait.OVERDUE.takeIf { last.value != null && last.error == null && current > 0 && now - current >= poll + OVERDUE_SLACK }
+    return Wait.OVERDUE.takeIf { last.value != null && last.error == null && current > 0 && now - current >= pollOf() + OVERDUE_SLACK }
   }
 
   /** The read [read], started at [startedAt], is over; [told] when it answered or failed rather than being cancelled. */
@@ -276,7 +283,7 @@ class Resource<T>(
    */
   fun ask() {
     val last = _state.value
-    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < poll) return
+    if (last.value != null && last.error == null && clock() - maxOf(last.fetchedAt, liveAt) < pollOf()) return
     refresh(Priority.USER)
   }
 
@@ -315,7 +322,7 @@ class Resource<T>(
    */
   suspend fun current(priority: Priority = Priority.USER): T? {
     val last = _state.value
-    if (last.value != null && clock() - last.fetchedAt < poll) return last.value
+    if (last.value != null && clock() - last.fetchedAt < pollOf()) return last.value
     refresh(priority).await()
     return _state.value.value
   }
@@ -354,7 +361,8 @@ class Resource<T>(
               val retryAt = clock() + LIVE_RETRY
               while (stream == null || clock() < retryAt) {
                 if (dueIn() <= 0) refresh(Priority.VISIBLE).await()
-                delay(dueIn().coerceAtLeast(MIN_GAP))
+                // Never one long wait: a read made meanwhile (a pull) that the way failed is due again sooner.
+                delay(dueIn().coerceIn(MIN_GAP, POLL))
               }
             }
           }
@@ -367,6 +375,7 @@ class Resource<T>(
    * network comes back, as its notice says.
    */
   private fun dueIn(): Long {
+    val poll = pollOf()
     val every = if (_state.value.error?.kind?.passes == true) minOf(poll, POLL) else poll
     return every - (clock() - triedAt)
   }

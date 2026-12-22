@@ -19,7 +19,7 @@ class NowSnapshotTest {
     // "2/4 pods running": the Completed pods are not to run, the pending and failed ones are.
     assertEquals(2, summary.podsRunning)
     assertEquals(4, summary.pods)
-    assertEquals(NowSummary(podsRunning = 0, pods = 0), NowSummary().withPods(listOf(pod("Succeeded"))))
+    assertEquals(NowSummary(podsRunning = 0, podsFailing = 0, pods = 0), NowSummary().withPods(listOf(pod("Succeeded"))))
   }
 
   @Test
@@ -35,6 +35,9 @@ class NowSnapshotTest {
         certificates = listOf(AttentionItem.Certificate("media", "tv", raw("Expired 2 d ago"), failing = true)),
         databases = listOf(AttentionItem.Database("media", "pg-main", raw("No primary"), failing = true)),
         vpas = listOf(AttentionItem.OomBelowTarget("media", "Deployment", "worker", "worker", "worker", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")),
+        webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true, skipped = listOf("media/audit"))),
+        webhooksSince = mapOf("ValidatingWebhookConfiguration|volume-guard" to 40L),
+        webhooksAt = 41L,
       )
     val json = Json { ignoreUnknownKeys = true }
     val back = json.decodeFromString(NowSnapshot.serializer(), json.encodeToString(NowSnapshot.serializer(), snapshot))

@@ -173,6 +173,30 @@ class IntegrationPagesTest {
     assertEquals(false, page.entries[2].ok)
   }
 
+  private fun running(rest: String) = database("""{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1",$rest}""")
+
+  @Test
+  fun aDatabaseWhoseWalIsNotArchived() {
+    fun since(at: String) = running(""""conditions":[{"type":"ContinuousArchiving","status":"False","reason":"ContinuousArchivingFailing","message":"exit status 4","lastTransitionTime":"$at"}]""")
+    val old = since("2026-12-01T00:00:00Z")
+    assertEquals(Trouble("WAL archiving is failing: ContinuousArchivingFailing: exit status 4", failing = false), IntegrationPages.databaseTrouble(old, now)?.en())
+    assertEquals("Degraded", IntegrationPages.database(old, now).en().headline)
+    // One upload that failed a moment ago is no item yet; its page says so already.
+    val fresh = since(now.minusSeconds(120).toString())
+    assertNull(IntegrationPages.databaseTrouble(fresh, now))
+    assertEquals("Degraded", IntegrationPages.database(fresh, now).en().headline)
+  }
+
+  @Test
+  fun aDatabaseWhoseLastBackupFailed() {
+    val failed = running(""""lastSuccessfulBackup":"2026-12-04T02:00:00Z","lastFailedBackup":"2026-12-05T02:00:00Z"""")
+    assertEquals(Trouble("The last backup failed 10 h ago", failing = false), IntegrationPages.databaseTrouble(failed, now)?.en())
+    assertNull(IntegrationPages.databaseTrouble(running(""""lastSuccessfulBackup":"2026-12-05T02:00:00Z","lastFailedBackup":"2026-12-04T02:00:00Z""""), now))
+    // Backups that moved to a plugin leave their old dates in the status.
+    val moved = json("""{"metadata":{"creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":1},"status":{"readyInstances":1,"currentPrimary":"a","lastFailedBackup":"2026-12-05T02:00:00Z"}}""")
+    assertNull(IntegrationPages.databaseTrouble(moved, now))
+  }
+
   @Test
   fun aHibernatedOrNewDatabaseIsLeftAlone() {
     assertNull(IntegrationPages.databaseTrouble(database("""{"instances":3,"readyInstances":0}""", ""","annotations":{"cnpg.io/hibernation":"on"}"""), now)?.en())
@@ -268,10 +292,10 @@ class IntegrationPagesTest {
       IntegrationPages.kustomization(
         json(
           """{"metadata":{"namespace":"flux-system"},"spec":{"path":"./apps","interval":"10m","prune":true,"sourceRef":{"kind":"GitRepository","name":"homelab"},"dependsOn":[{"name":"infra"}]},
-          "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","inventory":{"entries":[{},{}]},"conditions":[{"type":"Ready","status":"True"}]}}"""
+          "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","conditions":[{"type":"Ready","status":"True"}]}}"""
         )
       ).en()
-    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision"), Stat("2", "objects")), ready.stats)
+    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision")), ready.stats)
     assertEquals(
       listOf("source" to Ref("GitRepository", "flux-system", "homelab", "source.toolkit.fluxcd.io"), "depends on" to Ref("Kustomization", "flux-system", "infra", "kustomize.toolkit.fluxcd.io")),
       ready.links,
@@ -290,6 +314,15 @@ class IntegrationPagesTest {
     val suspended = IntegrationPages.kustomization(json("""{"spec":{"suspend":true},"status":{"conditions":[{"type":"Ready","status":"False","reason":"x"}]}}""")).en()
     assertEquals("Suspended", suspended.headline)
     assertNull(suspended.problem)
+  }
+
+  @Test
+  fun aKustomizationThatTriesAgainAfterAFailureIsNotReady() {
+    fun page(last: String) = IntegrationPages.kustomization(json("""{"spec":{},"status":{"conditions":[{"type":"Ready","status":"Unknown","reason":"Progressing"}],"history":[{"lastReconciledStatus":"$last"}]}}""")).en()
+    assertEquals("Not ready", page("HealthCheckFailed").headline)
+    assertEquals("Last attempt failed (HealthCheckFailed), trying again", page("HealthCheckFailed").problem)
+    assertEquals("Reconciling", page("ReconciliationSucceeded").headline)
+    assertNull(page("ReconciliationSucceeded").problem)
   }
 
   @Test

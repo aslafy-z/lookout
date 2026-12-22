@@ -72,7 +72,7 @@ class RefreshScheduleTest {
 
   @Test
   fun onlyWhatAPersonMendsInTheAppWaitsTheLongest() {
-    val person = setOf(FailureKind.SIGN_IN, FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.TALOS_CREDENTIALS)
+    val person = setOf(FailureKind.SIGN_IN, FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.TALOS_CREDENTIALS, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
     for (kind in FailureKind.entries) assertEquals(kind.name, kind in person, kind.waitsOnPerson)
   }
 
@@ -112,6 +112,27 @@ class RefreshScheduleTest {
     assertEquals(WidgetClusters.InUse, WidgetClusters.of(""))
     // A chosen cluster that is gone is left out.
     assertEquals(listOf(lab), WidgetClusters.Chosen(setOf(lab.key, "f9/gone")).resolve(stored, prod))
+  }
+
+  @Test
+  fun aFailureIsOverOnceTheAppReadTheClusterAfterIt() {
+    val lapsed = ReadStatus(triedAt = NOW, failures = 3, trouble = FailureKind.SIGN_IN)
+    assertEquals(lapsed, RefreshSchedule.standing(lapsed, null))
+    assertEquals("the snapshot is from before the failure", lapsed, RefreshSchedule.standing(lapsed, NOW - 1))
+    assertNull(RefreshSchedule.standing(lapsed, NOW + 1))
+    assertTrue(RefreshSchedule.due(RefreshSchedule.standing(lapsed, NOW + 1), NOW + 2, half))
+    // A failure after that is a first one again.
+    assertEquals(ReadStatus(NOW + 3, 1, FailureKind.NO_ANSWER), RefreshSchedule.after(RefreshSchedule.standing(lapsed, NOW + 1), NOW + 3, FailureKind.NO_ANSWER))
+  }
+
+  @Test
+  fun aChoiceWhoseClustersWereRemovedIsNotTheClusterInUse() {
+    val chosen = WidgetClusters.Chosen(setOf(lab.key, edge.key))
+    assertEquals(WidgetClusters.Chosen(setOf(edge.key)), chosen.without(setOf(lab.key)))
+    val none = WidgetClusters.of(chosen.without(setOf(lab.key, edge.key)).stored)
+    assertEquals(WidgetClusters.Chosen(emptySet()), none)
+    assertEquals(emptyList<StoredCluster>(), none.resolve(listOf(prod), prod))
+    assertEquals(WidgetClusters.All, WidgetClusters.All.without(setOf(lab.key)))
   }
 
   private companion object {

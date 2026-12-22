@@ -44,15 +44,14 @@ import kotlinx.coroutines.withContext
  * file named from [nameParts], then the switches remembered for every log, "Wrap long lines" and
  * "Colors from the log" ([casa.nerds.lookout.store.LogSettings]), and "Structured" for this log
  * when its lines can be read apart ([structured] is its state, null when they cannot). A later
- * option is one more switch here. At a large font the clock's choices ([time]) lead the menu,
- * and its button carries the clock's dot. Share and Save write the file to the cache first, so
+ * option is one more switch here. Share and Save write the file to the cache first, so
  * the lines are the ones shown at the tap and survive the trip to the picker; it is deleted once
  * the share sheet or the picker returns. [lines] is asked at the tap. [onResult] gets what to
  * say: a confirmation, or a failure with true. "Oldest line" ([oldest]) ends it, by its anchor,
  * where the thumb is.
  */
 @Composable
-fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, onResult: (String, Boolean) -> Unit, structured: Boolean? = null, onStructured: () -> Unit = {}, time: LogTime? = null, oldest: (() -> Unit)? = null) {
+fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, onResult: (String, Boolean) -> Unit, structured: Boolean? = null, onStructured: () -> Unit = {}, oldest: (() -> Unit)? = null) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val colors by app.logSettings.colors.collectAsStateWithLifecycle()
@@ -108,18 +107,14 @@ fun LogMenu(nameParts: List<String?>, lines: () -> String, copy: () -> String, o
   }
 
   Box {
-    BarButton(painterResource(R.drawable.ic_more), stringResource(R.string.logs_menu), { open = true }, on = time?.notLive == true, dot = time?.previous != null, state = time?.let { runState(it) })
+    BarButton(painterResource(R.drawable.ic_more), stringResource(R.string.logs_menu), { open = true })
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-      time?.let {
-        TimeItems(it) { open = false }
-        HorizontalDivider()
-      }
       val copied = stringResource(R.string.logs_lines)
       DropdownMenuItem(
         text = { Text(stringResource(R.string.logs_copy)) },
         onClick = {
           open = false
-          copyToClipboard(context, copied, copy())
+          copyToClipboard(context, copied, copy()) { result(context.getString(R.string.logs_copy_too_long), true) }
         },
       )
       DropdownMenuItem(

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,7 @@ fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, se
       findings.forEach { finding ->
         val warn = finding.level == FindingLevel.WARN
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 2.dp)) else Spacer(Modifier.width(12.dp))
+          if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 2.dp)) else GlyphRoom()
           Text(
             finding.line(now).text(),
             style = MaterialTheme.typography.bodySmall,

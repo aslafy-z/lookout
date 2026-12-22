@@ -55,7 +55,15 @@ data class ObjectReference(
   val name: String? = null,
   val namespace: String? = null,
   val uid: String? = null,
-)
+  val apiVersion: String? = null,
+) {
+  /**
+   * The API group of the object where its kind alone does not tell it: null for a built-in kind and for a reference that
+   * names no version. Several groups share a kind: a Service of serving.knative.dev is not the core one.
+   */
+  val group: String?
+    get() = apiVersion?.substringBefore('/', "")?.takeIf { it.isNotEmpty() && it != ResourceTypes.forKind(kind.orEmpty())?.group }
+}
 
 @Serializable data class EventSeries(val count: Int? = null, val lastObservedTime: String? = null)
 
@@ -66,8 +74,9 @@ data class ObjectReference(
 /** The fields of a core/v1 Node that Lookout shows. */
 @Serializable
 data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = NodeSpec(), val status: NodeStatus = NodeStatus()) {
-  val internalIp: String?
-    get() = status.addresses.firstOrNull { it.type == "InternalIP" }?.address
+  /** Where the machine is reached: its internal address, or its external one on a cloud that gives no other. */
+  val address: String?
+    get() = (status.addresses.firstOrNull { it.type == "InternalIP" } ?: status.addresses.firstOrNull { it.type == "ExternalIP" })?.address
 
   val isControlPlane: Boolean
     get() = NodePools.controlPlane(metadata.labels) || spec.taints.any { it.key in NodePools.CONTROL_PLANE_KEYS }
@@ -109,7 +118,7 @@ data class NodeMeta(
   @SerialName("managedFields") @Serializable(with = UnschedulableSince::class) val unschedulableSince: String = "",
 )
 
-@Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList())
+@Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")
 
 @Serializable data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null)
 
@@ -120,6 +129,8 @@ data class NodeStatus(
   val nodeInfo: NodeSystemInfo = NodeSystemInfo(),
   /** What the scheduler may place: cpu ("11950m"), memory ("62Gi"), pods ("110"). */
   val allocatable: Map<String, String> = emptyMap(),
+  /** What the machine has, before what is kept for the system: cpu ("12"), memory ("64Gi"). */
+  val capacity: Map<String, String> = emptyMap(),
 )
 
 @Serializable data class NodeSystemInfo(val osImage: String = "", val kubeletVersion: String = "")

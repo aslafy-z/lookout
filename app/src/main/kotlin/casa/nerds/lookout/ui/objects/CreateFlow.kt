@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.TextButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.Box
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import androidx.compose.foundation.background
@@ -7,12 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +47,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.store.DraftId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -80,14 +80,13 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   // The cluster in use when the flow opened: the text, the dry runs and the requests all go to it.
   val stored = remember { app.clusters.selected.value }
   val data by produceState<ClusterData?>(null) { value = stored?.let { app.clusters.awaitLoaded(); app.data(it) } }
-  val cluster = stored?.context.orEmpty()
   val named = stored?.let(app.clusters::nameOf).orEmpty()
   val d = data ?: return
   val catalog by d.catalog.state.collectAsStateWithLifecycle()
   // Built-in kinds need no catalog: a cluster whose discovery fails can still create them.
   val known = catalog.value != null || catalog.error != null
   val namespace = start.namespace ?: DEFAULT_NAMESPACE
-  val id = "$cluster create ${start.id}"
+  val id = DraftId(stored?.key.orEmpty(), "create ${start.id}")
   if (!known) {
     YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $named", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = { null }) {}
     return
@@ -122,6 +121,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
         YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
       }
     }
+  KeepTyped(id, draft)
   var read by remember { mutableStateOf<Pair<String, CreateRead>?>(null) }
   var review by remember { mutableStateOf<List<NewObject>?>(null) }
   var asked by remember { mutableStateOf(false) }
@@ -234,30 +234,6 @@ fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
     obj != null && YamlEdit.editable(key.group.orEmpty(), key.kind) -> CreateStart("copy $key", key.namespace, from = obj)
     else -> null
   }
-
-/**
- * The row of Search that starts a creation: on the browse page, and over a list of one kind or
- * one namespace, which [start] names under its title. Dimmed, saying why, while changes are off
- * ([rememberActionsOff]).
- */
-@Composable
-fun CreateRow(start: CreateStart, onClick: () -> Unit) {
-  val off = rememberActionsOff()
-  val enabled = off == null
-  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.create_yaml), style = MaterialTheme.typography.bodyMedium, color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        when {
-          off != null -> Text(off.reason(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          start.kind != null || start.namespace != null ->
-            Text(listOfNotNull(start.kind, start.namespace).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-    }
-  }
-}
 
 /** The kind a word names (`Deployment`, `deploy`, `certificates.cert-manager.io`), in [group] when given: Lookout's own first, then the cluster's. */
 private fun typeOf(word: String, group: String?, catalog: ApiCatalog?): ResourceType? =

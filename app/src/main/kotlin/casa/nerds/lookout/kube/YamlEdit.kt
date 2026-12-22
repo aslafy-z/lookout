@@ -4,20 +4,14 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.R
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlException
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlNull
-import com.charleskorn.kaml.YamlScalar
-import com.charleskorn.kaml.YamlTaggedNode
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.math.BigInteger
+import kotlin.math.abs
 
 /** The object on the cluster is not the one the YAML was written from any more: nothing was sent. */
 class ObjectChangedException : TxtException(txt(R.string.yaml_object_changed))
@@ -99,18 +93,16 @@ object YamlEdit {
     refused(text)?.let { (line, codePoint) -> return bad(YamlRead.Bad(line, YamlProblem.Character(codePoint))) }
     val root =
       try {
-        Yaml.default.parseToYamlNode(text)
-      } catch (e: YamlException) {
-        return bad(YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix("."))))
-      } catch (e: Exception) {
-        // What the parser throws past kaml: an unsupported %YAML version, a text over its size limit.
-        return bad(YamlRead.Bad(null, YamlProblem.Unreadable(e.message?.lineSequence()?.first()?.trim()?.removeSuffix(".")?.ifEmpty { null } ?: e.javaClass.name)))
+        YamlTree.parse(text)
+      } catch (e: YamlUnread) {
+        val said = e.said.lineSequence().first().trim().removeSuffix(".")
+        return bad(if (e.line == null) YamlRead.Bad(null, YamlProblem.Unreadable(said)) else YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(said)))
       }
-    if (root !is YamlMap) return bad(YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject))
+    if (root !is YamlTree.Mapping) return bad(YamlRead.Bad(root.line.coerceAtLeast(1), YamlProblem.NotAnObject))
     val obj = clean(root.json(text.split('\n')) as JsonObject)
     return ok(obj) { field ->
       val keys = field.split('.')
-      (keys.indices.reversed().firstNotNullOfOrNull { root.node(keys.take(it + 1)) } ?: root).location.line.coerceAtLeast(1)
+      (keys.indices.reversed().firstNotNullOfOrNull { root.node(keys.take(it + 1)) } ?: root).line.coerceAtLeast(1)
     }
   }
 
@@ -148,32 +140,73 @@ object YamlEdit {
 
   private const val HIDDEN_NEW = "<hidden, new value>"
 
-  /** What a scalar written without quotes is when it is not a string: null, a boolean or a number. */
+  /**
+   * What a scalar written without quotes is when it is not a string, as kubectl reads it (YAML
+   * 1.1, by sigs.k8s.io/yaml): null, a boolean (`no` and `on` too) or a number. A text gives the
+   * same object here as `kubectl apply` makes of it. A date is a string there too.
+   */
   private fun typed(s: String): JsonElement? =
+    when (s) {
+      in NULLS -> JsonNull
+      in TRUES -> JsonPrimitive(true)
+      in FALSES -> JsonPrimitive(false)
+      else -> number(s)?.let(KubeClient.json::parseToJsonElement)
+    }
+
+  /**
+   * The number [s] is, in JSON: a whole one in base 10, 8 (`0755`, `0o755`), 16 or 2, with `_`
+   * between digits, or one with a fraction or an exponent. A fraction or a number too large to be
+   * exact stays as typed where JSON takes it. Null for a string.
+   */
+  private fun number(s: String): String? {
+    val plain = if (s.startsWith('.')) s else if (s[0].isDigit() || s[0] in "+-") s.replace("_", "") else return null
+    WHOLE.matchEntire(plain)?.let { m ->
+      val (sign, hex, binary, octal, decimal) = m.destructured
+      val digits = if (hex.isNotEmpty()) BigInteger(hex, 16) else if (binary.isNotEmpty()) BigInteger(binary, 2) else if (octal.isNotEmpty()) BigInteger(octal, 8) else BigInteger(decimal)
+      val value = if (sign == "-") digits.negate() else digits
+      if (value in LEAST..MOST) return value.toString()
+    }
+    if (!FRACTION.matches(plain)) return null
+    val value = plain.toDouble()
+    return when {
+      value.isInfinite() -> null
+      abs(value) < EXACT && value % 1.0 == 0.0 -> value.toLong().toString()
+      NUMBER.matches(s) -> s
+      else -> value.toString()
+    }
+  }
+
+  /** The key a scalar is: a word or a number without quotes is read as one, and written back as text (`on` is `true`, `0755` is `493`). */
+  private fun keyOf(key: YamlTree.Scalar, lines: List<String>): String {
+    val value = if (key.quoted(lines)) null else typed(key.content)
+    if (value !is JsonPrimitive || value is JsonNull) return key.content
+    return if ('.' in value.content) value.content.toDouble().toString() else value.content
+  }
+
+  /** Whether the scalar starts with a quote or a block marker: a string whatever it holds. */
+  private fun YamlTree.Scalar.quoted(lines: List<String>): Boolean = lines.getOrNull(line - 1)?.getOrNull(column - 1)?.let { it in "\"'|>" } == true
+
+  /** What a tag of YAML itself makes of the scalar after it: `!!str no` is a string, `!!int "12"` a number. */
+  private fun tagged(tag: String, node: YamlTree, lines: List<String>): JsonElement =
     when {
-      s.isEmpty() || s == "~" || s == "null" || s == "Null" || s == "NULL" -> JsonNull
-      s == "true" || s == "True" || s == "TRUE" -> JsonPrimitive(true)
-      s == "false" || s == "False" || s == "FALSE" -> JsonPrimitive(false)
-      NUMBER.matches(s) -> KubeClient.json.parseToJsonElement(s)
-      else -> null
+      tag !in STRING_TAGS && tag !in VALUE_TAGS -> node.json(lines)
+      node is YamlTree.Scalar -> typed(node.content).takeIf { tag in VALUE_TAGS } ?: JsonPrimitive(node.content)
+      node is YamlTree.Null && tag in STRING_TAGS -> JsonPrimitive("")
+      else -> node.json(lines)
     }
 
-  private fun YamlNode.json(lines: List<String>): JsonElement =
+  private fun YamlTree.json(lines: List<String>): JsonElement =
     when (this) {
-      is YamlMap -> JsonObject(entries.entries.associate { (key, value) -> key.content to value.json(lines) })
-      is YamlList -> JsonArray(items.map { it.json(lines) })
-      is YamlNull -> JsonNull
-      is YamlTaggedNode -> innerNode.json(lines)
-      is YamlScalar -> {
-        // A scalar that starts with a quote or a block marker is a string whatever it holds.
-        val start = lines.getOrNull(location.line - 1)?.getOrNull(location.column - 1)
-        if (start != null && start in "\"'|>") JsonPrimitive(content) else typed(content) ?: JsonPrimitive(content)
-      }
+      is YamlTree.Mapping -> JsonObject(entries.associate { (key, value) -> keyOf(key, lines) to value.json(lines) })
+      is YamlTree.Sequence -> JsonArray(items.map { it.json(lines) })
+      is YamlTree.Null -> JsonNull
+      is YamlTree.Tagged -> tagged(tag, inner, lines)
+      is YamlTree.Scalar -> if (quoted(lines)) JsonPrimitive(content) else typed(content) ?: JsonPrimitive(content)
     }
 
-  private fun YamlMap.node(keys: List<String>): YamlNode? {
-    var current: YamlNode = this
-    for (k in keys) current = (current as? YamlMap)?.entries?.entries?.firstOrNull { it.key.content == k }?.value ?: return null
+  private fun YamlTree.Mapping.node(keys: List<String>): YamlTree? {
+    var current: YamlTree = this
+    for (k in keys) current = (current as? YamlTree.Mapping)?.get(k) ?: return null
     return current
   }
 
@@ -205,5 +238,22 @@ object YamlEdit {
 
   private val SERVER_METADATA = setOf("managedFields", "resourceVersion", "uid", "generation", "creationTimestamp", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds")
   private val IDENTITY = listOf("apiVersion", "kind", "metadata.name", "metadata.namespace")
+  private val NULLS = setOf("", "~", "null", "Null", "NULL")
+  private val TRUES = setOf("true", "True", "TRUE", "yes", "Yes", "YES", "on", "On", "ON", "y", "Y")
+  private val FALSES = setOf("false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF", "n", "N")
+
+  /** A number as JSON writes it. */
   private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?")
+  private val WHOLE = Regex("([-+]?)(?:0[xX]([0-9a-fA-F]+)|0[bB]([01]+)|0[oO]?([0-7]+)|(0|[1-9][0-9]*))")
+  private val FRACTION = Regex("[-+]?(\\.[0-9]+|[0-9]+(\\.[0-9]*)?)([eE][-+]?[0-9]+)?")
+
+  /** The whole numbers an API server holds as such: from the least of a signed 64 bits to the most of an unsigned one. */
+  private val LEAST = BigInteger.ONE.shiftLeft(63).negate()
+  private val MOST = BigInteger.ONE.shiftLeft(64) - BigInteger.ONE
+
+  /** Under it a double holds every whole number. */
+  private const val EXACT = 9.007199254740992E15
+  private const val TAGS = "tag:yaml.org,2002:"
+  private val STRING_TAGS = setOf("!!str", TAGS + "str")
+  private val VALUE_TAGS = listOf("int", "float", "bool", "null").flatMap { listOf("!!$it", TAGS + it) }.toSet()
 }

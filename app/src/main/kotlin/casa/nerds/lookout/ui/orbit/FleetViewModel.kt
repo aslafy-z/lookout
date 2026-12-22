@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.ui.integrations.AlertTargets
+import kotlinx.coroutines.flow.filterNotNull
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.ui.components.pageScope
@@ -14,12 +18,14 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.store.MachinesView
 import casa.nerds.lookout.ui.now.NowRefusals
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
@@ -103,15 +109,20 @@ sealed interface FleetUiState {
     val aloneReading: Boolean = false,
     /** The Talos API of a machine took longer than [TALOS_WAIT_MS] after the nodes answered: the list names one from what it knows. */
     val talosWaited: Boolean = false,
+    /** The critical alerts about machines, by each name an alert gives one ([AlertTargets.criticalByHost]), for rows painted after they arrived. */
+    val alertsByHost: Map<String, List<AmAlert>> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
 
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
-      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)) }
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).alerted(alertsByHost) }
       return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
     }
+
+    /** The critical alerts about each machine, [byHost], on its row and kept for the rows made later. */
+    fun withAlerts(byHost: Map<String, List<AmAlert>>): Ready = copy(alertsByHost = byHost, machines = machines?.map { it.alerted(byHost) })
 
     /** The machines of [roster], each keeping what its Talos API told so far. */
     fun withRoster(roster: List<RosterMachine>): Ready {
@@ -208,6 +219,8 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
   }
 }
 
+private fun FleetMachine.alerted(byHost: Map<String, List<AmAlert>>) = copy(criticalAlerts = setOfNotNull(name, address).flatMap { byHost[it].orEmpty() }.distinct().map { it.name }.distinct())
+
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
@@ -221,7 +234,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
-  /** What the screen last showed, under its cluster's key, for the moment it is shown again. */
+  /** What the screen last showed, under its cluster's key and [ClusterData.generation], for the moment it is shown again: never after a cleared cache (another Act as identity). */
   private var last: Pair<String, FleetUiState.Ready>? = null
 
   /** The cluster shown, for what the person changes about its view. */
@@ -235,11 +248,11 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     app.machinesViews.change(cluster) { it.copy(grouping = grouping) }
   }
 
-  /** Draws the machines of the cluster shown as a grid of cells, or back as rows. */
-  fun grid(on: Boolean) {
+  /** Draws the machines of the cluster shown as [layout] from now on: automatic lets their number choose again. */
+  fun layout(layout: FleetLayoutChoice) {
     val cluster = shown ?: return
     folds.value = emptyMap()
-    app.machinesViews.change(cluster) { it.copy(grid = on) }
+    app.machinesViews.change(cluster) { it.withLayout(layout) }
   }
 
   /** Shows [fold] of the group [key] until the grouping changes; null lets it fold by itself again. */
@@ -253,12 +266,14 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
 
   val state: StateFlow<FleetUiState> =
     app.clusters.selected
-      .flatMapLatest { cluster ->
+      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).generation.map { cluster to it } }
+      .flatMapLatest { (cluster, generation) ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
             // The talosconfig may have been paired or removed since: it is looked up again before a page is named beside the list.
-            var current = last?.takeIf { it.first == cluster.key }?.second?.copy(talosKnown = false) ?: FleetUiState.Ready(cluster.context, cluster.key)
+            val held = "${cluster.key}#$generation"
+            var current = last?.takeIf { it.first == held }?.second?.copy(talosKnown = false) ?: FleetUiState.Ready(cluster.context, cluster.key)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
@@ -268,7 +283,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
                 val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
                 s.copy(machines = rows, findings = fleet)
               }
-              last = cluster.key to current
+              last = held to current
               trySend(current)
             }
             send(current)
@@ -282,6 +297,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
+            followAlerts(data, followed, ::update)
             val talos = data.hasTalos()
             // Nodes already unread or refused turn the list to the Talos API alone: it reads its roster from the start.
             val aloneNow = talos && (data.nodes.state.value.unread || data.access.state.value.value?.nodes == false)
@@ -313,8 +329,10 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     }
     launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
-      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
-        val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
+      // Whether the cluster holds kubeadm's ConfigMap names how nodes that tell nothing else were installed.
+      val kubeadm = data.kubeadm().state.map { it.value }.distinctUntilChanged()
+      data.nodes.state.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.combine(kubeadm) { (nodes, label), k -> Triple(nodes, label, k) }.collect { (nodes, label, k) ->
+        val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label, k) }
         update { it.withRows(fresh) }
       }
     }
@@ -324,6 +342,24 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
         val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
         update { s -> s.copy(podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }
       }
+    }
+  }
+
+  /** The critical alerts about the machines while an Alertmanager is found and turned on; none once it is turned off. Adds what it follows to [followed]. */
+  private fun CoroutineScope.followAlerts(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    launch {
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.any { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled } }
+        .filterNotNull()
+        .distinctUntilChanged()
+        .collectLatest { inUse ->
+          followed -= data.alerts
+          if (!inUse) return@collectLatest update { it.withAlerts(emptyMap()) }
+          followed += data.alerts
+          data.alerts.state.mapNotNull { it.value?.second }.distinctUntilChanged { a, b -> a === b }.collect { alerts ->
+            val byHost = withContext(Dispatchers.Default) { AlertTargets.criticalByHost(alerts) }
+            update { it.withAlerts(byHost) }
+          }
+        }
     }
   }
 
@@ -404,7 +440,10 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
       val started = mutableSetOf<String>()
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
         val now = Instant.now()
-        val fresh = nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }
+        val (reached, unreached) = nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos }.partition { it.address != null }
+        // A call that names no address is answered by the endpoint's machine: nothing is asked for these.
+        unreached.forEach { m -> update { s -> s.withTalos(m.name) { it.copy(error = txt(R.string.fleet_talos_no_address)) } } }
+        val fresh = reached.filter { started.add(it.address.orEmpty()) }
         fresh.forEach { m ->
           val node = data.talosNode(m.address)
           followed += node

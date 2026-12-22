@@ -12,9 +12,11 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.annotation.LayoutRes
 import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Tone
@@ -80,16 +82,20 @@ object NowWidgetViews {
     ROWS.take(size.layoutRows).forEach { views.setViewVisibility(it.row, View.GONE) }
     if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.VISIBLE) }
     when (model) {
-      NowWidgetModel.NoCluster -> {
-        views.setViewVisibility(R.id.widget_cluster, View.GONE)
-        views.setViewVisibility(R.id.widget_age, View.GONE)
-        views.setTextViewText(R.id.widget_headline, res.getString(R.string.now_welcome))
-        views.caption(res.getString(R.string.now_no_cluster))
-        views.open(context, android.R.id.background, Links.text(LinkTarget.Now))
-      }
+      NowWidgetModel.NoCluster -> nothing(context, views, R.string.now_welcome, R.string.now_no_cluster)
+      NowWidgetModel.ChosenGone -> nothing(context, views, R.string.widget_gone, R.string.widget_gone_choose)
       is NowWidgetModel.Report -> report(context, views, model, size)
     }
     return views
+  }
+
+  /** A widget with no cluster to report on: its [headline] and what to do, [caption]. */
+  private fun nothing(context: Context, views: RemoteViews, @StringRes headline: Int, @StringRes caption: Int) {
+    views.setViewVisibility(R.id.widget_cluster, View.GONE)
+    views.setViewVisibility(R.id.widget_age, View.GONE)
+    views.setTextViewText(R.id.widget_headline, context.getString(headline))
+    views.caption(context.getString(caption))
+    views.open(context, android.R.id.background, Links.text(LinkTarget.Now))
   }
 
   private fun report(context: Context, views: RemoteViews, model: NowWidgetModel.Report, size: WidgetSize) {
@@ -173,13 +179,16 @@ object NowWidgetViews {
       listOf(
         allowed(res, m, NowTile.NODES) { fraction(m.nodesReady, m.nodes) } to res.getQuantityString(R.plurals.now_tile_machines, m.nodes ?: 0),
         allowed(res, m, NowTile.PODS) { fraction(m.podsRunning, m.pods) } to res.getQuantityString(R.plurals.now_tile_pods, m.pods ?: 0),
-        if (alerts != null) "$alerts" to res.getQuantityString(R.plurals.now_tile_alerts, alerts)
+        if (alerts != null) "$alerts" to alertsLabel(alerts, m.criticalAlerts).resolve(res)
         else allowed(res, m, NowTile.WARNINGS) { m.warningsLastHour?.toString() ?: PENDING } to res.getQuantityString(R.plurals.now_tile_warnings, m.warningsLastHour ?: 0),
       )
     tiles.zip(TILES).forEach { (tile, ids) ->
       views.setTextViewText(ids.first, tile.first)
       views.setTextViewText(ids.second, tile.second)
     }
+    val ink = if (alerts != null && m.criticalAlerts > 0) R.color.widget_text_fail else R.color.widget_text
+    // By its name the color follows the launcher into the dark theme; before Android 12 it waits for the next drawing.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) views.setColor(TILES[2].first, "setTextColor", ink) else views.setTextColor(TILES[2].first, res.getColor(ink, null))
   }
 
   /** A tile's value, or that its list may not be read. */

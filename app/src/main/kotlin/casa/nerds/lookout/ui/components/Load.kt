@@ -1,5 +1,13 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +72,14 @@ fun <T> rememberRead(key: String, poll: Long = Resource.POLL, fetch: suspend Cli
   return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
 }
 
+/** [rememberRead] with a poll taken as of each use ([casa.nerds.lookout.data.ClusterData.read]). */
+@Composable
+fun <T> rememberRead(key: String, poll: () -> Long, fetch: suspend Clients.() -> T): Resource<T>? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
+}
+
 /** A refresh of [resource] that a person asked for, ahead of background reads; its page shows it ([LoadLine]). */
 @Composable
 fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
@@ -72,11 +88,32 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
  * Pull to refresh over [content]: the pull calls [onRefresh] and lets go at once, the line of
  * the page ([LoadLine]) saying the rest. [refreshing] keeps its spinner for what is not a read
  * of the page (a reveal waiting for the unlock).
+ *
+ * Only a finger pulls. A scroll the system asks for (a scrolling screenshot, a screen reader)
+ * comes to a page as a drag does: at the top of the page the pull would take it and answer that
+ * the page moved, and the screenshot would hold the same strip again and again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-  PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier, content = content)
+  val state = rememberPullToRefreshState()
+  var touched by remember { mutableStateOf(false) }
+  // A pull under way ends as it would, once the finger is up.
+  val pulled by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
+}
+
+/** Tells [onTouch] while a finger is on it, without taking anything from what is under it. */
+private fun Modifier.touched(onTouch: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+  awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    onTouch(true)
+    try {
+      do { val event = awaitPointerEvent(PointerEventPass.Final) } while (event.changes.any { it.pressed })
+    } finally {
+      onTouch(false)
+    }
+  }
 }
 
 @Composable

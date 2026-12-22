@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +65,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.ui.components.rememberFieldText
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -77,6 +79,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
@@ -185,16 +188,16 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
           val label = stringResource(R.string.silence_regex_of, m.name)
           val fill = MaterialTheme.colorScheme.surface
           val frame = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+          val field = rememberFieldText(m.value) { onChange(m.copy(value = it)) }
           BasicTextField(
-            value = m.value,
-            onValueChange = { onChange(m.copy(value = it)) },
-            singleLine = true,
+            state = field.state,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             // The frame is part of the field, so the keyboard opening keeps all of it in view, not only the line of text.
-            decorationBox = { text -> Box(Modifier.background(fill, Corners.inset).border(1.dp, frame, Corners.inset).padding(horizontal = 8.dp, vertical = 12.dp)) { text() } },
+            decorator = { text -> Box(Modifier.background(fill, Corners.inset).border(1.dp, frame, Corners.inset).padding(horizontal = 8.dp, vertical = 12.dp)) { text() } },
           )
         } else {
           Text(m.value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
@@ -250,7 +253,7 @@ private fun AlertWriteSheet(
   val pinned by rememberUpdatedState(busy)
   Sheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned }), marked = target) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(title, style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(title)
       OnCluster(target)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {

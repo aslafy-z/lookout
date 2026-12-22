@@ -25,6 +25,8 @@ class UpdateClient(
   private val wait: suspend (Long) -> Unit = { delay(it) },
   /** Whether the phone has a network, as the system says now: a failure without one says so. */
   private val online: () -> Boolean = { true },
+  /** The running app's id: a release of another app is refused. */
+  private val appId: String? = null,
 ) {
   /** The newest release of [channel], or null when the channel has none yet. */
   suspend fun latest(channel: Channel): ReleaseManifest? =
@@ -34,7 +36,7 @@ class UpdateClient(
           Channel.EDGE -> "edge"
           Channel.STABLE -> fetch("$api/releases?per_page=100", txt(R.string.update_what_list))?.let(::newestStableTag) ?: return@withContext null
         }
-      val read = { fetch("$downloads/$tag/version.json", txt(R.string.update_what_manifest, tag)) }
+      val read = { fetch("$downloads/$tag/${channel.manifest}", txt(R.string.update_what_manifest, tag, channel.manifest)) }
       var text = read()
       // Each push to main deletes the edge release and creates it again: a check in between
       // tries again within seconds. Only a 404 is retried, a few times, then the check fails.
@@ -45,7 +47,7 @@ class UpdateClient(
           text = read()
         }
       }
-      ReleaseManifest.parse(text ?: throw UpdateException(txt(R.string.update_no_manifest, tag)), channel)
+      ReleaseManifest.parse(text ?: throw UpdateException(txt(R.string.update_no_manifest, tag, channel.manifest)), channel, appId)
     }
 
   /**
@@ -108,7 +110,7 @@ class UpdateClient(
     }
 
   companion object {
-    /** The pauses between tries while edge has no version.json: long enough for the release workflow to publish it again. */
+    /** The pauses between tries while edge has no manifest: long enough for the release workflow to publish it again. */
     val EDGE_RETRIES = listOf(5_000L, 15_000L, 30_000L)
   }
 }

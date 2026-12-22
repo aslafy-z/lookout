@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeSystemInfo
@@ -12,6 +13,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.ui.integrations.AlertTargets
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +58,14 @@ class FleetUiStateTest {
     assertEquals("v1.11.5", failed.machines!!.single().talosVersion)
     assertEquals(raw("silent"), failed.machines.single().talosError)
     assertNull(failed.withTalos("cp-1") { it.copy(version = "v1.11.6", error = null) }.machines!!.single().talosError)
+  }
+
+  @Test
+  fun theCriticalAlertsStayOnTheRowsMadeAfterAndGoWithTheirSource() {
+    val full = AmAlert(labels = mapOf("alertname" to "DiskFull", "severity" to "critical", "node" to "w-1"))
+    val state = FleetUiState.Ready("demo", "demo").withAlerts(AlertTargets.criticalByHost(listOf(full))).withRows(rows("cp-1", "w-1"))
+    assertEquals(listOf(emptyList(), listOf("DiskFull")), state.machines!!.sortedBy { it.name }.map { it.criticalAlerts })
+    assertTrue(state.withAlerts(emptyMap()).machines!!.all { it.criticalAlerts.isEmpty() })
   }
 
   private fun alone(name: String, address: String, controlPlane: Boolean, talos: FleetTalos) = TalosAlone(RosterMachine(address, name, controlPlane, null), talos)

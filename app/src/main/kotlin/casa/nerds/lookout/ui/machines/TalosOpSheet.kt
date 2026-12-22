@@ -62,6 +62,8 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
@@ -131,6 +133,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           stopped = false
           data.confirmed(proof) { confirmed ->
             if (drain != null && drainFirst) {
+              // A node is not emptied for a call that would reach another machine.
+              data.talosWrites.check(op, machine)
               drainStarted = true
               drain.run(withBare, confirmed, again)
               if (!drain.state.value.complete(withBare)) {
@@ -148,7 +152,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
               }
             }
             sending = true
-            result = data.talosWrites.send(op, confirmed).resolve(context.resources)
+            result = data.talosWrites.send(op, machine, confirmed).resolve(context.resources)
           }
         } catch (e: CancellationException) {
           throw e
@@ -189,7 +193,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
                 Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
                 Text(listOfNotNull(stringResource(R.string.talos_debug_target), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
-              CopyButton(machine) { machine }
+              CopyButton(stringResource(R.string.copy_machine_name)) { machine }
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
@@ -224,7 +228,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
                 Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
               }
-              CopyButton(stringResource(R.string.write_request)) { shown }
+              CopyButton(stringResource(R.string.copy_request)) { shown }
             }
           }
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -268,8 +272,11 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 /** What stopping the etcd member of the machine does to quorum; a read that fails refuses, with why. */
 private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): QuorumVerdict =
   try {
-    val members = data.etcdNow(op.node)
-    Quorum.verdict(members, Quorum.memberOf(members, op.node, machine))
+    coroutineScope {
+      val own = async { data.etcdMemberId(op.node) }
+      val members = data.etcdNow(op.node)
+      Quorum.verdict(members, Quorum.memberOf(members, op.node, machine, own.await()))
+    }
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {

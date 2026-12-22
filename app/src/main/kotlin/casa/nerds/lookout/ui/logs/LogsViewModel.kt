@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -17,6 +18,8 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.PodsNow
+import casa.nerds.lookout.data.followPods
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.ui.components.pageScope
@@ -35,6 +38,7 @@ import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
+import casa.nerds.lookout.kube.PodList
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
@@ -130,7 +134,7 @@ data class LogLine(
     fun stored(line: StoredLine, tagged: Boolean, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
       val time = dated(line.time, zone, today)
       val source = line.pod.takeIf { tagged }
-      val text = Ansi.parse(line.text)
+      val text = Ansi.parse(written(line.text))
       if (line.fields.isEmpty()) return LogLine(time, text.text, line.time, source, styles = text.runs, container = line.container)
       val read = StructuredLog.ofFields(text.text, line.fields.map { (k, v) -> k to Ansi.strip(v) })
       return LogLine(time, text.text, line.time, source, severe = read.severe, level = read.level, fields = read.fields, styles = text.runs, container = line.container)
@@ -143,13 +147,28 @@ data class LogLine(
     private fun utcClock(hms: String): String =
       runCatching { clock(java.time.LocalDate.now(java.time.ZoneOffset.UTC).atTime(java.time.LocalTime.parse(hms)).toInstant(java.time.ZoneOffset.UTC)) }.getOrDefault(hms)
 
+    /** The lines of a log read whole. Only `\n` ends one, as in the stream that follows it: the `\r` of a progress bar are inside its line. */
+    fun split(text: String): List<String> = text.split('\n').map { it.removeSuffix("\r") }.filter { it.isNotEmpty() }
+
+    /**
+     * What a terminal leaves of [raw], whose `\r` go back to the start of the line: what follows the
+     * last one, after the time the API put before the line.
+     */
+    internal fun written(raw: String): String {
+      val last = raw.trimEnd('\r').lastIndexOf('\r')
+      if (last < 0) return raw
+      val space = raw.indexOf(' ')
+      val stamped = space in 20..40 && space < last && raw[4] == '-' && raw[10] == 'T'
+      return (if (stamped) raw.substring(0, space + 1) else "") + raw.substring(last + 1)
+    }
+
     /**
      * Splits the RFC 3339 timestamp the API adds with timestamps=true. Its time carries the day
      * when that is not [today]: the last lines of a quiet container can be days old. [container]
      * is the container that wrote it.
      */
     fun parse(raw: String, source: String? = null, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone), container: String? = null): LogLine {
-      val clean = Ansi.parse(raw)
+      val clean = Ansi.parse(written(raw))
       return timed(clean, source, zone, today, container) ?: LogLine(null, clean.text, source = source, styles = clean.runs, container = container)
     }
 
@@ -168,17 +187,9 @@ data class LogLine(
     }
 
     /**
-     * [lines] with [line] placed after the last line not later than it. Followed pods catch up
-     * at once, so a line can arrive after newer lines of another pod.
+     * [lines] with each of [more] placed after the last line not later than it: followed pods catch
+     * up at once, so a line can arrive after newer lines of another pod.
      */
-    fun insert(lines: List<LogLine>, line: LogLine): List<LogLine> {
-      val at = line.instant ?: return lines + line
-      var i = lines.size
-      while (i > 0 && (lines[i - 1].instant ?: Instant.MIN) > at) i--
-      return if (i == lines.size) lines + line else lines.subList(0, i) + line + lines.subList(i, lines.size)
-    }
-
-    /** [lines] with each of [more] placed as [insert] places it, in one list: thousands of lines may wait to be shown. */
     fun insertAll(lines: List<LogLine>, more: List<LogLine>): List<LogLine> {
       if (more.isEmpty()) return lines
       val all = ArrayList<LogLine>(lines.size + more.size).apply { addAll(lines) }
@@ -248,13 +259,12 @@ data class LogLine(
       return LogLine(null, text, styles = clean.runs)
     }
 
-    /** Lines matching [filter], as a regex when it is one, else as plain text. */
+    /** Lines matching [filter], as [Match] reads it. */
     fun filter(lines: List<LogLine>, filter: String): List<LogLine> {
       if (filter.isBlank()) return lines
-      val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-      fun matches(text: String) = if (regex != null) regex.containsMatchIn(text) else text.contains(filter, ignoreCase = true)
+      val match = Match(filter)
       // A line read apart shows its level before its text: a filter reads them as one, as the line is shown.
-      return lines.filter { matches(if (it.level == null) it.fullText else "${it.level} ${it.fullText}") }
+      return lines.filter { match.matches(if (it.level == null) it.fullText else "${it.level} ${it.fullText}") }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */
@@ -362,7 +372,7 @@ internal fun LogsUiState.followed(max: Int): LogsUiState {
 /** A batch of live lines: in place while followed, else waiting. It never changes whether the log is followed. */
 internal fun LogsUiState.received(batch: List<LogLine>, max: Int): LogsUiState {
   if (!follow) return copy(held = (held + batch).takeLast(max), dropped = dropped + maxOf(0, held.size + batch.size - max))
-  val all = batch.fold(lines) { acc, line -> LogLine.insert(acc, line) }
+  val all = LogLine.insertAll(lines, batch)
   return copy(lines = all.takeLast(max)).cut(all.size > max, failed = false)
 }
 
@@ -388,6 +398,24 @@ internal fun LogsUiState.choose(choice: String?): Pair<LogsUiState, Boolean> =
     else -> copy(all = false, container = choice, onlyContainer = null).runChecked() to true
   }
 
+/** The containers whose run before a tap on Previous reads: those read now that ran before, else any of the log that did. */
+internal val LogsUiState.ranBefore: List<String>
+  get() = read.filter { it in restarted }.ifEmpty { restarted.sortedBy { name -> containers.indexOfFirst { it.name == name } } }
+
+/**
+ * The previous run, read. A container read or shown alone that never ran before gives way to the
+ * ones that did ([ranBefore]), so the run that crashed is one tap away whatever is on screen.
+ */
+internal fun LogsUiState.toPrevious(): LogsUiState {
+  val picked =
+    when {
+      read.none { it in restarted } -> if (ranBefore.any { it in allContainers }) copy(all = true, onlyContainer = null) else copy(all = false, container = ranBefore.firstOrNull() ?: container, onlyContainer = null)
+      onlyContainer != null && onlyContainer !in restarted -> copy(onlyContainer = null)
+      else -> this
+    }
+  return picked.copy(history = false, previous = true, follow = false, held = emptyList())
+}
+
 /**
  * The previous run of [container] of [pod], from the marker of its restart among the lines: that
  * container shown alone, and its pod in a workload's log ([tagged]: a pod's lines carry no pod).
@@ -404,13 +432,17 @@ internal fun LogsUiState.previousOf(pod: String?, container: String?, tagged: Bo
  * Whether the stream of a pod that [state] tells of opens again, now that its container stands as
  * [status], running: the stream ended with a container that exited (this one is its restart), or
  * failed (the container was not started yet while it was tried). Once per start of the container:
- * [revivedFor] is the start it was opened again for last ([revivedFor] of its status then).
+ * [revivedFor] is the start it was opened again for last ([revivedFor] of its status then). The
+ * stream of a pod deleted then [madeAgain] under its name opens again too, on the new pod.
  */
-internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?): Boolean {
+internal fun reopens(state: TailState?, status: ContainerStatus?, revivedFor: String?, madeAgain: Boolean = false): Boolean {
   if (status?.state?.running == null) return false
-  val down = state is TailState.Failed || state is TailState.Ended && state.end is TailEnd.Exited
+  val down = state is TailState.Failed || state is TailState.Ended && (state.end is TailEnd.Exited || madeAgain)
   return down && revivedFor != revivedFor(status)
 }
+
+/** Whether [now] is another pod than the one [before] read under the same name (a StatefulSet's, a mirror pod). */
+internal fun madeAgain(before: KubePod?, now: KubePod): Boolean = before != null && before.metadata.uid.isNotEmpty() && now.metadata.uid.isNotEmpty() && before.metadata.uid != now.metadata.uid
 
 /**
  * Where the marker of a restart goes, between the last lines of the run that ended and the first
@@ -437,6 +469,9 @@ private const val SECOND_END = 999L
 
 /** The start of [status]'s container a stream is opened again for: its time, or one mark for a container that does not tell it. */
 internal fun revivedFor(status: ContainerStatus): String = status.state.running?.startedAt ?: "?"
+
+/** The lines of a history, [stored] newest first, past the [shown] ones on screen: oldest first, as the pane lays a log out. */
+internal fun olderOf(stored: List<StoredLine>, shown: Int, tagged: Boolean): List<LogLine> = stored.drop(shown).asReversed().map { LogLine.stored(it, tagged) }
 
 /** What is past the oldest line of a history on screen. */
 enum class Older {
@@ -531,6 +566,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       deliver = ::deliver,
       onEnd = ::left,
       startOf = { starts[it] },
+      most = ::mostMissed,
     )
 
   /** A workload's lines name their pod, so pods can come and go while it is followed; a pod's log is its own. */
@@ -550,6 +586,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** The pods deleted while the log was followed, left out of the pods read when it is read again. */
   private val deleted = HashSet<String>()
+
+  /** The streams of a pod's own log whose pod was made again under its name, until the container of the new one runs. */
+  private val again = HashSet<String>()
 
   /** The container start each stream was last opened again for, after it failed or ended. */
   private val revived = HashMap<String, String>()
@@ -578,7 +617,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   val arrival: StateFlow<Arrival?> = arrivals.current
 
   /** Whether the screen is in the foreground: streams are opened again only then. */
-  private var foreground = true
+  private var foreground: Boolean
+    get() = front.value
+    set(value) {
+      front.value = value
+    }
+  private val front = MutableStateFlow(true)
 
   /** Every pod by name, in the order they are taken to be read: the ones a person picked, then [PodLogs.followed]'s. */
   private var order: List<String> = emptyList()
@@ -612,6 +656,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         // A log that could not be opened (held lines, or the failure alone) opens as soon as a network is back.
         if (network != null && order.isEmpty() && !_state.value.history && _state.value.error != null) open()
       }
+    }
+    // The cluster's cache was cleared (another identity, say): the streams open again on the new connection.
+    viewModelScope.launch {
+      val generation = app.currentData()?.generation ?: return@launch
+      generation.drop(1).collect { if (foreground) tail.reopen(all = true, force = true) }
     }
     open()
   }
@@ -671,24 +720,34 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     super.onCleared()
   }
 
+  /** The pods of the workload of [key] that have not ended ([ofWorkload]); none when it is gone. */
+  private suspend fun workloadPods(c: KubeClient): List<KubePod> = workloadList(c)?.items.orEmpty().ofWorkload()
+
   /**
-   * The pods of the workload of [key] that have not ended. They are listed by the workload's
-   * label selector, then kept by owner, since selectors of two workloads can overlap; a kind with
-   * no selector to read lists its namespace. None when the workload is gone.
+   * The pods the label selector of the workload of [key] picks, every pod of its namespace for a
+   * kind with no selector to read; null when the workload is gone.
    */
-  private suspend fun workloadPods(c: KubeClient): List<KubePod> {
+  private suspend fun workloadList(c: KubeClient): PodList? {
     val workload =
       ResourceTypes.forKind(key.kind)?.let { type ->
         try {
           c.raw(type.path(key.namespace, key.name))
         } catch (e: KubeApiException) {
-          if (e.code == 404) return emptyList() else throw e
+          if (e.code == 404) return null else throw e
         }
       }
-    val selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
+    selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
+    return c.listPods(key.namespace, selector)
+  }
+
+  /** The label selector [workloadList] last read its pods by. */
+  @Volatile private var selector: String? = null
+
+  /** Those of these pods that the workload of [key] owns, since selectors of two workloads can overlap, and that have not ended. */
+  private fun List<KubePod>.ofWorkload(): List<KubePod> {
     val ref = WorkloadRef(key.kind, key.namespace, key.name)
     // A Job's pods that ended are what it ran; a pod of another workload that ended is long gone.
-    return c.listPods(key.namespace, selector).items.filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
+    return filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
   }
 
   /** Whether [ref] is [pod]'s controller itself: a ReplicaSet of a Deployment, which [KubePod.workload] names instead. */
@@ -736,16 +795,16 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadHistory(asked = true)
   }
 
-  /** The clock's choice: the live log, followed; the previous run; or what the store kept over [window]. */
+  /** The choice of the row over the lines: the live log, followed; the previous run; or what the store kept over [window]. */
   fun readRun(run: LogRun, window: MetricWindow = _state.value.window) {
     val s = _state.value
     when (run) {
-      LogRun.LIVE -> if (s.history) setHistory(false) else if (s.previous) setPrevious(false)
+      LogRun.LIVE -> if (s.history) setHistory(false) else if (s.previous) backToLive()
       LogRun.PREVIOUS ->
-        if (s.history) {
-          _state.update { it.copy(history = false, previous = true, follow = false, onlyPod = null, lines = emptyList(), held = emptyList()) }
+        if (s.history || !s.previous) {
+          _state.update { if (it.history) it.toPrevious().copy(onlyPod = null, lines = emptyList()) else it.toPrevious() }
           reload(asked = true)
-        } else if (!s.previous) setPrevious(true)
+        }
       LogRun.HISTORY -> if (s.history) setWindow(window) else {
         _state.update { it.copy(window = window) }
         setHistory(true)
@@ -754,7 +813,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   }
 
   /**
-   * The history from its newest line again, over the window picked, ending now. [asked] when a
+   * The history from its newest line again, over the window picked, ending now or where the window
+   * ends. [asked] when a
    * person's choice brought it: the page waits for it ([Waiting]), a first read does not.
    */
   private fun loadHistory(asked: Boolean = false) {
@@ -764,10 +824,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     loadJob?.cancel()
     olderJob?.cancel()
     readStreams = emptyList()
-    val now = Instant.now()
+    val end = _state.value.window.endAt()
     stored = emptyList()
-    before = now
-    windowStart = now.minus(_state.value.window.duration)
+    before = end
+    windowStart = end.minus(_state.value.window.duration)
     _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet(), heldSince = null) }
     loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }
@@ -864,7 +924,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val pod = stream.pod.takeIf { tagged }
     return OlderSource(stream.key, mine = { it.marker == null && it.source == pod && it.container == stream.container }) { count ->
       val text = readRunLog(previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, stream.pod, stream.container, previous, count) } }
-      SourceRead(withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod, container = stream.container) }.toList() })
+      SourceRead(withContext(Dispatchers.Default) { LogLine.split(text).map { l -> LogLine.parse(l, pod, container = stream.container) } })
     }
   }
 
@@ -878,15 +938,15 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       val (step, lines, pods, containers) =
         withContext(Dispatchers.Default) {
           val step = LogPaging.add(stored, answer)
-          // Oldest first, as the pane lays a log out.
-          val lines = step.lines.asReversed().map { LogLine.stored(it, tagged) }
+          val lines = olderOf(step.lines, stored.size, tagged)
           Loaded(step, lines, step.lines.mapNotNull { it.pod }.distinct().sorted(), step.lines.mapNotNull { it.container }.distinct().sorted())
         }
       stored = step.lines
       before = step.before
       _state.update {
         it.copy(
-          lines = lines,
+          // The lines on screen stay the same ones: what the reader opened stays open.
+          lines = lines + it.lines,
           historyPods = if (tagged) pods else emptyList(),
           // A pod that is gone tells its containers by the lines it left.
           containers = if (it.gone && it.shownContainer == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
@@ -905,9 +965,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private data class Loaded(val step: LogPaging.Step, val lines: List<LogLine>, val pods: List<String>, val containers: List<String>)
 
-  fun setPrevious(previous: Boolean) {
-    // The current run is live: leaving the previous one follows it again.
-    _state.update { it.copy(previous = previous, follow = !previous, held = emptyList()) }
+  /** From the previous run to the current one, which is live: followed again. */
+  private fun backToLive() {
+    _state.update { it.copy(previous = false, follow = true, held = emptyList()) }
     reload(asked = true)
   }
 
@@ -989,30 +1049,59 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.update { it.copy(allPods = it.allPods - stream.pod) }
   }
 
-  /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
+  /**
+   * Looks at the pods every [WATCH_MS] while the log is live and in the foreground: a pod's own is
+   * read each time, a workload's are listed once and watched ([followPods]).
+   */
   private fun watchPods() {
     watchJob?.cancel()
     restarts.clear()
     stopsRead.clear()
     restartHeld.clear()
+    again.clear()
     revived.clear()
-    watchJob =
-      viewModelScope.launch {
-        while (true) {
-          delay(WATCH_MS)
-          val d = data ?: continue
-          if (!foreground) continue
-          val found =
-            try {
-              d.call(Priority.VISIBLE) { c -> if (tagged) workloadPods(c) else listOf(c.getPod(key.namespace, key.name)) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-              throw e
-            } catch (_: Exception) {
-              continue
-            }
-          seen(found)
+    watchJob = viewModelScope.launch { if (tagged) lookAtWorkload() else lookAtPod() }
+  }
+
+  private suspend fun lookAtWorkload() = coroutineScope {
+    val held = MutableStateFlow<PodsNow?>(null)
+    launch {
+      front.collectLatest { shown ->
+        held.value = null
+        val d = data
+        if (shown && d != null) {
+          followPods({ d.call(Priority.VISIBLE) { c -> workloadList(c) } }) { version -> flow { emitAll(d.kube().watchPods(key.namespace, selector, version)) } }
+            .flowOn(Dispatchers.Default)
+            .collect { held.value = it }
         }
       }
+    }
+    var last: PodsNow? = null
+    while (true) {
+      delay(WATCH_MS)
+      val now = held.value ?: continue
+      // Pods no watch keeps current are looked at once: they say nothing new until the next list.
+      if (!now.current && now === last) continue
+      last = now
+      seen(now.pods.ofWorkload())
+    }
+  }
+
+  private suspend fun lookAtPod() {
+    while (true) {
+      delay(WATCH_MS)
+      val d = data ?: continue
+      if (!foreground) continue
+      val found =
+        try {
+          d.call(Priority.VISIBLE) { c -> listOf(c.getPod(key.namespace, key.name)) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          continue
+        }
+      seen(found)
+    }
   }
 
   /** The pods read now: markers for the containers that restarted and the pods that joined, whose streams open. */
@@ -1021,7 +1110,11 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val byContainer = _state.value.byContainer
     for (pod in found) {
       val name = pod.metadata.name
-      lastRead[name] = pod
+      // A pod's own log goes on with the pod made again under its name; a workload's has it join as any new pod.
+      if (madeAgain(lastRead.put(name, pod), pod) && !tagged) {
+        again += tail.states.value.keys.filter { LogStream.of(it).pod == name }
+        markers += LogMarker.line(name, LogMarker.Joined, podStart(pod) ?: Instant.now())
+      }
       for (source in tail.states.value.keys.filter { LogStream.of(it).pod == name }) {
         val container = LogStream.of(source).container
         val status = statusOf(pod, container)
@@ -1030,11 +1123,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val before = if (count == null) restarts[source] else restarts.put(source, count)
         val state = tail.states.value[source]
         // A restart the count missed (between the load and the first read of the pods): the stream ended with the old container, and a new one runs.
-        val revive = reopens(state, status, revived[source])
-        val ranAgain = revive && state is TailState.Ended
+        val another = source in again
+        val revive = reopens(state, status, revived[source], another)
+        val ranAgain = revive && state is TailState.Ended && !another
         val stops = tail.stops(source)
         val stopped = stopsRead.put(source, stops) != stops
-        val restarted = status != null && (ranAgain || before != null && count != null && count > before)
+        val restarted = !another && status != null && (ranAgain || before != null && count != null && count > before)
         // The count can come before the end of the stream of the run that ended: the marker waits one read for it, so it knows that run's last line.
         // A count that went down is another container of the same name (a pod made again): nothing waits for it.
         if (count != null && before != null && count < before) restartHeld.remove(source)
@@ -1050,6 +1144,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           container?.let { ran -> _state.update { if (ran in it.restarted) it else it.copy(restarted = it.restarted + ran) } }
         }
         // A stream that ended with the container it read opens again on the new one; one that failed before its container ran (an image still pulling) streams once it runs.
+        if (another && status?.state?.running != null) {
+          startOf(status)?.let { starts[source] = it }
+          again.remove(source)
+        }
         if (revive && status != null) {
           revived[source] = revivedFor(status)
           tail.revive(source)
@@ -1119,7 +1217,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
               async {
                 runCatching {
                   val text = readRunLog(s.previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, stream.pod, stream.container, s.previous, tailLines) } }
-                  withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, stream.pod.takeIf { tagged }, container = stream.container) }.toList() }
+                  withContext(Dispatchers.Default) { LogLine.split(text).map { l -> LogLine.parse(l, stream.pod.takeIf { tagged }, container = stream.container) } }
                 }
               }
             }.awaitAll()
@@ -1170,14 +1268,19 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     return (s.lines + s.held).filter { it.source == pod && it.container == stream.container && it.marker == null }
   }
 
+  /** The most lines a stream opened again asks for of those it missed: its share of what the log keeps, as a first read's. */
+  private fun mostMissed(): Int = LogOpening.tailOf(tail.states.value.size)
+
   /** The live stream of [source] from [since] (from now without), its lines parsed off the main thread; [answered] when the server took it. */
   private fun openStream(source: String, since: Instant?, answered: () -> Unit): Flow<LogLine> {
     val stream = LogStream.of(source)
+    // A stream with no line yet is read from its start, whole.
+    val most = if (tail.followsOn(source)) mostMissed() else 0
     return flow {
       // A followed stream holds its connection open, so it does not take a turn in the queue.
       val c = (data ?: refuse(txt(R.string.error_no_cluster))).kube()
       // From its last line shown, else its start; from now without either.
-      emitAll(c.followLogs(key.namespace, stream.pod, stream.container, tailLines = 0, since = since, answered = answered).map { raw -> LogLine.parse(raw, stream.pod.takeIf { tagged }, container = stream.container) })
+      emitAll(c.followLogs(key.namespace, stream.pod, stream.container, tailLines = most, since = since, answered = answered).map { raw -> LogLine.parse(raw, stream.pod.takeIf { tagged }, container = stream.container) })
     }.flowOn(Dispatchers.Default)
   }
 

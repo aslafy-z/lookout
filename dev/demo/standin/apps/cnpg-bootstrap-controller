@@ -1,0 +1,5 @@
+EXIT=0 EXIT_AFTER=1
+--- log
+{"level":"info","ts":"{ts}","msg":"Installing the manager executable","logging_pod":"{pod}","destination":"/controller/manager","version":"1.27.1","build":{"Version":"1.27.1","Commit":"9f4c2d1e","Date":"2026-10-14"}}
+{"level":"info","ts":"{ts}","msg":"Setting 0750 permissions","logging_pod":"{pod}"}
+{"level":"info","ts":"{ts}","msg":"Bootstrap completed","logging_pod":"{pod}"}

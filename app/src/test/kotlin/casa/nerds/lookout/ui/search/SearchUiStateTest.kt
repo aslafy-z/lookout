@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.talos.Definitions
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
@@ -87,6 +88,76 @@ class SearchUiStateTest {
     assertEquals("Release", named.kindFilter)
     assertEquals(listOf("jellyfin"), named.hits.map { it.obj.name })
     assertEquals(listOf("shop", "jellyfin"), searchUiState("c", withReleases, null, "kind:release ", 50, null, null, talos = false).hits.map { it.obj.name })
+  }
+
+  @Test
+  fun aKindWordThatIsAPartOfANameFindsTheNameToo() {
+    val idx = listOf(IndexedObject("Node", null, "exporter-host"), IndexedObject("DaemonSet", "monitoring", "prometheus-node-exporter"), IndexedObject("Pod", "monitoring", "prometheus-node-exporter-x2x7q"))
+    fun asked(q: String) = searchUiState("c", idx, null, q, 50, null, null, talos = false)
+    val both = asked("node exporter")
+    assertEquals(listOf("exporter-host", "prometheus-node-exporter", "prometheus-node-exporter-x2x7q"), both.hits.map { it.obj.name })
+    // No chip is selected over a list of several kinds, and each counts what the list has.
+    assertNull(both.kindFilter)
+    assertEquals(mapOf("Node" to 1, "DaemonSet" to 1, "Pod" to 1), both.kindCounts.toMap())
+    assertEquals(listOf("prometheus-node-exporter-x2x7q"), asked("node exporter kind:pod ").hits.map { it.obj.name })
+    assertEquals(listOf("exporter-host"), asked("kind:node exporter").hits.map { it.obj.name })
+  }
+
+  @Test
+  fun theKindPickerStartsWithTheKindsBrowseHasNoRowFor() {
+    val cat = ApiCatalog(listOf(builtIn("Pod", "po"), builtIn("ConfigMap", "cm"), ApiKind(ResourceType("Widget", "example.com", "v1", "widgets", namespaced = true), "widget", emptyList())))
+    fun choices(q: String) = searchUiState("c", index, null, q, 50, cat, null, talos = false)
+    assertEquals(listOf("Widget", "ConfigMap", "Pod"), choices("kind:").kindChoices.map { it.kind })
+    // The bar over the keyboard keeps the common kinds first, as the list does once a letter is typed.
+    assertEquals(listOf("kind:cm", "kind:pod", "kind:widget"), choices("kind:").completions)
+    assertEquals(listOf("Pod"), choices("kind:po").kindChoices.map { it.kind })
+  }
+
+  @Test
+  fun aKindOfBrowseWhoseNameIsAnothersIsAskedByItsGroup() {
+    val database = ApiKind(ResourceType("Cluster", "postgresql.cnpg.io", "v1", "clusters", namespaced = true), "cluster", emptyList())
+    val fleet = ApiKind(ResourceType("Cluster", "cluster.x-k8s.io", "v1", "clusters", namespaced = true), "cluster", emptyList())
+    val idx = index + IndexedObject("Cluster", "db", "pg-main", group = "postgresql.cnpg.io")
+    assertEquals(mapOf("Cluster" to "clusters.postgresql.cnpg.io"), searchUiState("c", idx, null, "", 50, ApiCatalog(listOf(database, fleet)), null, talos = false).kindWords)
+    assertEquals(emptyMap<String, String>(), searchUiState("c", idx, null, "", 50, ApiCatalog(listOf(database)), null, talos = false).kindWords)
+  }
+
+  /** Two rows with one key would end the app. */
+  @Test
+  fun anObjectReadAtTwoMomentsIsOneRow() {
+    val kind = ApiKind(ResourceType("Backup", "velero.io", "v1", "backups", namespaced = true), "backup", emptyList())
+    val indexed = IndexedObject("Backup", "velero", "backup-nightly", mapOf("run" to "1"), group = "velero.io")
+    val read = indexed.copy(labels = mapOf("run" to "2"))
+    for (q in listOf("backups", "backup nightly")) {
+      val s = searchUiState("c", listOf(indexed), null, q, 50, ApiCatalog(listOf(kind)), CustomList(kind, listOf(read), null), talos = false)
+      assertEquals(q, listOf(read), s.hits.map { it.obj })
+    }
+  }
+
+  private fun builtIn(kind: String, short: String) = ApiKind(ResourceTypes.forKind(kind)!!, kind.lowercase(), listOf(short))
+
+  @Test
+  fun aKindOfKubernetesOutOfTheIndexIsReadWhenItIsNamed() {
+    val volumes = builtIn("PersistentVolume", "pv")
+    assertTrue(volumes.builtIn)
+    assertFalse(volumes.indexed)
+    val cat = ApiCatalog(listOf(volumes, builtIn("Pod", "po")))
+    val objects = listOf(IndexedObject("PersistentVolume", null, "pvc-1"), IndexedObject("PersistentVolume", null, "pvc-2"))
+    for (word in listOf("kind:pv ", "kind:persistentvolume ", "kubectl get persistentvolumes")) {
+      val s = searchUiState("c", index, null, word, 50, cat, CustomList(volumes, objects, null), talos = false)
+      assertEquals(word, listOf("pvc-1", "pvc-2"), s.hits.map { it.obj.name })
+      assertEquals("PersistentVolume", s.kindFilter)
+    }
+    // It is one of the other kinds Browse counts, and an indexed one is not.
+    assertEquals(1, searchUiState("c", index, null, "", 50, cat, null, talos = false).otherKinds)
+  }
+
+  @Test
+  fun aKindBrowseHasARowForIsNotCountedAmongTheOthers() {
+    val backups = ApiKind(ResourceType("Backup", "velero.io", "v1", "backups", namespaced = true), "backup", emptyList())
+    val cat = ApiCatalog(listOf(backups))
+    assertEquals(1, searchUiState("c", index, null, "", 50, cat, null, talos = false).otherKinds)
+    assertEquals(0, searchUiState("c", index + IndexedObject("Backup", "velero", "nightly", group = "velero.io"), null, "", 50, cat, null, talos = false).otherKinds)
   }
 
   private val machines = TalosTypes(Definitions.catalog(), null)
@@ -187,7 +258,7 @@ class SearchUiStateTest {
     assertEquals(listOf("MachineDeployment"), s.kindChoices.map { it.kind })
     assertEquals(listOf("MachineStatuses", "MachineConfigs"), s.talosTypes.map { it.name })
     // With no kind to complete, the bar offers the Talos types.
-    assertEquals(listOf("talos:machinestatus"), talos("kind:machinest").completions)
+    assertEquals(listOf("kind:machinestatus"), talos("kind:machinest").completions)
     // `kind:` alone lists kinds only.
     assertEquals(emptyList<TalosTypeHit>(), talos("kind:").talosTypes)
   }
@@ -197,6 +268,39 @@ class SearchUiStateTest {
     assertEquals("Members", talos("kind:members ").talosNamed?.name)
     // A kind that lists objects keeps to them.
     assertEquals(null, talos("kind:pod ").talosNamed)
+  }
+
+  @Test
+  fun isTalosKeepsTheTypesAndIsKubernetesTheObjects() {
+    val idx = index + IndexedObject("ConfigMap", "kube-system", "members")
+    val all = talos("is:talos ", idx)
+    assertTrue(all.talosScope)
+    assertEquals(11, all.talosTypes.size)
+    assertEquals(emptyList<String>(), all.hits.map { it.obj.name })
+    val started = talos("is:talos kind:mount", idx)
+    assertEquals(listOf("MountStatuses", "MountStatuses"), started.talosTypes.map { it.name })
+    assertEquals("kind:mountstatus.block", started.completions.first())
+    // The kind or the first word names the type, the rest is for its rows, in any order.
+    for (q in listOf("is:talos kind:members cp-1", "members cp-1 is:talos", "talos:members cp-1")) {
+      assertEquals(q, "Members" to "cp-1", talos(q, idx).let { it.talosNamed?.name to it.talosFilter })
+    }
+    val objects = talos("members is:kubernetes", idx)
+    assertEquals(listOf("members"), objects.hits.map { it.obj.name })
+    assertFalse(objects.mixed)
+    assertTrue(talos("members", idx).mixed)
+  }
+
+  @Test
+  fun aKindOfBothSidesListsItsObjectsThenTheTalosType() {
+    val types = TalosTypes(casa.nerds.lookout.talos.TalosCatalog.of(listOf(casa.nerds.lookout.talos.CosiResource("Services", Definitions.spec("Services.v1alpha1.talos.dev", "runtime", listOf("service", "svc"))))), null)
+    val idx = listOf(IndexedObject("Service", "web", "shop"))
+    val s = talos("kind:service ", idx, types)
+    assertEquals(listOf("shop"), s.hits.map { it.obj.name })
+    assertEquals(null, s.talosNamed)
+    assertEquals(listOf("Services"), s.talosTypes.map { it.name })
+    assertTrue(s.talosAfter)
+    assertEquals(emptyList<TalosTypeHit>(), talos("kind:service is:kubernetes ", idx, types).talosTypes)
+    assertEquals("Services", talos("kind:service is:talos ", idx, types).talosNamed?.name)
   }
 
   @Test

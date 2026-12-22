@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -54,6 +55,8 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.UnreadableFile
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
@@ -72,6 +75,8 @@ import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.components.actAsLabel
+import casa.nerds.lookout.ui.components.rememberActAs
 import java.time.Instant
 import kotlinx.coroutines.launch
 
@@ -212,10 +217,12 @@ private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit
 /**
  * A cluster to put in use: its name and what stands in the way, the one in use marked. One that
  * waits for a sign-in has its Sign in button; one that cannot be read says why and cannot be
- * picked. Without [radio] the row only tells, for a list where nothing is to choose.
+ * picked. Without [radio] the row only tells, for a list where nothing is to choose. With
+ * [onEdit] it ends with a pencil, which opens the page of the cluster, one that cannot be picked too.
+ * [answer] is what the cluster said when it was tried, in place of its server.
  */
 @Composable
-internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onSelect: () -> Unit) {
+internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onEdit: (() -> Unit)? = null, answer: ClusterAnswer? = null, onSelect: () -> Unit) {
   val usable = cluster.problem == null
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
@@ -224,7 +231,7 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
     if (radio) RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
       ClusterName(cluster)
-      ContextLine(cluster, status)
+      if (status == ContextStatus.Ready && answer != null) AnswerLine(answer) else ContextLine(cluster, status)
       when (status) {
         is ContextStatus.UnknownPlugin -> Details(listOf(status.detail.text()))
         is ContextStatus.Broken -> status.fix?.let { Details(listOf(it.text())) }
@@ -237,9 +244,33 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
     if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
       FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
     }
+    if (onEdit != null) IconButton(onClick = onEdit) { Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.cluster_edit, clusterName(cluster)), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
   }
   if (signingIn) {
     if (cluster.cloud != null) CloudSignInSheet(cluster) { signingIn = false } else SignInSheet(cluster) { signingIn = false }
+  }
+}
+
+/** What a cluster said when it was tried. */
+sealed interface ClusterAnswer {
+  data object Trying : ClusterAnswer
+
+  data class Answers(val words: String) : ClusterAnswer
+
+  data class Fails(val why: String) : ClusterAnswer
+}
+
+@Composable
+private fun AnswerLine(answer: ClusterAnswer) {
+  val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+  when (answer) {
+    ClusterAnswer.Trying -> Text(stringResource(R.string.first_run_trying), style = MaterialTheme.typography.bodySmall, color = secondary)
+    is ClusterAnswer.Answers ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        HealthGlyph(Health.OK, describe = false)
+        Text(answer.words, style = MaterialTheme.typography.bodySmall, color = secondary)
+      }
+    is ClusterAnswer.Fails -> Text(answer.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
   }
 }
 
@@ -259,7 +290,7 @@ private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
   when (status) {
     ContextStatus.Ready ->
       if (cluster.demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.bodySmall, color = secondary)
-      else Text(cluster.server.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      else Text(listOfNotNull(actAsLabel(rememberActAs(cluster)), cluster.server).joinToString(" · "), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     is ContextStatus.CloudSignIn -> Text(stringResource(R.string.context_cloud_sign_in, status.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
     ContextStatus.OidcSignIn -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
     is ContextStatus.UnknownPlugin -> Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

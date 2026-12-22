@@ -342,4 +342,45 @@ class ObjectEditsTest {
     assertFalse(text, text.contains("aHVudGVyMg"))
     assertTrue(text, text.contains("-     a: b") && text.contains("+     a: c"))
   }
+
+  @Test
+  fun aMarkMovesOnlyWithTheValueTheEditWrites() {
+    val env = ObjectEdit.Env("web", "MODE", "test")
+    val image = ObjectEdit.Image("web", "nginx:1.28")
+    val label = ObjectEdit.Meta(annotation = false, key = "app", value = "store")
+    val request = ObjectEdit.Resources("web", "cpu", limit = false, quantity = "200m")
+    val edits = listOf(env, image, label, request)
+    val text = deployment.toString()
+    fun moved(from: String, to: String): List<ObjectEdit> {
+      assertTrue(from in text)
+      val later = obj(text.replace(from, to))
+      return edits.filter { ObjectEdits.mark(deployment, it) != ObjectEdits.mark(later, it) }
+    }
+    assertEquals(emptyList<ObjectEdit>(), moved("\"resourceVersion\":\"41\"", "\"resourceVersion\":\"42\""))
+    assertEquals(emptyList<ObjectEdit>(), moved("envoy:1.31", "envoy:1.32"))
+    assertEquals(listOf(env), moved("\"value\":\"prod\"", "\"value\":\"dev\""))
+    assertEquals(listOf(image), moved("nginx:1.27", "nginx:1.27.1"))
+    assertEquals(listOf(label), moved("\"app\":\"shop\"", "\"app\":\"mall\""))
+    assertEquals(listOf(request), moved("\"cpu\":\"100m\"", "\"cpu\":\"150m\""))
+  }
+
+  @Test
+  fun aMarkIsOfTheObjectNotOfWhatIsTyped() {
+    assertEquals(ObjectEdits.mark(deployment, ObjectEdit.Env("web", "MODE", "a")), ObjectEdits.mark(deployment, ObjectEdit.Env("web", "MODE", null)))
+    // A variable that points to a Secret and one set to nothing are both there; one nobody set is not.
+    assertTrue(ObjectEdits.mark(deployment, ObjectEdit.Env("web", "TOKEN", null)).isNotEmpty())
+    assertTrue(ObjectEdits.mark(deployment, ObjectEdit.Env("web", "EMPTY", null)).isNotEmpty())
+    assertEquals("", ObjectEdits.mark(deployment, ObjectEdit.Env("web", "NEW", "x")))
+    assertEquals("", ObjectEdits.mark(deployment, ObjectEdit.Image("gone", "x")))
+  }
+
+  @Test
+  fun aMarkOfASecretKeySeesItsValueChangeAndHoldsNoneOfIt() {
+    val before = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db"},"data":{"password":"aHVudGVyMg==","user":"YXBw"}}""")
+    val after = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db"},"data":{"password":"aHVudGVyMw==","user":"YXBw"}}""")
+    val password = ObjectEdit.Data("password", null)
+    assertTrue(ObjectEdits.mark(before, password) != ObjectEdits.mark(after, password))
+    assertFalse("aHVudGVyMg" in ObjectEdits.mark(before, password))
+    assertEquals(ObjectEdits.mark(before, ObjectEdit.Data("user", null)), ObjectEdits.mark(after, ObjectEdit.Data("user", null)))
+  }
 }

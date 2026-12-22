@@ -1,8 +1,12 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ExecChannel
 import casa.nerds.lookout.kube.KubePortForward
 import casa.nerds.lookout.kube.PortForwardChannel
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -43,7 +47,7 @@ class PortForwardsTest {
     server.close()
   }
 
-  private fun cluster() = ClusterForwards("file/home", WriteGate { readOnly }) { KubePortForward(server.url("").toString().trimEnd('/'), OkHttpClient()) }
+  private fun cluster(again: suspend (ForwardTarget) -> ForwardTarget? = { null }) = ClusterForwards("file/home", WriteGate { readOnly }, again) { KubePortForward(server.url("").toString().trimEnd('/'), OkHttpClient()) }
 
   /**
    * An API server whose node opens both channels of [port] with its number, then answers every
@@ -297,5 +301,77 @@ class PortForwardsTest {
     assertThrows(NotUnlockedException::class.java) { runBlocking { cluster().start(forwards, target, used, localPort = 0) } }
     assertEquals(1, running().size)
     assertEquals(0, server.requestCount)
+  }
+
+  private val missing = MockResponse.Builder().code(404).body("""{"kind":"Status","code":404,"message":"pods \"web-1\" not found"}""").build()
+  private val behind = target.copy(service = "web", servicePort = 80)
+
+  @Test
+  fun aForwardToAServiceGoesOnWithAnotherReadyPodWhenItsOwnIsGone() {
+    server.enqueue(missing)
+    server.enqueue(node())
+    server.enqueue(node())
+    var asked = 0
+    val forward = cluster { asked++; it.copy(pod = "web-2") }.startNow(forwards, behind, localPort = 0)
+    connect(forward).use { socket ->
+      socket.say("hi")
+      assertEquals("nothing the local side sent is lost", "echo:hi", socket.hear(7))
+    }
+    connect(forward).use { socket ->
+      socket.say("yo")
+      assertEquals("echo:yo", socket.hear(7))
+    }
+    assertEquals(listOf("web-1", "web-2", "web-2"), List(3) { server.takeRequest().target.substringAfter("/pods/").substringBefore("/") })
+    assertEquals("the next connections go there at once", 1, asked)
+    assertEquals("web-2", running().single().target.pod)
+    assertEquals("svc/web:80", running().single().name)
+    assertNull(running().single().problem)
+  }
+
+  @Test
+  fun aForwardWithNoReadyPodBehindSaysSoUntilOneIsThere() {
+    server.enqueue(missing)
+    server.enqueue(missing)
+    server.enqueue(node())
+    var pod: String? = null
+    val forward = cluster { t -> pod?.let { t.copy(pod = it) } }.startNow(forwards, behind, localPort = 0)
+    connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
+    eventually { running().single().let { it.lost && it.problem == Words.say(txt(R.string.forward_none_ready)) && it.open == 0 } }
+    pod = "web-3"
+    connect(forward).use { socket ->
+      socket.say("hi")
+      assertEquals("echo:hi", socket.hear(7))
+      assertFalse(running().single().lost)
+      assertNull(running().single().problem)
+    }
+  }
+
+  @Test
+  fun aForwardToAPodByNameSaysThePodIsGone() {
+    server.enqueue(missing)
+    val forward = cluster { throw AssertionError("another pod is not what was asked") }.startNow(forwards, target, localPort = 0)
+    connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
+    eventually { running().single().problem == Words.say(txt(R.string.forward_pod_gone, "web-1")) }
+    assertTrue(running().single().lost)
+  }
+
+  @Test
+  fun aPortTheNodeCannotReachHasTheNextConnectionLookForAReadyPod() {
+    server.enqueue(node(error = "failed to connect to localhost:8080 inside namespace: connection refused"))
+    server.enqueue(node())
+    val forward = cluster { it.copy(pod = "web-2") }.startNow(forwards, behind, localPort = 0)
+    connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
+    eventually { running().single().problem != null }
+    connect(forward).use { socket ->
+      socket.say("hi")
+      assertEquals("echo:hi", socket.hear(7))
+    }
+    assertEquals("web-2", running().single().target.pod)
+  }
+
+  @Test
+  fun aForwardAskedOnAWorkloadIsNamedAfterIt() {
+    val forward = cluster().startNow(forwards, target.copy(workload = WorkloadRef("Deployment", "media", "web")), localPort = 0)
+    assertEquals("deploy/web:8080", forward.name)
   }
 }

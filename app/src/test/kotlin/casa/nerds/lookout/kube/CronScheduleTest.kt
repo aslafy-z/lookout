@@ -50,6 +50,18 @@ class CronScheduleTest {
   }
 
   @Test
+  fun aStepNarrowsADayField() {
+    fun runs(schedule: String, from: String, count: Int) = generateSequence(Instant.parse(from)) { CronSchedule.parse(schedule)!!.next(it, Duration.ofDays(32)) }.drop(1).take(count).map { it.toString().take(10) }.toList()
+    // Every other day of the month starts again on the 1st, as cron counts it.
+    assertEquals(listOf("2026-12-29", "2026-12-31", "2027-01-01", "2027-01-03"), runs("0 3 */2 * *", "2026-12-28T00:00:00Z", 4))
+    assertEquals(listOf("2026-12-15", "2026-12-22", "2026-12-29", "2027-01-01"), runs("0 2 */7 * *", "2026-12-08T14:00:00Z", 4))
+    // Sunday, Tuesday, Thursday, Saturday.
+    assertEquals(listOf("2026-12-10", "2026-12-12", "2026-12-13", "2026-12-15"), runs("0 2 * * */2", "2026-12-08T14:00:00Z", 4))
+    // Both fields narrow the day: either is enough. 2026-12-14 is a Monday.
+    assertEquals(listOf("2026-12-09", "2026-12-11", "2026-12-13", "2026-12-14"), runs("0 0 */2 * 1", "2026-12-08T14:00:00Z", 4))
+  }
+
+  @Test
   fun macrosRead() {
     assertEquals("2026-12-08T15:00:00Z", next("@hourly", "2026-12-08T14:18:20Z"))
     assertEquals("2026-12-09T00:00:00Z", next("@daily", "2026-12-08T14:18:20Z", week))

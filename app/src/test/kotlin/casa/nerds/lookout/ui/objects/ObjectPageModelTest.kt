@@ -4,6 +4,8 @@ import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
@@ -48,7 +50,7 @@ class ObjectPageModelTest {
     val page = detail(key, """{"data":{"app.conf":"a=1\nb=2"}}""").model("kind-lookout")
     assertEquals("settings", page.title)
     assertEquals("ConfigMap · shop", page.subtitle)
-    assertEquals(listOf("Copy name", "Copy link"), page.copies.map { it.label.en() })
+    assertEquals(listOf("name", "link"), page.copies.map { it.what.en() })
     assertTrue(page.copies[1].text.startsWith("lookout://"))
     assertEquals(listOf("Keys", "Details", "Conditions", "Labels", "Annotations"), page.sections.map { it.title.en() })
     val keys = page.sections[0] as PageSection.Values
@@ -96,10 +98,10 @@ class ObjectPageModelTest {
   }
 
   @Test
-  fun aHeadlineKeepsTheStateOfItsObject() {
+  fun aPageKeepsTheStateOfItsObject() {
     val detail = detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{}}""")
-    assertNull(detail.model(null).glyph)
-    for (health in PageHealth.entries) assertEquals(health, detail.copy(health = health).model(null).glyph)
+    assertNull(detail.model(null).health)
+    for (health in PageHealth.entries) assertEquals(health, detail.copy(health = health).model(null).health)
   }
 
   @Test
@@ -119,6 +121,21 @@ class ObjectPageModelTest {
     assertEquals(offline, kept.problem)
     assertEquals(since, kept.since)
     assertEquals(ObjectUiState.Failed(offline), ObjectUiState.Loading.failedWith(offline))
+  }
+
+  @Test
+  fun aPageWhoseObjectIsGoneKeepsItsLastState() {
+    val readAt = Instant.parse("2026-12-22T10:00:00Z")
+    val shown = ObjectUiState.Ready(detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{"a":"1"}}"""), problem = ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline")), since = readAt)
+    val gone = ObjectUiState.Gone(null, null, logged = false)
+    val kept = shown.goneWith(gone) as ObjectUiState.Ready
+    assertSame(shown.detail, kept.detail)
+    assertEquals("dated by the read that showed it", readAt, kept.since)
+    assertEquals(gone, kept.gone)
+    assertNull("why an earlier read failed is no news any more", kept.problem)
+    // A read that fails later does not bring the doubt back.
+    assertSame(kept, kept.failedWith(ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))))
+    assertEquals("a page that never showed it says so alone", gone, ObjectUiState.Loading.goneWith(gone))
   }
 
   @Test
@@ -160,5 +177,57 @@ class ObjectPageModelTest {
     assertTrue(page.holdable)
     // A VMUser's password, a licensed kind's key: the page keeps an unredacted YAML for its edits.
     assertFalse(page.copy(maskedYaml = "spec:\n  password: hunter2\n").holdable)
+  }
+
+  private fun pod(name: String, status: String) = KubeClient.json.decodeFromString(KubePod.serializer(), """{"metadata":{"name":"$name","namespace":"shop"},"spec":{"containers":[{"name":"web"}]},"status":{"phase":"Running","containerStatuses":[$status]}}""")
+
+  private val crashing = """{"name":"web","restartCount":6,"state":{"waiting":{"reason":"CrashLoopBackOff"}},"lastState":{"terminated":{"exitCode":1,"reason":"Error"}}}"""
+
+  @Test
+  fun aPodThatCrashesSaysSoWithTheLastLineOfItsLog() {
+    val pod = pod("web-1", crashing)
+    val since = "2026-12-07T16:30:00Z"
+    val detail =
+      detail(ObjectKey("Pod", "shop", "web-1"), "{}")
+        .copy(pod = pod, headline = raw("0 of 1 containers ready"), problem = raw("CrashLoopBackOff"), health = PageHealth.FAIL, conditions = listOf(Condition("Ready", "False", null, null, since = Instant.parse(since))), toldConditions = setOf("Ready"))
+    val page = detail.model(null, "CUDA error: no kernel image")
+    assertEquals("Keeps crashing", page.failure!!.title.en())
+    assertEquals("CUDA error: no kernel image\n0 of 1 containers ready", page.failure.body!!.en())
+    assertEquals(Instant.parse(since), page.failure.since)
+    assertNull("the card says it", page.problem)
+    assertEquals("before the log is read", "0 of 1 containers ready", detail.model(null).failure!!.body!!.en())
+  }
+
+  @Test
+  fun aWorkloadKeepsHowManyAreReadyAndSaysWhatItsPodDoes() {
+    val image = """{"name":"web","restartCount":0,"state":{"waiting":{"reason":"ImagePullBackOff","message":"manifest unknown"}}}"""
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod("web-1", image)), headline = raw("0 of 1 ready"), problem = raw("ImagePullBackOff"), health = PageHealth.FAIL)
+    val card = detail.model(null, "a line of a run before").failure!!
+    assertEquals("0 of 1 ready", card.title.en())
+    assertEquals("Cannot pull its image\nmanifest unknown", card.body!!.en())
+  }
+
+  @Test
+  fun aCronJobIsTitledByItsFailedRunNotByTheNextOne() {
+    val card = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL).model(null).failure!!
+    assertEquals("The last run failed", card.title.en())
+    assertEquals("Next run in 13 h", card.body!!.en())
+  }
+
+  @Test
+  fun whatAnObjectUnderWayWaitsForStaysALine() {
+    val page = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(headline = raw("0 of 1 ready"), problem = raw("waits for a node"), health = PageHealth.PENDING).model(null)
+    assertNull(page.failure)
+    assertEquals("0 of 1 ready", page.headline!!.en())
+    assertEquals("waits for a node", page.problem!!.en())
+  }
+
+  @Test
+  fun aDegradedArgoAppKeepsItsHeadlineOverItsCauses() {
+    val json = """{"metadata":{"namespace":"argocd","name":"shop"},"status":{"health":{"status":"Degraded"}}}"""
+    val designed = DesignedObjects.of("argoproj.io", "Application", Json.parseToJsonElement(json).jsonObject)
+    val page = detail(ObjectKey("Application", "argocd", "shop", "argoproj.io"), "{}").copy(designed = designed, headline = raw("Degraded"), health = PageHealth.FAIL).model(null)
+    assertNull(page.failure)
+    assertEquals("Degraded", page.headline!!.en())
   }
 }

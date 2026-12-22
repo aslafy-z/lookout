@@ -29,10 +29,9 @@ class KindPagesTest {
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertEquals("nginx:1.27", page.entries.single().detail)
-    assertEquals(
-      listOf("Image" to "nginx:1.27", "CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),
-      page.entries.single().more,
-    )
+    assertEquals("nginx:1.27", page.entries.single().image)
+    assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
+    assertEquals(listOf("Strategy", "Revision"), page.rows.map { it.first })
   }
 
   @Test
@@ -48,7 +47,7 @@ class KindPagesTest {
       ).en()
     assertEquals(listOf("migrate", "proxy", "backup"), page.entries.map { it.title })
     assertEquals(listOf("init · postgres:16", "sidecar · ghcr.io/acme/proxy:1.2", "alpine/k8s:1.33.4"), page.entries.map { it.detail })
-    assertEquals("Image" to "docker.io/alpine/k8s:1.33.4@$digest", page.entries.last().more.first())
+    assertEquals("docker.io/alpine/k8s:1.33.4@$digest", page.entries.last().image)
   }
 
   @Test
@@ -113,7 +112,7 @@ class KindPagesTest {
           """{"metadata":{"namespace":"mb"},"spec":{"schedule":"0 * * * *"},
           "status":{"lastScheduleTime":"2026-12-04T10:00:00Z","lastSuccessfulTime":"2026-12-04T08:00:00Z"}}"""
         ),
-        listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1}}""")),
+        listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1,"conditions":[{"type":"Failed","status":"True"}]}}""")),
         Instant.parse("2026-12-04T10:30:00Z"),
       ).en()
     assertEquals(Stat("30 min ago", "last run", true), page.stats[2])
@@ -153,9 +152,6 @@ class KindPagesTest {
         "Runtime" to "containerd://2.0.5",
         "Kernel" to "6.12.1-talos",
         "Architecture" to "amd64",
-        "CPU" to "4 cores, 3.5 cores for pods",
-        "Memory" to "8.0 GiB, 7.0 GiB for pods",
-        "Pods" to "110",
       ),
       page.rows,
     )
@@ -165,9 +161,15 @@ class KindPagesTest {
   }
 
   @Test
-  fun aNodeWithoutTalosNamesItsImage() {
-    val page = KindPages.node(json("""{"metadata":{"name":"kind-1"},"status":{"nodeInfo":{"osImage":"Debian GNU/Linux 12 (bookworm)"}}}""")).en()
-    assertEquals(listOf("Roles" to "worker", "OS" to "Debian GNU/Linux 12 (bookworm)"), page.rows)
+  fun aNodeWithoutTalosLeavesItsImageAndKubeletToTheLineUnderItsHeadline() {
+    val page =
+      KindPages.node(
+        json(
+          """{"metadata":{"name":"kind-1"},"spec":{"providerID":"kind://docker/lab/kind-1"},
+          "status":{"nodeInfo":{"osImage":"Debian GNU/Linux 12 (bookworm)","kubeletVersion":"v1.37.0","kernelVersion":"6.18.0"}}}"""
+        )
+      ).en()
+    assertEquals(listOf("Roles" to "worker", "Kernel" to "6.18.0"), page.rows)
     assertTrue(page.entries.isEmpty())
   }
 

@@ -46,6 +46,8 @@ data class DeleteScope(
   val unlisted: List<String> = emptyList(),
   /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
   val unread: List<String> = emptyList(),
+  /** Why nothing was counted: a list the index is made of was never read. [owned] and [held] then say nothing. */
+  val uncounted: ReadFailure? = null,
 )
 
 /** The requests and the words of a delete of any kind. */
@@ -170,11 +172,12 @@ object Deletes {
   /** The kind a CustomResourceDefinition [crd] defines. */
   fun customKind(crd: JsonObject): String? = (((crd["spec"] as? JsonObject)?.get("names") as? JsonObject)?.get("kind") as? JsonPrimitive)?.contentOrNull
 
-  /** The lines the sheet says about what goes with a delete of [kind], the first one about what it owns or holds. */
+  /** The lines the sheet says about what goes with a delete of [kind], the first one about what it owns or holds, left out when that was not counted ([DeleteScope.uncounted]). */
   fun summary(kind: String, group: String?, scope: DeleteScope): List<Txt> = buildList {
     val namespace = kind == "Namespace" && group.isNullOrEmpty()
     val crd = typed(kind, group) && !namespace
     when {
+      !crd && scope.uncounted != null -> Unit
       namespace -> scope.held.orEmpty().let { held -> add(if (held.isEmpty()) txt(R.string.delete_namespace_empty) else plural(R.plurals.delete_namespace_holds, held.total, held.total, held.listed)) }
       crd -> scope.custom?.let { n ->
           val what = scope.customKind ?: kind

@@ -16,7 +16,7 @@ import casa.nerds.lookout.kube.SchemaSkeleton
  * back brings it back. A line is known by its text without trailing blanks, so it keeps its hint
  * wherever lines are added or removed around it.
  */
-class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
+class YamlGhosts(val hints: Map<String, SchemaSkeleton.Hint>) {
 
   /** A hint shown: [line] counted from 1, at [offset] of the text (the end of its line), saying [text] for [field]. */
   data class Ghost(val line: Int, val offset: Int, val field: String, val text: String)
@@ -29,7 +29,7 @@ class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
     var start = 0
     for ((i, line) in lines.withIndex()) {
       val hint = hints[line.trimEnd()]
-      if (hint != null && !parent(line, lines.drop(i + 1))) shown += Ghost(i + 1, start + line.length, hint.field, hint.text)
+      if (hint != null && !parent(line, lines, i + 1)) shown += Ghost(i + 1, start + line.length, hint.field, hint.text)
       start += line.length + 1
     }
     return shown
@@ -50,6 +50,7 @@ class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
       }
 
   /** Where a position of the text is in the text drawn with [ghosts], and back: a position inside a hint is the end of its line. */
+  @Suppress("DEPRECATION")
   fun mapping(text: String, ghosts: List<Ghost>): OffsetMapping =
     if (ghosts.isEmpty()) OffsetMapping.Identity
     else
@@ -86,9 +87,9 @@ class YamlGhosts(private val hints: Map<String, SchemaSkeleton.Hint>) {
 
   private fun lineStart(text: String, end: Int): Int = text.lastIndexOf('\n', end - 1) + 1
 
-  /** Whether [line], a key or a dash with nothing after it, opens the lines under it: the next line that holds something is indented past its key (or its dash). */
-  private fun parent(line: String, rest: List<String>): Boolean {
-    val next = rest.firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("#") } ?: return false
+  /** Whether [line], a key or a dash with nothing after it, opens the lines under it: the next line of [lines] from [from] that holds something is indented past its key (or its dash). */
+  private fun parent(line: String, lines: List<String>, from: Int): Boolean {
+    val next = (from until lines.size).firstNotNullOfOrNull { j -> lines[j].takeIf { it.isNotBlank() && !it.trimStart().startsWith("#") } } ?: return false
     val body = line.trimStart()
     val dash = line.length - body.length
     val column = if (line.trimEnd().endsWith("-")) dash else dash + body.length - body.removePrefix("-").trimStart().length

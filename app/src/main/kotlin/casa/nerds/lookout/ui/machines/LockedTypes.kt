@@ -28,6 +28,7 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock

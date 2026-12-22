@@ -1,5 +1,17 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.navigation.OwnerKind
+import casa.nerds.lookout.navigation.ExplainKey
+import kotlinx.serialization.json.JsonObject
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.machines.rememberClusterData
+import casa.nerds.lookout.ui.integrations.rememberManagedIndex
+import casa.nerds.lookout.navigation.objectKeyOf
+import casa.nerds.lookout.integrations.ManagedIndex
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
@@ -61,11 +73,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
-import casa.nerds.lookout.ui.logs.holdsLog
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Deletes
@@ -95,6 +106,7 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -108,6 +120,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.offeredMetricsSource
@@ -115,12 +128,16 @@ import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardInMenu
 import casa.nerds.lookout.ui.forward.forwardable
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
-import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.CriticalAlerts
+import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
+import casa.nerds.lookout.ui.integrations.shownCritical
 import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
@@ -132,24 +149,30 @@ import java.time.Instant
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.VolumeUse
-import kotlinx.coroutines.delay
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.Owned
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.integrations.ArgoManaged
+import casa.nerds.lookout.ui.integrations.rememberArgoOrphans
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.ui.integrations.argoNotice
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.ui.components.clockOf
+import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 
@@ -163,16 +186,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   val atRest = LocalPane.current.atRest
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key, page, atRest) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  // While the page is on screen it reads the object again now and then, as the shared lists poll.
-  val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(viewModel) {
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      while (true) {
-        delay(Resource.POLL)
-        viewModel.poll()
-      }
-    }
-  }
+  PollWhileShown(viewModel)
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
@@ -199,7 +213,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
-    PageHeader(key.name, key.subtitle(), key.copies(context), onBack) {
+    val shown = (state as? ObjectUiState.Ready)?.detail
+    val alerts = if (shown != null) rememberAlertsAbout(key) else emptyList()
+    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.health, critical = alerts.any { it.critical })) {
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
@@ -223,16 +239,34 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          LinksRow(withNamespace(key.namespace, s.ways), navigate)
         }
-        ActionBar(listOfNotNull(s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) } }, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)))
+        // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
+        val logsOffOf = rememberLogsOff()
+        val logsOff = s.logs?.let(logsOffOf)
+        val logsAction = s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOff == null) { navigate(logs) } }
+        ActionBar(listOfNotNull(logsAction, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)), reason = logsOff?.reason())
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
+        // The object left the cluster under the page: its last state stays, and nothing can act on it.
+        val gone = s.gone
+        // Whatever sheet was open was about an object that was there: only a text being written stays, to be copied.
+        LaunchedEffect(gone != null) {
+          if (gone == null) return@LaunchedEffect
+          pending = null
+          removing = null
+          veleroCommand = null
+          shell = null
+          debugging = null
+          forwarding = false
+        }
         // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
         val off = rememberActionsOff()
-        val readOnly = off != null
-        // A log held from an earlier visit opens offline too; another needs the cluster.
-        val logsOn = { logs: NavKey -> off == null || off == ActionsOff.READ_ONLY || ((logs as? OwnedLog)?.log ?: logs).let { it is LogsKey && app.holdsLog(it) } }
+        val readOnly = off != null || gone != null
+        // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
+        val logsOff = rememberLogsOff()
+        val logsOn = { logs: NavKey -> logsOff(logs) == null && (gone == null || gone.logs != null) }
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
@@ -252,7 +286,24 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shownObject = argoLive?.designed ?: d.designed
         val argoTold = (shownObject as? DesignedObject.Application)?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
         val argoLine = argoNotice(argoTold)
-        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow) { pending = it }
+        // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
+        val argoApp = shownObject as? DesignedObject.Application
+        val argoOrphans = rememberArgoOrphans(argoApp?.app)
+        val argoManaged by produceState<Managed?>(null, argoApp, argoOrphans) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view, argoOrphans) } } }
+        val resourcesFilter = rememberResourcesFilter()
+        val openResources = { filter: ManagedFilter ->
+          resourcesFilter.filter = filter
+          resourcesFilter.kind = null
+          tab = PageTab.RESOURCES
+        }
+        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
+        // What a Flux Kustomization applied, from its inventory, each with what Lookout's index holds of it.
+        val fluxManaged = d.kustomization?.let { rememberFluxManaged(it) }
+        // What an object of a custom kind owns through ownerReferences: what its operator made for it.
+        val owned = if (argoApp == null && d.kustomization == null) rememberOwned(key, d.uid) else null
+        // A Crossplane composite names what it is made of: each part with its own state.
+        val composite = d.composite?.let { rememberComposite(key, d.uid, it, owned) }
+        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged ?: composite ?: owned
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -261,7 +312,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
             // A refresh asked here turns its button until Argo CD has done it.
             val busy = action is WriteAction.ArgoRefresh && argoTold?.refresh == ArgoRefreshState.Waiting
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (action is WriteAction.VeleroDownload && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && action is WriteAction.VeleroDownload && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
               if (action is WriteAction.VeleroDownload) {
                 val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
                 when {
@@ -295,9 +346,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val general =
           listOfNotNull(
             logPod?.let { pod ->
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
+              val kept = gone?.logs
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
               val logs =
                 when {
+                  kept != null -> kept
                   d.pod != null -> podLogs(pod, preferPrevious = false)
                   // One failing pod tells more than all of them merged.
                   failing != null -> podLogs(failing, preferPrevious = true)
@@ -311,22 +364,25 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
-            volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
+            volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
+            // The fields of a built-in kind are known or a search away; those of a custom kind are told nowhere else, so it keeps a button.
+            d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = !Owned.reads(key.kind, it.group)) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
-            if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
-            if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
+            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
+            if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
-            d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
+            d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
             removal(d, ns, readOnly) { removing = it },
           )
         // The actions of the integration a page is opened for come before the edits every object has.
         val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
+            gone != null -> stringResource(R.string.object_gone_actions)
             volumeFiles?.reason != null -> volumeFiles.reason
             !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             off != null && actions.any { !it.enabled } -> off.reason()
@@ -338,29 +394,43 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // the first frame on the source last found; a phone offers it once the source is read.
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
-        val model = remember(d, context) { d.model(context) }
+        val crashLine = rememberCrashLine(d.failingPod)
+        val model = remember(d, context, crashLine) { d.model(context, crashLine) }
+        // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
+        val ways = if ((fluxManaged ?: composite ?: owned)?.let { it.look > 0 } == true) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
+        val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
-        // runs on an Argo CD app is brought into view.
+        // runs on an Argo CD app is brought into view, and so are the alerts, read after the object.
         val block = rollout != null || argoTold != null
-        LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
+        LaunchedEffect(block, alerts.isNotEmpty()) { if ((block || alerts.isNotEmpty()) && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
         // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
-        StaleStrip(s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
+        val left =
+          gone?.let {
+            val seen = clockOf(s.since ?: Instant.now(), Instant.now())
+            Notice(Cause.INFO, txt(if (it.deleted) R.string.delete_gone else R.string.object_gone_here), txt(if (it.deleted) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen), tone = Tone.CAUTION, freshness = Freshness.Last)
+          }
+        StaleStrip(left ?: s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
         PageBody(
           model,
           tab,
           { tab = it },
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
-          // A pull on a claim's page asks the kubelets again too.
+          seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
+          // A pull on a claim's page asks the kubelets again too, on a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
             volumeUse?.refresh(Priority.USER)
+            instances?.refresh?.invoke()
           },
           overview = list,
+          admission = admissionTab(d.admission, navigate),
+          // A line of the YAML tab says what its field is, and opens the page of its kind at it.
+          explain = d.explain?.let { { key: ExplainKey -> navigate(key) } },
           banners = {
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->
@@ -371,26 +441,28 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               val name = stringResource(R.string.owner_object, m.kind, m.name)
               OwnerBanner(stringResource(R.string.object_owned_by, m.kind, m.name), stringResource(R.string.owner_open, name)) { navigate(ObjectKey(m.kind, m.namespace, m.name)) }
             }
-            d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            val alerts = rememberFiringAlerts(key)
-            val links = remember(d) { d.links.filter { it.target !in d.listed() } }
-            if (links.isNotEmpty() || alerts > 0) {
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
-                items(links) { link -> LinkChip(link) { navigate(link.target) } }
-              }
-            }
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
+          ways = ways,
+          state =
+            if (alerts.isEmpty() && d.versionNote == null) null
+            else {
+              {
+                AlertsAbout(alerts, navigate)
+                d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              }
+            },
           top = {
             kindOverview(
               d,
               rollout,
               navigate,
               readOnly,
+              logsOn,
               browse,
               unfolded = unfolded,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
@@ -402,7 +474,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             designed?.items?.invoke(this)
+            (fluxManaged ?: composite ?: owned)?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
+          objects = instances,
+          resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),
+          schema =
+            d.schemas?.let { versions ->
+              {
+                // A page read now keeps the schemas for the kind's explain page offline; one held from an earlier visit is that visit's.
+                CrdSchema(versions, d.customKind, held = s.since?.toEpochMilli() ?: System.currentTimeMillis().takeIf { s.problem == null }, epoch = d.schemaEpoch)
+              }
+            },
           metrics =
             if (!metrics) null
             else {
@@ -430,10 +512,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               opened?.let(navigate)
             }
           }
-          if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
+          if (forwarding && ns != null) ForwardSheet(key.builtIn.orEmpty(), ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null) { message ->
               editing = false
               if (message != null) {
                 done(message)
@@ -442,7 +524,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
+            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
               removing = null
               if (message != null) {
                 done(message)
@@ -452,7 +534,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
-            ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target) { message ->
+            ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
               pending = null
               if (message != null && action is WriteAction.VeleroDownload) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
@@ -513,6 +595,21 @@ private fun ObjectDetail.listed(): Set<NavKey> =
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
+/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. */
+@Composable
+fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
+  if (links.isEmpty()) return
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> LinkChip(link) { navigate(link.target) } } }
+}
+
+/** The [alerts] about a page's object, under its state: the critical ones a row each, the others counted on a chip that opens Alerts. */
+@Composable
+fun AlertsAbout(alerts: List<AmAlert>, navigate: (NavKey) -> Unit) {
+  CriticalAlerts(alerts, navigate)
+  val more = alerts.size - shownCritical(alerts)
+  if (more > 0) LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) }
+}
+
 @Composable
 fun LinkChip(link: Link, onClick: () -> Unit) {
   Surface(
@@ -529,6 +626,23 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
+/** The last line of the log of [pod] when a container of it crashed; null until it is read, and when there is none. */
+@Composable
+private fun rememberCrashLine(pod: KubePod?): String? {
+  if (pod == null || !PodTrouble.crashed(pod)) return null
+  val namespace = pod.metadata.namespace.orEmpty()
+  val target = PodLogs.target(pod, preferPrevious = true)
+  // Another run ended, another line.
+  return rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value?.value
+}
+
+/** What the pod, or the pods of a workload, use of what they ask for and may use. */
+private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit) {
+  val asks = d.asks ?: return
+  val namespace = d.key.namespace ?: return
+  item(key = "resources") { ResourcesSection(namespace, asks, d.pod?.let(::listOf) ?: d.pods, one = d.pod != null, d.devices, navigate) }
+}
+
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
  * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
@@ -540,6 +654,7 @@ private fun LazyListScope.kindOverview(
   rollout: Rollout?,
   navigate: (NavKey) -> Unit,
   readOnly: Boolean,
+  logsOn: (NavKey) -> Boolean,
   browse: (String) -> Unit,
   unfolded: List<String>,
   onUnfold: (String) -> Unit,
@@ -556,6 +671,7 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    resources(d, navigate)
     if (d.guards.isNotEmpty()) {
       item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
       rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
@@ -575,7 +691,7 @@ private fun LazyListScope.kindOverview(
     }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
-      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
     }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
@@ -591,14 +707,10 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
-      // What the list is read from could not be read: a failed read of the section, never an empty list. Credentials
-      // that may not read it are a gray fact with See access, as the pods of other pages tell it.
+      // What the list is read from could not be read: a failed read of the section, never an empty list.
       val failed = page.failed
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      item(key = "entries-failed") {
-        if (failed.kind == FailureKind.FORBIDDEN) NoticeView(failed.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null))
-        else ReadFailed(failed, other = R.string.entries_not_read, onRetry = onRetry)
-      }
+      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = onRetry) }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
@@ -614,6 +726,7 @@ private fun LazyListScope.kindOverview(
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
+  if (d.page == null) resources(d, navigate)
   d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
@@ -623,7 +736,8 @@ private fun LazyListScope.kindOverview(
     // A container's log, init ones included, opens on that container; on the run that ended when it waits to start again.
     val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
     rowList("container-rows", d.containers) { c ->
-      ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
+      val logsEnabled = d.pod?.let { logsOn(podLogs(it, c.spec.title)) } ?: true
+      ContainerRow(c, d.problem.takeIf { d.failingPod == null }, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !readOnly)
     }
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->
@@ -662,23 +776,13 @@ private fun LazyListScope.kindOverview(
     item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints_not_ready), trailing = more) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
   }
+  d.endpointsUnread?.let { failure ->
+    item(key = "endpoints-unread-title") { SectionTitle(stringResource(R.string.list_endpoint_slices)) }
+    item(key = "endpoints-unread") { NoticeView(failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, null)) }
+  }
   if (d.scrapedBy.isNotEmpty()) {
     item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
     rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }
-  }
-}
-
-/** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
-@Composable
-internal fun ConditionRow(c: Condition, problem: Txt?) {
-  Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-    HealthGlyph(if (c.healthy) Health.OK else if (c.neutral) Health.PENDING else Health.WARN, Modifier.padding(top = 4.dp), describe = !c.neutral)
-    Selectable(Modifier.weight(1f)) {
-      Column {
-        Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-        c.message?.takeIf { raw(it) != problem }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      }
-    }
   }
 }
 
@@ -733,11 +837,11 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
 }
 
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, onRetry: (() -> Unit)? = null) {
-  val now = Instant.now()
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
+  val now = rememberNow()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
-      failure != null -> item { ReadFailed(failure, onRetry = onRetry) }
+      failure != null -> item { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) }
       // The tab is grayed then; a reader already on it when the last event goes reads this.
       events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
     }
@@ -805,6 +909,9 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
         ArgoDrift.MANUAL -> txt(R.string.managed_drift, owner) to txt(R.string.managed_manual_body)
         null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
       }
+    else if (d.owner?.kind == OwnerKind.CROSSPLANE)
+      if (d.crossplaneReverts) txt(R.string.managed_reverted, owner) to txt(R.string.managed_crossplane_body, owner)
+      else txt(R.string.managed_left, owner) to txt(R.string.managed_crossplane_left_body, owner)
     else
       when (val drift = d.fluxDrift) {
         is FluxDrift.Reverted -> txt(R.string.managed_reconcile, owner) to txt(R.string.managed_reconcile_body, drift.interval)
@@ -818,7 +925,7 @@ internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
 }
 
 /**
- * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.
+ * The banner of an object Argo CD, Flux, Crossplane or Helm manages, named [owner]: what becomes of a live edit.
  * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
  * and of a HelmRelease with drift detection on, unless the object is marked out of it; another
  * HelmRelease keeps it until an upgrade.
@@ -832,6 +939,7 @@ internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
       ArgoDrift.MANUAL -> txt(R.string.object_gitops_owner_manual, owner)
       null -> txt(R.string.object_gitops_owner_unknown, owner)
     }
+  else if (d.owner?.kind == OwnerKind.CROSSPLANE) txt(if (d.crossplaneReverts) R.string.object_gitops_owner else R.string.object_gitops_owner_flux_left, owner)
   else
     when (val drift = d.fluxDrift) {
       is FluxDrift.Reverted -> txt(R.string.object_gitops_owner_flux_reverted, owner, drift.interval)
@@ -841,3 +949,13 @@ internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
       FluxDrift.Left -> txt(R.string.object_gitops_owner_flux_left, owner)
       null -> txt(R.string.object_gitops_owner_unknown, owner)
     }
+
+/** The Resources tab of a Flux Kustomization [obj]: its inventory, each object with what Search's index holds of it; null while it is worked out, or without an inventory. */
+@Composable
+private fun rememberFluxManaged(obj: JsonObject): Managed? {
+  val data = rememberClusterData() ?: return null
+  val index = rememberManagedIndex(data)
+  val catalog = data.catalog.collectOnPage().value.value
+  val managed by produceState<Managed?>(null, obj, index, catalog) { value = withContext(Dispatchers.Default) { ManagedIndex.flux(obj, { group, kind, namespace, name -> objectKeyOf(group, kind, namespace, name, catalog) }, index) } }
+  return managed
+}

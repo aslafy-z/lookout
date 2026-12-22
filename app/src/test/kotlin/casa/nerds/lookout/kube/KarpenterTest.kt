@@ -33,7 +33,8 @@ class KarpenterTest {
   fun aNodePoolAtItsLimitsSaysSoAndListsItsClaims() {
     val page = Karpenter.nodePool(named(pools, "default"), claims, now).en()
     assertEquals("At its limits", page.headline)
-    assertEquals("At its limits, it launches no node: cpu 96/100, memory 384Gi/400Gi", page.problem)
+    // The limit bars say which limits are full: the headline carries no line that repeats them.
+    assertNull(page.problem)
     assertEquals(listOf(Stat("4", "nodes"), Stat("4", "NodeClaims")), page.stats)
     val rows = page.rows.toMap()
     assertEquals("c, m, r", rows["Instance categories"])
@@ -77,6 +78,24 @@ class KarpenterTest {
     assertEquals(java.time.Duration.ofMinutes(90), Karpenter.goDuration("1h30m0s"))
     assertNull(Karpenter.goDuration("Never"))
     assertNull(Karpenter.goDuration("10d"))
+  }
+
+  /** Karpenter keeps such a pool Ready and goes on launching: a word on its page, no pool that launches nothing. */
+  @Test
+  fun aNodePoolWhoseNodesFailToRegisterStillLaunches() {
+    val pool =
+      Json.parseToJsonElement(
+          """{"metadata":{"name":"spot"},"spec":{},"status":{"conditions":[{"type":"ValidationSucceeded","status":"True"},{"type":"NodeClassReady","status":"True"},""" +
+            """{"type":"NodeRegistrationHealthy","status":"False","reason":"RegistrationFailed","message":"Failed to register node"},{"type":"Ready","status":"True"}]}}"""
+        )
+        .jsonObject
+    assertNull(Karpenter.poolBlocked(pool))
+    val page = Karpenter.nodePool(pool, emptyList(), now)
+    assertEquals("Ready", page.headline?.en())
+    assertEquals("Its nodes fail to register: RegistrationFailed: Failed to register node", page.problem?.en())
+    assertEquals(PageHealth.WARN, page.health)
+    assertEquals(emptyList<AttentionItem.NodePool>(), Karpenter.poolItems(listOf(pool)))
+    assertEquals(1, Karpenter.read(listOf(pool), emptyList(), now).poolsOk)
   }
 
   @Test

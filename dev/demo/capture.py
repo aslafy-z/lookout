@@ -9,16 +9,19 @@ log store kept of the runs a kubelet no longer has are made from the run before 
 one (see history). The status of
 each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
 VPA_RECOMMENDATIONS (see policies). The tracking annotation of Argo CD is put on what each
-Application lists (see tracked).
+Application lists (see tracked). The homelab runs no Crossplane and its machines have no GPU: those
+of the demo are written by hand (see crossplane.py and devices.py).
 
-Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
+Scrubbed on the way: managed fields, last-applied annotations, CA bundles, the variable that
+tells a stand-in which application to play (STANDIN_APP), machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
 fake, but the release a Secret of Helm holds: that one keeps what the Helm screens read of it
 (see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
 machine's own (see own_node): its capacity, its disk, its kernel and swap, and the processors
 Go programs count in their logs. Left out: leases (they change every few seconds), certificate
-signing requests, the schemas of CRDs, the warnings about the disk of the host, and the Service
-of the metric store, whose queries are bound to a time range that canned answers cannot follow
+signing requests, the schemas of CRDs (dev/demo/schemas.py writes them from
+upstream), the warnings about the disk of the host, and the Service of the metric
+store, whose queries are bound to a time range that canned answers cannot follow
 (the Service of the log store stays: the demo answers its queries from the lines held). The
 capture fails when it holds the name of this host or of the person running
 it, or one of the host's figures (see check).
@@ -42,6 +45,9 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import crossplane
+import devices
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "app/src/main/assets/demo/cluster.json"
@@ -142,7 +148,7 @@ def get(base, path, accept="application/json", text=False):
 
 
 def scrub(value):
-    """Drops what is noise or key material anywhere in an object: managed fields, CA bundles, last-applied copies."""
+    """Drops what is noise or key material anywhere in an object: managed fields, CA bundles, last-applied copies, and the stand-in's own variable."""
     if isinstance(value, dict):
         out = {}
         for key, item in value.items():
@@ -150,6 +156,10 @@ def scrub(value):
                 continue
             if key == "annotations" and isinstance(item, dict):
                 item = {k: v for k, v in item.items() if k != "kubectl.kubernetes.io/last-applied-configuration"}
+            if key == "env" and isinstance(item, list):
+                item = [v for v in item if not (isinstance(v, dict) and v.get("name") == "STANDIN_APP")]
+                if not item:
+                    continue
             out[key] = scrub(item)
         return out
     if isinstance(value, list):
@@ -298,7 +308,7 @@ def at(time, moved):
 
 def run_at(text, moved):
     """The lines of a run as it wrote them [moved] seconds later: the time of each line, and that time where the line itself tells it (the formats of dev/demo/standin)."""
-    told = ("%m/%d/%y %H:%M:%S", "%Y-%m-%dT%H:%M:%S.000Z", "%m%d %H:%M:%S.000000", "%s")
+    told = ("%m/%d/%y %H:%M:%S", "%Y-%m-%dT%H:%M:%S.000Z", "%m%d %H:%M:%S.000000", "%Y/%m/%d %H:%M:%S", "%s")
     out = []
     for line in text.splitlines():
         time, _, said = line.partition(" ")
@@ -420,6 +430,56 @@ def homelab_policies(lists):
                 behavior.setdefault("scaleDown", {"selectPolicy": "Max", "policies": [{"type": "Percent", "value": 100, "periodSeconds": 15}]}).setdefault("selectPolicy", "Max")
             held.append(doc)
             held.sort(key=lambda o: (o["metadata"]["namespace"], o["metadata"]["name"]))
+
+
+# How long before the capture each revision of a release was deployed, by release and revision.
+HELM_AGES = {
+    "cloudflared": [timedelta(days=21, hours=3), timedelta(days=6, hours=4)],
+    "homepage": [timedelta(days=34, hours=2), timedelta(days=12, hours=7), timedelta(days=2, hours=3), timedelta(days=2, hours=2)],
+    # Installed this week: the quiet day, which leaves the failed upgrade out, still has it under "Changed lately".
+    "uptime-kuma": [timedelta(days=4, hours=5), timedelta(minutes=38)],
+}
+
+
+def helm_ages(lists, captured_at):
+    """Each Helm revision at the age HELM_AGES gives it, in its payload, its label and its Secret:
+    the homelab installs every release in one go right before the capture, so all of them would
+    read "1 min ago". Gives the releases as they read then, for the check of the capture."""
+    end = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
+    texts = []
+    for secret in lists.get("v1/secrets", []):
+        if secret.get("type") != HELM_RELEASE:
+            continue
+        release = json.loads(gzip.decompress(base64.b64decode(base64.b64decode(secret["data"]["release"]))))
+        ages = HELM_AGES.get(release["name"])
+        if ages is None or release["version"] > len(ages):
+            sys.exit(f"HELM_AGES has no age for revision {release['version']} of {release['name']}")
+        first, last = (end - ages[0]).strftime("%Y-%m-%dT%H:%M:%SZ"), end - ages[release["version"] - 1]
+        stamp = last.strftime("%Y-%m-%dT%H:%M:%SZ")
+        release["info"].update(first_deployed=first, last_deployed=stamp)
+        secret["metadata"]["creationTimestamp"] = stamp
+        secret["metadata"]["labels"]["modifiedAt"] = str(int(last.timestamp()))
+        text = json.dumps(release, separators=(",", ":"), sort_keys=True)
+        encoded = base64.b64encode(gzip.compress(text.encode(), mtime=0)).decode()
+        secret["data"]["release"] = base64.b64encode(encoded.encode()).decode()
+        texts.append(text)
+    return texts
+
+
+def operated(lists):
+    """The ownerReferences the CloudNativePG operator writes on what it makes for a Cluster: its
+    pods, claims, Services and Secrets, named after it in its namespace. The homelab runs no
+    operator, so its objects are written by hand and nothing owns them: this does, the same at
+    every run, for the Resources tab of a Cluster's page."""
+    for cluster in lists.get("postgresql.cnpg.io/v1/clusters", []):
+        meta = cluster["metadata"]
+        owner = {"apiVersion": "postgresql.cnpg.io/v1", "blockOwnerDeletion": True, "controller": True, "kind": "Cluster", "name": meta["name"], "uid": meta["uid"]}
+        for kind in ("v1/pods", "v1/persistentvolumeclaims", "v1/services", "v1/secrets"):
+            for o in lists.get(kind, []):
+                m = o["metadata"]
+                if m.get("namespace") == meta["namespace"] and m["name"].startswith(meta["name"] + "-"):
+                    m["ownerReferences"] = [owner]
+    return lists
 
 
 def tracked(lists):
@@ -710,8 +770,8 @@ def main():
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
-        data = vpa_discovery(data)
+        data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
+        data = devices.add(crossplane.add(vpa_discovery(data)))
         write(data, [])
         return
     process, base = proxy()
@@ -728,8 +788,8 @@ def main():
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
-        data = vpa_discovery(data)
+        data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
+        data = devices.add(crossplane.add(vpa_discovery(data)))
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}
@@ -739,6 +799,7 @@ def main():
 
 
 def write(data, releases):
+    releases = releases + helm_ages(data["lists"], data["capturedAt"])
     text = json.dumps(data, separators=(",", ":"), sort_keys=True)
     # The releases are checked as they read, not as they are encoded.
     check(text + "\n".join(releases), data["lists"]["v1/nodes"])

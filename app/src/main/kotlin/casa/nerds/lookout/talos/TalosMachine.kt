@@ -41,9 +41,16 @@ data class MachineStats(
   val cores: Int,
   val memoryTotal: Long,
   val memoryAvailable: Long,
+  /** The page cache, buffers and reclaimable kernel memory, as `free` counts its buff/cache: mostly given back when asked. */
+  val memoryCache: Long = 0,
+  val swapTotal: Long = 0,
+  val swapFree: Long = 0,
 ) {
   val memoryUsed: Long
     get() = (memoryTotal - memoryAvailable).coerceAtLeast(0)
+
+  val swapUsed: Long
+    get() = (swapTotal - swapFree).coerceAtLeast(0)
 
   val loadLevel: LoadLevel
     get() = LoadLevel.of(load1, cores)
@@ -148,6 +155,9 @@ object TalosMachine {
       cores = stat?.cpuCount ?: 0,
       memoryTotal = (memory?.memtotal ?: 0) * KIB,
       memoryAvailable = (memory?.memavailable ?: 0) * KIB,
+      memoryCache = ((memory?.cached ?: 0) + (memory?.buffers ?: 0) + (memory?.sreclaimable ?: 0)) * KIB,
+      swapTotal = (memory?.swaptotal ?: 0) * KIB,
+      swapFree = (memory?.swapfree ?: 0) * KIB,
     )
 
   /** Guest time is already counted in user and nice. */

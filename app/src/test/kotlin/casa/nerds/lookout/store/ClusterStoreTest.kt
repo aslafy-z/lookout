@@ -1,5 +1,7 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -91,6 +93,60 @@ class ClusterStoreTest {
     s.import(kubeconfig("lab", "lab" to "https://10.9.9.9:6443"))
     assertEquals(2, files().size)
     assertEquals(2, s.clusters.value.map { it.fileId }.distinct().size)
+  }
+
+  @Test
+  fun aFileWithOneContextMoreGivesTheStoredOnesNewCredentialsAndAddsTheOther() = runTest {
+    // The first run stores the ticked contexts only; the whole file comes back a month later.
+    val s = store()
+    s.import(kubeconfig("lab", lab, home, token = "old"))
+    val before = s.clusters.value.map { it.key }
+    before.forEach { s.setReadOnly(it, true) }
+    s.setName(before.first(), "Rack")
+    s.import(kubeconfig("lab", lab, home, work, token = "new"))
+    assertEquals(listOf("lab", "home", "work"), s.clusters.value.map { it.context })
+    assertEquals(before, s.clusters.value.map { it.key }.take(2))
+    assertEquals("the read-only switch is not lost", before.toSet(), s.readOnly.value)
+    assertEquals("Rack", s.nameOf(s.clusters.value.first()))
+    assertEquals(1, files().size)
+    s.clusters.value.forEach { assertEquals(Auth.Token("new"), s.resolve(it).auth) }
+  }
+
+  @Test
+  fun aFileWithOneContextLessLeavesTheOtherAsItWas() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home, token = "old"))
+    val before = s.clusters.value.associate { it.context to it.key }
+    s.import(kubeconfig("lab", lab, token = "new"))
+    assertEquals(before, s.clusters.value.associate { it.context to it.key })
+    // Both files name their user alike: the context left out keeps its own credentials.
+    assertEquals(mapOf("lab" to Auth.Token("new"), "home" to Auth.Token("old")), s.clusters.value.associate { it.context to s.resolve(it).auth })
+    assertEquals(1, files().size)
+    // And again, as the next start reads them.
+    s.import(kubeconfig("lab", lab, token = "newer"))
+    val again = store()
+    assertEquals(mapOf("lab" to Auth.Token("newer"), "home" to Auth.Token("old")), again.clusters.value.associate { it.context to again.resolve(it).auth })
+  }
+
+  @Test
+  fun aNewContextUnderAStoredNameOfAnotherServerGetsAFileOfItsOwn() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    s.import(kubeconfig("lab", "lab" to "https://10.9.9.9:6443", home, token = "new"))
+    assertEquals(2, files().size)
+    assertEquals(listOf("https://10.0.0.1:6443", "https://10.0.0.2:6443", "https://10.9.9.9:6443"), s.clusters.value.mapNotNull { it.server }.sorted())
+    assertEquals(Auth.Token("new"), s.resolve(s.clusters.value.single { it.context == "home" }).auth)
+  }
+
+  @Test
+  fun aContextOnTheDeviceTwiceTakesTheNewCredentialsInBothPlaces() = runTest {
+    // Copies made before the contexts were matched one by one.
+    File(dir, "11111111-1111-1111-1111-111111111111.enc").also { dir.mkdirs() }.writeBytes(FakeBox().seal(kubeconfig("lab", lab, home, token = "old").toByteArray()))
+    File(dir, "22222222-2222-2222-2222-222222222222.enc").writeBytes(FakeBox().seal(kubeconfig("lab", lab, token = "old").toByteArray()))
+    val s = store()
+    s.import(kubeconfig("lab", lab, token = "new"))
+    assertEquals(2, files().size)
+    s.clusters.value.filter { it.context == "lab" }.also { assertEquals(2, it.size) }.forEach { assertEquals(Auth.Token("new"), s.resolve(it).auth) }
   }
 
   @Test
@@ -309,5 +365,41 @@ class ClusterStoreTest {
     s.remove(labFile)
     assertEquals(mapOf(work.key to "Office"), s.names.value)
     assertEquals(mapOf(work.key to "Office"), store().names.value)
+  }
+
+  @Test
+  fun actAsIsKeptPerClusterAndComesBackAtTheNextStart() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val (labCluster, homeCluster) = s.clusters.value
+    assertEquals(Impersonation.NONE, s.actAsOf(labCluster))
+    val alice = Impersonation("alice", listOf("devs", "oncall"), "42", mapOf("scopes" to listOf("view")))
+    s.setActAs(labCluster.key, alice.copy(user = " alice ", groups = listOf("devs", "", "oncall")))
+    assertEquals(alice, s.actAsOf(labCluster))
+    assertEquals(Impersonation.NONE, s.actAsOf(homeCluster))
+    val again = store()
+    assertEquals(alice, again.actAsOf(again.clusters.value.first()))
+    // Emptied, the kubeconfig's (none) is back and nothing is kept.
+    again.setActAs(labCluster.key, Impersonation(" "))
+    assertEquals(emptyMap<String, Impersonation>(), store().actAs.value)
+  }
+
+  @Test
+  fun theKubeconfigAsFieldsAreTheDefaultTheSettingStandsInFor() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab).replace("    token: abc123\n", "    token: abc123\n    as: ci-bot\n    as-groups: [deployers]\n"))
+    val c = s.clusters.value.single()
+    val fromFile = Impersonation("ci-bot", listOf("deployers"))
+    assertEquals(fromFile, c.kubeconfigActAs)
+    assertEquals(fromFile, s.actAsOf(c))
+    // Cleared by the person: the credentials act as themselves, whatever the file says.
+    s.setActAs(c.key, Impersonation.NONE)
+    assertEquals(Impersonation.NONE, store().let { it.actAsOf(it.clusters.value.single()) })
+    // Set back to what the file says: nothing of the person's is kept.
+    s.setActAs(c.key, fromFile)
+    assertEquals(emptyMap<String, Impersonation>(), s.actAs.value)
+    s.setActAs(c.key, Impersonation("other"))
+    s.remove(c.fileId)
+    assertEquals(emptyMap<String, Impersonation>(), store().actAs.value)
   }
 }

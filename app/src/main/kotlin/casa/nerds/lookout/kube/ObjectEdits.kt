@@ -3,10 +3,12 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.Packing
+import casa.nerds.lookout.text.Expressions
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -156,7 +158,6 @@ object ObjectEdits {
       is JsonObject -> obj.values.any(::tooLongForYaml)
       is JsonArray -> obj.any(::tooLongForYaml)
       is JsonPrimitive -> obj.isString && obj.content.lineSequence().any { it.length > KeyValue.SHOW_CHARS }
-      else -> false
     }
 
   /** [text] as a Secret holds it: its UTF-8 bytes in base64. */
@@ -259,7 +260,7 @@ object ObjectEdits {
           f.type == SchemaField.Type.INTEGER && f.minimum != null && number!! < f.minimum -> txt(R.string.edit_refused_field_minimum, f.name, f.minimum)
           f.type == SchemaField.Type.INTEGER && f.maximum != null && number!! > f.maximum -> txt(R.string.edit_refused_field_maximum, f.name, f.maximum)
           f.type == SchemaField.Type.TEXT && edit.value.isEmpty() -> txt(R.string.edit_refused_field_blank)
-          f.type == SchemaField.Type.TEXT && f.pattern != null && runCatching { Regex(f.pattern).containsMatchIn(edit.value) }.getOrDefault(true).not() -> txt(R.string.edit_refused_field_pattern, f.name, f.pattern)
+          f.type == SchemaField.Type.TEXT && f.pattern != null && Expressions.of(f.pattern)?.matcher(edit.value)?.find() == false -> txt(R.string.edit_refused_field_pattern, f.name, f.pattern)
           (if (f.type == SchemaField.Type.INTEGER) number.toString() else edit.value) == now -> txt(R.string.edit_refused_same_value, f.name)
           else -> null
         }
@@ -290,6 +291,29 @@ object ObjectEdits {
         }
       }
     }
+
+  /**
+   * A digest of what [obj] holds where [edit] writes, whatever the edit's own value; empty where
+   * it holds nothing. A form keeps the one of the object it was filled from: another one on a
+   * later read means somebody else changed that same value.
+   */
+  fun mark(obj: JsonObject, edit: ObjectEdit): String {
+    val held =
+      when (edit) {
+        is ObjectEdit.Image -> container(obj, edit.container)?.at("image")
+        is ObjectEdit.Env -> (container(obj, edit.container)?.at("env") as? JsonArray)?.firstOrNull { it.text("name") == edit.variable }
+        is ObjectEdit.Resources -> container(obj, edit.container)?.at("resources", if (edit.limit) "limits" else "requests", edit.resource)
+        is ObjectEdit.Meta -> obj.at("metadata", if (edit.annotation) "annotations" else "labels", edit.key)
+        is ObjectEdit.Data -> obj.at("data", edit.key) ?: obj.at("binaryData", edit.key)
+        is ObjectEdit.Field -> obj.at("spec", edit.field.name)
+        is ObjectEdit.Size -> obj.at("spec", "resources", "requests", "storage")
+      }
+    if (held == null || held is JsonNull) return ""
+    return MessageDigest.getInstance("SHA-256").digest(held.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+  }
+
+  /** The container [name] of the pod template of [obj], as its manifest has it. */
+  private fun container(obj: JsonObject, name: String): JsonElement? = LISTS.firstNotNullOfOrNull { l -> (obj.at("spec", "template", "spec", l) as? JsonArray)?.firstOrNull { it.text("name") == name } }
 
   /**
    * The patch that makes [edit] on [obj], the object as the cluster holds it now. Refused when

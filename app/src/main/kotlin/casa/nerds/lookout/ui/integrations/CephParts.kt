@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.GlyphRoom
+import androidx.compose.runtime.remember
+import casa.nerds.lookout.data.Priority
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +50,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
 /** The metrics [store] in use, and what it last answered about Ceph. Without a store nothing is asked. */
-internal class CephSeries(val store: Integration?, val state: Loaded<List<Series>>)
+internal class CephSeries(val store: Integration?, val state: Loaded<List<Series>>, val retry: () -> Unit = {})
 
 /**
  * The Ceph series of the metrics store in use, as one read the Ceph screens share. It goes
@@ -60,7 +63,9 @@ internal fun rememberCephSeries(): CephSeries {
   val store = rememberMetricsStore() ?: return CephSeries(null, Loaded())
   val key = StoreCircuit.key(store)
   val read = rememberRead("ceph-metrics|$key") { app.integrations.metricsCircuit.call(key) { CephReads.series(kube(), store) } }
-  return CephSeries(store, loaded(read))
+  // Asked again now, past the store's circuit, as a metrics panel's Retry does.
+  val retry = remember(read) { { app.integrations.metricsCircuit.retry(); read?.refresh(Priority.USER); Unit } }
+  return CephSeries(store, loaded(read), retry)
 }
 
 /** The name of a section, with what it counts at the end of the line. */
@@ -85,7 +90,7 @@ internal fun CephRow(name: String, note: String? = null, detail: String? = null,
         when {
           kind != null -> KindColumn(kind)
           health != null -> HealthGlyph(health)
-          else -> Box(Modifier.size(12.dp))
+          else -> GlyphRoom()
         }
         Column(Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

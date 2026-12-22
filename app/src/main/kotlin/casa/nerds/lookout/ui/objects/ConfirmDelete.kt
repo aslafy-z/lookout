@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -42,6 +43,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Sent
@@ -51,13 +53,13 @@ import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
-import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
@@ -67,6 +69,7 @@ import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -87,6 +90,8 @@ fun ConfirmDelete(
   write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   /** The cluster [write] goes to; null for the one in use when the sheet opens. */
   cluster: StoredCluster? = null,
+  /** What the object goes through at admission, which the sheet tells of the delete. */
+  admission: AdmissionView? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -124,6 +129,7 @@ fun ConfirmDelete(
   }
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
+  val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
 
@@ -133,7 +139,7 @@ fun ConfirmDelete(
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind))
         OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
@@ -151,6 +157,7 @@ fun ConfirmDelete(
         }
         managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
+        AdmissionThroughBlock(admission, action, request)
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -164,8 +171,9 @@ fun ConfirmDelete(
             }
           }
         }
+        if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
-      if (error == null) CheckLine(passed, checkNotice)
+      if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -178,7 +186,7 @@ fun ConfirmDelete(
           modifier = Modifier.fillMaxWidth(),
         )
       }
-      error?.let { NoticeView(it) }
+      error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
         enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
@@ -219,17 +227,18 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
       Text(stringResource(R.string.delete_goes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       when {
         scope != null -> {
+          scope.uncounted?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
           Deletes.summary(action.kind, action.group, scope).forEach { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
           // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
           scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
           // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
-          if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
+          if (scope.uncounted == null && !(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
             Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (scope.unlisted.isNotEmpty()) Text(stringResource(R.string.delete_unlisted, scope.unlisted.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (scope.unread.isNotEmpty()) Text(stringResource(R.string.delete_unread, scope.unread.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
-        failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        failed != null -> Selectable { Text(stringResource(R.string.delete_count_failed, failed.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }

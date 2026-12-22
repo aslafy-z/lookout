@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.GlyphRoom
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +82,6 @@ import casa.nerds.lookout.ui.machines.Note
 import casa.nerds.lookout.ui.machines.StateLine
 import casa.nerds.lookout.ui.machines.loaded
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -169,8 +172,10 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val namespace = c.metadata.namespace
-  val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), ::versionOf, namespace) })
-  val parts = loaded(rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) })
+  val poolsRead = rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), ::versionOf, namespace) }
+  val partsRead = rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) }
+  val pools = loaded(poolsRead)
+  val parts = loaded(partsRead)
   val clusters = cluster?.let { loaded(app.data(it).cephClusters).value }
   val nodes = cluster?.let { loaded(app.data(it).nodes).value }
   val series = rememberCephSeries()
@@ -196,7 +201,9 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
             }
             status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
           }
-          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+          // The operator's phase and message, never amber text: the first text color when it explains a pill that is not OK, else the second, as an under-way line.
+          val stateColor = if (status.ceph.health?.let { it != HEALTH_OK } == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+          Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = stateColor) } }
         }
       }
       rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
@@ -215,12 +222,12 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
       }
 
       item(key = "ceph-pgs-title") { CephSection(stringResource(R.string.ceph_pgs)) }
-      item(key = "ceph-pgs") { PgSection(series, derived) }
+      item(key = "ceph-pgs") { PgSection(series, derived, clusterFixes(navigate, series.retry)) }
 
       val listed = osds
       item(key = "ceph-osds-title") { CephSection(stringResource(R.string.ceph_osds), listed?.takeIf { it.isNotEmpty() }?.let { all -> stringResource(R.string.ceph_osd_count, all.count { !it.down }, all.size) }, warn = listed?.any { it.down } == true) }
       when {
-        parts.value == null -> item(key = "ceph-osds-state") { StateLine(parts, stringResource(R.string.ceph_osds_reading)) }
+        parts.value == null -> item(key = "ceph-osds-state") { StateLine(parts, stringResource(R.string.ceph_osds_reading), fixes = clusterFixes(navigate, rememberPull(partsRead))) }
         listed == null -> Unit
         listed.isEmpty() -> item(key = "ceph-osds-none") { EmptyNote(stringResource(R.string.ceph_osds_none)) }
         else -> {
@@ -244,7 +251,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
       when {
         rows == null -> {
           item(key = "ceph-pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
-          item(key = "ceph-pools-state") { StateLine(pools, stringResource(R.string.ceph_pools_reading)) }
+          item(key = "ceph-pools-state") { StateLine(pools, stringResource(R.string.ceph_pools_reading), fixes = clusterFixes(navigate, rememberPull(poolsRead))) }
         }
         rows.isEmpty() -> {
           item(key = "ceph-pools-title") { CephSection(stringResource(R.string.ceph_pools)) }
@@ -288,12 +295,12 @@ private fun CheckRow(code: String, check: CephCheck) {
 
 /** The placement groups and the recovery the metrics report, or the one line that says why there is none to show. */
 @Composable
-private fun PgSection(series: CephSeries, derived: CephDerived?) {
+private fun PgSection(series: CephSeries, derived: CephDerived?, fixes: Map<Fix, () -> Unit>) {
   val store = series.store
   Column(Modifier.padding(horizontal = if (derived?.metrics?.pgs == null) 4.dp else 0.dp)) {
     when {
       store == null -> Note(stringResource(R.string.ceph_pgs_no_store))
-      series.state.value == null -> StateLine(series.state, stringResource(R.string.ceph_metrics_reading, store.kind.title))
+      series.state.value == null -> StateLine(series.state, stringResource(R.string.ceph_metrics_reading, store.kind.title), fixes = fixes)
       derived == null -> Unit
       derived.metrics?.pgs == null -> Note(stringResource(R.string.ceph_pgs_no_series, store.kind.title))
       else -> {
@@ -311,14 +318,14 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
           }
         }
         series.state.error?.let { e ->
-          NoticeView(e.toNotice(Scope.SECTION, txt(R.string.metrics_not_read)).stale(Instant.ofEpochMilli(series.state.fetchedAt)), Modifier.padding(horizontal = 4.dp), now = rememberNow())
+          NoticeView(e.toNotice(Scope.SECTION, txt(R.string.metrics_not_read)).stale(Instant.ofEpochMilli(series.state.fetchedAt)), Modifier.padding(horizontal = 4.dp), fixes, rememberNow())
         }
       }
     }
   }
 }
 
-/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the gray dot. */
+/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the green check. */
 internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else Health.OK
 
 /** An OSD: its machine and device class next to its name, why it is down under it. It opens its pod, or its Deployment when it has none. */
@@ -353,7 +360,7 @@ private fun FoldRow(label: String, unfolded: Boolean, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       // The room of a row's glyph, so the label starts where the names of the rows start.
-      Box(Modifier.size(12.dp))
+      GlyphRoom()
       Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (unfolded) 270f else 90f))
     }

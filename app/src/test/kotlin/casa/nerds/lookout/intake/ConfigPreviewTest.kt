@@ -1,5 +1,8 @@
 package casa.nerds.lookout.intake
 
+import casa.nerds.lookout.kube.KubeWay
+import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
@@ -124,5 +127,58 @@ class ConfigPreviewTest {
     assertEquals("This is too large to be a kubeconfig or a talosconfig.", Incoming.ofBytes(ByteArray(Incoming.MAX_BYTES + 1)).refusal!!.en())
     assertNull(Incoming.ofBytes(ByteArray(Incoming.MAX_BYTES + 1)).text)
     assertFalse("Config" in Incoming.ofBytes("kind: Config\n".toByteArray()).toString())
+  }
+
+  private fun lab(cluster: String = "", user: String = "") =
+    """
+    clusters:
+    - name: lab
+      cluster:
+        server: https://10.0.0.1:6443
+$cluster
+    users:
+    - name: admin
+      user:
+        token: s3cr3t-token
+$user
+    contexts:
+    - name: admin@lab
+      context: {cluster: lab, user: admin}
+    """
+      .trimIndent()
+
+  /** The clusters stored from [text], as the store lists them. */
+  private fun stored(text: String): List<StoredCluster> {
+    val config = Kubeconfig.parse(text)
+    return config.contexts.map { StoredCluster("f1", it.name, config.resolve(it.name).server, null, way = KubeWay.of(config.resolve(it.name)), address = config.servers[it.name]) }
+  }
+
+  private fun preview(text: String) = ConfigPreview.of(text) as ConfigPreview.Kube
+
+  private val open = lab("        insecure-skip-tls-verify: true\n        proxy-url: http://me:s3cr3t-word@192.0.2.9:3128", "        as: alice")
+
+  @Test
+  fun aContextSaysWhatItsAddressDoesNotTell() {
+    val way = preview(open).contexts.single().way!!
+    assertEquals(1, way.cautions.size)
+    assertTrue(way.cautions.single().en(), "certificate is not checked" in way.cautions.single().en())
+    assertEquals(listOf("Goes through the proxy http://me:•••@192.0.2.9:3128", "Acts as alice"), way.told.map { it.en() })
+    assertFalse("s3cr3t" in way.toString())
+    val plain = preview(kubeconfig).contexts.first().way!!
+    assertTrue(plain.cautions.isEmpty() && plain.told.isEmpty())
+  }
+
+  @Test
+  fun aFileThatChangesHowAStoredContextIsReachedSaysWhat() {
+    val changes = preview(open).changes(stored(lab()))
+    assertEquals(mapOf("admin@lab" to listOf("the check of the server's certificate", "the proxy", "who it acts as")), changes.mapValues { (_, parts) -> parts.map { it.en() } })
+    assertEquals(listOf("the CA"), preview(lab("        certificate-authority-data: ${b64(pem)}")).changes(stored(lab())).values.single().map { it.en() })
+  }
+
+  @Test
+  fun newCredentialsAloneOrAnotherServerChangeNothingToTell() {
+    assertTrue(preview(lab().replace("s3cr3t-token", "another")).changes(stored(lab())).isEmpty())
+    assertTrue(preview(open).changes(stored(lab().replace("10.0.0.1", "10.0.0.2"))).isEmpty())
+    assertTrue(preview(open).changes(emptyList()).isEmpty())
   }
 }

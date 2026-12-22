@@ -1,6 +1,6 @@
 [env]
-ANDROID_HOME = "/opt/android-sdk"
-_.path = ["/opt/android-sdk/cmdline-tools/latest/bin", "/opt/android-sdk/platform-tools"]
+ANDROID_HOME = "{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}"
+_.path = ["{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}/cmdline-tools/latest/bin", "{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}/platform-tools"]
 
 [tasks.build]
 description = "Build the debug APK"
@@ -51,6 +51,10 @@ run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey.py"]
 description = "Draw the README's Talos journey (docs/assets/journey-talos-*.gif) from the down day of the demo cluster, on the tablet emulator named by ANDROID_SERIAL, whose PIN is LOOKOUT_PIN"
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey_talos.py"]
 
+[tasks."screenshots:journey:tied"]
+description = "Draw the README's third journey (docs/assets/journey-tied-*.gif: a Secret, dry runs, a read-only cluster) from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
+run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey_tied.py"]
+
 [tasks."screenshots:loop"]
 description = "Draw the README's demo loop (docs/assets/loop-*.gif) from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/take.py"]
@@ -98,6 +102,10 @@ run = "dev/demo/apply.sh"
 [tasks."dev:demo:capture"]
 description = "Write the in-app demo cluster (app/src/main/assets/demo/cluster.json and talos.json) from lookout-demo, scrubbed; after dev:demo, wait a few minutes for the crash loop to restart"
 run = ["dev/demo/capture.py", "LOOKOUT_DEMO_TALOS_CAPTURE=1 ./gradlew :app:testDebugUnitTest --tests casa.nerds.lookout.demo.DemoTalosCapture --rerun"]
+
+[tasks."dev:demo:schemas"]
+description = "Write the schemas the in-app demo serves (app/src/main/assets/demo/schemas/): its CRDs' and its built-in groups' OpenAPI v3 documents, from upstream releases"
+run = "dev/demo/schemas.py"
 
 [tasks."bench:scale"]
 description = "Time the derivations (search, Now, Machines, events, logs) over a made-up 3000-pod cluster on the JVM"

@@ -8,11 +8,16 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 /** The subset of a kubeconfig file that Lookout reads. */
 @Serializable
@@ -22,15 +27,19 @@ data class Kubeconfig(
   val contexts: List<NamedContext> = emptyList(),
   @SerialName("current-context") val currentContext: String? = null,
   /** The file as it was read, for the line of a field a problem names. */
-  @Transient val node: YamlNode? = null,
+  @Transient val node: YamlTree? = null,
 ) {
   /** What is wrong with `current-context` when it names no context of the file; nothing keeps the file out for it. */
   val currentContextProblem: Txt?
     get() {
       val current = currentContext?.takeIf { it.isNotBlank() } ?: return null
       if (contexts.any { it.name == current }) return null
-      return ConfigYaml.at(ConfigYaml.line(node as? YamlMap, "current-context"), txt(R.string.kubeconfig_current_context, current))
+      return ConfigYaml.at(ConfigYaml.line(node as? YamlTree.Mapping, "current-context"), txt(R.string.kubeconfig_current_context, current))
     }
+
+  /** The server each context names, null where the file has none for it: known whether or not the context can be opened. */
+  val servers: Map<String, String?>
+    get() = contexts.associate { c -> c.name to clusters.firstOrNull { it.name == c.context.cluster }?.cluster?.server?.trimEnd('/')?.ifBlank { null } }
 
   /** Resolves a context into what is needed to open a connection. */
   fun resolve(contextName: String): ResolvedContext {
@@ -71,6 +80,7 @@ data class Kubeconfig(
       namespace = context.namespace,
       auth = auth,
       rancher = rancherRoute(context, cluster.server, auth),
+      impersonation = user.impersonation,
     )
   }
 
@@ -138,6 +148,72 @@ data class Kubeconfig(
       return config.copy(node = node)
     }
 
+    /**
+     * The kubeconfig [text] with [contexts] only, and the clusters and users they name: the
+     * credentials of the others are not in it. The text itself when it has no other context. What
+     * is cut is written as JSON, which is YAML too.
+     */
+    fun keeping(text: String, contexts: Set<String>): String {
+      val config = parse(text)
+      val kept = config.contexts.filter { it.name in contexts }
+      if (kept.size == config.contexts.size) return text
+      val names = mapOf("contexts" to contexts, "clusters" to kept.map { it.context.cluster }.toSet(), "users" to kept.map { it.context.user }.toSet())
+      val root = config.node as? YamlTree.Mapping ?: return text
+      return JsonObject(
+          root.entries.associate { (key, value) ->
+            val section = names[key.content]
+            key.content to if (section != null && value is YamlTree.Sequence) JsonArray(value.items.filter { (it as? YamlTree.Mapping)?.text("name") in section }.map(::json)) else json(value)
+          }
+        )
+        .toString()
+    }
+
+    /**
+     * The kubeconfig [stored] with [contexts] as [incoming] has them, its other contexts as they
+     * are. Both files may give one name to two clusters or two users: the stored one is then
+     * renamed, so no context changes what it signs in with.
+     */
+    fun taking(stored: String, incoming: String, contexts: Set<String>): String {
+      val over = keeping(incoming, contexts)
+      val left = parse(stored).contexts.map { it.name }.toSet() - contexts
+      if (left.isEmpty()) return over
+      val new = json(parse(over).node ?: return over).jsonObject
+      val old = json(parse(keeping(stored, left)).node ?: return over).jsonObject
+      fun named(from: JsonObject, section: String) = (from[section] as? JsonArray).orEmpty().map { it.jsonObject }
+      fun name(entry: JsonObject) = (entry["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+      val renamed = mutableMapOf<Pair<String, String>, String>()
+      val merged =
+        listOf("clusters" to "cluster", "users" to "user").associate { (section, key) ->
+          val taken = named(new, section)
+          val names = (taken + named(old, section)).map(::name).toMutableSet()
+          val kept =
+            named(old, section).filter { it !in taken }.map { entry ->
+              if (taken.none { name(it) == name(entry) }) return@map entry
+              val free = generateSequence(2) { it + 1 }.map { "${name(entry)}-$it" }.first { it !in names }
+              names += free
+              renamed[key to name(entry)] = free
+              JsonObject(entry + ("name" to JsonPrimitive(free)))
+            }
+          section to JsonArray(taken + kept)
+        }
+      val leaves =
+        named(old, "contexts").map { entry ->
+          val context = entry["context"] as? JsonObject ?: return@map entry
+          JsonObject(entry + ("context" to JsonObject(context.mapValues { (key, value) -> renamed[key to (value as? JsonPrimitive)?.contentOrNull.orEmpty()]?.let { JsonPrimitive(it) } ?: value })))
+        }
+      return JsonObject(new + merged + ("contexts" to JsonArray(named(new, "contexts") + leaves))).toString()
+    }
+
+    /** [node] as JSON. Every scalar is a string there: YAML does not tell, and the reader takes `"true"` for a boolean. */
+    private fun json(node: YamlTree): JsonElement =
+      when (node) {
+        is YamlTree.Scalar -> JsonPrimitive(node.content)
+        is YamlTree.Null -> JsonNull
+        is YamlTree.Sequence -> JsonArray(node.items.map(::json))
+        is YamlTree.Mapping -> JsonObject(node.entries.associate { (key, value) -> key.content to json(value) })
+        is YamlTree.Tagged -> json(node.inner)
+      }
+
     private fun fail(line: Int?, what: Txt, fix: Txt?): Nothing = throw KubeconfigException(ConfigYaml.at(line, what), fix = fix)
   }
 }
@@ -170,7 +246,16 @@ data class User(
   val password: String? = null,
   val exec: Exec? = null,
   @SerialName("auth-provider") val authProvider: AuthProvider? = null,
+  /** `kubectl --as`: the user every call acts as. */
+  @SerialName("as") val actAs: String? = null,
+  @SerialName("as-uid") val actAsUid: String? = null,
+  @SerialName("as-groups") val actAsGroups: List<String>? = null,
+  @SerialName("as-user-extra") val actAsExtra: Map<String, List<String>>? = null,
 ) {
+  /** Who the user acts as, from `as`, `as-groups`, `as-uid` and `as-user-extra`. */
+  val impersonation: Impersonation
+    get() = Impersonation(actAs, actAsGroups.orEmpty(), actAsUid, actAsExtra.orEmpty()).cleaned()
+
   override fun toString() = "User(<redacted>)"
 }
 
@@ -199,6 +284,8 @@ data class ResolvedContext(
   val proxy: ProxyConfig? = null,
   /** How the context reaches a cluster of Rancher, when it does. */
   val rancher: RancherRoute? = null,
+  /** Who every call of the Kubernetes API acts as: the user's `as` fields, or the Act as setting of the cluster in their place. */
+  val impersonation: Impersonation = Impersonation.NONE,
 )
 
 sealed interface Auth {

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.cronStar
 import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
@@ -7,6 +8,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
+import java.util.regex.PatternSyntaxException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -25,7 +27,7 @@ class Cron private constructor(
   private val days: Set<Int>,
   private val months: Set<Int>,
   private val weekdays: Set<Int>,
-  /** A day matches on both day fields when either is `*` or `?`, on either of them otherwise. */
+  /** A day matches on both day fields when either leaves every day to the other ([cronStar]), on either of them otherwise. */
   private val anyDay: Boolean,
 ) {
   /** The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within five years. */
@@ -64,8 +66,7 @@ class Cron private constructor(
       val days = field(fields[2], 1, 31) ?: return null
       val months = field(fields[3], 1, 12, MONTHS) ?: return null
       val weekdays = field(fields[4], 0, 6, WEEKDAYS) ?: return null
-      val star = { f: String -> f.startsWith("*") || f.startsWith("?") }
-      return Cron(minutes, hours, days, months, weekdays, anyDay = star(fields[2]) || star(fields[4]))
+      return Cron(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]))
     }
 
     private fun field(text: String, min: Int, max: Int, names: Map<String, Int> = emptyMap()): Set<Int>? {
@@ -108,18 +109,78 @@ fun goDuration(text: String): Duration? {
   return Duration.ofNanos((if (t.startsWith("-")) -nanos else nanos).toLong())
 }
 
-/** Whether [name] matches [pattern], where `*` stands for any run of characters and `?` for one. */
-fun globMatches(pattern: String, name: String): Boolean {
-  val regex = buildString {
-    pattern.forEach { c ->
-      when (c) {
-        '*' -> append(".*")
-        '?' -> append('.')
-        else -> append(Regex.escape(c.toString()))
+/**
+ * Whether [name] matches [pattern] as Argo CD's globs (gobwas) do: `*` stands for any run of
+ * characters, `?` for one, `[abc]` and `[a-z]` for one of a class (`[!abc]` for one outside it),
+ * `{a,b}` for one of the patterns between the braces. An unclosed `[` or `{` is literal. A
+ * pattern that does not compile (`[!]`, `[z-a]`) matches nothing, as in Argo CD.
+ */
+fun globMatches(pattern: String, name: String): Boolean =
+  try {
+    Regex(globRegex(pattern)).matches(name)
+  } catch (_: PatternSyntaxException) {
+    false
+  }
+
+private fun globRegex(pattern: String): String =
+  buildString {
+    var i = 0
+    while (i < pattern.length) {
+      val c = pattern[i]
+      when {
+        c == '*' -> append(".*")
+        c == '?' -> append('.')
+        c == '[' && pattern.indexOf(']', i + 2) > 0 -> {
+          val end = pattern.indexOf(']', i + 2)
+          val body = pattern.substring(i + 1, end)
+          append('[')
+          if (body.startsWith('!')) append('^')
+          // Only the range dash keeps its meaning inside the class; every other character is literal.
+          body.removePrefix("!").forEach { ch -> if (ch == '-' || ch.isLetterOrDigit()) append(ch) else append('\\').append(ch) }
+          append(']')
+          i = end
+        }
+        c == '{' && closingBrace(pattern, i) > 0 -> {
+          val end = closingBrace(pattern, i)
+          append("(?:").append(alternatives(pattern.substring(i + 1, end)).joinToString("|") { globRegex(it) }).append(')')
+          i = end
+        }
+        // Escaped one by one: Android's regex refuses a bare brace.
+        c.isLetterOrDigit() -> append(c)
+        else -> append('\\').append(c)
+      }
+      i++
+    }
+  }
+
+/** Where the `}` that closes the `{` at [open] is, nested braces skipped; -1 when none does. */
+private fun closingBrace(pattern: String, open: Int): Int {
+  var depth = 0
+  for (i in open until pattern.length) {
+    when (pattern[i]) {
+      '{' -> depth++
+      '}' -> if (--depth == 0) return i
+    }
+  }
+  return -1
+}
+
+/** The patterns of a `{a,b}` body, split at the commas outside nested braces. */
+private fun alternatives(body: String): List<String> {
+  val parts = mutableListOf<String>()
+  var depth = 0
+  var from = 0
+  body.forEachIndexed { i, c ->
+    when {
+      c == '{' -> depth++
+      c == '}' -> depth--
+      c == ',' && depth == 0 -> {
+        parts += body.substring(from, i)
+        from = i + 1
       }
     }
   }
-  return Regex(regex).matches(name)
+  return parts + body.substring(from)
 }
 
 /**

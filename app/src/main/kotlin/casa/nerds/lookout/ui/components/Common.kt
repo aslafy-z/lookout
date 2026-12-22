@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,11 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.theme.LookoutColors
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Corners
@@ -37,15 +42,16 @@ import casa.nerds.lookout.ui.theme.Corners
  * Back arrow, title and one line under it: the header of every pushed screen. A title that names
  * what the page is about (an object, a machine, an alert) is data, [titleIsData], and so is a
  * subtitle read from the cluster, [subtitleIsData]; a screen's own name is neither. [secondary],
- * data too, is a line between them: the name the title stands for, when it is another.
+ * data too, is a line between them: the name the title stands for, when it is another. [health]
+ * is the state of what the page is about, beside its name.
  */
 @Composable
-fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, trailing: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, health: PageHealth? = null, trailing: @Composable () -> Unit = {}) {
   // The bottom gap keeps a scrolled list from touching the subtitle.
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     PageBack(onBack)
     Column(Modifier.weight(1f)) {
-      Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+      TitleWithHealth(health) { Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.semantics { heading() }) } }
       if (secondary != null) {
         Selectable { Text(secondary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       }
@@ -55,6 +61,15 @@ fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsDa
     }
     trailing()
     DockActions()
+  }
+}
+
+/** The [title] of a page and, when its state is not as expected, the glyph of its [health] right after it: a long name is cut before the glyph. */
+@Composable
+fun TitleWithHealth(health: PageHealth?, title: @Composable () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.weight(1f, fill = false)) { title() }
+    if (health != null) HealthGlyph(health.health, size = 16.dp)
   }
 }
 
@@ -108,22 +123,25 @@ fun ScrollEdge(list: LazyListState) {
 @Composable
 fun StatusPill(text: String, health: Health?) {
   val (bg, fg) = pillColors(health, MaterialTheme.colorScheme, LookoutTheme.colors)
+  // The glyph grows with the font, as its words do (HealthGlyph scales it): it alone tells the state.
+  val glyph = 10.dp
   Surface(shape = Corners.pill, color = bg) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
-      Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+      if (health != null) HealthGlyph(health, Modifier.padding(end = 8.dp), size = glyph, describe = false)
+      // One line: a pill is a word or two, never broken mid-word.
+      Text(text, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false)
     }
   }
 }
 
 /**
- * The fill and the label color of a [StatusPill]. A broken one is gray under the first text
- * color, and its red glyph alone marks it. An amber one keeps its fill.
+ * The fill and the label color of a [StatusPill]. Every pill is gray and its glyph alone tells
+ * its state, so a red one never reads quieter than an amber one beside it: a broken one under
+ * the first text color, one that needs a look under the second, as a healthy one.
  */
 internal fun pillColors(health: Health?, scheme: ColorScheme, colors: LookoutColors): Pair<Color, Color> =
   when (health) {
-    Health.OK, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
-    Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
+    Health.OK, Health.WARN, null -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
     Health.FAIL -> scheme.surfaceContainerHigh to scheme.onSurface
     Health.PENDING -> scheme.surfaceContainerHigh to colors.textTertiary
   }

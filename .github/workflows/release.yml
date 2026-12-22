@@ -3,25 +3,36 @@
 #
 # - edge: each push to main, or a manual run on main, replaces the "edge"
 #   release, dated by that build. A manual run on another branch builds and
-#   publishes nothing.
-# - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z.
+#   publishes nothing. The APK is Lookout Edge (casa.nerds.lookout.edge), an
+#   app of its own next to Lookout; lookout-edge.json describes it. The release
+#   also carries the same build as the regular app (-moved.apk, described by
+#   version.json): the edge builds made before edge got its own id follow
+#   version.json, and that build tells them to install Lookout Edge.
+# - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z,
+#   as Lookout (casa.nerds.lookout).
 #
 # Both channels are built here so they share one counter: the versionCode is
 # 100 + this workflow's run number (the 100 keeps it above the codes 1 to 37
-# of the former edge.yml). A build made later therefore installs over any
-# earlier one, edge or stable, and the updater offers a release only when its
-# code is higher than the installed one.
+# of the former edge.yml). The updater offers a release only when its code is
+# higher than the installed one.
 #
-# Each release carries version.json (versionCode, versionName, channel, apk,
-# sha256, size, signer), and SHA256SUMS. The updater reads all but signer.
+# Each manifest (versionCode, versionName, channel, apk, sha256, size, signer,
+# id: the application id) sits next to its APK, with SHA256SUMS. The updater
+# reads all but signer.
 #
-# Gradle signs with dev/debug.keystore, whose password is public. When the
-# repository has the LOOKOUT_KEYSTORE_BASE64, LOOKOUT_KEYSTORE_PASSWORD and
-# LOOKOUT_KEY_ALIAS secrets, the APK is signed again with the release key
-# through the rotation lineage dev/signing-lineage.bin (APK Signature Scheme
-# v3), so it installs over builds signed with the debug key and, once
-# installed, refuses them (docs/development.md, Signing). The SHA-256 of the signing
-# certificate goes into the release notes and version.json.
+# Two jobs, so that no Gradle plugin, dependency or test runs next to the
+# release key or a token that can write to the repository:
+#
+# - build tests and builds with a read-only token and no secret. Gradle signs
+#   with dev/debug.keystore, whose password is public.
+# - publish runs no Gradle. When the repository has the LOOKOUT_KEYSTORE_BASE64,
+#   LOOKOUT_KEYSTORE_PASSWORD and LOOKOUT_KEY_ALIAS secrets, it signs the APKs
+#   again with the release key through the rotation lineage
+#   dev/signing-lineage.bin (APK Signature Scheme v3), so they install over
+#   builds signed with the debug key and, once installed, refuse them
+#   (docs/development.md, Signing). The SHA-256 of the signing certificate goes
+#   into the release notes and version.json. A push cancels the build before it,
+#   never a publish: one cut short would leave no edge release.
 name: Release
 
 on:
@@ -30,31 +41,50 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
-
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: release-build-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref_type == 'branch' }}
+    outputs:
+      channel: ${{ steps.version.outputs.channel }}
+      code: ${{ steps.version.outputs.code }}
+      name: ${{ steps.version.outputs.name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      # A tag anywhere else would sign and publish code that no pull request brought to main.
+      - name: The tag is on main
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical | behind) ;;
+            *)
+              echo "::error::$GITHUB_REF_NAME is not on main ($status)"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v6
-
-      - name: Unit tests
-        run: ./gradlew testDebugUnitTest
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Version
+        id: version
         run: |
           code=$((100 + GITHUB_RUN_NUMBER))
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -65,83 +95,175 @@ jobs:
             name="edge-$code-${GITHUB_SHA::7}"
           fi
           {
-            echo "CHANNEL=$channel"
-            echo "LOOKOUT_VERSION_CODE=$code"
-            echo "LOOKOUT_VERSION_NAME=$name"
-          } >> "$GITHUB_ENV"
+            echo "channel=$channel"
+            echo "code=$code"
+            echo "name=$name"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Release key
+      - name: Unit tests
+        env:
+          CHANNEL: ${{ steps.version.outputs.channel }}
+          LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
+        # Of the app built first below: its sources are compiled once.
+        run: |
+          app=release
+          if [ "$CHANNEL" = edge ]; then app=edge; fi
+          ./gradlew testReleaseUnitTest "-Plookout.channel=$app"
+
+      - name: Build the APKs
+        env:
+          CHANNEL: ${{ steps.version.outputs.channel }}
+          LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          mkdir -p built
+          # build <app>: builds the app (lookout.channel in app/build.gradle.kts) to built/<app>.apk.
+          build() {
+            ./gradlew assembleRelease "-Plookout.channel=$1"
+            cp app/build/outputs/apk/release/app-release.apk "built/$1.apk"
+          }
+          if [ "$CHANNEL" = edge ]; then build edge; fi
+          build release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apks
+          path: built/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      CHANNEL: ${{ needs.build.outputs.channel }}
+      LOOKOUT_VERSION_CODE: ${{ needs.build.outputs.code }}
+      LOOKOUT_VERSION_NAME: ${{ needs.build.outputs.name }}
+    steps:
+      # The debug keystore and the lineage, and the credentials that move the edge tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: dev
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apks
+          path: built
+
+      - name: Sign the APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.LOOKOUT_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            # Without the lineage the new key would not install over the debug key.
-            test -s dev/signing-lineage.bin
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "RELEASE_KEY=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build the APK
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.LOOKOUT_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.LOOKOUT_KEY_ALIAS }}
         run: |
-          ./gradlew assembleRelease
-          built=app/build/outputs/apk/release/app-release.apk
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          if [ -n "${RELEASE_KEY:-}" ]; then
-            "$apksigner" sign \
-              --ks dev/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
-              --next-signer --ks "$RELEASE_KEY" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-              --lineage dev/signing-lineage.bin --rotation-min-sdk-version 28 \
-              "$built"
-            rm -f "$RELEASE_KEY"
-          fi
-          apk="lookout-$LOOKOUT_VERSION_NAME.apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           mkdir -p dist
-          cp "$built" "dist/$apk"
-          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
-          test -n "$signer"
-          echo "SIGNER=$signer" >> "$GITHUB_ENV"
-          jq -n \
-            --argjson versionCode "$LOOKOUT_VERSION_CODE" \
-            --arg versionName "$LOOKOUT_VERSION_NAME" \
-            --arg channel "$CHANNEL" \
-            --arg apk "$apk" \
-            --arg sha256 "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
-            --argjson size "$(stat -c %s "dist/$apk")" \
-            --arg signer "$signer" \
-            '$ARGS.named' > dist/version.json
-          # A stable name for links to the newest edge build.
-          if [ "$CHANNEL" = edge ]; then cp "dist/$apk" dist/lookout-edge.apk; fi
+          key="the repository's public debug key"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # Without the lineage the new key would not install over the debug key.
+            test -s dev/signing-lineage.bin
+            release="$RUNNER_TEMP/release.jks"
+            trap 'rm -f "$release"' EXIT
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$release"
+            for apk in built/*.apk; do
+              "$apksigner" sign \
+                --ks dev/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
+                --next-signer --ks "$release" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+                --lineage dev/signing-lineage.bin --rotation-min-sdk-version 28 \
+                "$apk"
+            done
+            key="the release key"
+          fi
+          # manifest <app> <apk> <application id> <file>: puts built/<app>.apk in dist/<apk>, with the
+          # manifest that the updater reads.
+          manifest() {
+            cp "built/$1.apk" "dist/$2"
+            signer=$("$apksigner" verify --print-certs "dist/$2" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
+            test -n "$signer"
+            jq -n \
+              --argjson versionCode "$LOOKOUT_VERSION_CODE" \
+              --arg versionName "$LOOKOUT_VERSION_NAME" \
+              --arg channel "$CHANNEL" \
+              --arg apk "$2" \
+              --arg sha256 "$(sha256sum "dist/$2" | cut -d' ' -f1)" \
+              --argjson size "$(stat -c %s "dist/$2")" \
+              --arg signer "$signer" \
+              --arg id "$3" \
+              '$ARGS.named' > "dist/$4"
+          }
+          if [ "$CHANNEL" = edge ]; then
+            # Lookout Edge, its own app. lookout-edge.apk is a stable name for links to the newest.
+            manifest edge "lookout-$LOOKOUT_VERSION_NAME.apk" casa.nerds.lookout.edge lookout-edge.json
+            cp "dist/lookout-$LOOKOUT_VERSION_NAME.apk" dist/lookout-edge.apk
+            # The same build as the regular app, which edge was until it became an app of its own:
+            # the builds made before follow version.json, update to this one, and it tells them to
+            # install Lookout Edge.
+            manifest release "lookout-$LOOKOUT_VERSION_NAME-moved.apk" casa.nerds.lookout version.json
+          else
+            manifest release "lookout-$LOOKOUT_VERSION_NAME.apk" casa.nerds.lookout version.json
+          fi
+          {
+            echo "SIGNER=$signer"
+            echo "KEY=$key"
+          } >> "$GITHUB_ENV"
           (cd dist && sha256sum -- *.apk > SHA256SUMS)
 
       - name: Publish the edge release
-        if: env.CHANNEL == 'edge' && github.ref == 'refs/heads/main'
+        if: env.CHANNEL == 'edge'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # Edge is the latest release only until a tagged one exists.
           latest=--latest
           if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi
           title="Edge ($LOOKOUT_VERSION_NAME)"
-          if [ -n "${RELEASE_KEY:-}" ]; then key="the release key"; else key="the repository's public debug key"; fi
-          notes="Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with $key, certificate SHA-256 \`$SIGNER\`: it installs over any earlier build signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
+          notes="Built from $GITHUB_SHA on main. Lookout Edge (casa.nerds.lookout.edge), a release build (R8, baseline profiles) signed with $KEY, certificate SHA-256 \`$SIGNER\`: it installs next to Lookout, and over any earlier Lookout Edge signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest. The \`-moved.apk\` is the same build as Lookout, for the edge installs made before edge became an app of its own: it asks them to install Lookout Edge."
+          # A release that is not there is one less to delete; any other failure is one.
+          delete() {
+            if ! said=$(gh release delete edge --yes 2>&1) && [[ "$said" != *"release not found"* ]]; then
+              echo "$said" >&2
+              return 1
+            fi
+          }
           # The release is deleted and created again, so its date is this build's. gh publishes it
           # only once every asset is uploaded; until then the in-app updater finds no version.json
-          # and checks again later.
-          gh release delete edge --yes || true
-          git tag -f edge "$GITHUB_SHA"
-          git push -f origin refs/tags/edge
-          gh release create edge dist/* "$latest" --verify-tag --title "$title" --notes "$notes"
+          # and checks again later. Until it is there again the download link of the README answers
+          # nothing, so a failure is tried again.
+          publish() {
+            delete &&
+              git tag -f edge "$GITHUB_SHA" &&
+              git push -f origin refs/tags/edge &&
+              gh release create edge dist/* "$latest" --verify-tag --title "$title" --notes "$notes"
+          }
+          for wait in 15 60 180; do
+            if publish; then exit 0; fi
+            echo "::warning::the edge release was not published, trying again in $wait s"
+            sleep "$wait"
+          done
+          publish
 
       - name: Publish the tagged release
         if: env.CHANNEL == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          notes="Android 10 or later: download \`lookout-$LOOKOUT_VERSION_NAME.apk\` on the device and open it. Signing certificate SHA-256: \`$SIGNER\`"
+          # What changed is told since the stable release before: GitHub would compare with edge, which moves at each push.
+          previous=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vFx "$GITHUB_REF_NAME" | sort -V | tail -1 || true)
+          changes=()
+          if [ -n "$previous" ]; then changes=(--generate-notes --notes-start-tag "$previous"); fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "$LOOKOUT_VERSION_NAME" \
-            --generate-notes \
-            --notes "Signing certificate SHA-256: \`$SIGNER\`"
+            "${changes[@]}" \
+            --notes "$notes"

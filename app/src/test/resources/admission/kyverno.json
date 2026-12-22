@@ -1,0 +1,197 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "MutatingWebhookConfiguration",
+      "metadata": {
+        "name": "kyverno-resource-mutating-webhook-cfg"
+      },
+      "webhooks": [
+        {
+          "name": "mutate.kyverno.svc-fail",
+          "admissionReviewVersions": [
+            "v1"
+          ],
+          "clientConfig": {
+            "service": {
+              "name": "kyverno-svc",
+              "namespace": "kyverno",
+              "path": "/mutate/fail",
+              "port": 443
+            }
+          },
+          "failurePolicy": "Fail",
+          "matchPolicy": "Equivalent",
+          "namespaceSelector": {
+            "matchExpressions": [
+              {
+                "key": "kubernetes.io/metadata.name",
+                "operator": "NotIn",
+                "values": [
+                  "kyverno"
+                ]
+              }
+            ]
+          },
+          "objectSelector": {},
+          "reinvocationPolicy": "IfNeeded",
+          "rules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "pods"
+              ],
+              "scope": "*"
+            }
+          ],
+          "sideEffects": "NoneOnDryRun",
+          "timeoutSeconds": 10
+        }
+      ]
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingWebhookConfiguration",
+      "metadata": {
+        "name": "kyverno-resource-validating-webhook-cfg"
+      },
+      "webhooks": [
+        {
+          "name": "validate.kyverno.svc-fail",
+          "admissionReviewVersions": [
+            "v1"
+          ],
+          "clientConfig": {
+            "service": {
+              "name": "kyverno-svc",
+              "namespace": "kyverno",
+              "path": "/validate/fail",
+              "port": 443
+            }
+          },
+          "failurePolicy": "Fail",
+          "matchPolicy": "Equivalent",
+          "namespaceSelector": {
+            "matchExpressions": [
+              {
+                "key": "kubernetes.io/metadata.name",
+                "operator": "NotIn",
+                "values": [
+                  "kyverno"
+                ]
+              }
+            ]
+          },
+          "objectSelector": {},
+          "rules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE",
+                "DELETE",
+                "CONNECT"
+              ],
+              "resources": [
+                "pods",
+                "pods/ephemeralcontainers"
+              ],
+              "scope": "*"
+            },
+            {
+              "apiGroups": [
+                "apps"
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE",
+                "DELETE",
+                "CONNECT"
+              ],
+              "resources": [
+                "deployments",
+                "deployments/scale"
+              ],
+              "scope": "Namespaced"
+            }
+          ],
+          "sideEffects": "NoneOnDryRun",
+          "timeoutSeconds": 10
+        },
+        {
+          "name": "validate.kyverno.svc-ignore",
+          "admissionReviewVersions": [
+            "v1"
+          ],
+          "clientConfig": {
+            "service": {
+              "name": "kyverno-svc",
+              "namespace": "kyverno",
+              "path": "/validate/ignore",
+              "port": 443
+            }
+          },
+          "failurePolicy": "Ignore",
+          "matchPolicy": "Equivalent",
+          "matchConditions": [
+            {
+              "name": "not-kube-system-controllers",
+              "expression": "!request.userInfo.username.startsWith('system:serviceaccount:kube-system:')"
+            }
+          ],
+          "namespaceSelector": {
+            "matchExpressions": [
+              {
+                "key": "kubernetes.io/metadata.name",
+                "operator": "NotIn",
+                "values": [
+                  "kyverno"
+                ]
+              }
+            ]
+          },
+          "objectSelector": {},
+          "rules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "v1"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "configmaps"
+              ],
+              "scope": "Namespaced"
+            }
+          ],
+          "sideEffects": "NoneOnDryRun",
+          "timeoutSeconds": 10
+        }
+      ]
+    }
+  ]
+}

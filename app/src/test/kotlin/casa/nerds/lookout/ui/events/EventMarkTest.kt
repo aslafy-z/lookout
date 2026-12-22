@@ -38,6 +38,17 @@ class EventMarkTest {
   }
 
   @Test
+  fun aTapOpensTheObjectInItsGroup() {
+    val service = row("s", "web", 1).copy(objectKind = "Service")
+    assertEquals(ObjectKey("Service", "media", "web"), target(service))
+    assertEquals(ObjectKey("Service", "media", "web", "serving.knative.dev"), target(service.copy(objectGroup = "serving.knative.dev")))
+    // A Node has no namespace; the Node of a storage system lives in one.
+    val node = row("n", "w-1", 1).copy(objectKind = "Node")
+    assertEquals(ObjectKey("Node", null, "w-1"), target(node))
+    assertEquals(ObjectKey("Node", "media", "w-1", "longhorn.io"), target(node.copy(objectGroup = "longhorn.io")))
+  }
+
+  @Test
   fun nothingIsMarkedWithoutAPageBeside() {
     assertNull(markedRow(rows, emptyList(), tapped = "a1"))
   }

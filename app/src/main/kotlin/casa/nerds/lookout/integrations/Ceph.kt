@@ -76,11 +76,15 @@ object Ceph {
       else -> 2
     }
 
-  /** An item for each of [clusters] that does not report HEALTH_OK, with the check that threatens the most. */
+  /** An item for each of [clusters] that does not report HEALTH_OK, with the check that threatens the most, and which cluster it is when there are several. */
   fun attention(clusters: List<CephCluster>): List<AttentionItem.Storage> =
     clusters
       .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-      .map { c -> AttentionItem.Storage(c.status.ceph.health!!, checks(c.status.ceph.details).firstOrNull()?.second?.message) }
+      .map { c ->
+        val check = checks(c.status.ceph.details).firstOrNull()?.second?.message
+        val which = "${c.metadata.namespace}/${c.metadata.name}".takeIf { clusters.size > 1 }
+        AttentionItem.Storage(c.status.ceph.health!!, listOfNotNull(which, check).joinToString(": ").ifEmpty { null }, c.metadata.namespace, c.metadata.name)
+      }
 
   /** [clusters] with the one to look at first: errors, warnings, the ones that report no health, then the healthy, each by namespace and name. */
   fun byTrouble(clusters: List<CephCluster>): List<CephCluster> =

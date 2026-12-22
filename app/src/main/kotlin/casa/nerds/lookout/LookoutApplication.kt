@@ -42,6 +42,7 @@ import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
 import casa.nerds.lookout.demo.DemoDown
 import casa.nerds.lookout.demo.DemoHttp
+import casa.nerds.lookout.demo.DemoSchemas
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
 import casa.nerds.lookout.store.MachinesViewStore
@@ -50,6 +51,7 @@ import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
@@ -74,6 +76,9 @@ import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
+import casa.nerds.lookout.store.DraftStore
+import casa.nerds.lookout.store.KeystoreBox
+import casa.nerds.lookout.ui.objects.YamlDrafts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.store.ThemeSetting
@@ -84,11 +89,15 @@ import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.UpdateTestSource
 import casa.nerds.lookout.update.Updater
 import casa.nerds.lookout.widget.NowWidgets
+import casa.nerds.lookout.widget.ReadStatuses
+import casa.nerds.lookout.widget.WidgetSettings
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.data.SnapshotDocument
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -254,6 +263,18 @@ class LookoutApplication : Application() {
   /** The config another app shared or a scan read, which waits for its owner to confirm it, and the scan that runs. */
   val intake = ConfigIntake()
 
+  /** What the start found of an etcd snapshot the last process did not see the end of, told once ([SnapshotDocument.sweep]). */
+  val snapshotLeftover = MutableStateFlow<Txt?>(null)
+
+  /** The dialog about a snapshot cut short was closed: it is not said again. */
+  fun leftoverShown() {
+    snapshotLeftover.value = null
+    appScope.launch(Dispatchers.IO) { SnapshotDocument.leftovers(this@LookoutApplication).shown() }
+  }
+
+  /** The removal of that snapshot at the start; a new save waits for it. */
+  lateinit var snapshotSweep: Job
+
   lateinit var lock: AppLock
     private set
 
@@ -275,7 +296,7 @@ class LookoutApplication : Application() {
   private val oidcTokens by lazy { OidcTokenStore(this) }
 
   /** The OpenID Connect sessions of the clusters that sign in that way, and the sign-in that runs. */
-  val signIns by lazy { SignIns(appScope, oidcTokens::of, { KubeTls.issuerClient(it, baseHttp) }, OIDC_RETURN, ::signedIn) }
+  val signIns by lazy { SignIns(appScope, oidcTokens::of, { KubeTls.issuerClient(it, baseHttp) }, oidcReturn(packageName), ::signedIn) }
 
   /** How [cluster] signs in with OpenID Connect, or null when it does not. */
   suspend fun oidcConfig(cluster: StoredCluster): OidcConfig? = if (cluster.oidcIssuer == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Oidc)?.config
@@ -294,7 +315,7 @@ class LookoutApplication : Application() {
   val awsProfiles by lazy { AwsProfileStore(this) }
 
   /** The cloud sessions of the clusters whose exec plugin Lookout stands in for, and the cloud sign-in that runs. */
-  val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), OIDC_RETURN, ::signedIn) }
+  val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), oidcReturn(packageName), ::signedIn) }
 
   /** The cloud plugin [cluster] signs in with, or null when it signs in another way. */
   suspend fun cloudPlugin(cluster: StoredCluster): CloudPlugin? = if (cluster.cloud == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Cloud)?.plugin
@@ -319,6 +340,7 @@ class LookoutApplication : Application() {
     appScope.launch {
       val data = data(cluster)
       val _ = runCatching { data.refresh(data.nodes, data.pods) }
+      data.retryRefused()
       if (clusters.selected.value?.key == clusterKey) {
         val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
       }
@@ -391,6 +413,9 @@ class LookoutApplication : Application() {
     talos = TalosStore(this)
     recents = RecentStore(this)
     snoozes = SnoozeStore(this)
+    val drafts = DraftStore(File(noBackupFilesDir, "drafts"), KeystoreBox())
+    YamlDrafts.store = drafts
+    appScope.launch(Dispatchers.IO) { drafts.prune() }
     machinesViews = MachinesViewStore(getSharedPreferences("machines", MODE_PRIVATE))
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
@@ -398,12 +423,14 @@ class LookoutApplication : Application() {
     onboarding = Onboarding.of(this)
     val testSource = UpdateTestSource.read(this)
     updates = UpdateSettings(this, testSource)
-    updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online))
+    updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online, appId = packageName) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online, appId = packageName))
     updater.start()
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
     // A copy of a machine file may remain from a download or a share the process did not see the end of.
     appScope.launch(Dispatchers.IO) { FileTransfers.clear(this@LookoutApplication) }
+    // An etcd snapshot the process died writing holds every Secret of its cluster: it goes now.
+    snapshotSweep = appScope.launch(Dispatchers.IO) { snapshotLeftover.value = SnapshotDocument.sweep(this@LookoutApplication) }
     appScope.launch {
       var discovery: Job? = null
       clusters.selected.collect { selected ->
@@ -428,6 +455,12 @@ class LookoutApplication : Application() {
                 }
               }
               val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+              // An app opened again after a while may find what was installed meanwhile.
+              var discoveredAt = System.currentTimeMillis()
+              foreground.filter { shown -> shown && System.currentTimeMillis() - discoveredAt >= DISCOVER_AGAIN }.collect {
+                val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                discoveredAt = System.currentTimeMillis()
+              }
             }
           }
       }
@@ -454,11 +487,23 @@ class LookoutApplication : Application() {
   /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
   suspend fun importKubeconfig(text: String): List<String> =
     clusters.import(text).also { names ->
-      clusterData.values.forEach { it.reconnect() }
+      clusterData.values.forEach {
+        it.reconnect()
+        it.retryRefused()
+      }
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
       cloudToAsk.value = (cloudToAsk.value + ask).distinct()
     }
+
+  /** Stores a talosconfig, pairs its current context with [cluster] when given, and reads again what the Talos API refused; returns its contexts. */
+  suspend fun importTalosconfig(text: String, cluster: String?): List<String> = talos.import(text, cluster).also { clusterData.values.forEach { it.retryRefused() } }
+
+  /** Pairs [cluster] with the Talos context [choice], or with none, and reads again what the one before failed. */
+  fun pairTalos(cluster: String, choice: String?) {
+    talos.pair(cluster, choice)
+    clusterData[cluster]?.retryRefused()
+  }
 
   /**
    * Forgets what was read and kept for [cluster]: the snapshots on disk, every read in memory and
@@ -468,17 +513,30 @@ class LookoutApplication : Application() {
    */
   suspend fun clearCache(cluster: StoredCluster) {
     val one = listOf(cluster.key)
+    val data = data(cluster)
+    // The reads and the connection first: the generation they bump keeps a write on its way from landing after the forget below.
+    data.clearCache()
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
     helmSnapshots.forget(one)
     integrations.forgetFound(cluster.key)
-    val data = data(cluster)
-    data.clearCache()
     // After the reads forgot their values: a list written by a read on its way is forgotten too.
     heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
       val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
     }
+  }
+
+  /**
+   * Sets who [cluster] acts as (null: the kubeconfig's `as` fields). Its shells and port-forwards,
+   * which hold the identity before, close without asking: the sheet says so. What was read as
+   * that identity is forgotten, as by a cleared cache, and screens read anew as the new one.
+   */
+  suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
+    clusters.setActAs(cluster.key, impersonation)
+    clearCache(cluster)
+    forwards.stopClusters(listOf(cluster.key))
+    if (shell.open.value?.cluster == cluster.key) shell.close()
   }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
@@ -492,6 +550,7 @@ class LookoutApplication : Application() {
     }
     recents.forget(gone)
     snoozes.forget(gone)
+    YamlDrafts.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)
     nowSnapshots.forget(gone)
@@ -500,6 +559,8 @@ class LookoutApplication : Application() {
     heldLists.forget(gone)
     shellSettings.forget(gone)
     machinesViews.forget(gone)
+    WidgetSettings(this).forgetClusters(gone.toSet())
+    ReadStatuses(this).forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)
@@ -524,6 +585,9 @@ class LookoutApplication : Application() {
   /** Whether the demo cluster is on a day when nothing needs a person: set by the `demo_quiet` extra, for the pictures of a quiet Now. Only the demo cluster reads it. */
   @Volatile var demoQuiet: Boolean = false
 
+  /** Whether the demo's Argo CD app `monitoring` is the busy one of `DemoBusy`: set by the `demo_busy` extra, for the pictures of an app's page. Only the demo cluster reads it. */
+  @Volatile var demoBusy: Boolean = false
+
   /**
    * The story the demo cluster is on the day of, if any: set by the `demo_story` extra, for the
    * film of a journey, whose one change the demo then plays. Only the demo cluster reads it.
@@ -531,7 +595,17 @@ class LookoutApplication : Application() {
   @Volatile var demoStory: DemoStory? = null
 
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }) { demoDown } } }
+  private val demo by lazy {
+    val schemas =
+      DemoSchemas { name ->
+        try {
+          assets.open(DemoSchemas.ASSETS + name)
+        } catch (e: java.io.FileNotFoundException) {
+          null
+        }
+      }
+    assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }, { demoDown }, { demoBusy }, schemas) }
+  }
 
   /**
    * The day the demo's Kubernetes API is down, if it is that day: set by the `demo_down` extra,
@@ -544,7 +618,7 @@ class LookoutApplication : Application() {
 
   private suspend fun kubeClient(cluster: StoredCluster, reach: Interceptor): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo }.newBuilder().addInterceptor(reach).build())
-    val context = clusters.resolve(cluster)
+    val context = clusters.resolve(cluster).copy(impersonation = clusters.actAsOf(cluster))
     val auth = context.auth
     val bearer =
       when (auth) {
@@ -556,8 +630,12 @@ class LookoutApplication : Application() {
   }
 
   companion object {
-    /** Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app back. */
-    const val OIDC_RETURN = "casa.nerds.lookout:/oidc"
+    /**
+     * Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app
+     * back: a scheme of the app's id ([appId]), so the dev app and the regular one never take each
+     * other's.
+     */
+    fun oidcReturn(appId: String) = "$appId:/oidc"
 
     /** The demo cluster's data set, written by `dev/demo/capture.py`. */
     private const val DEMO_DATA = "demo/cluster.json"
@@ -570,5 +648,8 @@ class LookoutApplication : Application() {
 
     /** A directory of shell session records that may remain under the app's files. */
     private const val SESSION_RECORDS = "exec"
+
+    /** How old a discovery of the integrations is before an app opened again makes another. */
+    private const val DISCOVER_AGAIN = 60 * 60_000L
   }
 }

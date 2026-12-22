@@ -5,9 +5,11 @@ import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -15,9 +17,13 @@ import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.kube.ObjectMeta
+import casa.nerds.lookout.kube.OwnerReference
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.StateTerminated
 import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import java.time.Instant
@@ -42,7 +48,7 @@ class NowReadsTest {
     NowReads(
       nodes = listOf(node("w1", ready = true), node("w2", ready = false)),
       pods = listOf(running("web-1"), crashing("api-1"), KubePod(PodMeta(name = "migrate-1", namespace = "shop"), status = PodStatus(phase = "Succeeded"))),
-      cronJobs = emptyMap(),
+      jobs = JobHistory(),
       warnings = listOf(warning("2026-12-07T11:30:00Z"), warning("2026-12-07T09:00:00Z")),
       claims = emptyList(),
     )
@@ -51,7 +57,7 @@ class NowReadsTest {
   fun derivesNowsItemsAndTilesAsNowDoes() {
     val snapshot = reads.snapshot(previous = null, now = now)
     assertEquals(listOf("api-1", "w2"), snapshot.core!!.map { (it as? AttentionItem.FailingWorkload)?.workload?.name ?: (it as AttentionItem.NodeNotReady).node.metadata.name })
-    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false, limited = false), snapshot.summary)
+    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, podsFailing = 1, pods = 2, warningsLastHour = 1, helmWarn = false, limited = false), snapshot.summary)
     assertEquals(now.toEpochMilli(), snapshot.savedAt)
   }
 
@@ -81,6 +87,7 @@ class NowReadsTest {
     val silenced = AmAlert(labels = mapOf("alertname" to "Muted", "severity" to "critical"), fingerprint = "c", status = AmStatus(silencedBy = listOf("s")))
     val snapshot = reads.copy(alerts = listOf(paging, warn, silenced)).snapshot(null, now)
     assertEquals(2, snapshot.summary.firingAlerts)
+    assertEquals(1, snapshot.summary.criticalAlerts)
     assertEquals(listOf("Down"), snapshot.alerts.map { (it as AttentionItem.Alert).name })
   }
 
@@ -110,8 +117,18 @@ class NowReadsTest {
     val etcd = listOf(AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3))
     val volumes = listOf(AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1")))
     val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules)
+    val webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true))
+    val since = mapOf("ValidatingWebhookConfiguration|volume-guard" to 1L)
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules, webhooks = webhooks, webhooksSince = since, webhooksAt = 1)
     val snapshot = reads.snapshot(previous, now)
+    // The admission read failed: the webhooks stay as the last snapshot said; read, none is down.
+    assertEquals(webhooks, snapshot.webhooks)
+    assertEquals(since, snapshot.webhooksSince)
+    assertEquals(1L, snapshot.webhooksAt)
+    val answered = reads.copy(admission = AdmissionRead()).snapshot(previous, now)
+    assertEquals(emptyList<AttentionItem>(), answered.webhooks)
+    assertEquals(emptyMap<String, Long>(), answered.webhooksSince)
+    assertEquals(now.toEpochMilli(), answered.webhooksAt)
     assertEquals(talos, snapshot.talos)
     assertEquals(etcd, snapshot.etcd)
     assertEquals(volumes, snapshot.volumes)
@@ -119,5 +136,42 @@ class NowReadsTest {
     assertEquals(3, snapshot.summary.etcdMembers)
     // The log line was of a pod that may have changed since: the app reads it again.
     assertNull(snapshot.firstFailureLog)
+  }
+
+  private fun short(name: String) = AttentionItem.ShortWorkload(WorkloadRef("StatefulSet", "shop", name), 1, 3, "exceeded quota", "2026-12-07T10:00:00Z")
+
+  private fun before(core: List<AttentionItem> = emptyList(), claims: List<AttentionItem> = emptyList()) =
+    NowSnapshot(core = core, gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(warningsLastHour = 7), savedAt = 1, claims = claims)
+
+  @Test
+  fun aCoreListThatFailedKeepsWhatItLastSaid() {
+    val claim = listOf(AttentionItem.PendingClaim("shop", "data", "2026-12-06T10:00:00Z", "fast", classMissing = true))
+    assertEquals(claim, reads.copy(unread = setOf(CoreList.CLAIMS)).snapshot(before(claims = claim), now).claims)
+    assertEquals("read and empty, it is over", emptyList<AttentionItem>(), reads.snapshot(before(claims = claim), now).claims)
+    val quiet = reads.copy(warnings = emptyList(), unread = setOf(CoreList.WARNINGS))
+    assertEquals(7, quiet.snapshot(before(), now).summary.warningsLastHour)
+    assertNull(quiet.snapshot(null, now).summary.warningsLastHour)
+  }
+
+  @Test
+  fun aWorkloadShortOfPodsStaysWhileWhatTellsItIsUnread() {
+    val previous = before(core = listOf(short("db"), short("api-1")))
+    fun kept(reads: NowReads) = reads.snapshot(previous, now).core!!.filterIsInstance<AttentionItem.ShortWorkload>().map { it.workload.name }
+    assertEquals(emptyList<String>(), kept(reads))
+    assertEquals(listOf("db", "api-1"), kept(reads.copy(unread = setOf(CoreList.WORKLOADS))))
+    // The counts were read: the one that has all of its pods is over.
+    val counts = listOf(ReplicaCount(WorkloadRef("StatefulSet", "shop", "db"), 3, 1), ReplicaCount(WorkloadRef("StatefulSet", "shop", "api-1"), 3, 3))
+    assertEquals(listOf("db"), kept(reads.copy(warnings = emptyList(), replicas = counts, unread = setOf(CoreList.WARNINGS))))
+  }
+
+  @Test
+  fun aFailedRunIsItsCronJobsEvenWhenTheJobsAreUnread() {
+    val run =
+      KubePod(
+        PodMeta(name = "backup-29771520-x", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", "backup-29771520", controller = true))),
+        status = PodStatus(phase = "Failed", containerStatuses = listOf(ContainerStatus("main", state = ContainerState(terminated = StateTerminated("Error", 1))))),
+      )
+    val core = reads.copy(pods = listOf(run), unread = setOf(CoreList.CRON_JOBS)).snapshot(null, now).core!!
+    assertEquals(listOf("backup"), core.filterIsInstance<AttentionItem.FailingCronJob>().map { it.name })
   }
 }

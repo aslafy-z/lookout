@@ -5,11 +5,10 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.ConfigYaml
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
+import casa.nerds.lookout.kube.YamlTree
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.Json
 
 /** The subset of a talosconfig file that Lookout reads. */
 @Serializable
@@ -17,14 +16,14 @@ data class Talosconfig(
   val context: String? = null,
   val contexts: Map<String, TalosContext> = emptyMap(),
   /** The file as it was read, for the line of a field a problem names. */
-  @Transient val node: YamlNode? = null,
+  @Transient val node: YamlTree? = null,
 ) {
 
   fun resolve(name: String): ResolvedTalosContext {
     val c = contexts[name] ?: throw TalosconfigException(txt(R.string.kubeconfig_no_context_named, name))
-    val entry = ((node as? YamlMap)?.get<YamlNode>("contexts") as? YamlMap)?.get<YamlNode>(name) as? YamlMap
+    val entry = ((node as? YamlTree.Mapping)?.get("contexts") as? YamlTree.Mapping)?.get(name) as? YamlTree.Mapping
     if (c.ca == null || c.crt == null || c.key == null) {
-      throw TalosconfigException(ConfigYaml.at(ConfigYaml.line(node as? YamlMap, "contexts", name), txt(R.string.talosconfig_no_certificate, name)))
+      throw TalosconfigException(ConfigYaml.at(ConfigYaml.line(node as? YamlTree.Mapping, "contexts", name), txt(R.string.talosconfig_no_certificate, name)))
     }
     fun pem(value: String, field: String, kind: ConfigYaml.Pem) = ConfigYaml.pem(value, field, name, kind, ConfigYaml.line(entry, field), ::TalosconfigException)
     return ResolvedTalosContext(
@@ -45,7 +44,8 @@ data class Talosconfig(
   fun without(name: String): String? {
     val left = contexts - name
     if (left.isEmpty()) return null
-    return Yaml.default.encodeToString(serializer(), Talosconfig(context.takeIf { it != name }, left))
+    // JSON is YAML too, so [parse] reads it back.
+    return Json.encodeToString(serializer(), Talosconfig(context.takeIf { it != name }, left))
   }
 
   companion object {

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
@@ -28,25 +28,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.kube.NodeUsage
-import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosSocket
-import casa.nerds.lookout.ui.components.ProgressBar
-import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
-import casa.nerds.lookout.ui.components.coresFormat
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import casa.nerds.lookout.ui.theme.Corners
+
+private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
 
 /** How many processes show before "Show all". */
 private const val TOP_PROCESSES = 30
@@ -66,86 +62,6 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
     if (readings.size == 2) readings[1].value?.cpuUsageSince(readings[0].value) else null
   }
 }
-
-/**
- * Load, CPU and memory as the machine itself counts them right now, under the title its page
- * gives them. CPU and memory come from [stored], the metrics store named [store], when it read
- * this machine, so they agree with its charts; the load is only Talos's.
- */
-@Composable
-fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = null, store: String? = null) {
-  val s = stats.value
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
-    if (s != null) {
-      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          StatRow(
-            stringResource(R.string.machine_load),
-            "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15),
-            stringResource(R.string.machine_load_note, s.cores),
-            null,
-            when (s.loadLevel) {
-              LoadLevel.OK -> null
-              LoadLevel.HIGH -> Health.WARN to stringResource(R.string.machine_load_high, s.cores)
-              LoadLevel.OVERLOADED -> Health.WARN to stringResource(R.string.machine_load_over, s.cores)
-            },
-          )
-          val storeCores = stored?.cpuCores?.takeIf { store != null && s.cores > 0 }
-          if (storeCores != null) {
-            val busy = storeCores / s.cores
-            val cores = coresFormat()
-            StatRow(stringResource(R.string.machine_cpu), percent(busy), stringResource(R.string.machine_used_of, cores(storeCores), cores(s.cores.toDouble())), busy)
-          } else {
-            StatRow(
-              stringResource(R.string.machine_cpu),
-              cpu?.let { percent(it) } ?: "…",
-              if (cpu == null) stringResource(R.string.machine_cpu_waiting) else stringResource(R.string.machine_cpu_note),
-              cpu,
-            )
-          }
-          val used = stored?.memoryBytes?.takeIf { store != null } ?: s.memoryUsed.toDouble()
-          val fill = if (s.memoryTotal > 0) used / s.memoryTotal else null
-          StatRow(
-            stringResource(R.string.machine_memory),
-            fill?.let { percent(it) } ?: "…",
-            stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
-            fill,
-          )
-        }
-      }
-      if (store != null && stored != null) Text(stringResource(R.string.fleet_usage_source, store), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-  }
-}
-
-/** One number of the machine with what it counts, [fraction] as a usage bar. [flag] marks it with a shape and says why in one line. */
-@Composable
-private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(verticalAlignment = Alignment.Top) {
-      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
-      Column {
-        Selectable {
-          Column {
-            Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
-        if (flag != null) {
-          val (health, why) = flag
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HealthGlyph(health, size = 10.dp)
-            Text(why, style = MaterialTheme.typography.bodySmall)
-          }
-        }
-      }
-    }
-    if (fraction != null) ProgressBar({ fraction.toFloat() }, warnFrom = USAGE_WARN)
-  }
-}
-
-private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
 
 /**
  * The title of a section that opens and closes; its rows are read only while it is open.
@@ -184,6 +100,7 @@ fun LazyListScope.processes(
   onSort: (ProcessSort) -> Unit,
   all: Boolean,
   onAll: () -> Unit,
+  retry: (() -> Unit)? = null,
 ) {
   val sorted = state.value
   item(key = "processes") {
@@ -196,7 +113,7 @@ fun LazyListScope.processes(
       Choice(sort == ProcessSort.CPU, stringResource(R.string.machine_sort_cpu)) { onSort(ProcessSort.CPU) }
     }
   }
-  if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes)) }
+  if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes), fixes = talosFixes(retry)) }
   val shown = if (all) sorted.orEmpty() else sorted.orEmpty().take(TOP_PROCESSES)
   items(shown, key = { "proc-" + it.pid }) { p ->
     Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Column {
@@ -224,7 +141,7 @@ private fun memory(p: TalosProcess): String = bytes(p.residentBytes.toDouble())
 private fun processLine(p: TalosProcess): String = listOf(p.pid, p.name, p.state, TalosMachine.cpuTime(p.cpuSeconds), memory(p), p.args).joinToString("\t")
 
 /** The sockets of the machine: the listening ones, or every one when [all]. */
-fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: (Boolean) -> Unit) {
+fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: (Boolean) -> Unit, retry: (() -> Unit)? = null) {
   val list = state.value
   item(key = "sockets") {
     FoldHeader(stringResource(R.string.machine_network), open, onToggle, list?.size.takeIf { open }, list.takeIf { open }?.let { l -> { l.joinToString("\n") { socketLine(it) } } })
@@ -236,7 +153,7 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
       Choice(all, stringResource(R.string.machine_sockets_all)) { onAll(true) }
     }
   }
-  if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets)) }
+  if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets), fixes = talosFixes(retry)) }
   if (list?.isEmpty() == true) item(key = "sockets-none") { EmptyNote(stringResource(R.string.machine_no_sockets)) }
   // A socket has no id of its own, and two can share every field shown.
   items(list.orEmpty()) { s ->
@@ -263,7 +180,7 @@ private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remo
  * A volume of Kubernetes is named by its claim, from [claims] (by volume name), else by its
  * volume: its kubelet path holds a pod UID and tells less.
  */
-fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, onOpen: (TalosMount) -> Unit) {
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, retry: (() -> Unit)? = null, onOpen: (TalosMount) -> Unit) {
   val list = state.value
   item(key = "mounts") {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +192,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
       }
     }
   }
-  if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
+  if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts), fixes = talosFixes(retry)) }
   if (list?.isEmpty() == true) item(key = "mounts-none") { EmptyNote(stringResource(R.string.machine_no_mounts)) }
   items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
     Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

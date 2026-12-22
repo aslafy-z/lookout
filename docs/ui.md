@@ -48,10 +48,10 @@ holds every pair, light and dark.
 | Disabled | `textDisabled` | `#A1A3A5` | `#626466` | What cannot be used now: a disabled tab, as Material draws a dimmed button (the first text color at 38 % on the page) |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
-| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
-| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
-| As expected | `glyphOk` | `#6B747D` | `#808991` | A gray dot |
-| Not known yet | `healthPending` | `#454C54` | `#A3ABB3` | A gray ring |
+| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: "!" in a circle |
+| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: "×" in a circle |
+| As expected | `glyphOk` | `#2E7D32` | `#7BC67E` | A check in a green circle |
+| Not known yet | `healthPending` (the accent) | `#1F52C0` | `#8AB4FF` | A blue ring |
 | Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
 | It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
 
@@ -65,27 +65,36 @@ The grammar, in the order a screen is checked against it:
    so (a text button, a link in a sentence) and for what is selected (a
    tab, a chip, the pin, the navigation bar). A row or a card that opens
    something stays gray: its shape says it. A section title, a label or an
-   icon that cannot be tapped is not blue.
+   icon that cannot be tapped is not blue. The ring of what is under way
+   (rule 4) is the one blue that is neither: a ring, never filled, so it
+   does not read as a button.
 3. **Two status colors, ranked.** Amber says "needs a look", red says
    "broken, needs a person". They are far apart in hue so the eye ranks
-   them, and each comes with its shape (`HealthGlyph`,
+   them, and each comes with its mark in a circle (`HealthGlyph`,
    `ui/components/HealthGlyph.kt`), so a state reads without color vision.
    The glyph colors are brighter than the text colors in light: a shape
    needs 3:1, text 4.5:1.
-4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
-   gray ring, on every list that tells health (the resources of an Argo CD
+4. **Every state has its color and its mark.** Every state is a circle the
+   size of the text beside it, growing with the font: a healthy row has a
+   check in a green circle, one that needs a look "!" in amber, a broken one
+   "×" in red, and a pending one a blue ring, on every list that tells health (the resources of an Argo CD
    app, the Helm releases and their history, the OSDs of Ceph), so the
    names stay in one column; a healthy pill is gray, and a pill for a
-   setting (auto-sync) has no glyph. A broken pill is gray too, its words
-   in the first text color: only its red diamond marks it broken. An
-   amber pill keeps its fill until the pills are looked at again as one.
-   Green is kept for one thing: what a write answered (the notice above
-   the action bar, the result in a sheet).
+   setting (auto-sync) has no glyph. Every pill is gray and its glyph
+   alone tells its state, so an amber pill beside a red one never reads
+   louder: a broken pill's words take the first text color, any other
+   pill's the second.
+   The green of a check is not the teal of what a write answered (the notice
+   above the action bar, the result in a sheet): a state, not a result.
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
-   silent, and amber when it is overloaded, cordoned, under pressure, or has
-   pods that fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A group
+   silent, red too while a critical alert is about it, as on its page, and amber when it is overloaded, cordoned, under pressure, or
+   something else about the machine itself is off (`MachineRank`,
+   `kube/Fleet.kt`). Its pods make it amber only when they run because of
+   it: a DaemonSet's pod or a static pod that fails or is degraded there
+   ("cilium failing here"). Any other pod that fails on a sound machine is
+   the pod's trouble, counted on the machine without a status. A group
    of machines takes the glyph of its worst machine. A load over
    twice the CPUs is a look, on the list and on the machine's page. The
    lines under the glyph say why in words: the line that explains it takes
@@ -93,11 +102,11 @@ The grammar, in the order a screen is checked against it:
    take a status color. Among counts, what fails takes the weight of a
    label and the first text color ("2 failing"); what is degraded or
    pending stays in the second.
-6. **Status text is for a sentence that stands alone**: the problem line
-   under a headline (gray under the ring of a page under way), a read or a
+6. **Status text is for a sentence that stands alone**: a read or a
    write that failed, and the words that say a red row is down ("NotReady
    5 d", "failed" on a Helm release, or "Talos API not answering" on a
-   machine still ready), once a row, in the failing color. Nothing amber
+   machine still ready, "Keeps crashing · next try within 4 min" on the first
+   failing workload of Now), once a row, in the failing color. Nothing amber
    is written in amber on a row. A failure the cluster tells at length in
    its own words (why a Helm revision failed, the conditions of a rollout
    past its deadline, an error of an Argo CD app) is no red paragraph: it
@@ -120,13 +129,20 @@ The grammar, in the order a screen is checked against it:
    (see "Notices"). A cause is told once a page: when the cluster cannot
    be read for the way or the credentials, only that place says it, and
    the other sections keep what they had or say "Not read" in gray.
-7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip or a pill. A
-   notice takes a wash of its tone instead (`NoticeColors`): a quarter of
-   the strength of a status fill, under words in the neutral text colors,
-   so it says the status without being the loudest thing on the page. A
-   condition of an Argo CD app is such a notice, like every other problem
-   (`ArgoConditions`): red for an error, amber for a warning.
+7. **A fill is the loudest thing on a screen.** A status fill is for a
+   banner and for a notice; never for an item of a list, a chip or a
+   pill. A notice that stands apart (a card, a strip) is filled with the
+   container of its tone (`NoticeColors`): `errorContainer` for what is
+   blocked, the warn container for a caution (calmer in dark, where the
+   palette's reads as olive brown: 14 % of the warn glyph over the raised
+   gray), the OK container for a result, the raised container gray for a
+   fact; its title, reason, parts and icon take the container's own color. A
+   failure is the loudest thing on its page on purpose: the person has to
+   read it before the content. A notice inside a part of a page (inline)
+   takes no fill, so a failure never draws a box in a card. What is wrong
+   with the object of a page is such a card, with its state as the title
+   (see "A page"); each of its conditions stays a row of the Conditions
+   card.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -137,7 +153,44 @@ The grammar, in the order a screen is checked against it:
    progress (a download, a rollout) is gray too. A chart reads against a
    value axis on its left (`ValueAxis.kt`): two or three gridlines at nice
    steps of the chart's unit, hairlines of `outlineVariant`, labelled in
-   `labelSmall` and `textTertiary`.
+   `labelSmall` and `textTertiary`. A ceiling of a chart (a machine's
+   capacity, a pod's request and limit) is a level across it: dashed for
+   what is asked for, thin and solid for a ceiling. It is drawn, and the
+   axis reaches it, only while it stands within twice the peak of the
+   window; higher, it would press the line to the floor, so the axis keeps
+   to the data and the legend names it "off scale" (`chartScale`,
+   `ui/components/MetricChart.kt`). A volume's 100 % is always reached. The
+   line over the chart tells the peak against one of them, the reference:
+   "peak 1.9 cores, 24 % of capacity 8 cores · 6 h" (a machine's capacity,
+   a pod's limit, else its request); without one, "max 195 m · 1 h".
+   A chart places its points by their time in the window, so charts over
+   one window line up. A span of time is chosen in one place, the range
+   bar (`RangeBar`, `ui/components/TimeRange.kt`), the same above the
+   charts of a panel: the windows of
+   `MetricWindow.chips` as filter chips, as many as the width holds, then a
+   chip that opens the rest and "Pick a window…" (a day, from and to). That
+   chip is selected and names the window when the window is not on a chip
+   of its own. A finger on a chart does one of two things, told apart by
+   how it starts. Sliding sideways scrubs: every chart of the panel draws
+   a thin usage-gray line at the instant under the finger, its card's
+   value (beside the title) and its legend give the value there ("–"
+   where the series has no point within one and a half steps), and the
+   line over the chart says "at 14:12", with its day in the words of
+   `clockOf` once the window spans more than one day ("at yesterday
+   14:12", "at Tue 14:12"); letting go, or picking another
+   window, brings the latest values back. A refresh under the finger
+   keeps the scrub going. Holding still for a long press selects: a drag from there
+   washes the span in the usage gray ("Zoom to 14:05–14:20") and, let go,
+   shows every chart of the panel over it, with "Back to last 6 h" under
+   the chips. A finger that moves up or down first is the page's scroll.
+   A swipe between tabs that starts on a chart scrubs instead: tabs swipe
+   from anywhere else on the page.
+   A screen reader scrubs too: a chart is adjustable, its points those of
+   its first line within the window, the newest by default. Adjusting it
+   (the volume keys, or the reader's adjust gesture) moves every chart of
+   the panel one point before or after, and the chart says the instant and
+   each line's value there ("at 14:12: CPU 0.42, Memory no value"); its
+   action "Back to the latest values" lets go.
 
 Not colors of the interface:
 
@@ -217,7 +270,8 @@ Two families, each with one job (`ui/theme/Type.kt`).
 
 | Role | Style | Slot of `MaterialTheme.typography` |
 |---|---|---|
-| Page title: the name of a tab screen, the headline of Now, a step of the introduction | Inter 600, 28/34 | `headlineMedium` |
+| The welcome's one line, on no other screen | Inter 600, 40/46 | `welcome` |
+| Page title: the name of a tab screen, the headline of Now, a page of the first run | Inter 600, 28/34 | `headlineMedium` |
 | Title: a pushed screen, a sheet, the headline of an object | Inter 600, 22/28 | `headlineSmall`, `titleLarge` |
 | Number: the value of a tile | Inter 600, 22/28, figures of one width | `number` |
 | Row title | Inter 500, 16/22 | `titleMedium` |
@@ -226,10 +280,11 @@ Two families, each with one job (`ui/theme/Type.kt`).
 | Label: a button, a chip, a tab | Inter 500, 14/20 | `labelLarge` |
 | Caption: the second line of a row, a hint, a time | Inter 400 or 500, 12/16 | `bodySmall`, `labelMedium`, `labelSmall` |
 
-Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
+Five sizes: 28, 22, 16, 14, 12, and 40 on the welcome alone. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal sets its own size because the person changes it, a
-tile shrinks a value that does not fit, a tab of the navigation bar
+tile shrinks a value that does not fit (never under what it is at its
+smallest at the normal font scale), a tab of the navigation bar
 shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's
@@ -286,15 +341,28 @@ of the navigation bar stay as Material draws them.
   fill except a dot or the mark's square: one weight, so no icon weighs
   more than its neighbour.
 - Shown at 24 dp in a header, the navigation bar and an icon button, at
-  20 dp inside a row, a chip or a button with words. A notice's icon is 24 dp expanded, 20 dp compact
-  or inline, and 16 dp on a row, a note (its chevron too) or a part of a
-  partial result.
+  20 dp inside a row, a chip or a button with words. A notice's icon is 20 dp in a card, a strip
+  or inline, on the title's first line, and 16 dp on a row, a note (its chevron too), a part of a
+  partial result or a gray `ReadFailed`.
 - Tinted with a text color, or with blue when it can be tapped. Health is
   a `HealthGlyph`, never an icon. A notice's icon is the one exception: it
-  names the nature of the problem (stale, disconnected, denied, rejected,
-  failed, partial, managed, info, success, `ic_notice_*`) and takes the
-  glyph color of its tone; on a row it stays gray, the row's glyph carrying
-  its health.
+  names the cause of the problem, one icon per cause (`ic_notice_*`, Material
+  Icons Rounded, filled with rounded corners: a clock for stale content, a cloud crossed out for a way
+  that fails, a lock for credentials or a role refused, a no-entry sign for
+  a change turned down, an exclamation in a circle for a failure, a
+  triangle for a partial result and for a fact that asks for a look (an Argo
+  CD warning), a tree for what another tool manages, an
+  "i" for a fact, a tick for a result). The tone is the fill's, so the icon
+  says the cause, which the color cannot. It is filled where the rest of
+  the app is drawn with a stroke: on a fill a solid shape reads at 20 dp, a
+  2 dp line does not. In a card or a strip it takes the container's color;
+  inline, the glyph color of its tone; on a row it stays gray, the row's
+  glyph carrying its health. A list keeps its `HealthGlyph`: a shape for
+  the state of a thing, beside its name; a notice's icon tells why a read
+  or a change did not go as it should. The two never meet on one row:
+  a notice's exclamation in a circle (a failure, on its wash, 20 dp) is
+  not the amber "!" circle of a state (12 dp, beside a name), and a
+  notice's tick is a result, not the green check of a state.
 - Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
   icon is added when a screen needs it.
 
@@ -304,7 +372,12 @@ of the navigation bar stay as Material draws them.
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
-  filling). Lines arriving in a followed log are what changed: each batch
+  filling). A tab's icon in the bar or the rail sinks a little under the
+  finger, and the icon of the tab just opened, by a tap or a swipe, plays
+  its own motion once in 560 ms and ends on its drawing: Now's trace draws
+  itself, the machines rise in turn, the events' lines fill in, the
+  squares of Browse rise in turn. Only the tab that changed moves (`TabIcon`,
+  `TabMotion`, `navigation/`). Lines arriving in a followed log are what changed: each batch
   gets a tint of `surfaceContainerHighest` that fades in 800 ms, the batch
   together, so the log's pace reads as pulses (`Arrivals`,
   `ui/logs/Arrivals.kt`). At most its newest 40 lines, none past 200 lines a
@@ -319,7 +392,7 @@ of the navigation bar stay as Material draws them.
 
 `UiGuardTest` reads the sources for what of Identity a scan can check: a
 color, a text size, a weight, a family, a gap, a radius or an icon size
-written in a screen, a chevron left at Material's size, `errorContainer` outside Now's first card and the banners, a
+written in a screen, a chevron left at Material's size, `errorContainer` outside the banners and the diff of a change, a
 gradient, a shadow, a letter-spaced style, Material's own buttons and a
 `Switch` outside a `SwitchRow` or a menu item. Each rule it checks quotes
 this page, and a break kept on purpose is listed there with its reason.
@@ -332,39 +405,67 @@ From top to bottom, each part only when the page has it:
 
 1. **Header** (`ScreenHeader`, `ui/components/Common.kt`): Back, the title
    and one line under it. It holds markers of the page's state (the pin)
-   and Copy, never an action. A tab screen (Machines, Events) has a page
-   title and no Back; Now has the cluster pill and Settings, which a rail
-   takes over ("Large screens").
+   and Copy, never an action. A state that is not as expected has its glyph
+   right after the name (`TitleWithHealth`), so every tab says it, YAML and
+   Events included (`PageModel.health`, `page/PageHealth.kt`): the amber "!"
+   circle for what needs a look (a pod stuck terminating), the red "×"
+   circle for what is broken (an object in trouble, a Node not
+   ready, an Argo CD app Degraded or with an error condition) or has a
+   critical alert about it, the blue ring for what is under way (a pod
+   starting, a rollout, an app Progressing, a claim Pending, an object being
+   deleted until finalizers hold it past 10 min, then amber). A healthy
+   object has none, and a long name is cut before the glyph. A tab screen
+   (Machines, Events) has a page title and no Back; Now has the cluster pill
+   and Settings. A magnifier ends the header of Now, Machines and Events
+   (`SearchAction`): it opens Browse ready to type. A rail takes over all
+   three ("Large screens").
 2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), a note
    with the managed icon, when something else owns the object: who (an Argo CD app, a Flux
-   Kustomization or HelmRelease, a Helm release, the Deployment of a
-   ReplicaSet) and what becomes of a live edit. The whole banner opens the
+   Kustomization or HelmRelease, a Helm release, a Crossplane composite of
+   any kind, the Deployment of a ReplicaSet) and what becomes of a live edit. The whole banner opens the
    owner, a chevron at its end, one target of at least 48 dp that a screen
    reader names "Open" and the owner. An owner Lookout has no screen for
    (its integration is off) is named without the chevron.
-3. **Headline**: the state of the thing in a few words ("0 of 1 containers
-   ready", "Ready", "13 things need you"), in the Title slot. A state that
-   is not as expected has its glyph before it (`PageModel.health`,
-   `page/PageHealth.kt`): the amber triangle for what needs a look (a pod
-   stuck terminating), the red diamond for what is broken (a problem line
-   under it, a Node not ready, an Argo CD app Degraded or with an error
-   condition), the gray ring for what is under way (a pod starting, a
-   rollout, an app Progressing, a claim Pending, an object being deleted
-   until finalizers hold it past 10 min, then amber). A healthy headline
-   has none. A headline with a notice under it that tells its failure (a
-   failed Helm revision) keeps no glyph, so the failure is told once. Its
-   words keep the first text color.
-4. **Problem line**: under the headline, what is wrong, in the failing
-   color, in the cluster's own words, when it is a short sentence. Under
-   the ring of a page under way it says what it waits for, in the second
-   text color. A
-   longer failure in the cluster's words is a notice in its place (rule 6).
-5. **Links row**: chips that open the objects around this one, by name.
-   The owner is not among them: its banner is the link.
-6. **Tabs**, when the page has more than one view (Overview, Metrics,
-   Events, YAML).
-7. **Content**: sections, each a `SectionTitle` and flat rows or a card.
-8. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
+3. **Links row** (`LinksRow`): chips that open the objects around this one,
+   by name. It stands above the tabs, as the banner does: the way to the
+   owner is wanted from the YAML and the events too, and it keeps its place
+   when the tab changes. The namespace of the object comes last, on every
+   page of an object in one (`withNamespace`): the objects around it tell
+   more.
+   The Argo CD app or the Flux object that keeps the object is not among
+   them: its banner is the link. The object that controls it is (a claim's
+   database, a Job's CronJob), and has no Owner row then.
+4. **Tabs**, when the page has more than one view (Overview, Metrics,
+   Events, YAML). With no banner and no link they follow the name.
+5. **State**, the first thing of the Overview: it is read once, so it takes
+   no room from the other tabs.
+   - The **headline**: the state of the thing in a few words ("3 of 3
+     containers ready", "Ready", "13 things need you"), in the Title slot
+     and the first text color. Its glyph is beside the name, not here. What
+     an object under way waits for is a gray line under it.
+   - The **card** of an object in trouble, in place of the headline
+     (`PageProblem.card`, `page/PageProblem.kt`; `ObjectDetail.card` for an
+     object and a machine): a notice filled red when it is broken and amber
+     when it asks for a look, titled by the state, with since when it is so
+     when a condition tells, and what is wrong under it in the ordinary
+     size. A pod that fails says what happens to it ("Keeps crashing") and
+     the last line of the log of what crashed, or what the kubelet said of a
+     container that cannot start; a workload keeps how many are ready as its
+     title. Past 80 characters of the cluster's words or on a second line,
+     the card starts them and holds the whole under Technical details. It
+     never repeats its title, names what is wrong and never the data the
+     page shows elsewhere (a monitor that selects nothing says "Selects no
+     Service" and its selector stays in its row), and offers the way to the
+     resources that need a look when the page has a Resources tab. The log
+     is one tap away in the action bar, so the card has no button for it. An
+     Argo CD app keeps its headline: its causes are rows under it.
+   - The **alerts** about the object (`AlertsAbout`): the critical ones a
+     row each in the color of a critical notice
+     (`ui/integrations/CriticalAlerts.kt`), the others counted on a chip
+     that opens Alerts. Red is for the critical ones alone: a warning keeps
+     its amber on Alerts, as most repeat what Now lists.
+6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
+7. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
    its own pane when there are two.
 
 The order never changes, so the eye finds the same thing at the same
@@ -377,14 +478,15 @@ scrolls them away (`CollapsingHeader`, `ui/components/Collapsing.kt`). The page 
 object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
 (`ui/machines/TalosResourceScreen.kt`) alike. It draws a `PageModel`
 (`page/PageModel.kt`) that each source builds from what it read: the header
-and its copies, the headline and the problem, the sections of the Overview
+and its copies, the state, the headline and the problem, the sections of the Overview
 (facts, keys and values, conditions), the events and the YAML. A source
 with no events (a Talos resource) has no Events tab, and one with no
 metrics no Metrics tab. In a window larger than a phone that tab stands
 from the first frame on the source of metrics last found for the cluster
 until its integrations and catalog are read again (`offeredMetricsSource`);
 a phone shows it once the source is read. What only one kind has (a rollout, tiles, pods)
-goes above the sections. The page of a machine,
+goes between the state and the sections. In columns the state heads the
+first one. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
 
 ### Large screens
@@ -404,11 +506,11 @@ phone either way up, the cover of a foldable) nothing here applies.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
 the cluster in use at its top, its circle in the cluster's color, on one line (smaller down to 11 sp, then
 cut in its middle; a tap opens the clusters to pick from in a menu beside
-it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
+it, which names them whole), the magnifier under it, the four tabs at mid-height, Settings at its foot. Under a
 bar, Now's pill opens the same menu by the pill while a page shows beside
 the list (`ClusterMenu`): a sheet in the middle of the window would cross a
 fold. With a rail no page names the cluster or
-holds the gear: Now loses its pill.
+holds the gear or the magnifier: Now loses its pill.
 
 **Two panes** take two phone widths (720 dp) beside the rail. Under that,
 one pane.
@@ -439,7 +541,8 @@ nothing else.
   whole name read out (`ui/search/ToldApart.kt`); Search's field loses its
   mark and wraps the query on up to three lines, its clear button only
   while it is typed in;
-  ranks and groups as a glyph and a count; the tiles, chips (the query's
+  ranks and groups as a glyph and a count; a notice as its icon and its
+  headline (a sheet or a dialog opened from the list keeps it whole); the tiles, chips (the query's
   helpers over the keyboard too), filters and second lines leave. A list draws its compact rows under 280 dp;
 - *full*, 400 dp, at most half the room;
 - *half* the room, where that is 48 dp more than full.
@@ -488,8 +591,7 @@ keeps it open.
 **The dock** holds one log. Another log replaces it. Its page has no header
 of its own: one row holds what it reads and three controls: the whole window,
 one line, Close; under 1000 dp of width the pods and containers and the
-tools of the log's bar (the filter, the errors chip, the clock, Pause,
-the menu) are two rows under it, from 1000 dp the same row ("The log's bar"). That header row is the
+tools of the log's bar (the filter, the errors chip, Pause, the menu) are two rows under it, from 1000 dp the same row ("The log's bar"). That header row is the
 handle: a drag on it sets the dock's height; a grip marks it, and a screen
 reader gets "Taller dock" and "Shorter dock" on the grip. No blank is left
 under the last line: Pause is with the dock's controls, not over the lines. Over an
@@ -607,7 +709,7 @@ ends on a tile alone where one more a row fits at their narrowest: seven
 tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
-failing workload's card its owner line ("In Argo CD app media"), which the
+failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
 node keeps the scheduler's message of the same pod until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
@@ -630,7 +732,8 @@ A sheet never crosses a fold: with a vertical fold the panes part on, flat
 or in a book, it opens in the half that holds the pane that asked, at most
 as wide as that half (`foldHalf`), the import sheets too; a config from
 another app opens in the right half.
-No screen calls `ModalBottomSheet` itself. The introduction
+No screen calls `ModalBottomSheet` itself. Every window over a page is made
+in `UnderLock`, so none opens over the app lock. The first run
 keeps a sheet's width, in the middle of the window. Every dialog is a
 `PaneDialog` (`ui/components/Dialog.kt`; a unit test refuses Material's
 `AlertDialog` anywhere else): in the middle of the window, and on a
@@ -653,6 +756,8 @@ page the person came from: the back stack, never a page Lookout picks for
 them. A docked log is the top of that stack ("Large screens"). A page
 that belongs to another gives the way there as a link forward instead: the
 owner banner of an object. Predictable Back matters more than a shorter path.
+Browse is a page and its lists in one: Back clears the search first, then
+leaves the tab; beside another page it is that page's.
 
 Logs are the one exception: Back from a log lands on what it belongs to.
 A log opened from a list rather than a page (Logs on an item of Now, a
@@ -725,8 +830,8 @@ below, with square corners (`rowLine` in `ui/components/Rows.kt`). Its
 content and its hairlines keep their insets: text on the gutter, hairlines
 from the text to as far from the other edge. On Now a flat row that
 follows another takes the gap of the list, so two lines meet at their
-hairline and the text sits midway between two. A card (the failing card,
-a tile) keeps its own corners.
+hairline and the text sits midway between two. A card (a tile) keeps its
+own corners.
 
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
@@ -763,12 +868,58 @@ A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
 column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
 
+The resources an owner manages (the Resources tab of an Argo CD app, of a
+Helm release, of a Flux Kustomization, of a Crossplane composite and of an
+object of a custom kind that owns objects, `ui/objects/ResourcesTab.kt`, from
+`kube/Managed.kt`) are such rows too,
+with the kind column: one row per resource, whatever told of it (an app's
+resources and the result of its last sync are merged on one row), worst
+first: failing, then asking for a look, under way, the rest. Under the name,
+the namespace when it is not the page's, then only what is not as expected
+(`OutOfSync`, `Degraded`, "To prune", "Failed last sync") and the one
+message that says why, in the failing color when the row fails; a row as
+expected says nothing more. Only what the owner manages is a row of All and
+counted: a result the last sync pruned is gone, and the hooks its syncs run
+(one row per hook, its phases joined: "PreSync, PostSync hook") are under
+Hooks alone, as Argo CD keeps them out of its count; a failed hook is under
+Failed last sync too. Above the rows, chips filter them (All, Need a look,
+Out of sync, Failed last sync, Hooks, Orphaned), each with the count it keeps within
+the kind picked and shown only when it keeps a row of that kind (of any
+kind when none is picked; All and the selected chip always show), then a Kind
+chip whose menu narrows to one kind (by group too: a kind two groups name
+says its group); a line says how many are shown and where their states come
+from, with Copy for those rows. The Overview does not list them: one row
+under "Resources" counts them and those that need a look, and opens the
+tab, on those when there are some; under "Last sync" a row counts those the sync
+failed on (its hooks too) and opens the tab on them. Orphans (objects of the app's namespace
+no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
+where Argo CD warns of them: they stay out of All and of the tab's count,
+keep their own chip, their summary line names Lookout as their source, and
+a line over them says what they are, and Argo CD's count when it differs
+with the likely cause, picked by which way it differs. Argo CD's warning on the Overview,
+"8 orphaned resources", opens them.
+
+What Argo CD says is wrong with an app (`integrations/ArgoConditions.kt`,
+`ui/integrations/ArgoProblems.kt`) is no Conditions card: its conditions have
+no status, one is there while something is wrong. They come first on the
+Overview, under the state line and without a title, a row each: what is wrong,
+for how long, and the cause alone. Argo CD writes the steps it went through
+and Helm its whole command before the cause, so `ArgoConditions.cause` cuts
+them here, under "Last sync" and on Now. A tap unfolds the type and the whole
+message, with Copy.
+
+The objects of one kind (the Instances tab of a CustomResourceDefinition,
+the page of a kind, `ui/objects/Instances.kt`) are such rows too, without
+the kind column: worst first, a line over them that says where they are
+and how many fail, the namespace under a name only when they are in several
+namespaces.
+
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
 kind. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
-glyph, the gray ring to an item that does not say yet (a Job that runs), so
+glyph, the blue ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
 glyph and text line up with the section titles. A row
@@ -785,15 +936,19 @@ Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
 the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
 flat rows, the key over its value, both data and selected as one block,
-copy in a menu at the end of the row (value, key, `key=value`). A value of
+copy in a menu at the end of the row (value, key, `key=value`, and
+`key: value` as YAML reads it back: quoted where it must be, a block for
+several lines). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
 size and lines, how many fields it holds) until the row is tapped. A row
 lays out at most 8,000 characters of a value (`KeyValue.SHOW_CHARS`) and
 says so under it ("The first 8,000 of 469,116 characters"); the YAML tab
 cuts a longer line the same way, ending it with " …"; a copy takes all of
 it. A compressed value (gzip, zstd, bzip2, xz, zip, raw or as base64:
-`Packing`) says what it is and its size in place of its text. Such values
-are not put in an edit field: the edit sheet shows their start (or a mask
+`Packing`) says what it is and its size in place of its text. A gzip one has
+Unpack at the end of its row (once shown, for a Secret's), which unfolds the
+text it holds under it, 1 MB of it at most, with a copy of its own; the copy
+menu of the row takes the value as it is written. Such values are not put in an edit field: the edit sheet shows their start (or a mask
 for a credential) and size, and clearing it opens an empty field whose
 value replaces the old one whole; the YAML editor is not offered. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.
@@ -801,27 +956,34 @@ The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.
 
 The machines of a large cluster (more than 12, `FleetLayout`) are such rows
-too, in place of the cards (`ui/orbit/CompactFleet.kt`): the glyph, the name
+too, in place of the cards (`ui/orbit/CompactFleet.kt`), as are the machines
+beside a page, those read from the Talos API alone included: the glyph, the name
 in Mono, and at the end of the row the one thing to know of the machine,
 only when there is one. The words of a machine that is down take the
-failing color, what makes it need a look the first text color, a usage that
+failing color, a critical alert's name and what makes it need a look the first text color, a usage that
 nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
 role), its count of ready machines and a chevron, down while folded and up
 once open; under the name, how many need a look, in the first text color.
-What a large cluster is grouped by, and rows or grid, are chosen in one menu
-behind the three dots at the end of the summary line, never in a row of
-chips above the list: the list is what the tab is for. The grid draws a
+What a large cluster is grouped by, how the machines are drawn (by their
+number, cards, rows or grid) and the label that names the pools are chosen
+in one menu behind the three dots at the end of the summary line, never in
+a row of chips above the list: the list is what the tab is for. The
+cluster's page offers the layout and the label too, and both write the
+same value. A button whose choice is made above it keeps one name (Save),
+so it does not shift under the thumb. The grid draws a
 machine as a square of 32 dp on `surfaceContainer` with its
 glyph alone: the shape and the color of the glyph tell the state, the
 square is the target, and a screen reader hears the name and the state.
 
 A container is for what must stand apart from its page:
 
-- On Now, the stat tiles and the failing card: a failing workload, or the
-  group of them. Every other item, every other group and the items of an
-  open group are flat rows; a failing workload inside its group keeps Logs
-  on its row.
+- On Now, the stat tiles. Every item, every group and the items of an open
+  group are flat rows. The first failing workload the list shows on its own
+  is an open row (`OpenFailingRow`, `ui/now/NowScreen.kt`): on the columns
+  of the rows under it, what is wrong and when it is tried again, the error,
+  how the last run ended, its owner and Logs. The other failing workloads,
+  and those of a group, are told on a line and keep Logs on their row.
 - Elsewhere, a block that is one thing with its own content (an alert's
   labels, a request about to be sent, a machine, the state of the Talos
   pairing at the top of the Talos page).
@@ -881,7 +1043,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   on its way, is "Change not confirmed", red, because it may or may not
   have been applied; a check with no answer is "Not checked", amber; a
   request that never left (no such name, nothing at the address) says
-  nothing was sent. In `ConfirmWrite` and `ConfirmDelete`, when reading
+  nothing was sent. The notice stands over the sheet's button, which stays in
+  view under the part that scrolls; from font scale 1.5, where its words would
+  leave that part no room, it is the last thing in it, and the sheet scrolls
+  to it. In `ConfirmWrite` and `ConfirmDelete`, when reading
   the live state again is the way on, the sheet's own button says "Check
   again" and runs a new dry run, so a blip never locks Confirm until the
   sheet is reopened, and the change is sent only from a check that passed;
@@ -909,9 +1074,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
 
 `Details` (`ui/components/Details.kt`) is a "Details" row that unfolds
 what is under it, folded until tapped, its chevron pointing down, up once
-open (`FoldChevron`, the chevron of everything that unfolds in place). It holds what is true but seldom
+open (`FoldChevron`, the chevron of everything that unfolds in place, 20 dp in
+the second text color of what it sits on: on a notice's fill, the fill's). It holds what is true but seldom
 needed: the long explanation of a sheet. A row with more to tell (the
-requests, limits and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
+full image and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 
 ### YAML
 
@@ -923,8 +1089,8 @@ plain or in double quotes, and the editor reads every value back as it was
 written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
 out, and a Secret's values are replaced by `<hidden>`. The credentials other
 kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
-token, the license key of the VictoriaMetrics servers, and their copy in the
-last-applied annotation) are `<hidden>` too until Show, next to the copy,
+token, the license key of the VictoriaMetrics servers, the values of a Secret
+a Crossplane Object writes, and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
 typed over, and the Edit sheet shows such a field as dots until its Show, as
@@ -956,6 +1122,19 @@ editor names them for the person to set.
 - **A selection runs across the lines** and copies them as they are
   written; the numbers and a folded key are not part of it. Copy takes the
   whole YAML, what is folded included.
+- **A tap on a line describes its field** on an object's page: a sheet
+  (`FieldSheet`, `ui/objects/FieldSheet.kt`) with what the kind's schema
+  says of it, as its row unfolded on the kind's page shows it, and "Schema
+  of this kind", which opens that page at the field. Nothing marks the
+  lines: the text stays the text, and the sheet opens only when asked. The
+  YAML editor opens the same sheet from `?` in its row of keys and from
+  Describe in the text menu, without the way to the kind's page: that
+  page would open under the editor, which covers the screen.
+
+Rules this breaks, and why: a line of YAML takes a tap at the height of its
+text, not 48 dp, so the lines stay as dense as the text they show; a tap
+that lands on the line above or below describes that line's field, which
+the sheet names.
 
 ### Loading, empty and failed
 
@@ -1008,11 +1187,15 @@ editor names them for the person to set.
   own words folded under Details, and Retry when asking again may help
   (the sentence centered on Retry, the glyph on its first line, Details
   under both so that unfolding it moves neither):
-  amber (`FailureTone.DEGRADED`) when the way or the server fails, red
-  (`FAILING`) when the credentials are refused or not trusted, and gray
-  with See access when a role may not read it (a fact of the credentials,
-  not a fault). A row of a list
-  keeps its one plain sentence (rule 6). The answer of a write, a field
+  the tone of the same failure's notice (`FailureKind.tone()`, from
+  `FailureKind.toNotice()`, so the two never disagree): amber when the way
+  or the server fails, red when the credentials are refused or not
+  trusted, and gray, with the gray icon of its notice and See access, when
+  a role may not read it (a fact of the credentials, not a fault). A read
+  of the Talos API offers Retry only (`talosFixes`): the cluster's access
+  says nothing of a Talos role. A row
+  of a list keeps its one plain sentence (rule 6), red only when a person
+  must act. The answer of a write, a field
   that does not validate and a refusal of a gate are not failed reads and
   keep their own lines. See "Notices" for the tones, the words and the
   fixes.
@@ -1083,35 +1266,41 @@ put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to three lines when it is the start of a failure the
 technical details hold whole (`Notice.excerpt`); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
-Mono, selectable, with Copy; the fixes, verbs in the one accent, the first
-a tonal button when expanded and text buttons elsewhere. Titles and
-reasons stay in the neutral text colors: the color lives in the icon, the
-wash and the edge.
+Mono, selectable, with Copy, and on the same row, at its end, up to two
+fixes, text buttons in the one accent, so a failed read's Cluster settings
+is in sight beside Retry without opening what reads as raw error text; a
+third fix and more show under the details once they are open (a notice
+without details shows every fix on that row). When the toggle and the
+fixes do not fit on one line (a large font, a phone under 411 dp, a narrow
+host), the fixes wrap together under the toggle, never squeezed beside it
+(`fixPlaces`, a `FlowRow`). The icon and the title share the first line, the age of stale
+content at its end, the reason under them: `titleSmall` and `bodySmall`,
+12 dp inside the card. In a card or a strip the words and the icon take
+the container's color; inline, the neutral text colors and the tone's
+glyph color.
 
 **The footprint** follows from the scope and the freshness, never from the
 caller (`Notice.presentation`), so no screen puts a full card in a chart:
 
-- **Expanded**, a page with nothing to show, a change in a sheet, and a
-  failure the cluster tells about the whole page (a failed Helm revision
-  under its headline, an error of an Argo CD app): a
-  container with the corners of a card, a wash of the tone (8 % of its
-  glyph color over the container gray in light, 12 % in dark,
-  `NoticeColors.wash`) and a 1 dp edge of the tone, a 24 dp icon,
-  `titleMedium` and `bodyMedium`; on a large screen it keeps the readable
+- **Expanded**, a page with nothing to show, a change in a sheet, and the
+  state of an object in trouble (see "A page"), whose title is a size up:
+  a
+  card filled with the container of its tone (`NoticeColors.container`, see
+  Color, rule 7), with no edge; on a large screen it keeps the readable
   width of a page.
-- **Compact**, a page that keeps its last content: the same container on
-  the 16 dp gutter, folded to the headline (for stale content, when it was
-  read: "Data from 14:02", `clockOf`, on up to two lines) and one line
-  with the age ("12 min ago", `ageOf`, left out under a minute) and the
-  reason, a chevron, and the first fix at its end, or under the words from
-  a font scale of 1.5. A tap on the strip unfolds the whole reason, the
-  details and every fix under it, in a part that scrolls past 40 % of the
+- **Compact**, a page that keeps its last content: the same card, on the
+  16 dp gutter under the header, folded to its first two lines: the headline (for stale
+  content, when it was read: "Data from 14:02", `clockOf`, on up to two
+  lines) and one line with the age ("12 min ago", `ageOf`, left out under
+  a minute) and the reason, a chevron, and the first fix at its end, or under
+  the words from a font scale of 1.5. A tap on the strip unfolds it into
+  the card: the whole reason, the details and the fixes, in a part that scrolls past 40 % of the
   window's height so the content keeps room; the details are outside the
   tapped line, so they stay selectable. Stale content is told from the
   first failed refresh and keeps what it shows. The strip slides in and
   out, so the rows under it do not jump when a read fails or passes again.
-- **Inline**, a part of a page (a chart, a section, a tab): the same slots
-  on the host's content edge, with no container of its own, so a failure
+- **Inline**, a part of a page (a chart, a section, a tab): the same
+  anatomy on the host's content edge, with no container of its own, so a failure
   never draws a box in a card. A row keeps its one line, with a gray icon:
   the row's `HealthGlyph` carries its health (rule 5).
 - **Note**, a fact or a result the person expects that asks nothing (tone
@@ -1201,7 +1390,7 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   Restart, a Scale, a cordon, a Talos service restart), or what the page shows
   is older than its poll and is being read again (a page opened again on an
   old value). A person's choice of what the page shows counts as asking:
-  the window of a chart (1 h, 6 h, 24 h, 7 d, through `Resource.ask`,
+  the window of a chart (a chip, the menu, a zoom, through `Resource.ask`,
   which reads only what is not current), a log's history, window,
   container, previous run or return to the live log (its loads run under
   `Waiting`). A routine poll, a first read (the spinner says it) and a
@@ -1212,6 +1401,8 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   line.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
+  Only a finger pulls (`PullToRead`): a scroll the system asks for, by a
+  scrolling screenshot or a screen reader, never moves it.
 - **Errors and offline**: the line ends when the read fails; the failure
   is told as before (its notice). It is no error color:
   it says something is on its way, not how it went.
@@ -1262,9 +1453,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Down**: "Stream ended at 05:51:12 · reconnecting…" while the page's line
   runs (an overdue read), then "Reconnected · 2 lines while away" for 5 s.
   The streams close while the screen is in the background and open again
-  when it is back, from the last line shown, so nothing is lost or shown
-  twice. A pod's log is read again from the time of its last line shown, and
-  the lines already shown are left out by their time. A Talos log, the
+  when it is back, from the last line shown, so no line is shown
+  twice. A pod's log is read again from the time of its last line shown, at
+  most as many lines of a stream as its first read takes, and
+  the lines already shown are left out by their time. Where more were
+  written meanwhile, a "⋯ app · lines skipped" marker stands in their place. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening reads
   the whole kernel buffer, or a service's last 500 lines, again, and shows
   what follows the last place where the last 3 lines shown appear, in order: a
@@ -1290,7 +1483,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
   ends its skeleton there and shows this row alone). A container that
-  exited with code 0 (a Job's run) has no glyph: it ended as expected.
+  exited with code 0 (a Job's run) has no glyph: it ended as expected. The log of a pod made again
+  under its name (a StatefulSet's) goes on with the new one, after a
+  "+ db-0 joined" marker, once its container runs.
 - **Several pods**: "14 of 15 pods live · zgmgd ended"; past two sources
   down, they are counted ("0 of 6 containers live · 6 ended"). A pod whose
   stream failed or ended in error has a glyph in place of its color on
@@ -1323,8 +1518,7 @@ wrote: copy and share leave it out, a text filter hides it, and a screen
 reader hears it as a sentence ("Pod web-7x9k2 joined the log at 06:01:02").
 The marker of a restart ends with "Previous run" in the accent and opens
 that container's previous run on a tap (its pod alone in a workload's
-log): one tap from the crash to the run that crashed, where the clock
-takes two. Only the newest restart of each container has it: the kubelet
+log): one tap from the crash to the run that crashed. Only the newest restart of each container has it: the kubelet
 keeps one run before, the one that ended there. Its row is 48 dp high, a
 tap target, as other markers are not.
 
@@ -1444,7 +1638,8 @@ is drawn, with the lines around it, is worked out off the main thread,
   gray card of a fact that asks nothing, as #175 made the empty answers): "No older lines from the node." (the kubelet gives
   the run's current file: from its start, or from where the node rotated
   it), "No older lines from the machine.", "No older messages in the
-  kernel's buffer.", "No older lines in the last 1 h." for a history. A
+  kernel's buffer.", "No older lines in the last 1 h." (or "in 14:02–14:17")
+  for a history. A
   scroll near the oldest line of a paused log, or of a previous run, reads
   1,000 more the same way. A source that does not answer is left out of a
   read back; when none gave a line, the row says "Older lines not read"
@@ -1539,6 +1734,22 @@ a row of tools, placed by the window (`LogPlace`, `ui/logs/LogBar.kt`):
   narrower, it holds the name and the dock's controls, and the selector
   and the tools are two rows under it. The dock is at the foot already.
 
+**What is read is a row over the lines** (`RunRow`, `ui/logs/LogRunRow.kt`):
+words with no box, one tap each, and one of them always on, in a pill
+(`secondaryContainer`, as the tab bar's). It is one choice of several, not
+filters that add up, so it has no outlines and no cross: Live is the way
+back. "Previous" comes second, in view at any width, as soon as one
+container of the log ran before; it reads that one when the container on
+screen did not. Then the last 1 h, 6 h, 24 h and 7 d of the log store, and a
+calendar for a day and its clock times, which then join the words. A word
+keeps its width once on, so nothing moves; the pill is 32 dp high and the
+tap target 48 dp. Live and the calendar stay in place at the two ends; the
+words between them scroll where they do not fit (a small phone, a large
+font), to the one that is on. A history stays as it was read and is not
+followed: a reader looks for something in it. The row shows only where there
+is a choice; a pod that is gone has its windows alone. In the dock it is
+under the header.
+
 The bar reads as one designed set, laid out as the page's action bar
 (`ActionBar`): a hairline over it, the 16 dp gutter, 8 dp around and
 between its rows and between two controls, and every control 48 dp high,
@@ -1551,10 +1762,9 @@ corners of a control:
 | Pods: "6 pods", "15 of 24 pods", or the pod shown alone | `BarChip` with a chevron, opens the list of pods (`PodsSheet`, `ui/logs/LogSelector.kt`) | A choice of what is read. Pods are many and their names end in a hash: a list with full names and marks, not a chip each. Filled once one pod is shown alone, and kept while one is, even the last; the glyph of the worst pod leads it at rest. Read out as the drop-down "Pods" with the whole name of the pod shown alone |
 | Containers | A `BarChip` each while they fit the row (measured at rest, with room for a check, so a tap never turns the row into the menu), none filled while all are read, a second tap on the one filled shows them all again; else one `BarChip` with a chevron, "All containers" or the one shown, that opens a short menu of them; on a phone a row with the pods chip always has the menu. In a pod's log a chip carries its container's color while the lines are tagged, its glyph while its stream is down | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
 | Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
-| Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 lines" with its state |
-| Clock | `ClockButton` (`ic_history`): live, the previous run ("Previous run · app"), then the store's windows | Which run is read, a menu of single choices, read out as "Run shown" with the run ("Live, previous run available"). A dot in the accent when a container ran before. At a font scale of 1.5 and more, in a pane under 392 dp (a small phone) or on the one row of a wide dock, its choices lead the menu, which takes the dot and the state, so the filter keeps its room |
+| Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 errors" with its state. It counts failures: an error line and the lines its source writes with it (a traceback, `ErrorBlocks`) are one, and "errors only" shows them whole |
 | Pause, Follow | `BarButton` for Pause; once paused, `FollowButton`: the square's arrow, then the count of the lines that wait in figures of one width ("↓ 42", "↓ 999+" past it, as the errors chip), as wide as its count, 48 dp high at any font scale | Acts on the log. Read out as "Follow, 42 new lines" with the whole count ("2,000+" once as many wait as a log keeps). The count shows here only, by the thumb and in sight wherever the lines are scrolled; the last row says "Paused" |
-| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; the clock stays the loud way back to live. Always there, so the bar does not move as the lines scroll |
+| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; Live, in the row over the lines, is the way back. Always there, so the bar does not move as the lines scroll |
 | Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured), then Oldest line | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu. Oldest line ends it, by its anchor when the bar is at the foot (a phone, a pane) |
 
 - **A chip names what it picks or narrows in words** (`BarChip`: pods,
@@ -1563,22 +1773,20 @@ corners of a control:
   the fill alone (it is the tonal squares' fill). A chip that opens a list
   ends with a chevron and is read out as a drop-down, the others as
   filters; a container chip says "Shown", "Shown alone" or "Hidden", as
-  none filled means all of them show. **A square is an icon for a tool** (`BarButton`: the run read,
-  Pause, Newest line, the options): the tonal square of the action bar's menu, its name
+  none filled means all of them show. **A square is an icon for a tool** (`BarButton`: Pause,
+  Newest line, the options): the tonal square of the action bar's menu, its name
   for a screen reader. **The field** is the one input.
 - **Icons**: 20 dp in a chip (the chevron, the check, the error glyph), 24
-  dp in a square, as in the action bar's menu. The clock (`ic_history`) is
-  drawn as the stale notice's clock turned back: no stale notice shows on a
-  log, and the two are kept apart so either can change alone.
-- **One loud control.** A square button fills with the accent while the
-  log is not live, as the way back: Follow once paused (grown by its count), the clock on a
-  previous run or a history (the menu, when the clock is in it); not on
-  the history of a pod that is gone, which has no live to go back to. The
+  dp in a square, as in the action bar's menu. The error glyph
+  (`ic_log_errors`) is the fail circle and its "×" drawn with a stroke, as the chips
+  beside it: the filled icons are a notice's.
+- **One loud control.** A square button fills with the accent: Follow once
+  the log is paused (grown by its count). The
   rest of the bar is quiet, so at rest it shows no hue but the tonal
   squares.
 - **Nothing to pick, nothing shown**: a pod of one container and a Talos
   log have no selector row, and a log with no other run and no store has no
-  clock.
+  row of runs.
 
 Rules this breaks, and why: the errors chip and the containers are chips
 under the lines they filter, not above them ("Filters and choices stay with
@@ -1599,7 +1807,7 @@ shown"), so the filter keeps its width while the lines scroll.
 
 ### Tabs
 
-The tabs of a page follow its headline, in one row (`PageTabRow`,
+The tabs of a page follow its links, in one row (`PageTabRow`,
 `ui/components/Tabs.kt`) for every page with more than one view: an
 object's, a machine's, a Talos resource's, a Helm release's. Their labels
 are in the Label slot; the selected tab is blue, the others in the
@@ -1654,9 +1862,64 @@ too; at font 2.0 those five and four scroll. At rest the machine's row
 then cuts its disabled "Events 0": with the gutter kept, no other word
 falls under its edge.
 
+A page whose object manages others (an Argo CD app) has a tab right after
+the Overview, "Resources N", which counts them (not its hooks) and is
+disabled when it has no row at all, like Events at 0; the Overview opens it
+on a filter.
+
+A CustomResourceDefinition's page has one more tab after the Overview,
+"Instances N", which counts the objects of its kind and is disabled at 0
+like Events. Its list is read once the tab is first shown, not when the
+pager draws it beside the Overview. Then comes "Schema", the fields of the
+kind it defines (below, "A kind's schema").
+
+**A tab that only some objects have comes last.** A tab that shows only
+when the object has something for it, and is not what a person opens the
+page for, goes after YAML, so the tabs every page has keep their places
+from one page to the next. "Admission N" is such a tab: an object's or a
+machine's page has it only when at least one admission webhook or policy
+applies to the object (none: no tab, never an "Admission 0"), counting
+them. While webhooks that apply for certain have no ready endpoint,
+" · N down" follows (`PageTabItem.alert`), selected or not, so they are
+told without opening the tab. It follows rule 3: red when one of them
+fails closed (the writes it catches fail), amber when they all fail open
+(the writes go through unchecked), as their rows' glyphs are. A check that
+only may apply (its matchConditions decide, or its namespace could not be
+read) is not counted. The tab lists one row per check, those down first
+(`ui/objects/AdmissionTab.kt`).
+
 A page remembers its tab by what the tab is, not by its position: coming
 back from a page it opened lands on the tab that was left, also when the
 list of tabs changed meanwhile.
+
+### A kind's schema
+
+The fields of a kind are told as `kubectl explain` tells them, in one list
+(`SchemaFields`, `ui/objects/Explain.kt`) shown by two pages: the Schema tab
+of a CustomResourceDefinition, from the definition already read, and the
+page of a kind (`ExplainKey`, "Schema of this kind" among the actions of any other
+object's page, or a `lookout://explain/` link), from the cluster.
+
+- **One row per field**, flat, a hairline between two: its name in Mono,
+  its type as kubectl writes it (`string`, `[]Container`,
+  `map[string]string`, `int-or-string`) in the secondary color, "required"
+  in the accent when it is, and the first paragraph of its description on
+  two lines at most. A field under another is indented 12 dp per level, to
+  six levels; deeper ones stay at six.
+- **A tap unfolds a row in place**, with the chevron of what unfolds: the
+  whole description (selectable), then a label column with its path
+  (`spec.template.spec.containers[].image`, `[]` an item of a list, `*` a
+  value of a map) and Copy next to it, its default, values, pattern,
+  format, bounds and CEL rules, each value selectable, then what its
+  `x-kubernetes-*` extensions mean in words ("A list keyed by name: an
+  apply merges its items by key."). Its own fields follow under it. Every
+  row unfolds, a field without fields of its own too: its path is there.
+- **Versions are chips** over the list when there are several, the stored
+  one (a CRD) or the preferred one (the cluster's catalog) first selected;
+  on a definition's tab a version not served or deprecated says so on its
+  chip. What is unfolded is kept per version while the list shows.
+- A schema read once is kept on the device, so the page opens on it
+  offline, under the strip that says how old it is.
 
 ### Where actions go
 
@@ -1695,12 +1958,16 @@ it a list of `PageAction` and never lays out action buttons itself.
   it dimmed, with why above the buttons. On an object's page Edit is the
   first change, so it keeps its button longest. Roll back and Pause or
   Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  Schema of this kind is always in the menu (`PageAction.folded`) for a
+  built-in kind; on an object of a custom kind, whose fields are told
+  nowhere else, it keeps its button while the row has room.
   Create in this namespace (on a Namespace) and Duplicate (on any other
   object but a Secret) are changes, seldom needed (`PageAction.menu`).
-  Search has no action bar: it starts a creation
-  from a row, at the end of its browse page and over a list of one kind or
-  one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
-  read-only reason on a read-only cluster.
+  Browse has no action bar: it starts a creation from Material's floating
+  button, "Create", the only one of the app, on its page and on a list of
+  one kind or one namespace. Its word goes once the list scrolls, the last
+  rows scroll clear of it, and it is not there while the person types, in a
+  compact list, or where changes are off.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -1735,16 +2002,24 @@ it a list of `PageAction` and never lays out action buttons itself.
   `rememberActionsOff`): a cluster set read-only, a phone offline, or an API
   server that does not answer. The line says which ("Offline: no changes,
   no shell, no port forward, no new logs until this device is back
-  online."). The phone's network is told by the system the moment it is
+  online."), offline or not answering before read-only: what turning
+  read-only off cannot fix comes first. The phone's network is told by the system the moment it is
   lost or found, so the actions go off within a second and come back as
   soon as a network is; an API server that does not answer is told by the
   first read that fails to connect, and comes back with its first answer.
   A change through the Talos API (Reboot, Debug shell, a service restart,
   etcd's leadership) goes off only offline or read-only, and the Talos
-  reads of a machine's page (Kernel log, Files) only offline: the machines
+  reads (Kernel log, Files, an etcd snapshot) only offline: the machines
   may answer while Kubernetes does not, and the line of a machine's page
-  then says the Talos actions stay on. Logs stays on offline for a log
-  whose lines the app holds. What the last action did shows there too: the page
+  then says the Talos actions stay on. Logs is decided by the reach alone,
+  read-only or not (`logsOff`, through `rememberLogsOff`): off offline or
+  while the server does not answer, unless the app holds that log's lines.
+  The shortcuts in cards and rows follow the same rules: Logs on a failing
+  workload of Now, in a container's row, on a gone object's page; Shell and
+  Debug in a container's row are dimmed like the bar's. A card
+  says why over its buttons as an action bar does; a row, with no room for
+  the line, gives the reason to its dimmed button's description. Opening a
+  page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
   the fixes it can do for it. A green note when it worked, a gray one while
   what it started still runs, an amber inline notice when it did only part
@@ -1776,24 +2051,31 @@ it a list of `PageAction` and never lays out action buttons itself.
   page has at least Edit: labels and annotations apply to any kind. The one
   exception is a ReplicaSet a Deployment owns: its page offers no change and
   a line at its top says where they are made.
-  The page of an object that is gone (Deleted when it was deleted from it)
-  has Back, with Logs first when a log store may still hold its lines.
+  The page of an object that left the cluster while it was shown keeps its
+  last state under a strip that says so and since when ("No longer in the
+  cluster", Deleted when it was deleted from it): its actions are dimmed with
+  the reason, but Logs when a log store may still hold its lines, and the
+  sheets that were open close. A YAML text being written stays, to be copied.
+  Its links start with the one that took its place. A page that never showed
+  the object is a title, the ways to what is there (what made it, the others
+  of its kind) and Back.
 
 What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
-  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
+  `DrainSheet`, `TalosOpSheet`, `EtcdSnapshotSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
   the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
-  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
+  `ConfirmDelete` and `SilenceSheet` while their request is out, and
+  `EtcdSnapshotSheet` while its snapshot is written. The confirmation of a
   removal (`ConfirmDelete`) is filled in the error color, and for a
   Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has
@@ -1803,9 +2085,10 @@ What stays out of the bar:
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
-  the unfolded row of a running container, Logs and Open on
-  a failing workload, with the line of its Argo CD app ("In Argo CD app
-  shop", a chevron at its end) under its name, and Snooze on every item of Now, Machine on a member
+  the unfolded row of a running container, Logs on
+  a failing workload that has a log, which a tap on its log line opens too,
+  with the line of its Argo CD app ("Argo CD app shop", a chevron at its
+  end), and Snooze on every item of Now, Machine on a member
   of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
   to what they add, `AddConfigButtons` side by side under a section title,
   both in `ui/settings/AddConfig.kt`), Silence
@@ -1878,9 +2161,14 @@ What stays out of the bar:
   stays.
   Its bottom is one row glued to the keyboard: the keys an on-screen keyboard
   hides, then Review, the editor's one action, at the end of that row where
-  the thumb is. What is wrong with the text shows in one line above the row.
+  the thumb is. Over it, once the schema of the text's kind is read, a row
+  of suggestions (chips in the monospace face) for the cursor's place; it
+  keeps its 48 dp while empty, so the text does not jump as the cursor
+  moves. What is wrong with the text shows in one line above the rows.
   When the keyboard opens or that line shows, the line with the cursor
-  stays in view. Edit YAML and
+  stays in view, unless a person scrolled away from it: a scroll holds until
+  the cursor moves or the text changes. A tap on what is wrong brings its
+  line back into view each time. Edit YAML and
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.
@@ -1901,16 +2189,18 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
-| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version under the headline (the OS row leaves a Talos image out), CPU and memory in use in "Right now" (from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), what it uses of what it has in "Resources", as on the page of a pod: CPU and memory with a dashed mark where the requests of its pods stand, its pods, and each resource that is counted (a GPU) with how many are asked for and by which pods, the devices each driver offers with how many are held, a line each when the page opens; a tap adds the words (the share, what the pods may have when the machine keeps some for itself), the memory's cache and swap where the machine has some when Talos counts them, and the load, which shows folded too once tasks wait (CPU and memory from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber "!" circle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
-| Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
-| Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
+| Pods running, of how many | Now tile, opens Search on the failing ones, or on every pod when none fails | Machines counts pods per machine only |
+| Alerts firing, of this cluster only | Alerts, those of other clusters under a chip of their own | Now tile, which says how many are critical and is red then, gray otherwise; an object's or a machine's page shows the critical alerts about it under its headline, in the Overview, and counts the others on a chip there; one that is critical puts the red glyph beside the name. The Machines list names the critical ones on their machine, red there too |
 | The cluster in use | Now's pill, or the rail's top beside the panes | Its color on the status bar and the tabs' edge, on every page; its name on each change sheet and in the unlock |
+| Who a cluster acts as (impersonation): its user, groups, UID and extra fields | The cluster's page, Act as | "as alice" after the cluster's name: Now's pill and compact line, the rail, the rows that pick a cluster, each change sheet ("On ● homelab as alice") and the unlock's subtitle; the user only |
+| The AWS role an EKS cluster's token is made with | The cluster's page, "Role assumed" under the cloud sign-in | The sign-in sheet's role field, where an access key's role is entered; the line of the credentials kept leaves it out |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now and stays gray while a sync is only under way |
 | Ceph health and fill | Ceph | Now tile; its integration row on the cluster's page |
 | Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
-| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name; the page of a Secret or ConfigMap that stores a revision links to it with that revision's number and status |
+| The state of a Helm release, its chart, notes and values | The release's page | Its row on Helm releases names its status, before where it is, only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name; the page of a Secret or ConfigMap that stores a revision links to it with that revision's number and status |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |
@@ -1918,37 +2208,44 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
-| Clusters on the device: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
+| Clusters on the device: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now: a pencil on each opens its page, "Add a cluster" opens Settings (`ClusterSwitch`) |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
-| Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
+| Integrations found or added by hand, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
 | Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
+| What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
+| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph, and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
 | A network policy: what it selects, its rules in words | The policy's page | A pod's page lists the policies that pick it, a namespace's page those of the namespace: a row each with what it makes of the traffic, opening its page |
+| The admission webhooks and policies an object's writes go through, a webhook whose Service has no ready endpoint, and for a workload one down that turns its new pods away | The object's Admission tab, last after YAML and only when a check applies (or turns a workload's pods away, under "On its pods"): a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details. Now lists each configuration with webhooks down for 5 minutes or more, red when one fails closed, amber when all fail open, opening its page. A write sheet names the checks its write goes through ("Through admission"), a row for each one down |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | What a Karpenter NodePool uses of its limits | Its page: a bar per limit, amber from 85 %, red from 95 % with "At its limit" | Now: a tile counts the pools that can launch, amber while a pool or a NodeClaim has an item; an item only while pods wait for a node, with how many; its row in Search says "At its limits" or "Not ready" |
 | Cluster Autoscaler's health, its node groups, its nodes of their maximums, scale-up and scale-down | The page of its status ConfigMap | Now: a tile (its node groups healthy and not in backoff, of all), amber while it has an item; an item when it is unhealthy or silent, one per node group in backoff; its integration row on the cluster page |
 | What a node autoscaler said of a pod that waits for a node | The pod's page: a node coming in its facts, none coming (and why) under its headline | Now: a line on the item of the pods the scheduler cannot place |
-| The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
+| The state of an object in a word (a claim's "Bound", a Flux object's "Ready", when a CronJob runs next) | The headline of its page, none when all it could say is its kind (a ConfigMap, a Secret); the glyph beside its name is the severity Now and the list of its kind give it | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
-| Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
-| Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
+| Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Crossplane composite that made it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
+| Pinned objects, each with its state: the red or amber glyph of the worst item Now lists about it (a namespace has those of what is in it), a gray dot when there is none, no mark for a kind Now does not watch (a Secret, a route) | Now (chips under the tiles, `ui/now/PinChips.kt`, `navigation/PinState.kt`: kind in short and name, two lines at most, then "+3" with the worst state of those left out, which opens Browse) and Browse (first on the line of recent objects) | The pin in the header of the object's page, and a long press on a namespace of Browse, whose chip then has the pin |
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
-| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
+| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
+| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
+| The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting them and those that need a look, which opens the tab; the Kustomization's Overview has the same row |
+| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting them and those that need a look, which opens the tab. The page of each part tells its state itself |
+| What an object of a custom kind owns through ownerReferences (what its operator made for it), a failing pod with its problem, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
-| The images an Argo CD app runs, each with the digest the pods of its workloads on the cluster run it at | The app's page (Images), each copied pinned to its digest when one is known | A workload's page shows the images of its own containers |
-| Objects opened lately | Search (empty search) | Nowhere |
-| Kinds and namespaces with their counts | Search (empty search) | Nowhere |
+| What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits; the YAML holds them as written |
+| Objects opened lately | Browse (one line under the namespaces, the pinned ones first) | Nowhere |
+| Kinds and namespaces with their counts, and how many of a kind have a problem | Browse | Nowhere |
 
 A list of links (the chips of the Talos page, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
@@ -1964,7 +2261,7 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
 - **After every item, in no count.** The rows follow the items and "N
   snoozed", whatever the headline says: "Nothing needs you" stays true
   while a sync runs. They are not snoozed and the widget does not show them.
-- **Gray.** The gray ring of what is not known yet, the name in Mono, one
+- **Quiet.** The blue ring of what is not known yet, the name in Mono, one
   line in the secondary color: "Argo CD app · Syncing · PreSync hooks ·
   4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
   amber, no fill, no snooze. A tap opens the app, whose page tells the sync
@@ -2037,7 +2334,8 @@ gets none:
   "as of 14:02, updating").
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
-  when it has one. Being listed is what says it was found.
+  when it has one. Being listed is what says it was found; one added by
+  hand has its whole address, and a line that says so with Remove.
 
 ### What text can be selected
 
@@ -2073,10 +2371,27 @@ turns selection on; there is no app-wide selection.
 - **Copy buttons stay** next to what they copy: they take the whole value,
   the selection takes a part of it.
 - **A copy button is for what a person pastes elsewhere**: a name, a
-  revision, an address, an image pinned to the digest its pods run
-  (`repo/name:tag@sha256:…`), the text of an error. Status prose and
+  revision, an address, an image, the text of an error. Status prose and
   warnings ("successfully synced", a SharedResourceWarning) take none; a
   long press still selects them.
+- **A copy says what it copies.** One value per copy button, next to that
+  value. The button is named for it in a few words ("Copy pod name", never
+  "Copy web-0" nor a label that starts with "Copy"). From Android 13 the
+  system confirms a copy itself, so a plain copy says nothing more; a form
+  picked in a menu is confirmed by a toast in its words ("Copied image
+  name"), since Android's notice shows the text at most, never which form
+  it is. Before Android 13 every copy is confirmed by such a toast.
+  Several forms of one thing are one menu (`CopyMenu`,
+  `ui/components/Copy.kt`), an item per form ("Copy key: value"), its
+  confirmation in the item's words; the forms are worked out in
+  `page/Copies.kt`.
+- **An image copies in its forms** wherever it shows (the Images of an
+  Argo CD app, the Image of a container on a workload or a pod): a menu of
+  its name (`ghcr.io/org/app`, registry and port kept, Docker Hub's never
+  added), with its tag (`name:tag`), with its digest (`name@sha256:…`), and
+  the digest alone, each shown under its item on one line, as far as the
+  image has them. The digest is the one the reference pins, else the one
+  its pods run (`kube/ImageRef.kt`); a workload's spec tells no digest.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
 
@@ -2106,10 +2421,15 @@ with `Txt.text()`. `TxtGuardTest` and `StringsTest` hold the rule;
   "The image one container runs" under it.
 - **No paragraph on a sheet**: one consequence line, the rest behind
   `Details`.
-- **No tour.** The introduction (`ui/onboarding/OnboardingScreen.kt`) is
-  what stands between an install and a cluster: a kubeconfig and, for a
-  Talos cluster, an optional talosconfig, then the app lock and automatic updates. A screen
-  explains itself by what is on it.
+- **No tour.** The first run (`ui/onboarding/`) is what stands between an
+  install and a cluster. A welcome says what Lookout does, once, with a
+  picture of Now and the two ways in: a cluster or the demo. Then where the
+  kubeconfig comes from; the clusters found in it, ticked, each with its
+  name and color behind a pencil, and one read-only switch for all of them;
+  the clusters added, the one in use tried, with a talosconfig, the app
+  lock and automatic updates under "Optional". What is unticked is not
+  stored, credentials included. A cluster that cannot open says why in its
+  row and cannot be ticked. A screen explains itself by what is on it.
 - **The cluster's own words stay raw**: a reason, a message, a condition,
   a kind are shown as the cluster wrote them, in mono when they are a name
   or a value. People search for those words.

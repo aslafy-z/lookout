@@ -10,6 +10,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -160,6 +161,19 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun crossplaneIsPausedByAnAnnotationAndResumedWithoutIt() {
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":"true"}}}""", IntegrationWrites.crossplanePause(true))
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":null}}}""", IntegrationWrites.crossplanePause(false))
+    val path = "/apis/platform.example.com/v1/namespaces/web/websites/shop"
+    assertEquals(
+      listOf(WriteAction.CrossplanePause(path, "web", "shop", pause = true)),
+      IntegrationWrites.actions("platform.example.com", "Website", json("""{"metadata":{"namespace":"web","name":"shop"},"spec":{"crossplane":{}}}"""), path),
+    )
+    val bucket = """{"metadata":{"name":"media","annotations":{"crossplane.io/paused":"true"}},"spec":{"forProvider":{},"providerConfigRef":{"name":"aws"}}}"""
+    assertEquals("one of the whole cluster", listOf(WriteAction.CrossplanePause(path, "", "media", pause = false)), IntegrationWrites.actions("s3.aws.upbound.io", "Bucket", json(bucket), path))
+  }
+
+  @Test
   fun actionsFollowTheStateOfTheObject() {
     val path = "/apis/x/v1/namespaces/media/things/a"
     fun meta(extra: String = "") = """"metadata":{"namespace":"media","name":"a"$extra}"""
@@ -215,9 +229,12 @@ class IntegrationWritesTest {
   @Test
   fun argoSyncPatchesTheApplicationItRead() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"5"}}"""))
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
     server.enqueue(MockResponse(body = "{}"))
     writes().apply(WriteAction.ArgoSync("argo-system", "media", "main", prune = true), dryRun = false)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media", server.takeRequest().target)
+    // An app that names no project is in "default".
+    assertEquals("/apis/argoproj.io/v1alpha1/appprojects?fieldSelector=metadata.name%3Ddefault", server.takeRequest().target)
     val patch = server.takeRequest()
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media?fieldManager=lookout", patch.target)
     assertEquals("""{"metadata":{"resourceVersion":"5"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"main","prune":true,"syncStrategy":{"hook":{}}}}}""", patch.body!!.utf8())
@@ -226,14 +243,71 @@ class IntegrationWritesTest {
   @Test
   fun argoRollbackPatchesTheApplicationItRead() = runTest {
     server.enqueue(MockResponse(body = rolledOut))
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
     server.enqueue(MockResponse(body = "{}"))
     val sent = writes().apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), dryRun = true)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop", server.takeRequest().target)
+    server.takeRequest()
     val patch = server.takeRequest()
     assertEquals("PATCH", patch.method)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop?fieldManager=lookout&dryRun=All", patch.target)
     assertEquals(sent.body, patch.body!!.utf8())
     assertTrue(sent.body!!, """"sync":{"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"},"syncStrategy":{"apply":{}}""" in sent.body)
+  }
+
+  /** An AppProject `shop` with one window that applies to every app: a schedule of each minute is always open, one of 30 February never. */
+  private fun project(kind: String, open: Boolean, manual: Boolean) =
+    """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"syncWindows":[{"kind":"$kind","schedule":"${if (open) "* * * * *" else "0 0 30 2 *"}","duration":"1h","applications":["*"],"manualSync":$manual}]}}"""
+
+  private val inShop = rolledOut.replace("\"spec\":{", "\"spec\":{\"project\":\"shop\",")
+
+  private suspend fun apply(action: WriteAction, app: String, project: String) = runCatching {
+    server.enqueue(MockResponse(body = app))
+    server.enqueue(MockResponse(body = """{"items":[$project]}"""))
+    writes().apply(action, dryRun = false)
+  }
+
+  @Test
+  fun aClosedWindowRefusesASyncAndARollback() = runTest {
+    val app = """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"project":"shop"}}"""
+    for ((kind, open) in listOf("deny" to true, "allow" to false)) {
+      val before = server.requestCount
+      val error = apply(WriteAction.ArgoSync("argocd", "shop", "main"), app, project(kind, open, manual = false)).exceptionOrNull()
+      assertTrue(kind, error!!.en().contains("project shop"))
+      assertEquals("$kind: nothing is sent", 2, server.requestCount - before)
+    }
+    val rollback = apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), inShop, project("deny", open = true, manual = false)).exceptionOrNull()
+    assertTrue(rollback!!.en(), rollback.en().contains("deny sync window"))
+  }
+
+  @Test
+  fun aWindowThatAllowsManualSyncsLetsThemThrough() = runTest {
+    val app = """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"project":"shop"}}"""
+    for (p in listOf(project("deny", open = true, manual = true), project("allow", open = false, manual = true), project("allow", open = true, manual = false), project("deny", open = false, manual = false))) {
+      server.enqueue(MockResponse(body = app))
+      server.enqueue(MockResponse(body = """{"items":[$p]}"""))
+      server.enqueue(MockResponse(body = "{}"))
+      assertNull(writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true).caution)
+    }
+  }
+
+  @Test
+  fun aProjectOutOfReachIsLookedForBesideTheAppThenSaidUnread() = runTest {
+    val app = """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"project":"shop"}}"""
+    val refused = MockResponse(code = 403, body = """{"kind":"Status","message":"no"}""")
+    server.enqueue(MockResponse(body = app))
+    server.enqueue(refused)
+    server.enqueue(MockResponse(body = project("deny", open = true, manual = false)))
+    assertTrue(runCatching { writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true) }.exceptionOrNull()!!.en().contains("deny"))
+    server.takeRequest()
+    server.takeRequest()
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/appprojects/shop", server.takeRequest().target)
+    // With the project unread the sync still goes, and the sheet says what is not known.
+    server.enqueue(MockResponse(body = app))
+    server.enqueue(refused)
+    server.enqueue(refused)
+    server.enqueue(MockResponse(body = "{}"))
+    assertTrue(writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true).caution!!.en().contains("cannot be read"))
   }
 
   @Test

@@ -117,6 +117,21 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aConnectionCutOnTheWayIsNoAnswer() {
+    val cut =
+      listOf(
+        java.net.SocketException("Software caused connection abort"),
+        java.net.SocketException("Connection reset"),
+        IOException("unexpected end of stream on https://10.0.0.1:6443/...", java.io.EOFException("\\n not found: limit=0 content=")),
+        IOException("stream was reset: CANCEL"),
+        javax.net.ssl.SSLException("Read error: ssl=0x7b: I/O error during system call, Software caused connection abort"),
+      )
+    for (e in cut) assertEquals("$e", FailureKind.NO_ANSWER, kind(e))
+    // A server that breaks the protocol is not the way failing.
+    assertEquals(FailureKind.OTHER, kind(IOException("stream was reset: PROTOCOL_ERROR")))
+  }
+
+  @Test
   fun aCancelledCallIsNotATimeout() {
     assertEquals(FailureKind.OTHER, kind(IOException("Canceled")))
     assertEquals(FailureKind.OTHER, kind(InterruptedIOException("Canceled")))
@@ -156,6 +171,15 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aServerCertificateNotValidYetIsTheClockOfTheDevice() {
+    val start = Instant.now().plus(Duration.ofDays(2))
+    serve(HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("127.0.0.1").validityInterval(start.toEpochMilli(), start.plus(Duration.ofDays(365)).toEpochMilli()).build())
+    val e = failureOf(context())
+    assertEquals(FailureKind.CLOCK_LATE, kind(e))
+    assertEquals("The server's certificate is not valid yet by the clock of this device: check its date and time.", ReadFailure.of(e).sentence.en())
+  }
+
+  @Test
   fun androidsAlertsOnTheClientCertificateAreARefusal() {
     // BoringSSL's words for the alerts a Go server (kube-apiserver, apid) sends.
     val expired = SSLException("Read error: ssl=0x7b2c: Failure in SSL library, usually a protocol error\nerror:10000415:SSL routines:OPENSSL_internal:SSLV3_ALERT_CERTIFICATE_EXPIRED (external/boringssl/src/ssl/tls_record.cc:592 alert 45)")
@@ -185,7 +209,7 @@ class ReadFailureTest {
     val e = failureOf(context(Auth.ClientCertificate(client.certificatePem(), client.privateKeyPkcs8Pem())))
     // The JDK names the alert in its message; TLS 1.3 may also tell it as the socket closing.
     val k = kind(e)
-    assert(k == FailureKind.CLIENT_REFUSED || k == FailureKind.TLS || k == FailureKind.OTHER) { "$k: $e" }
+    assert(k == FailureKind.CLIENT_REFUSED || k == FailureKind.TLS || k == FailureKind.OTHER || k == FailureKind.NO_ANSWER) { "$k: $e" }
   }
 
   @Test

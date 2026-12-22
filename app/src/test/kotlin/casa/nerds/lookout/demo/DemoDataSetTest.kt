@@ -1,9 +1,11 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
@@ -12,11 +14,15 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.Dra
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
@@ -56,14 +62,14 @@ class DemoDataSetTest {
   fun holdsWhatTheTalosScreensReadOfEveryMachine() = runBlocking {
     val catalog = TalosCatalog.of(talos.list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null))
     assertTrue(catalog.types.size > 50)
-    val addresses = kube.listNodes().items.mapNotNull { it.internalIp }
+    val addresses = kube.listNodes().items.mapNotNull { it.address }
     assertEquals(6, addresses.size)
     for (address in addresses) {
       assertTrue(address, talos.node(address).version.orEmpty().startsWith("v1."))
       assertEquals(address, FleetHealth.RUNNING, (talos.get("runtime", FleetHealth.MACHINE_STATUS, FleetHealth.MACHINE_STATUS_ID, address)?.yamlSpec ?: "").lineSequence().first { it.startsWith("stage:") }.substringAfter(':').trim())
       assertTrue(address, talos.processes(address).isNotEmpty())
     }
-    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    val control = kube.listNodes().items.first { it.isControlPlane }.address
     assertEquals(3, talos.etcdMembers(control).size)
     assertTrue(talos.open(control, "/etc/hosts") is TalosPath.File)
     assertTrue(((talos.open(control, "/usr/bin/containerd") as TalosPath.File).content) is FileContent.Binary)
@@ -72,7 +78,7 @@ class DemoDataSetTest {
 
   @Test
   fun leavesOutTheTypesThatHoldKeys() = runBlocking {
-    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    val control = kube.listNodes().items.first { it.isControlPlane }.address
     // The demo serves no type that holds secrets: a read of one is refused, not answered empty.
     assertTrue(runCatching { talos.list("controlplane", "Manifests.kubernetes.talos.dev", control) }.exceptionOrNull().let { it is GrpcException && it.code == 9 })
     val text = asset("talos.json").readText()
@@ -167,6 +173,46 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun holdsAppsPublishedThroughCrossplaneOneOfThemNotReady() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    val now = Instant.now()
+    val read = IntegrationReads.crossplane(kube, versionOf)
+    val item = Attention.crossplane(read, now).single() as AttentionItem.Crossplane
+    assertEquals(listOf("PublishedApp", "monitoring", "grafana"), listOf(item.kind, item.namespace, item.name))
+    val apps = read.composites.single().second
+    assertEquals(3, apps.size)
+    for (app in apps) {
+      val namespace = app["metadata"]!!.jsonObject["namespace"]!!.jsonPrimitive.content
+      // What it is made of is there, and the route names the Object that applied it.
+      val parts =
+        Crossplane.parts(app).map { ref ->
+          val type = catalog.find(ref.kind, ref.group)!!.type
+          Crossplane.Part(ref, kube.raw(type.path(namespace, ref.name)))
+        }
+      val managed = Crossplane.managed(parts, { null }, now)
+      assertEquals(setOf("Client", "HTTPRoute"), managed.owned.map { it.kind }.toSet())
+      assertEquals(if (app === apps.last()) 1 else 0, managed.look)
+      val held = Crossplane.held(parts.first { it.ref.kind == Crossplane.OBJECT }.obj!!)!!
+      val route = kube.raw("/apis/gateway.networking.k8s.io/v1/namespaces/$namespace/httproutes/${held.name}")
+      assertEquals(parts.first { it.ref.kind == Crossplane.OBJECT }.ref.name, Crossplane.objectOf(route))
+    }
+  }
+
+  @Test
+  fun aPodHoldsAGpuOfItsMachineThroughAClaim() {
+    fun list(plural: String) = data.list("${Dra.GROUP}/v1/$plural").orEmpty()
+    val pod = data.list("v1/pods").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content.startsWith("jellyfin-") }
+    val node = pod["spec"]!!.jsonObject["nodeName"]!!.jsonPrimitive.content
+    fun of(machine: String) = list("resourceslices").filter { it["spec"]!!.jsonObject["nodeName"]!!.jsonPrimitive.content == machine }
+    val held = Dra.pod(pod, list("resourceclaims"), of(node)).single()
+    assertEquals(listOf("gpu-0"), held.devices.map { it.title })
+    val offered = Dra.node(of(node), list("resourceclaims")).single()
+    assertEquals(1 to 2, offered.held to offered.of)
+    assertTrue(Dra.node(of("worker-3"), list("resourceclaims")).single().look)
+  }
+
+  @Test
   fun everySecretHoldsAnObviousFake() {
     val secrets = data.list("v1/secrets").orEmpty()
     assertTrue(secrets.isNotEmpty())
@@ -209,6 +255,40 @@ class DemoDataSetTest {
     assertTrue(silent.map { it.metadata.name }.toString(), running.size >= 50 && silent.size <= running.size / 10)
     val looping = kube.listPods("media").items.first { it.metadata.name.startsWith("immich-machine-learning") }
     assertTrue(kube.logs("media", looping.metadata.name, null, previous = true, tailLines = 5).isNotBlank())
+  }
+
+  @Test
+  fun holdsPodsOfSeveralContainersAndTheLinesOfEach() = runBlocking {
+    val pods = kube.listPods().items
+    assertEquals(99, pods.size)
+    suspend fun lines(pod: casa.nerds.lookout.kube.KubePod, container: String, previous: Boolean = false) = kube.logs(pod.metadata.namespace.orEmpty(), pod.metadata.name, container, previous, tailLines = 25)
+    // A Deployment of two replicas with a native sidecar that ships its logs, each with its own lines.
+    val shipped = pods.filter { it.metadata.name.startsWith("cloudflared-") }
+    assertEquals(2, shipped.size)
+    for (pod in shipped) {
+      assertEquals(listOf("log-shipper"), pod.spec.sidecars)
+      assertTrue(lines(pod, "log-shipper").contains("Fluent Bit"))
+      assertTrue(lines(pod, "cloudflared").contains("Starting tunnel"))
+      // The kubelet's default is the one regular container; the sidecar adds what it asks for.
+      assertTrue(kube.logs("gateway", pod.metadata.name, null, previous = false, tailLines = 25).contains("Starting tunnel"))
+      assertEquals(0.06, PodResources.cpu(listOf(pod)).request!!, 1e-9)
+    }
+    // Three containers, the one to read named, and the one that restarted keeps its run before.
+    val grafana = pods.single { it.metadata.name.startsWith("grafana-") }
+    assertEquals(listOf("grafana-sc-dashboard", "grafana-sc-datasources", "grafana"), grafana.spec.containers.map { it.name })
+    for (container in grafana.spec.containers) assertTrue(container.name, lines(grafana, container.name).isNotBlank())
+    assertEquals(400, (runCatching { kube.logs("monitoring", grafana.metadata.name, null, previous = false, tailLines = 5) }.exceptionOrNull() as KubeApiException).code)
+    assertEquals("grafana", PodLogs.named(listOf(grafana)))
+    assertEquals(setOf("grafana"), PodLogs.restarted(listOf(grafana)))
+    assertTrue(lines(grafana, "grafana", previous = true).contains("Failed to connect to database"))
+    assertEquals(400, (runCatching { lines(grafana, "grafana-sc-dashboard", previous = true) }.exceptionOrNull() as KubeApiException).code)
+    // An init container that ran to its end and wrote lines; it holds nothing once done.
+    for (pod in pods.filter { it.metadata.name.startsWith("pg-main-") }) {
+      assertEquals("Completed", pod.status.initContainerStatuses.single { it.name == "bootstrap-controller" }.state.terminated?.reason)
+      assertTrue(lines(pod, "bootstrap-controller").contains("Bootstrap completed"))
+      assertTrue("bootstrap-controller" in PodLogs.allRead(listOf(pod)))
+      assertEquals(1.0, PodResources.cpu(listOf(pod)).request!!, 1e-9)
+    }
   }
 
   @Test

@@ -97,7 +97,8 @@ object MonitoringPages {
           ),
           entries,
           search = pickedSearch(selects, selector, scope),
-          empty = nothingText(selects, scope, selector),
+          // The selector and the namespaces are rows above: the list does not say them again.
+          empty = txt(R.string.mon_selects_none),
         )
     }
     if (endpoints.isNotEmpty() && selects != null) {
@@ -138,7 +139,7 @@ object MonitoringPages {
     val headline =
       when {
         mine.isNotEmpty() -> txt(R.string.mon_targets_up, up, mine.size)
-        picked != null && picked.isEmpty() -> txt(R.string.mon_selects_nothing)
+        picked != null && picked.isEmpty() -> txt(R.string.mon_scrapes_nothing)
         picked != null -> plural(R.plurals.mon_selects_count, picked.size, picked.size)
         static.isNotEmpty() -> plural(R.plurals.mon_static_count, static.size, static.size)
         else -> state ?: raw(kind)
@@ -147,7 +148,7 @@ object MonitoringPages {
       when {
         failed != null -> failed
         down.isNotEmpty() -> txt(R.string.mon_target_problem, down.first().instance, Monitoring.errorText(down.first().lastError))
-        picked != null && picked.isEmpty() && selects != null -> nothingText(selects, scope, selector)
+        picked != null && picked.isEmpty() && selects != null -> selectsNone(selects)
         else -> null
       }
     return KindPage(stats, rows, headline = headline, problem = problem, lists = sections)
@@ -217,7 +218,17 @@ object MonitoringPages {
     return (listOf("kind:" + Search.short(kind)) + labels.map { (k, v) -> "$k=$v" } + listOfNotNull(ns?.takeIf { kind != "Node" }?.let { "ns:$it" })).joinToString(" ", postfix = " ")
   }
 
-  /** "No Service in media has app=web", said where a monitor selects nothing. */
+  /** "Selects no Service": the problem line of a monitor that selects nothing, short; its selector is a row of the page. */
+  private fun selectsNone(kind: String): Txt =
+    txt(
+      when (kind) {
+        "Service" -> R.string.mon_selects_no_service
+        "Pod" -> R.string.mon_selects_no_pod
+        else -> R.string.mon_selects_no_node
+      }
+    )
+
+  /** "No Service in media has app=web": what Now says of a monitor that selects nothing. */
   private fun nothingText(kind: String, scope: NamespaceScope, selector: JsonElement?): Txt {
     val labels = Monitoring.selectorText(selector)?.let(::raw) ?: txt(R.string.mon_everything)
     return when (kind) {

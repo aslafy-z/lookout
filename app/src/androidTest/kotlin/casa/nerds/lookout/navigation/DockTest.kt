@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import casa.nerds.lookout.ui.logs.LOG_LINES
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -59,8 +59,8 @@ class DockTest {
     app.onboarding.finish()
     runBlocking { app.clusters.addDemo() }
     rule.setContent { LookoutTheme(dark = false) { LookoutApp() } }
-    // The failing pod of the demo: its card has Logs.
-    waitFor("CrashLoopBackOff")
+    // The failing pod of the demo: its row has Logs.
+    waitFor(text(R.string.now_failing_crash))
     rule.onAllNodesWithText(text(R.string.now_logs)).onFirst().performClick()
     waitFor(text(R.string.dock_expand), byDescription = true)
   }
@@ -72,16 +72,16 @@ class DockTest {
     val errors = rule.onAllNodesWithText("Errors only", substring = true).onFirst()
     errors.performClick()
     errors.assertIsSelected()
-    // Docked, Now's card of the failing pod shows above the log; the whole window is the log's alone.
-    rule.onAllNodesWithText("CrashLoopBackOff", substring = true).onFirst().assertIsDisplayed()
+    // Docked, Now's row of the failing pod shows above the log; the whole window is the log's alone.
+    rule.onAllNodesWithText(text(R.string.now_failing_crash), substring = true).onFirst().assertIsDisplayed()
     rule.onNodeWithContentDescription(text(R.string.dock_expand)).performClick()
     waitFor(text(R.string.dock_restore), byDescription = true)
-    notShown("CrashLoopBackOff")
+    notShown(text(R.string.now_failing_crash))
     rule.onAllNodesWithText("Errors only", substring = true).onFirst().assertIsSelected()
     // Back gives the window back to the panes, then closes the dock.
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     waitFor(text(R.string.dock_expand), byDescription = true)
-    rule.onAllNodesWithText("CrashLoopBackOff", substring = true).onFirst().assertIsDisplayed()
+    rule.onAllNodesWithText(text(R.string.now_failing_crash), substring = true).onFirst().assertIsDisplayed()
     rule.onAllNodesWithText("Errors only", substring = true).onFirst().assertIsSelected()
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     gone(text(R.string.dock_close))

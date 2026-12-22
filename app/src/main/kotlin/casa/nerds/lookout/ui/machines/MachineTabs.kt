@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Resource
@@ -54,7 +56,6 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
-import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -63,14 +64,15 @@ import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.NodeTop
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.hasMetricsServer
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.clusterFixes
+import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.ui.components.text
-import casa.nerds.lookout.ui.objects.ConditionRow
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
 import casa.nerds.lookout.ui.objects.ValueRows
@@ -80,7 +82,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.data.ReadFailure
 
 /**
- * The machine now, then its Node. CPU and memory come from the metrics store in use where it
+ * What the page says of the machine first ([state]), the machine now, then its Node. CPU and memory come from the metrics store in use where it
  * read this machine, so they agree with the Metrics tab; else from Talos's own count in [stats]
  * when the machine is read through Talos (its load always is), else from metrics-server where the
  * cluster serves it. The store and metrics-server are read for all machines at once, the read
@@ -89,21 +91,22 @@ import casa.nerds.lookout.data.ReadFailure
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
   val usage = if (detail != null && (top || hasStore)) rememberNodeUsage() else null
-  val read = usage?.value
-  val store = read?.sourceOf?.get(name)?.takeIf { it != NodeUsageParse.METRICS_SERVER }
-  val stored = read?.byNode?.get(name)?.takeIf { store != null }
-  // "Right now" comes once Talos, a store or metrics-server is known to tell it: the list then starts at it, not under it.
-  val list = remember(stats != null || top) { LazyListState() }
+  // The headline tells whether the machine is ready.
+  val readings = remember(detail?.conditions) { ConditionReadings.of(detail?.conditions.orEmpty()) }
+  val told = detail?.toldConditions.orEmpty() + READY
+  val news = ConditionReadings.news(readings, told)
   val live: LazyListScope.() -> Unit = {
-    if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
-    if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store) }
-    // A way to the cluster that fails is told once, by the page's strip.
-    if (top) item(key = "now") { NodeTop(name, usage, Modifier, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true) }
+    item(key = "state") { state() }
+    if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
+    if (stats != null || detail?.room != null) item(key = "resources") {
+      // A way to the cluster that fails is told once, by the page's strip.
+      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
+    }
   }
   val facts: LazyListScope.() -> Unit = {
     val page = detail?.page
@@ -115,11 +118,7 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   }
   val conditions: LazyListScope.() -> Unit = {
     val page = detail?.page
-    val conditions = detail?.conditions.orEmpty().filter { it.type != READY }
-    if (conditions.isNotEmpty()) {
-      item(key = "conditions-title") { SectionTitle(stringResource(R.string.object_conditions)) }
-      items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail?.problem) }
-    }
+    if (!news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
     val taints = page?.entries.orEmpty()
     if (taints.isNotEmpty()) {
       page?.listTitle?.let { title -> item(key = "taints-title") { SectionTitle(title.text()) } }
@@ -152,7 +151,7 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
       }
     Row(Modifier.fillMaxSize()) {
       columns.forEachIndexed { at, parts ->
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = if (at == 0) list else rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { it() } }
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { it() } }
       }
     }
   }
@@ -166,9 +165,10 @@ private const val READY = "Ready"
  * [pods] is null until [all], the cluster's shared list they are taken from, was read.
  */
 @Composable
-fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, navigate: (NavKey) -> Unit) {
+fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, navigate: (NavKey) -> Unit, retry: (() -> Unit)? = null) {
+  val fixes = clusterFixes(navigate, retry)
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-    if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods)) }
+    if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods), fixes = fixes) }
     if (pods?.isEmpty() == true) item(key = "none") { EmptyNote(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
     itemsIndexed(pods.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
       if (i > 0) Hairline()
@@ -207,7 +207,7 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
  * the services; [onOp] asks for a change to the machine.
  */
 @Composable
-fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, reads: MutableSet<Resource<*>>, navigate: (NavKey) -> Unit, onOp: (TalosOp) -> Unit) {
+fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, reads: MutableSet<Resource<*>>, navigate: (NavKey) -> Unit, retryInfo: (() -> Unit)? = null, onOp: (TalosOp) -> Unit) {
   val data = rememberClusterData()
   val disksRead = rememberRead("machine|disks|$node") { talosCall { talos().list(CosiType.DISKS, node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
   val catalogRead = data?.talosCatalog
@@ -229,6 +229,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val disks = loaded(disksRead)
   val catalog = loaded(catalogRead)
   val mine = listOfNotNull(disksRead, catalogRead, mountsRead, processesRead, socketsRead)
+  val retryDisks = rememberPull(disksRead)
+  val retryCatalog = rememberPull(catalogRead)
+  val retryMounts = rememberPull(mountsRead)
+  val retryProcesses = rememberPull(processesRead)
+  val retrySockets = rememberPull(socketsRead)
   DisposableEffect(mine) {
     reads += mine
     onDispose { reads -= mine.toSet() }
@@ -236,7 +241,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
-    if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services)) }
+    if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services), fixes = talosFixes(retryInfo)) }
     items(info.value?.services.orEmpty(), key = { "svc-" + it.id }) { s ->
       val ok = s.healthy != false && s.state in setOf("Running", "Finished")
       // A service row opens its log.
@@ -256,7 +261,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
       }
     }
     item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-    if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks)) }
+    if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks), fixes = talosFixes(retryDisks)) }
     if (disks.value?.isEmpty() == true) item { EmptyNote(stringResource(R.string.machine_no_disks)) }
     itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
       if (i > 0) Hairline(Modifier.padding(bottom = 8.dp))
@@ -267,11 +272,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         }
       }
     }
-    mounts(mounts, claims) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
-    processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
-    sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })
+    mounts(mounts, claims, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
+    processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true }, retryProcesses)
+    sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it }, retrySockets)
     item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-    if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types)) }
+    if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types), fixes = talosFixes(retryCatalog)) }
     catalog.value?.let { c ->
       item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(node, name, it.type)) }, onAll = { navigate(TalosTypesKey(node, name)) }) }
     }

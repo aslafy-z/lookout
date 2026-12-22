@@ -1,12 +1,18 @@
 package casa.nerds.lookout.kube
 
 /**
- * Names one problem from poll to poll: the object, and the kind of trouble it is in
- * ([reasonClass], one of the constants of [ReasonClass]).
+ * Names one problem from poll to poll: the object, the kind of trouble it is in ([reasonClass],
+ * one of the constants of [ReasonClass]), and the [part] of it, for an object that may be listed
+ * twice in one class. No two items of Now share one: it is the key of their line and of a snooze.
  */
-data class ItemId(val kind: String, val namespace: String, val name: String, val reasonClass: String) {
+data class ItemId(val kind: String, val namespace: String, val name: String, val reasonClass: String, val part: String = "") {
   val key: String
-    get() = "$kind|$namespace|$name|$reasonClass"
+    get() = "$kind|$namespace|$name|$reasonClass" + if (part.isEmpty()) "" else "|$part"
+
+  companion object {
+    /** A backup schedule that does not run, apart from the runs of it that failed. */
+    const val TIMING = "timing"
+  }
 }
 
 object ReasonClass {
@@ -25,6 +31,7 @@ object ReasonClass {
   const val FLUX = "flux"
   const val VELERO = "velero"
   const val KOPIUR = "kopiur"
+  const val CROSSPLANE = "crossplane"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
@@ -44,6 +51,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
   const val SCRAPE = "scrape"
+  const val WEBHOOK = "webhook"
   const val ARGO_UNDER_WAY = "argo-under-way"
 }
 
@@ -56,6 +64,7 @@ object Reason {
   const val EXPIRING = "expiring"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
+  const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
   const val NO_MARGIN = "no-margin"
@@ -70,6 +79,7 @@ object Reason {
   const val BLOCKED = "blocked"
   const val DOWN = "down"
   const val SELECTS_NOTHING = "selects-nothing"
+  const val SKIPPED = "skipped"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -105,11 +115,12 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
-      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO)
-      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR)
+      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO, if (trouble == VeleroTrouble.SCHEDULE_LATE || trouble == VeleroTrouble.SCHEDULE_INVALID) ItemId.TIMING else "")
+      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR, if (trouble == KopiurTrouble.SCHEDULE_LATE || trouble == KopiurTrouble.SCHEDULE_BLOCKED) ItemId.TIMING else "")
+      is AttentionItem.Crossplane -> ItemId(kind, namespace, name, ReasonClass.CROSSPLANE)
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
-      is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
+      is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
       is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
       is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
@@ -120,6 +131,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
+      is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
 
@@ -157,6 +169,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
       is AttentionItem.Velero -> trouble
       is AttentionItem.Kopiur -> trouble
+      is AttentionItem.Crossplane -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
       // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
@@ -188,6 +201,8 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
+      // Writes turned down is another trouble than writes that go through unchecked.
+      is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       // Apps that sync go together, apart from the ones Progressing once their sync is done.
       is AttentionItem.ArgoUnderWay -> if (stage != null) Reason.SYNC_RUNNING else Reason.PROGRESSING
     }

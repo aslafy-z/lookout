@@ -27,8 +27,9 @@ object AlertTargets {
       "node" to ("Node" to false),
     )
 
-  /** The page of the object [alert] names, or null when it names none that has one. */
+  /** The page of the object [alert] names, or null when it names none that has one here: another cluster may have an object of the same name. */
   fun keyOf(alert: AmAlert): ObjectKey? {
+    if (alert.elsewhere != null) return null
     val name = alert.target ?: return null
     val (kind, namespaced) = kinds[alert.targetLabel] ?: return null
     if (!namespaced) return ObjectKey(kind, null, name)
@@ -51,9 +52,9 @@ object AlertTargets {
 
   private val moreKinds = mapOf("namespace" to ("Namespace" to false), "cronjob" to ("CronJob" to true), "job_name" to ("Job" to true))
 
-  /** Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. */
+  /** Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. None for an alert of another cluster. */
   fun objects(alert: AmAlert): List<Link> =
-    named.mapNotNull { (label, word) ->
+    named.takeIf { alert.elsewhere == null }.orEmpty().mapNotNull { (label, word) ->
       val name = alert.subject(label) ?: return@mapNotNull null
       val (kind, namespaced) = kinds[label] ?: moreKinds.getValue(label)
       val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
@@ -65,23 +66,43 @@ object AlertTargets {
 
   private val WEB = Regex("""https?://[^\s/]\S*""", RegexOption.IGNORE_CASE)
 
-  /** How many of [alerts] fire, neither silenced nor inhibited, about the object at [key]. */
-  fun firingFor(alerts: List<AmAlert>, key: ObjectKey): Int =
-    alerts.count { a -> a.firing && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
+  /**
+   * The alerts of [alerts] that count and are about the object at [key], the critical ones first,
+   * then the oldest. A machine has [hosts], its name and its address: an alert on what a node
+   * exporter measures (a full disk) names it only by the `instance` it was read from.
+   */
+  fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
+    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && a.machine in hosts)) }.sortedWith(ORDER)
+
+  /**
+   * The critical alerts of [alerts] about a machine, by each name the alert gives it: its Node, or the host its node
+   * exporter was read from. They are those [about] finds for that machine, in the same order, for a list of many machines.
+   */
+  fun criticalByHost(alerts: List<AmAlert>): Map<String, List<AmAlert>> {
+    val byHost = HashMap<String, MutableList<AmAlert>>()
+    for (a in alerts.filter { it.counted && it.critical }.sortedWith(ORDER)) {
+      for (host in setOfNotNull(keyOf(a)?.takeIf { it.kind == "Node" }?.name, a.machine)) byHost.getOrPut(host) { ArrayList() }.add(a)
+    }
+    return byHost
+  }
+
+  private val ORDER = compareBy<AmAlert>({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint })
+
+  private fun names(alert: AmAlert, key: ObjectKey): Boolean = keyOf(alert)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true
 }
 
 /**
- * How many firing alerts name the object at [key], 0 when no Alertmanager is in use. The alerts
- * are the shared list, kept read while this is shown.
+ * The alerts about the object at [key] ([AlertTargets.about]), none when no Alertmanager is in
+ * use; [hosts] are the names of a machine. They come from the shared list, kept read while this is shown.
  */
 @Composable
-fun rememberFiringAlerts(key: ObjectKey): Int {
+fun rememberAlertsAbout(key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
-  if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return 0
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return 0
+  if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return emptyList()
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
   val loaded by app.data(cluster).alerts.collectOnPage()
-  val alerts = loaded.value?.second ?: return 0
-  return remember(alerts, key) { AlertTargets.firingFor(alerts, key) }
+  val alerts = loaded.value?.second ?: return emptyList()
+  return remember(alerts, key, hosts) { AlertTargets.about(alerts, key, hosts) }
 }

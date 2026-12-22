@@ -44,6 +44,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.PortForward
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.theme.Corners
@@ -72,7 +73,9 @@ fun PortForwardsRow(modifier: Modifier = Modifier) {
     Icon(painterResource(R.drawable.ic_forward), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
     Column(Modifier.weight(1f)) {
       Text(pluralStringResource(R.plurals.forwards_running, forwards.size, forwards.size), style = MaterialTheme.typography.titleSmall)
-      Text(forwards.joinToString(" · ") { it.address }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      val lost = forwards.filter { it.lost }
+      if (lost.isNotEmpty()) Text(stringResource(R.string.forwards_lost, lost.joinToString { it.name }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      else Text(forwards.joinToString(" · ") { it.address }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
   }
@@ -96,7 +99,7 @@ fun PortForwardsHost() {
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(stringResource(R.string.forwards_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.forwards_title))
       if (forwards.isEmpty()) EmptyNote(stringResource(R.string.forwards_empty))
       forwards.forEach { forward -> ForwardCard(forward) { app.forwards.stop(forward.id) } }
     }
@@ -113,7 +116,7 @@ private fun ForwardCard(forward: PortForward, onStop: () -> Unit) {
         Column {
           Text(forward.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
           Text(stringResource(R.string.write_target, forward.target.namespace, clusterName(forward.clusterKey, forward.cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          if (forward.target.service != null) {
+          if (forward.target.follows) {
             Text(stringResource(R.string.forward_to_pod, forward.target.pod, forward.target.port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }

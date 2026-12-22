@@ -12,12 +12,16 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** A line of releases a build follows. A build only updates to releases of its own channel. */
-enum class Channel(val id: String) {
-  /** The `edge` release, rebuilt from each push to main. */
-  EDGE("edge"),
+enum class Channel(val id: String, val manifest: String) {
+  /**
+   * The `edge` release, rebuilt from each push to main: Lookout Edge reads `lookout-edge.json`. Its
+   * `version.json` describes an edge build of the regular app, for the builds that followed edge
+   * before it became an app of its own.
+   */
+  EDGE("edge", "lookout-edge.json"),
 
   /** Releases tagged `vX.Y.Z`. */
-  STABLE("stable");
+  STABLE("stable", "version.json");
 
   companion object {
     /** The channel a build belongs to, from its versionName; null for a local build, which follows none. */
@@ -50,7 +54,7 @@ data class SemVer(val major: Int, val minor: Int, val patch: Int) : Comparable<S
   }
 }
 
-/** The `version.json` asset the release workflow publishes next to each APK. */
+/** The manifest ([Channel.manifest]) the release workflow publishes next to each APK. */
 @Serializable
 data class ReleaseManifest(
   /** Counts builds across both channels: a higher code was built later and installs over a lower one. */
@@ -61,6 +65,8 @@ data class ReleaseManifest(
   val apk: String,
   val sha256: String,
   val size: Long,
+  /** The application id of the APK; absent from releases made before edge became an app of its own. */
+  val id: String? = null,
 ) {
   /** The release tag the assets are downloaded from. */
   val tag: String
@@ -75,8 +81,11 @@ data class ReleaseManifest(
     private val APK_NAME = Regex("""[A-Za-z0-9][A-Za-z0-9._-]*\.apk""")
     private val SHA256 = Regex("""[0-9a-f]{64}""")
 
-    /** Reads a `version.json` published on [channel]. Its fields name a file to fetch and install, so anything off is refused. */
-    fun parse(text: String, channel: Channel): ReleaseManifest {
+    /**
+     * Reads a manifest published on [channel]. Its fields name a file to fetch and install, so
+     * anything off is refused, an APK of another app than [appId] too.
+     */
+    fun parse(text: String, channel: Channel, appId: String? = null): ReleaseManifest {
       val manifest =
         try {
           json.decodeFromString(serializer(), text)
@@ -89,7 +98,8 @@ data class ReleaseManifest(
           manifest.versionCode > 0 &&
           manifest.size > 0 &&
           APK_NAME.matches(manifest.apk) &&
-          SHA256.matches(manifest.sha256)
+          SHA256.matches(manifest.sha256) &&
+          (manifest.id == null || appId == null || manifest.id == appId)
       if (!valid) throw UpdateException(txt(R.string.update_manifest_invalid, channel.id))
       return manifest
     }
@@ -99,8 +109,8 @@ data class ReleaseManifest(
 /** A failed check, download or install, with a sentence fit to show. */
 open class UpdateException(txt: Txt) : TxtException(txt)
 
-/** What failed in the last [step] of the updater, in [words] fit to show. */
-data class UpdateError(val step: Step, val words: String) {
+/** What failed in the last [step] of the updater, in [words] fit to show; [blocked] when the phone refused the install. */
+data class UpdateError(val step: Step, val words: String, val blocked: BlockedInstall? = null) {
   enum class Step {
     CHECK,
     DOWNLOAD,

@@ -18,6 +18,20 @@ import org.junit.Test
 class NodeUsageTest {
 
   @Test
+  fun theStoreAddsPressureAndTheFullestFilesystemToTheMachinesItRead() {
+    fun series(node: String, v: Double) = casa.nerds.lookout.integrations.Series(mapOf("node" to node), listOf(casa.nerds.lookout.integrations.Point(java.time.Instant.EPOCH, v)))
+    val usage = NodeUsageParse.fromSeries(listOf(series("a", 1.0)), listOf(series("a", 2.0)), listOf(series("a", 12.0), series("b", 3.0)), listOf(series("a", 91.0)))
+    assertEquals(NodeUsage(1.0, 2.0, 12.0, 91.0), usage["a"])
+    // A machine the store has no CPU or memory of is not one of its machines.
+    assertEquals(setOf("a"), usage.keys)
+  }
+
+  @Test
+  fun aFilesystemWarnsWhereAUsageBarTurnsAmber() {
+    assertEquals(casa.nerds.lookout.ui.components.USAGE_WARN * 100.0, NodeUsage.FULL_WARN, 1e-3)
+  }
+
+  @Test
   fun `cpu quantities in every suffix`() {
     assertEquals(2.0, NodeUsageParse.cores("2")!!, 1e-9)
     assertEquals(0.25, NodeUsageParse.cores("250m")!!, 1e-9)
@@ -254,5 +268,12 @@ class NodeUsageTest {
     val usage = NodeUsageParse.interim(before, vm, mapOf("a" to full), null)
     assertEquals(mapOf("a" to full), usage.byNode)
     assertEquals(mapOf("a" to vm), usage.sourceOf)
+  }
+
+  @Test
+  fun aFractionOfABinaryUnitComesBackInMilliUnits() {
+    // What the API server makes of a limit of 1.6Gi, which is no whole number of bytes.
+    assertEquals(1.6 * 1024 * 1024 * 1024, NodeUsageParse.bytes("1717986918400m")!!, 1.0)
+    assertNull(NodeUsageParse.bytes("much"))
   }
 }

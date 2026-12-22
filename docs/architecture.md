@@ -29,7 +29,13 @@ package `casa.nerds.lookout`).
   `onLowMemory`); merely going to the background drops nothing. A read that the
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
-  reads again soon after the network is back. Clearing the cache forgets
+  reads again soon after the network is back; a connection cut on the way
+  (a phone that changes networks) is such a failure. The page of an object
+  or a machine come back to after more than a poll is read at once
+  (`ui/objects/PollWhileShown.kt`). A watch that ends is opened again as
+  `data/StreamRetry.kt` says: at once when the server closed one that ran,
+  else after a wait that doubles until one stays open, and Events says it
+  follows the cluster only once the watch has answered. Clearing the cache forgets
   all of it. Three shared lists are also kept on disk, encrypted as every
   snapshot is (`store/HeldLists.kt`, `Resource.saved`): the nodes, the
   pods and Search's index, written whole (a file moved over the last) at
@@ -104,6 +110,29 @@ package `casa.nerds.lookout`).
   the cluster page and Machines what is missing. The events feed lists and
   watches per namespace the same way. Reads of one object, writes and
   shells name their namespace already and are not narrowed.
+- Who a cluster acts as (`kube/Impersonation.kt`) is the kubeconfig user's
+  `as` fields, or the Act as setting the person gave the cluster in their
+  place (`ClusterStore.actAs`, `LookoutApplication.setActAs`, which clears
+  what was read as the identity before). The cluster's Kubernetes client
+  (`KubeTls.client`) adds the `Impersonate-*` headers to every call to its
+  API server, the one place, so reads, writes, streams, WebSockets and the
+  access reviews of `Access` all run as that user; a network interceptor
+  takes them off a hop to any other host. A 403 whose Status says the
+  credentials "cannot impersonate" is turned there into
+  `ImpersonationRefusedException`, `FailureKind.IMPERSONATION`: a failure
+  of the connection, as refused credentials are, told once per page, and
+  never learned by `Access` as a list refused. A value no header can carry
+  (`Impersonation.unsendable`) fails every call there as
+  `ImpersonationInvalidException`, an IOException, never OkHttp's own
+  exception on a dispatcher thread. Exec and port-forward WebSockets
+  (`KubeTls.sockets`) follow no redirect: they skip network interceptors.
+  Such a value is its own kind, `FailureKind.ACT_AS_INVALID` ("Act as
+  cannot be used", turned down before it left). A change of Act as bumps
+  `ClusterData.generation` (as any cleared cache does, before the snapshots
+  on disk are forgotten), which Now, Machines, an object's page and a live
+  log follow to drop what they hold and read anew; a Now snapshot whose
+  reads began in an older generation (Now's own, the widget's) is not
+  written. Then the cluster's shells and port-forwards close.
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
@@ -149,7 +178,9 @@ package `casa.nerds.lookout`).
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
   starts only with a proof and passes the read-only gate when it starts and
   at every connection made to it; a cluster set read-only loses its
-  forwards at once. Reading a file of Velero (a log, a resource list,
+  forwards at once. One that follows a Service or a workload finds another
+  ready pod of it (`data/ForwardReads.kt`) under the same proof: it is the
+  place the owner confirmed. Reading a file of Velero (a log, a resource list,
   results) is a `WriteAction.VeleroDownload`: its dry run is the
   DownloadRequest's, and its send, in `ClusterData.write`, is one operation
   under one proof that creates the request, waits for Velero's link, reads
@@ -173,8 +204,10 @@ package `casa.nerds.lookout`).
   Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools
   and NodeClaims, Cluster Autoscaler's status, Helm release names, Velero's Schedules,
   Backups, BackupStorageLocations and Restores, Kopiur's SnapshotSchedules,
-  Snapshots, Repositories, ClusterRepositories, Restores and Maintenances).
-  No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
+  Snapshots, Repositories, ClusterRepositories, Restores and Maintenances),
+  and the admission webhooks and policies with the endpoint slices of the
+  webhooks' Services (a webhook down is listed after 5 minutes, counted
+  from the snapshot's last admission read). No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave
   Now stays from the last snapshot, which holds Now's nearly full volumes and
   failing rules too, so the widget counts the items Now counts. A cluster that fails is
@@ -205,7 +238,7 @@ package `casa.nerds.lookout`).
   `ClusterData.talosDownload` and `TalosTransfer.receive` only: a text is
   judged whole on the way and waits for the unlock where credentials show,
   and bytes that cannot be judged wait for it too
-  (`ui/machines/TalosFileTransfer.kt`).
+  (`ui/machines/FileSteps.kt` keeps that order, `FileStepsTest` its proof).
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
 - Designed code for an integration kind is scoped to the CRD versions it
@@ -420,10 +453,47 @@ package `casa.nerds.lookout`).
   one or several clusters into what a widget shows, names left out while
   the app lock is on; `NowWidgets.follow` draws every widget again when a
   snapshot is saved or what they show changes. `NowRefresh.kt` is the
-  background read (below), `NowReads.kt` the snapshot it derives with
+  background read (see Rules, above), `NowReads.kt` the snapshot it derives with
   Now's own functions, `WidgetPlan.kt` the schedule and its back-off. A
   process started for a widget or its job runs no discovery: that waits
   for a screen of the app (`LookoutApplication.screenShown`).
+- `kube/CustomKinds.kt`: the kind a CustomResourceDefinition defines (the
+  version listed, why it is not served, its conversion webhook), the health
+  of one object from its status, and the paged read of a kind's objects,
+  kept as rows only. `ClusterData.instances` reads them as a keyed read,
+  first made when the Instances tab of the definition is shown or the page
+  of the kind (`KindKey`, `ui/objects/Instances.kt`) opens, and polled while
+  one of them stays composed; `instanceCount` reads a list of one for the
+  tab's count while the definition's page shows.
+- `kube/KindSchema.kt`: a kind's schema field by field, as `kubectl explain`
+  tells it: the versions of a CustomResourceDefinition with their
+  `openAPIV3Schema`, or a built-in kind's schema cut out of its group's
+  OpenAPI v3 document, with the shared schemas its `$ref`s reach and no
+  other (`KindSchemas.fromOpenApi`). A field's type, bounds and the meaning
+  of its `x-kubernetes-*` extensions; its children, read one level at a
+  time as a row unfolds; the fields a path names (`locate`); and the field
+  a line of YAML stands for (`at`, from the keys `kube/YamlPath.kt` reads
+  down to that line, list items stepped through), which the sheet of a
+  field shows (`ui/objects/FieldSheet.kt`: a tap on a line of the YAML tab,
+  `?` or Describe in the YAML editor) in the schema of the kind the text
+  names at its root (`YamlPath.root`), read as the kind's page reads it,
+  and the suggestions over the YAML editor's keys (`kube/YamlComplete.kt`:
+  the fields a line can add, the values a field allows). That
+  document weighs up to 1.6 MB (the core group): `kube/OpenApiIndex.kt`
+  steps over its text once to find where each schema starts and ends, and
+  parses only the ones asked for, off the main thread.
+  `ClusterData.kindSchema` reads it from the definition, else that
+  document, when the page of a kind opens (`ExplainKey`,
+  `ui/objects/Explain.kt`), and keeps it on the device
+  (`store/HeldSchemas.kt`, the last `SchemaShelf.KEPT` per cluster), so the
+  page opens on it offline. The kinds of one group and version share the
+  indexed document for a few minutes (`data/OpenApiIndexes.kt`, the last
+  three per cluster, dropped with the cluster's cache and on an Act as
+  change), so pages read in a row and their polls fetch it once. A
+  definition's Schema tab reads nothing: it draws the definition its page
+  read, and puts its served versions on the same shelf
+  (`ClusterData.holdCrdSchemas`), so the kind's page opens offline even
+  when it was never opened.
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `page/`: `PageModel`, what the page of one object shows, whatever it was
@@ -432,6 +502,8 @@ package `casa.nerds.lookout`).
   builds one from a COSI resource, with `TalosGate`'s masking. Both are
   drawn by `PageHeader` and `PageBody` in `ui/objects/ObjectPage.kt`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
+  `DraftStore` holds the YAML texts typed and not sent (`YamlDrafts`), one
+  encrypted file each in `drafts` of `noBackupFilesDir`.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session, when an open
   of the app starts it (`InstallOnOpen`), the daily job, and the notice
@@ -440,7 +512,7 @@ package `casa.nerds.lookout`).
   check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
-  both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`,
+  both palettes to WCAG contrast). The licences of the fonts and of the Talos API's definitions are in `app/src/main/assets/licenses/`,
   with the licence of libvterm, which the shell's terminal library carries in native code.
   `ui/components/ActionBar.kt` is the bottom action bar every page uses; its
   rule is in [`ui.md`](ui.md).

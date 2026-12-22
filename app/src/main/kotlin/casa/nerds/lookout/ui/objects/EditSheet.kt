@@ -26,6 +26,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -61,6 +63,7 @@ import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -71,7 +74,8 @@ import casa.nerds.lookout.ui.theme.Mono
  * prefilled from the object. [schema] holds the plain fields of `spec` for the form that edits
  * one of them. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
  * out of what the system saves of the screen. An edit that would be refused says why under the field it is
- * about, before any request. [onReview] gets the edit to check and confirm in [ConfirmWrite];
+ * about, before any request. A value somebody else changed since the form took it is told over
+ * the button, which waits for the person to start over from it or keep their own. [onReview] gets the edit to check and confirm in [ConfirmWrite];
  * the Done key of the keyboard sends it there too.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -98,21 +102,59 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
   fun put(text: String) {
     value = TextFieldValue(text, TextRange(text.length))
   }
-  // The fields of [form] as [of] holds them now: what the object runs is where a change of it starts.
-  fun start(form: ObjectEdits.Kind, of: ObjectEdits.Container?, at: Int = 0) {
-    name = ""
-    put(
-      when (form) {
-        ObjectEdits.Kind.IMAGE -> of?.image.orEmpty()
-        ObjectEdits.Kind.SIZE -> ObjectEdits.size(source.obj).orEmpty()
-        ObjectEdits.Kind.RESOURCES -> of?.resources?.get(SLOTS[at].key).orEmpty()
-        else -> ""
-      }
-    )
+  // The change [form] makes with [text] in its field, or its removal without; null while no field of `spec` is picked.
+  fun editOf(form: ObjectEdits.Kind, text: String?): ObjectEdit? =
+    when (form) {
+      ObjectEdits.Kind.DATA -> ObjectEdit.Data(name.trim(), text)
+      ObjectEdits.Kind.FIELD -> offered.firstOrNull { it.name == name }?.let { ObjectEdit.Field(it, text) }
+      ObjectEdits.Kind.IMAGE -> ObjectEdit.Image(container, text.orEmpty().trim())
+      ObjectEdits.Kind.ENV -> ObjectEdit.Env(container, name.trim(), text)
+      ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> ObjectEdit.Meta(form == ObjectEdits.Kind.ANNOTATION, name.trim(), text)
+      ObjectEdits.Kind.RESOURCES -> ObjectEdit.Resources(container, SLOTS[slot].resource, SLOTS[slot].limit, text?.trim())
+      ObjectEdits.Kind.SIZE -> ObjectEdit.Size(text.orEmpty().trim())
+    }
+  fun markOf(form: ObjectEdits.Kind?): String = form?.let { editOf(it, null) }?.let { ObjectEdits.mark(source.obj, it) }.orEmpty()
+  // What the object held where the form writes when the form took its value: the page goes on reading the object under it.
+  var base by if (sensitive) remember { mutableStateOf(markOf(kind)) } else rememberSaveable { mutableStateOf(markOf(kind)) }
+  // What the object holds now where [form] writes: what it runs is where a change of it starts.
+  fun held(form: ObjectEdits.Kind): String? {
+    val of = containers.firstOrNull { it.name == container }
+    return when (form) {
+      ObjectEdits.Kind.IMAGE -> of?.image
+      ObjectEdits.Kind.SIZE -> ObjectEdits.size(source.obj)
+      ObjectEdits.Kind.RESOURCES -> of?.resources?.get(SLOTS[slot].key)
+      ObjectEdits.Kind.ENV -> of?.env?.firstOrNull { it.name == name.trim() }?.value
+      ObjectEdits.Kind.LABEL -> ObjectEdits.labels(source.obj)[name.trim()]
+      ObjectEdits.Kind.ANNOTATION -> ObjectEdits.annotations(source.obj)[name.trim()]
+      ObjectEdits.Kind.DATA -> ObjectEdits.data(source.obj)[name.trim()]
+      // A switch nobody set and the schema gives no default for starts off.
+      ObjectEdits.Kind.FIELD -> offered.firstOrNull { it.name == name }?.let { f -> SchemaFields.value(source.obj, f) ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else null }
+    }
+  }
+  // Fills [form] from the object as it is now. A value too long for a field is not put in one: its start shows until it is cleared.
+  fun fill(form: ObjectEdits.Kind) {
+    put(held(form)?.takeUnless(ObjectEdits::tooLong).orEmpty())
+    cleared = false
     remove = false
-    slot = at
-    touched = false
     revealed = false
+    base = markOf(form)
+  }
+  fun start(form: ObjectEdits.Kind, at: Int = 0) {
+    name = ""
+    slot = at
+    fill(form)
+    touched = false
+  }
+  // The name a chip or the keyboard gives is another place to write to: Remove was asked for the one before.
+  fun pick(form: ObjectEdits.Kind, chosen: String) {
+    name = chosen
+    fill(form)
+  }
+  fun type(form: ObjectEdits.Kind, typed: String) {
+    name = typed
+    remove = false
+    touched = true
+    base = markOf(form)
   }
 
   Sheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
@@ -121,7 +163,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
       val form = kind
       if (form == null) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.edit), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.edit))
           source.kinds.forEach { k ->
             val reason =
               when {
@@ -132,7 +174,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 else -> stringResource(R.string.edit_field_none)
               }
             Choice(stringResource(titleOf(k)), enabled = reason == null, reason = reason) {
-              start(k, picked)
+              start(k)
               kind = k
             }
           }
@@ -143,7 +185,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
         val field = offered.firstOrNull { it.name == name }
         // What [name] holds now, when too long for a field and not cleared yet: its start shows in place of the field.
         // Worked out from the key, not kept: a restored sheet or a typed name finds it again.
-        val held: String? =
+        val long: String? =
           remember(source.obj, form, name, container, field, cleared) {
             val key = name.trim()
             if (cleared) null
@@ -157,35 +199,30 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 else -> null
               }?.takeIf(ObjectEdits::tooLong)
           }
-        val edit: ObjectEdit? =
-          if (held != null && !remove) null
-          else when (form) {
-            ObjectEdits.Kind.DATA -> ObjectEdit.Data(name.trim(), value.text.takeIf { !remove })
-            ObjectEdits.Kind.FIELD -> field?.let { ObjectEdit.Field(it, value.text.takeIf { !remove }) }
-            ObjectEdits.Kind.IMAGE -> ObjectEdit.Image(container, value.text.trim())
-            ObjectEdits.Kind.ENV -> ObjectEdit.Env(container, name.trim(), value.text.takeIf { !remove })
-            ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> ObjectEdit.Meta(form == ObjectEdits.Kind.ANNOTATION, name.trim(), value.text.takeIf { !remove })
-            ObjectEdits.Kind.RESOURCES -> ObjectEdit.Resources(container, SLOTS[slot].resource, SLOTS[slot].limit, value.text.trim().takeIf { !remove })
-            ObjectEdits.Kind.SIZE -> ObjectEdit.Size(value.text.trim())
-          }
+        val edit: ObjectEdit? = if (long != null && !remove) null else editOf(form, value.text.takeIf { !remove })
+        // Somebody else changed this same value since the form took it: a review now would undo their change without a word.
+        val live = remember(source.obj, form, container, name, slot, field) { markOf(form) }
+        val moved = live != base
+        // Nothing typed yet: the form follows the cluster.
+        LaunchedEffect(moved, touched) { if (moved && !touched) fill(form) }
         val refusal = remember(source.obj, edit) { edit?.let { ObjectEdits.refusal(source.obj, it) } }
         // A refusal is about the name or key when another value would be refused too; it shows under that field.
         val onName = remember(source.obj, edit, refusal) { edit != null && refusal != null && aboutName(source.obj, edit) }
         val shown = refusal?.takeIf { touched }?.text()
         val review = {
           touched = true
-          if (edit != null && refusal == null) onReview(edit)
+          if (edit != null && refusal == null && !moved) onReview(edit)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { kind = null }, modifier = Modifier.offset(x = (-12).dp)) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.edit_back)) }
-            Text(stringResource(titleOf(form)), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.offset(x = (-8).dp))
+            SheetTitle(stringResource(titleOf(form)), Modifier.offset(x = (-8).dp))
           }
           if (form in ON_CONTAINER && containers.size > 1) {
             Label(R.string.edit_container)
             Chips(containers.map { it.name }, selected = container) { chosen ->
               container = chosen
-              start(form, containers.first { it.name == chosen }, slot)
+              start(form, slot)
             }
           }
           // The one field of a form takes the keyboard when the form opens.
@@ -202,15 +239,13 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               if (env.isNotEmpty()) {
                 Label(R.string.edit_existing)
                 Chips(env.map { it.name }, selected = name) { chosen ->
-                  name = chosen
-                  val now = env.first { it.name == chosen }
-                  put(if (now.value?.let(ObjectEdits::tooLong) == true) "" else now.value.orEmpty())
+                  pick(form, chosen)
                   // Picking a variable changes nothing yet; one that cannot be edited says so at once.
-                  touched = now.source != null
+                  touched = env.first { it.name == chosen }.source != null
                 }
               }
-              NameField(R.string.edit_field_name, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
-              if (!remove) held?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, onDone = review) { value = it; touched = true }
+              NameField(R.string.edit_field_name, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { type(form, it) }
+              if (!remove) long?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, onDone = review) { value = it; touched = true }
               if (env.any { it.name == name }) RemoveChip(remove) { remove = !remove; touched = true }
             }
             ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> {
@@ -219,15 +254,13 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               if (now.isNotEmpty()) {
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
-                  name = chosen
-                  // A value too long for a field is not put in one: its start shows until it is cleared.
-                  put(if (ObjectEdits.tooLong(now.getValue(chosen))) "" else now.getValue(chosen))
+                  pick(form, chosen)
                   touched = ObjectEdits.systemOwned(chosen)
                 }
               }
-              NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
+              NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { type(form, it) }
               // An annotation may hold several lines: its Enter key is a line break.
-              if (!remove) held?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = !annotation, onDone = review) { value = it; touched = true }
+              if (!remove) long?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = !annotation, onDone = review) { value = it; touched = true }
               if (name in now) RemoveChip(remove) { remove = !remove; touched = true }
             }
             ObjectEdits.Kind.DATA -> {
@@ -235,16 +268,14 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               if (now.isNotEmpty()) {
                 Label(R.string.edit_existing)
                 Chips(now.keys.toList(), selected = name) { chosen ->
-                  name = chosen
-                  put(if (now[chosen]?.let(ObjectEdits::tooLong) == true) "" else now[chosen].orEmpty())
-                  revealed = false
+                  pick(form, chosen)
                   // Picking a key changes nothing yet; one whose value is not text says so at once.
                   touched = now[chosen] == null
                 }
               }
-              NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
+              NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { type(form, it) }
               // The value of a key is often a file: its Enter key is a line break.
-              if (!remove) held?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: run {
+              if (!remove) long?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: run {
                 if (secret) SecretField(value, revealed, shown.takeIf { !onName }, onReveal = { revealed = !revealed }) { value = it; touched = true }
                 else Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = false, onDone = review) { value = it; touched = true }
               }
@@ -253,18 +284,12 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
             ObjectEdits.Kind.FIELD -> {
               Label(R.string.edit_field_pick)
               Chips(offered.map { it.name }, selected = name) { chosen ->
-                val f = offered.first { it.name == chosen }
-                name = chosen
-                // A switch nobody set and the schema gives no default for starts off.
-                val current = SchemaFields.value(source.obj, f)
-                put(if (current?.let(ObjectEdits::tooLong) == true) "" else current ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
-                remove = false
+                pick(form, chosen)
                 touched = false
-                revealed = false
               }
               if (field != null) {
                 val now = remember(source.obj, field) { SchemaFields.value(source.obj, field) }
-                if (!remove) held?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: run {
+                if (!remove) long?.let { HeldValue(it, sensitive) { put(""); cleared = true; touched = true } } ?: run {
                   when (field.type) {
                     SchemaField.Type.BOOLEAN ->
                       SwitchRow(field.name, value.text == "true", { put(it.toString()); touched = true }, titleStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono), inset = false)
@@ -293,7 +318,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 SLOTS.forEachIndexed { i, s ->
                   FilterChip(
                     selected = slot == i,
-                    onClick = { start(form, picked, i) },
+                    onClick = { start(form, i) },
                     label = { Text(stringResource(s.label)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                   )
@@ -305,9 +330,25 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
             }
           }
         }
-        Button(enabled = edit != null && refusal == null, onClick = review, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.edit_review)) }
+        // In view over the button it turns off, however far the form is scrolled.
+        if (moved && touched) ChangedMeanwhile(onStartOver = { fill(form); touched = false }, onKeep = { base = live })
+        Button(enabled = edit != null && refusal == null && !moved, onClick = review, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.edit_review)) }
       }
       TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+    }
+  }
+}
+
+/** Says that the value the form was filled with is another one on the cluster now, and what to do of it. */
+@Composable
+private fun ChangedMeanwhile(onStartOver: () -> Unit, onKeep: () -> Unit) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp)) {
+      Text(stringResource(R.string.edit_changed), style = MaterialTheme.typography.bodyMedium)
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onStartOver, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
+        TextButton(onClick = onKeep, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.edit_keep)) }
+      }
     }
   }
 }
@@ -380,22 +421,29 @@ private fun Field(
  * in clear ([InlineCredentials]). Until [revealed] it shows as dots, what is
  * there and what is typed alike, and a field of dots offers no copy or cut. The keyboard is
  * asked for a password, so it keeps and suggests nothing of it.
+ *
+ * On the text field that takes a value: the masked one that holds a state gives an accessibility
+ * service the secret behind its dots, and holds a single line, which would break a certificate.
  */
+@Suppress("DEPRECATION")
 @Composable
 private fun SecretField(value: TextFieldValue, revealed: Boolean, error: String?, onReveal: () -> Unit, onChange: (TextFieldValue) -> Unit) {
-  Row(verticalAlignment = Alignment.Top) {
-    OutlinedTextField(
-      value = value,
-      onValueChange = onChange,
-      label = { Text(stringResource(R.string.edit_field_value)) },
-      isError = error != null,
-      supportingText = error?.let { { Text(it) } },
-      textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
-      visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
-      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-      modifier = Modifier.weight(1f),
-    )
-    TextButton(onClick = onReveal, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) }
+  SecureWindow(revealed)
+  SensitiveCopies {
+    Row(verticalAlignment = Alignment.Top) {
+      OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.edit_field_value)) },
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+        visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        modifier = Modifier.weight(1f),
+      )
+      TextButton(onClick = onReveal, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) }
+    }
   }
 }
 

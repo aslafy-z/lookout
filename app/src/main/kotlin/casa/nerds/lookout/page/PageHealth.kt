@@ -7,26 +7,29 @@ import casa.nerds.lookout.text.Txt
 import java.time.Instant
 
 /**
- * The state a page's headline carries as a glyph before its words. Only a state that is not as
- * expected has one: a page that is fine shows its words alone.
+ * The state a page carries as a glyph beside its name, on every tab. Only a state that is not as
+ * expected has one: a page that is fine shows its name alone.
  */
 enum class PageHealth {
-  /** Answers and asks for a look: the amber triangle. */
+  /** Answers and asks for a look: the amber "!" circle. */
   WARN,
 
-  /** Broken, needs a person: the red diamond. */
+  /** Broken, needs a person: the red "×" circle. */
   FAIL,
 
-  /** Under way, not settled yet: the gray ring. */
+  /** Under way, not settled yet: the blue ring. */
   PENDING;
 
   companion object {
     /**
-     * The state of a headline: [set] when its source tells it (a pod stuck terminating asks for a
+     * The state of an object: [set] when its source tells it (a pod stuck terminating asks for a
      * look), else broken when a [problem] stands under it in the failing color, else under way
      * while something is [underWay].
      */
     fun of(set: PageHealth?, problem: Txt?, underWay: Boolean = false): PageHealth? = set ?: FAIL.takeIf { problem != null } ?: PENDING.takeIf { underWay }
+
+    /** What the name of a page carries: broken while a [critical] alert is about its object, else the object's own [health]. */
+    fun beside(health: PageHealth?, critical: Boolean): PageHealth? = if (critical) FAIL else health
 
     /**
      * An object other than a pod being deleted since [since]: under way, then a look once it has

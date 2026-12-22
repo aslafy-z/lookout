@@ -30,6 +30,8 @@ data class FleetMachine(
   val maxPods: Int?,
   val kubelet: String,
   val runsTalos: Boolean,
+  /** How it was installed, as its Node tells. */
+  val origin: NodeOrigin? = null,
   val pods: Int? = null,
   val failing: Int = 0,
   val pending: Int = 0,
@@ -56,6 +58,13 @@ data class FleetMachine(
   val pool: NodePool? = null,
   /** The pressure conditions its kubelet reports: MemoryPressure, DiskPressure, PIDPressure. */
   val pressures: List<String> = emptyList(),
+  /**
+   * What runs because of the machine and breaks on it: the DaemonSets and static pods whose pod on it fails or is degraded,
+   * by name ([Fleet.nodePod]). A CNI, a CSI driver or kube-proxy that breaks on one machine is most often the machine.
+   */
+  val nodePods: List<String> = emptyList(),
+  /** The names of the critical alerts about the machine itself, the oldest first; none without an Alertmanager. */
+  val criticalAlerts: List<String> = emptyList(),
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -63,18 +72,22 @@ data class FleetMachine(
   val memoryPercent: Int?
     get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
 
-  /** Something about the machine itself, not what runs on it. */
+  /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true
+    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
 
+  /**
+   * Something about the machine needs a look: [down], a critical alert, or a load above its CPUs. Its other pods, however they fare, are
+   * theirs, not the machine's; only those that run because of it count ([nodePods]).
+   */
   val trouble: Boolean
-    get() = down || failing > 0 || pending > 0 || load != LoadLevel.OK
+    get() = down || criticalAlerts.isNotEmpty() || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = MachineRank.of(ready, talosError != null, down, load, failing, degraded, pending)
+    get() = MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
 }
 
 /**
@@ -85,25 +98,27 @@ enum class MachineRank {
   /** It does not answer: its Node is not ready, or its Talos API is silent. */
   DOWN,
 
-  /** It is up and something about it needs a look. */
-  LOOK,
+  /** It answers and a critical alert is about it: red, as on its page. */
+  ALERT,
 
-  /** It is up, and pods wait on it. */
-  WAITING,
+  /** It is up and something about the machine itself needs a look. */
+  LOOK,
   FINE;
 
   companion object {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
+     * [critical] is a critical alert about the machine.
      * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
-     * a KubeSpan link down, a stage or a clock that is off). A load however high, and pods
-     * however many that fail or are degraded, are a look: the machine still answers.
+     * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short, a DaemonSet or a static pod
+     * that breaks on it). A load however high is a look: the machine still answers. Other pods that fail, are degraded or
+     * wait are not: such a pod on a sound machine is the pod's trouble, shown on the pod and its workload.
      */
-    fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel, failing: Int, degraded: Int, pending: Int): MachineRank =
+    fun of(ready: Boolean, talosSilent: Boolean, critical: Boolean, flagged: Boolean, load: LoadLevel): MachineRank =
       when {
         !ready || talosSilent -> DOWN
-        flagged || load != LoadLevel.OK || failing > 0 || degraded > 0 -> LOOK
-        pending > 0 -> WAITING
+        critical -> ALERT
+        flagged || load != LoadLevel.OK -> LOOK
         else -> FINE
       }
   }
@@ -129,6 +144,33 @@ enum class FleetGrouping {
 
   /** One list of every machine. */
   NONE,
+}
+
+/** How the Machines tab draws a cluster's machines, as its menu offers it: by their number, or as the person chose. */
+enum class FleetLayoutChoice {
+  AUTOMATIC,
+  CARDS,
+  ROWS,
+  GRID;
+
+  companion object {
+    /** The choice [list] and [grid] stand for: rows as a [grid] are the grid, no [list] is automatic. */
+    fun of(list: FleetList?, grid: Boolean): FleetLayoutChoice =
+      when (list) {
+        null -> AUTOMATIC
+        FleetList.CARDS -> CARDS
+        FleetList.ROWS -> if (grid) GRID else ROWS
+      }
+  }
+}
+
+/** How the Machines tab draws the machines when the person chose it: else it goes by their number ([FleetLayout.compact]). */
+enum class FleetList {
+  /** A card per machine, under its site. */
+  CARDS,
+
+  /** A row per machine, under folding groups. */
+  ROWS,
 }
 
 /** What a group of machines is: [FleetGroup.name] is then a pool, a zone or a role. */
@@ -185,7 +227,13 @@ object FleetLayout {
   /** A group in trouble with at most this many machines as expected shows them all. */
   private const val FEW = 3
 
-  fun compact(machines: Int): Boolean = machines > CARDS_UP_TO
+  /** Whether [machines] are rows under folding groups: as [list] says, else beyond [CARDS_UP_TO]. */
+  fun compact(machines: Int, list: FleetList? = null): Boolean =
+    when (list) {
+      FleetList.ROWS -> true
+      FleetList.CARDS -> false
+      null -> machines > CARDS_UP_TO
+    }
 
   /**
    * How much of [group] shows until the person folds or unfolds it, in a cluster of [machines].
@@ -217,12 +265,12 @@ object Fleet {
 
   const val ZONE = "topology.kubernetes.io/zone"
 
-  fun machine(n: KubeNode, now: Instant = Instant.now()): FleetMachine {
+  fun machine(n: KubeNode, now: Instant = Instant.now(), kubeadm: Boolean? = null): FleetMachine {
     val ready = n.isReady
     val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return FleetMachine(
       name = n.metadata.name,
-      address = n.internalIp,
+      address = n.address,
       zone = n.metadata.labels[ZONE],
       controlPlane = n.isControlPlane,
       roles = NodePools.roles(n.metadata.labels),
@@ -237,13 +285,17 @@ object Fleet {
       maxPods = n.status.allocatable["pods"]?.toIntOrNull(),
       kubelet = n.status.nodeInfo.kubeletVersion,
       runsTalos = n.runsTalos,
+      origin = NodeOrigin.of(n, kubeadm),
     )
   }
 
-  /** Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person chose for the cluster. */
-  fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null): List<FleetMachine> {
+  /**
+   * Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person
+   * chose for the cluster, [kubeadm] whether it holds kubeadm's ConfigMap ([NodeOrigin.of]).
+   */
+  fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null, kubeadm: Boolean? = null): List<FleetMachine> {
     val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }, poolLabel)
-    return nodes.map { n -> machine(n, now).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
+    return nodes.map { n -> machine(n, now, kubeadm).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
   }
 
   /** The machines that run Talos and have an address the Talos API can forward to, by name. */
@@ -258,8 +310,15 @@ object Fleet {
       failing = mine.count { it.state == PodState.FAIL },
       pending = mine.count { it.state == PodState.PENDING },
       degraded = mine.count { it.state == PodState.WARN },
+      nodePods = mine.filter { (it.state == PodState.FAIL || it.state == PodState.WARN) && nodePod(it) }.map { p -> p.meta.ownerReferences.firstOrNull { it.kind == "DaemonSet" }?.name ?: p.name }.distinct().sorted(),
     )
   }
+
+  /**
+   * Whether [pod] runs because of its machine rather than on it by chance: a DaemonSet's pod, or a static pod the kubelet
+   * starts from a file (owned by its Node). Its trouble then says something of the machine.
+   */
+  fun nodePod(pod: PodSummary): Boolean = pod.meta.ownerReferences.any { it.kind == "DaemonSet" || it.kind == "Node" }
 
   /**
    * The pods of [pods] that run on the machine named [machine] (finished pods left out): those
@@ -293,8 +352,8 @@ object Fleet {
   /**
    * Machines grouped by zone, or by the value of the label chosen for the cluster
    * ([byChosenLabel]; the machines without it share the group of no pool): in a site the
-   * machines that do not answer first, then by what is said of the machine, then pods in
-   * trouble, then by name. Sites follow the same order by their worst machine; the ungrouped
+   * machines that do not answer first, then those with a critical alert, then by what is said of the
+   * machine, then pods in trouble, then by name. Sites follow the same order by their worst machine; the ungrouped
    * last.
    */
   fun sites(machines: List<FleetMachine>): List<FleetSite> {
@@ -302,14 +361,14 @@ object Fleet {
     return machines
       .groupBy { if (pool) it.pool?.name else it.zone }
       .map { (name, ms) -> FleetSite(name, ms.sortedWith(WORST_FIRST), pool) }
-      .sortedWith(compareBy<FleetSite> { it.name == null }.thenByDescending { site -> site.machines.any { it.rank == MachineRank.DOWN } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.name })
+      .sortedWith(compareBy<FleetSite> { it.name == null }.thenBy { site -> site.machines.minOf { it.rank } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.name })
   }
 
   /** [machines], the one that most needs a look first, whatever its group or site. */
   fun worstFirst(machines: List<FleetMachine>): List<FleetMachine> = machines.sortedWith(WORST_FIRST)
 
-  /** Machines that do not answer first, then by what is said of the machine, then pods in trouble, control planes, then by name. */
-  private val WORST_FIRST = compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
+  /** Machines that do not answer first, then those with a critical alert, then by what is said of the machine, then a load above its CPUs, control planes, then by name. */
+  private val WORST_FIRST = compareBy<FleetMachine> { it.rank }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
 
   /**
    * [machines] in the groups of [grouping], each with its machines worst first. The control

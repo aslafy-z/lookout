@@ -54,6 +54,31 @@ class LinksTest {
   }
 
   @Test
+  fun everyObjectOfAKind() {
+    assertEquals(LinkTarget.Kind("Certificate", "cert-manager.io"), target("lookout://kind/Certificate.cert-manager.io"))
+    // A built-in kind is Search's to list.
+    assertNull(target("lookout://kind/deployments"))
+    assertEquals(LinkTarget.Kind("Ingress", "example.com"), target("lookout://kind/Ingress.example.com"))
+    assertNull(target("lookout://kind/Certificate.cert-manager.io/media"))
+    assertEquals("lookout://kind/Certificate.cert-manager.io?cluster=lab", Links.text(LinkTarget.Kind("Certificate", "cert-manager.io"), "lab"))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(KindKey("Certificate", "cert-manager.io"))), Links.route(LinkTarget.Kind("Certificate", "cert-manager.io")))
+  }
+
+  @Test
+  fun theSchemaOfAKind() {
+    assertEquals(LinkTarget.Explain("Deployment"), target("lookout://explain/deployments"))
+    assertEquals(LinkTarget.Explain("Deployment", null, "v1"), target("lookout://explain/Deployment.apps/v1"))
+    assertEquals(LinkTarget.Explain("Certificate", "cert-manager.io", "v1", "spec.secretTemplate.labels"), target("lookout://explain/Certificate.cert-manager.io/v1?field=spec.secretTemplate.labels"))
+    assertNull(target("lookout://explain"))
+    assertNull(target("lookout://explain/Pod/v1/extra"))
+    val deep = LinkTarget.Explain("Deployment", null, "v1", "spec.template.spec.containers[].image")
+    val text = Links.text(deep, "lab")
+    assertEquals("lookout://explain/Deployment/v1?field=spec.template.spec.containers%5B%5D.image&cluster=lab", text)
+    assertEquals(DeepLink(deep, "lab"), Links.parse(text))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ExplainKey("Widget", "example.com", null, null))), Links.route(LinkTarget.Explain("Widget", "example.com")))
+  }
+
+  @Test
   fun theClusterIsAQueryOfAnyLink() {
     assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?cluster=lab"))
     assertEquals(DeepLink(LinkTarget.Alert("ab"), "admin@prod"), Links.parse("lookout://alert/ab?cluster=admin%40prod"))
@@ -92,6 +117,14 @@ class LinksTest {
         "lookout://alert/a%2Fb",
         "lookout://alert/a%0Ab",
         "lookout://alert/%zz",
+        "lookout://object/Service/tools/web%3A80%252Fproxy%252Fadmin",
+        "lookout://object/Service/tools/web%3Fwatch",
+        "lookout://object/Service/tools/web%23a",
+        "lookout://object/Service/tools/a%5Cb",
+        "lookout://object/Pod/tools/%2E%2E",
+        "lookout://object/Pod/%2E/web",
+        "lookout://logs/tools/%2E%2E",
+        "lookout://machine/%2E%2E",
         "lookout://alert/a b",
         "lookout://alert:80/ab",
         "lookout://alert/" + "a".repeat(3000),

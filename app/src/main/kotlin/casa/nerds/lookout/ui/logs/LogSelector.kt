@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -234,7 +235,7 @@ private fun PodRow(name: String, mono: Boolean, selected: Boolean, mark: (@Compo
     onClick = onClick,
     selected = selected,
     // The marks stand in one column, an empty one where a row has none.
-    leading = { Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { mark?.invoke() } },
+    leading = { Box(Modifier.size(12.dp * LocalDensity.current.fontScale), contentAlignment = Alignment.Center) { mark?.invoke() } },
     trailing = if (selected) { { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.logs_choice_selected), modifier = Modifier.padding(end = 8.dp).size(20.dp)) } } else null,
   ) {
     Text(name, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)

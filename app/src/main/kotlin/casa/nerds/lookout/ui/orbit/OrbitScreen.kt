@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.ui.search.SearchAction
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.BorderStroke
@@ -32,9 +33,15 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.kube.NodeUsage
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +60,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
+import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
@@ -75,6 +83,7 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.settings.PoolLabelSheet
 
 /**
  * The machines of the cluster, grouped by site (their topology zone), or by pool when the label
@@ -91,10 +100,19 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
+  // The label that names the pools, asked from the menu of the view as from the cluster's page.
+  var labeling by rememberSaveable { mutableStateOf(false) }
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  // Only for the cluster on screen: right after a switch, the list may still be the one before.
+  selected?.takeIf { labeling && it.key == (state as? FleetUiState.Ready)?.key }?.let { cluster -> key(cluster.key) { PoolLabelSheet(app, cluster) { labeling = false } } }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val pane = LocalPane.current
-    Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
+    // The magnifier lines up with the title's top: the header keeps the title's height.
+    Row(verticalAlignment = Alignment.Top) {
+      Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
+      if (!pane.compact && !pane.clusterInRail) SearchAction(Modifier.padding(top = 12.dp, end = 8.dp))
+    }
     val s = state as? FleetUiState.Ready
     if (s == null) {
       if (state == FleetUiState.NoCluster) EmptyNote(stringResource(R.string.events_no_cluster), Modifier.padding(16.dp), stringResource(R.string.events_open_fleet)) { navigate(SettingsKey) }
@@ -102,12 +120,13 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
+    val alone = s.aloneShown
+    val count = alone?.size ?: machines?.size
     // Beside the page of a machine its card would say the same twice: the list is flat rows, as a large cluster's.
-    val compact = machines != null && (FleetLayout.compact(machines.size) || pane.beside)
+    val compact = count != null && (FleetLayout.compact(count, s.view.shownAs) || pane.beside)
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
-    val alone = s.aloneShown
     // Beside the list, before the person opens anything: the machine that most needs a look, whatever group it is in.
     OfferRest(s.key, settled = s.restSettled, machines, alone, s.talos, s.talosKnown, s.talosWaited, s.podsByMachine != null, s.podsFailed, s.nodesUnread) { s.restRows() }
     val side = if (pane.compact) 4.dp else 16.dp
@@ -121,16 +140,16 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
+          if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::layout) { labeling = true } }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           // Nothing read of that list: a page of nothing tells it whole, one that shows machines (Talos alone, nodes without
           // pods) tells it as a part.
           s.problem?.takeIf { staleSince == null }?.let { p ->
-            item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), gap, fixes = fixes) }
+            item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), if (pane.compact) gap.padding(horizontal = 8.dp) else gap, fixes = fixes) }
           }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
           if (alone != null) {
-            aloneFleet(alone, navigate)
+            aloneFleet(alone, rows = compact, narrow = pane.compact, navigate)
           } else if (machines == null) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
             if (s.problem == null) item(key = "loading") { Reading(stringResource(R.string.fleet_loading), style = MaterialTheme.typography.bodyMedium) }
@@ -168,11 +187,11 @@ private fun usageSourceLine(usage: NodeUsages): String {
 
 /**
  * How many machines are ready, in how many sites, or how many values of the label chosen for the
- * cluster the machines carry while the list groups by it; in a large cluster ([compact]) the line ends with the
- * menu of its view ([ViewMenu]).
+ * cluster the machines carry while the list groups by it; the line ends with the menu of its view
+ * ([ViewMenu]).
  */
 @Composable
-private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
+private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
   val sum = s.summary ?: return
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
@@ -186,7 +205,7 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrou
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
     )
-    if (compact) ViewMenu(grouping, s.view.grid, onGroup, onGrid)
+    ViewMenu(compact, grouping, s.view.layout, onGroup, onLayout, onLabel)
   }
 }
 
@@ -238,13 +257,21 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
           color = if (m.cordoned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      // Why its glyph is red while it answers: the alerts, which its page opens.
+      if (m.criticalAlerts.isNotEmpty()) {
+        Text(pluralStringResource(R.plurals.fleet_critical_alerts, m.criticalAlerts.size, m.criticalAlerts.joinToString(", ")), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
       Counts(m)
       Usage(m)
       LoadLine(m)
+      ShortLines(m)
       // What the kubelet says it runs short of, in its words: it is why the machine needs a look.
       if (m.pressures.isNotEmpty()) Text(m.pressures.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+      // A DaemonSet or a static pod that breaks on it: it runs because of the machine, so it is why the machine needs a look.
+      if (m.nodePods.isNotEmpty()) Text(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Text(
-        listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
+        // How it was installed opens the line as it opens the line under the machine page's headline.
+        listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.origin?.title?.text() ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = LookoutTheme.colors.textTertiary,
         maxLines = 1,
@@ -320,6 +347,17 @@ private fun LoadLine(m: FleetMachine) {
     softWrap = false,
     overflow = TextOverflow.Ellipsis,
   )
+}
+
+/**
+ * What the metrics store says the machine runs short of, a line each: tasks waiting on memory
+ * from [NodeUsage.PRESSURE_WARN], a filesystem from [NodeUsage.FULL_WARN] full. Nothing while both are
+ * fine; the machine's Metrics tab holds them over time.
+ */
+@Composable
+private fun ShortLines(m: FleetMachine) {
+  m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+  m.usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */

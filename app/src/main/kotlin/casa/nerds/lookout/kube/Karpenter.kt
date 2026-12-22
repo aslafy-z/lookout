@@ -97,19 +97,27 @@ object Karpenter {
   }
 
   /** The conditions of a NodePool that stop it from launching, each with its words; Ready is false when one is. */
-  private val POOL_CONDITIONS =
-    listOf("ValidationSucceeded" to R.string.kp_pool_invalid, "NodeClassReady" to R.string.kp_pool_class_not_ready, "NodeRegistrationHealthy" to R.string.kp_pool_registration)
+  private val POOL_CONDITIONS = listOf("ValidationSucceeded" to R.string.kp_pool_invalid, "NodeClassReady" to R.string.kp_pool_class_not_ready)
+
+  /** That the nodes [pool] launched failed to register, in words: no part of Ready, as Karpenter goes on launching. */
+  fun poolUnregistered(pool: JsonObject): Txt? =
+    pool
+      .list("status", "conditions")
+      .firstOrNull { it.at("type")?.text() == "NodeRegistrationHealthy" && it.at("status")?.text() == "False" }
+      ?.let { txt(R.string.kp_pool_registration, why(it) ?: it.at("reason")?.text().orEmpty()) }
 
   /**
    * The page of a NodePool: what it may launch in words, its limits against what it uses, how
    * and when it may disrupt its nodes, and its [claims] (the NodeClaims of its label), each with
-   * its node. At its limits, the headline needs a look: it launches no more.
+   * its node. At its limits, the headline needs a look: it launches no more. So does a pool whose
+   * nodes fail to register, which goes on launching.
    */
   fun nodePool(pool: JsonObject, claims: List<JsonObject>, now: Instant = Instant.now()): KindPage {
     val spec = pool.at("spec")
     val template = spec?.at("template", "spec")
     val status = pool.at("status")
     val blocked = poolBlocked(pool)
+    val unregistered = poolUnregistered(pool)
     val limits = limits(pool)
     val full = limits.filter { it.full }
     val ready = pool.list("status", "conditions").firstOrNull { it.at("type")?.text() == "Ready" }?.at("status")?.text()
@@ -150,10 +158,11 @@ object Karpenter {
       txt(R.string.list_node_claims),
       claims.sortedBy { it.at("metadata", "name")?.text() }.map { claimEntry(it, now) },
       headline = headline,
-      problem = blocked ?: full.takeIf { it.isNotEmpty() }?.let { txt(R.string.kp_at_limit, it.joinToString { q -> "${q.resource} ${q.used}/${q.hard}" }) },
+      // At its limits, the bars of the limits say which and that no node launches past them: no line repeats it.
+      problem = blocked ?: unregistered,
       links = listOfNotNull(classRef?.let { txt(R.string.link_node_class) to it }),
       limits = limits,
-      health = PageHealth.WARN.takeIf { blocked == null && full.isNotEmpty() },
+      health = PageHealth.WARN.takeIf { blocked == null && (full.isNotEmpty() || unregistered != null) },
     )
   }
 

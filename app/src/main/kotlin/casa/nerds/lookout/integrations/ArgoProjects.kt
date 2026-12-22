@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
@@ -26,8 +27,21 @@ data class ArgoProjectScope(val name: String, val namespace: String, val sourceN
 /** What the page of an AppProject draws below its rows: its roles, and the apps in it when the Argo CD integration is on. */
 data class ArgoProjectView(val roles: List<Entry>, val scope: ArgoProjectScope?)
 
+/** The orphan ignore list of an app's project, and whether the project was [read]: when not, the list is empty. */
+data class ArgoOrphanIgnores(val entries: List<OrphanIgnore>, val read: Boolean)
+
 /** The project an app names, as its page shows it: where it is, and whether its sync windows keep the app from syncing now. */
 data class ArgoAppProject(val name: String, val namespace: String, val block: SyncBlock?)
+
+/**
+ * One entry of a project's `spec.orphanedResources.ignore`: objects Argo CD does not count as
+ * orphans. As Argo CD matches it: [kind] empty or a glob, [group] a glob (empty is the core
+ * group), [name] empty or a glob.
+ */
+data class OrphanIgnore(val group: String, val kind: String, val name: String) {
+  fun matches(group: String, kind: String, name: String): Boolean =
+    (this.kind.isEmpty() || globMatches(this.kind, kind)) && globMatches(this.group, group) && (this.name.isEmpty() || globMatches(this.name, name))
+}
 
 /**
  * The page of an Argo CD AppProject, at a version [KnownVersions] lists for it. Every field is
@@ -47,6 +61,9 @@ object ArgoProjects {
   /** The path of the AppProjects named [name] in every namespace, at [version]. */
   fun namedPath(version: String, name: String): String = "/apis/$GROUP/$version/appprojects?fieldSelector=" + java.net.URLEncoder.encode("metadata.name=$name", "UTF-8")
 
+  /** The path of the AppProject [name] of [namespace], at [version]. */
+  fun path(version: String, namespace: String, name: String): String = "/apis/$GROUP/$version/namespaces/$namespace/appprojects/$name"
+
   /** The project [name] of an app in [appNamespace], from a list of AppProjects: the one beside the app first. */
   fun pick(list: JsonObject, name: String, appNamespace: String): JsonObject? {
     val named = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.at("metadata", "name")?.text() == name }
@@ -60,6 +77,26 @@ object ArgoProjects {
     val namespace = known?.at("metadata", "namespace")?.text() ?: app.metadata.namespace
     return ArgoAppProject(name, namespace, known?.let { SyncWindows.block(SyncWindow.of(it), app, now) })
   }
+
+  /**
+   * The orphan ignore list of project [name] for an app in [appNamespace], from the read of
+   * [namedPath]: null until the read answers; empty and not [ArgoOrphanIgnores.read] when it failed
+   * or found no such project.
+   */
+  fun orphanIgnores(read: Loaded<JsonObject?>, name: String, appNamespace: String): ArgoOrphanIgnores? {
+    val project = read.value?.let { pick(it, name, appNamespace) }
+    return when {
+      project != null -> ArgoOrphanIgnores(orphanIgnores(project), read = true)
+      read.value != null || read.fetchedAt > 0 || read.error != null -> ArgoOrphanIgnores(emptyList(), read = false)
+      else -> null
+    }
+  }
+
+  /** What [project] tells Argo CD not to count as an orphan; none when it was not read. */
+  fun orphanIgnores(project: JsonObject?): List<OrphanIgnore> =
+    (project?.takeIf { knows(it) }?.at("spec", "orphanedResources", "ignore") as? JsonArray).orEmpty().mapNotNull { e ->
+      (e as? JsonObject)?.let { OrphanIgnore(it.at("group")?.text().orEmpty(), it.at("kind")?.text().orEmpty(), it.at("name")?.text().orEmpty()) }
+    }
 
   /** The apps of [all] that are in the project of [scope], the ones that need a look first. */
   fun apps(all: List<ArgoApp>, scope: ArgoProjectScope): List<ArgoApp> =

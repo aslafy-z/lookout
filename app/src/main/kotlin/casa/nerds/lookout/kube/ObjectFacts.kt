@@ -14,12 +14,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A status condition as most kinds report them. */
-/** [neutral] marks one that is not healthy and needs no look: a pod that succeeded is no longer ready, by design. */
-data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false) {
+/**
+ * A status condition as most kinds report them, [since] its last change when the cluster says it. [neutral] marks one that is not
+ * healthy and needs no look: a pod that succeeded is no longer ready, by design. [problem] says that its object names this
+ * condition after a problem, whatever its type looks like.
+ */
+data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false, val since: Instant? = null, val problem: Boolean = false) {
   /** Good when True for most (Ready, Available), good when False for those named after a problem. */
   val healthy: Boolean
-    get() = if (TROUBLE.containsMatchIn(type)) status != "True" else status == "True"
+    get() = if (trouble) status != "True" else status == "True"
+
+  /** Named after a problem: True says something is wrong. */
+  val trouble: Boolean
+    get() = problem || TROUBLE.containsMatchIn(type)
 
   private companion object {
     // Node problem detector, Talos and kubelet name problems this way: MemoryPressure, KernelDeadlock...
@@ -41,14 +48,25 @@ object ObjectFacts {
    * Rows shown for every kind: age and owners, plus `status.phase` when the kind has one and
    * the page does not tell it elsewhere: as its [headline], as written or in words of its own
    * ([phaseTold]), or with [containerRows], a pod's rows that tell the state of each container.
+   * An owner in [linked] (`Kind/name`) has its chip on the page and no row.
    */
-  fun general(obj: JsonObject, now: Instant = Instant.now(), headline: Txt? = null, containerRows: Boolean = false, phaseTold: Boolean = false): List<Pair<Txt, Txt>> = buildList {
+  fun general(obj: JsonObject, now: Instant = Instant.now(), headline: Txt? = null, containerRows: Boolean = false, phaseTold: Boolean = false, linked: Set<String> = emptySet()): List<Pair<Txt, Txt>> = buildList {
     obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add(row(R.string.label_created, ago(it, now) + " · $it")) }
     obj.at("status", "phase")?.text()?.takeUnless { containerRows || phaseTold || raw(it) == headline }?.let { add(row(R.string.label_phase, it)) }
     (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().forEach { o ->
       val ref = o as? JsonObject ?: return@forEach
-      add(row(R.string.label_owner, "${ref.at("kind")?.text()}/${ref.at("name")?.text()}"))
+      val owner = "${ref.at("kind")?.text()}/${ref.at("name")?.text()}"
+      if (owner !in linked) add(row(R.string.label_owner, owner))
     }
+  }
+
+  /** An object's owner as its ownerReference names it, [group] null for a kind of the core API. */
+  data class Owner(val kind: String, val group: String?, val name: String)
+
+  /** The owner that manages [obj], the one its ownerReferences mark as its controller; null when none is. */
+  fun controller(obj: JsonObject): Owner? {
+    val ref = (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().firstOrNull { (it as? JsonObject)?.at("controller")?.text() == "true" } as? JsonObject ?: return null
+    return Owner(ref.at("kind")?.text() ?: return null, ref.at("apiVersion")?.text()?.takeIf { '/' in it }?.substringBefore('/'), ref.at("name")?.text() ?: return null)
   }
 
   /**
@@ -63,12 +81,21 @@ object ObjectFacts {
 
   fun conditions(obj: JsonObject): List<Condition> {
     val succeeded = obj.at("kind")?.text() == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
+    val node = obj.at("kind")?.text() == "Node" && obj.at("apiVersion")?.text() == "v1"
     return (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
       val o = c as? JsonObject ?: return@mapNotNull null
-      val condition = Condition(o.at("type")?.text() ?: return@mapNotNull null, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null })
+      val type = o.at("type")?.text() ?: return@mapNotNull null
+      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
       if (succeeded && !condition.healthy) condition.copy(neutral = true) else condition
     }
   }
+
+  /**
+   * Whether a condition of a Node says that something of it works. The kubelet and the node problem
+   * detector name all the others after a problem (FrequentKubeletRestart, VMEventScheduled), with no word
+   * in common; the monitoring agent of EKS ends its own with Ready, and k3s tells the voters of etcd.
+   */
+  private fun nodeWorks(type: String): Boolean = type.endsWith("Ready") || type == "EtcdIsVoter"
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
@@ -124,6 +151,22 @@ object ObjectFacts {
         Endpoint(address, ready, pod)
       }
     }.distinctBy { it.address }
+
+  /**
+   * What a Service comes to: how many of its [endpoints] are ready, the name an ExternalName one
+   * points to, which has no endpoint of its own, or its type while its endpoints are not known.
+   */
+  fun serviceHeadline(obj: JsonObject, endpoints: List<Endpoint>?): Txt {
+    val type = obj.at("spec", "type")?.text() ?: "ClusterIP"
+    return when {
+      type == EXTERNAL_NAME -> raw(obj.at("spec", "externalName")?.text() ?: type)
+      endpoints == null -> raw(type)
+      endpoints.isEmpty() -> txt(R.string.object_no_endpoint)
+      else -> txt(R.string.object_endpoints_ready, endpoints.count { it.ready }, endpoints.size)
+    }
+  }
+
+  const val EXTERNAL_NAME = "ExternalName"
 
   /** How long ago [then] was: "3 d ago". */
   fun ago(then: Instant, now: Instant): Txt = txt(R.string.time_ago, age(Duration.between(then, now)))

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
@@ -45,15 +46,18 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.ForwardReads
 import casa.nerds.lookout.data.ForwardTarget
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.kube.ForwardPort
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
@@ -100,7 +104,7 @@ private suspend fun choices(data: ClusterData, kind: String, namespace: String, 
   }
 
 /**
- * Asks which port of the object [name] of [kind] to forward, says what a forward opens, then
+ * Asks which port of the object [name] of [kind], a built-in kind or empty for any other, to forward, says what a forward opens, then
  * asks for the screen lock and starts it. A pod's port may also be typed: pods do not have to
  * declare theirs. Once started, the list of forwards opens in its place. [onDone] closes it.
  */
@@ -137,21 +141,21 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   val choices = loaded
   val port = typed?.let { it.toIntOrNull()?.takeIf { number -> number in 1..65535 } } ?: picked?.port.takeIf { typed == null }
   val pod = choices?.pod
-  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme) else null
+  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }) else null
 
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(stringResource(R.string.forward_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.forward_title))
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
             Text(stringResource(R.string.write_target, namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          CopyButton(name) { name }
+          CopyButton(stringResource(R.string.copy_target_name)) { name }
         }
       }
       when {
@@ -176,7 +180,8 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           typed?.let { text ->
             InsetField(
               value = text,
-              onValueChange = { new -> typed = new.filter(Char::isDigit).take(5) },
+              onValueChange = { typed = it },
+              input = PortDigits,
               placeholder = stringResource(R.string.forward_other_hint),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -239,4 +244,10 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
 private fun portLabel(port: ForwardPort): String {
   val number = if (port.servicePort != null && port.servicePort != port.port) stringResource(R.string.forward_port_leads, port.servicePort, port.port) else port.port.toString()
   return port.name?.let { "$it $number" } ?: number
+}
+
+/** Takes the digits of what is typed or pasted, five at most, as a port has. */
+private val PortDigits = InputTransformation {
+  val digits = asCharSequence().filter(Char::isDigit).take(5)
+  if (!digits.contentEquals(asCharSequence())) replace(0, length, digits)
 }

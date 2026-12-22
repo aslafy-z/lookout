@@ -96,7 +96,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            CopyButton(machine) { machine }
+            CopyButton(stringResource(R.string.copy_machine_name)) { machine }
           }
         }
         Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -116,7 +116,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
               Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
             }
-            CopyButton(stringResource(R.string.write_request)) { shown }
+            CopyButton(stringResource(R.string.copy_request)) { shown }
           }
         }
       }

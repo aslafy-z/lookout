@@ -2,18 +2,25 @@ package casa.nerds.lookout.data
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ImpersonationInvalidException
+import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.io.EOFException
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -43,6 +50,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
   /** The server's certificate has expired. */
   SERVER_EXPIRED(R.string.read_server_expired),
 
+  /** The server's certificate is not valid yet by the clock of the device: that clock is late, most often. */
+  CLOCK_LATE(R.string.read_clock_late),
+
   /** The handshake failed for another reason. */
   TLS(R.string.read_tls),
 
@@ -63,6 +73,12 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
 
   /** Allowed to connect, not to read this. */
   FORBIDDEN(R.string.read_forbidden),
+
+  /** The API server refused to let the credentials act as the cluster's Act as user or groups: every call fails the same. */
+  IMPERSONATION(R.string.read_impersonation),
+
+  /** Act as holds a value no request can carry: nothing was sent, the setting is mended on the cluster's page. */
+  ACT_AS_INVALID(R.string.read_act_as_invalid),
 
   /** The API server answered 5xx. */
   SERVER(R.string.read_server),
@@ -118,6 +134,9 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false): ReadFailure {
       val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
+      // Its words say what to allow; the API server's are kept as said.
+      chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
+      chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.ACT_AS_INVALID, it.txt, it.txt) }
       val said = e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE
@@ -182,7 +201,10 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
           is TimeoutCancellationException -> return FailureKind.NO_ANSWER
           // OkHttp's hostname check, after a handshake that passed.
           is SSLPeerUnverifiedException -> return if (c.message.orEmpty().startsWith("Hostname")) FailureKind.WRONG_NAME else FailureKind.UNTRUSTED
-          is SSLException -> return tlsKind(chain.dropWhile { it !== c })
+          is SSLException -> return chain.dropWhile { it !== c }.let { if (cut(words(it))) FailureKind.NO_ANSWER else tlsKind(it) }
+          // A connection that was up and is gone: the phone changed networks, the server or a proxy dropped it.
+          is SocketException, is EOFException -> return FailureKind.NO_ANSWER
+          is IOException -> if (cut(c.message.orEmpty())) return FailureKind.NO_ANSWER
         }
       }
       return FailureKind.OTHER
@@ -193,6 +215,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
       val said = words(chain).uppercase()
       return when {
         chain.any { it is CertificateExpiredException } -> FailureKind.SERVER_EXPIRED
+        chain.any { it is CertificateNotYetValidException } -> FailureKind.CLOCK_LATE
         // The phone's own check of the server's certificate failed.
         chain.any { it is CertificateException } -> FailureKind.UNTRUSTED
         // The alerts a server sends about the client's certificate, as BoringSSL (Android) and the JDK name them.
@@ -200,6 +223,11 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
         else -> FailureKind.TLS
       }
     }
+
+    /** Whether [said] is of a connection cut on the way, in the words of the socket, of the TLS layer over it, or of OkHttp for a stream the server never judged. */
+    private fun cut(said: String): Boolean = said.lowercase().let { s -> CUT.any { it in s } }
+
+    private val CUT = listOf("connection abort", "connection reset", "broken pipe", "i/o error during system call", "unexpected end of stream", "stream was reset: cancel", "stream was reset: refused_stream")
 
     private val CLIENT_ALERTS = listOf("CERTIFICATE_EXPIRED", "BAD_CERTIFICATE", "UNKNOWN_CA", "CERTIFICATE_REQUIRED", "CERTIFICATE_REVOKED", "CERTIFICATE_UNKNOWN")
 

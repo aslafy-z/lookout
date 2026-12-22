@@ -85,9 +85,9 @@ class LogLineTest {
   @Test
   fun aLateLineSlotsInByTime() {
     val lines = listOf(LogLine.parse("2026-12-04T10:00:05Z a1", "a"), LogLine.parse("2026-12-04T10:00:08Z a2", "a"))
-    val after = LogLine.insert(lines, LogLine.parse("2026-12-04T10:00:06Z b1", "b"))
+    val after = LogLine.insertAll(lines, listOf(LogLine.parse("2026-12-04T10:00:06Z b1", "b")))
     assertEquals(listOf("a1", "b1", "a2"), after.map { it.text })
-    assertEquals(listOf("a1", "a2", "b2"), LogLine.insert(lines, LogLine.parse("2026-12-04T10:00:09Z b2", "b")).map { it.text })
+    assertEquals(listOf("a1", "a2", "b2"), LogLine.insertAll(lines, listOf(LogLine.parse("2026-12-04T10:00:09Z b2", "b"))).map { it.text })
   }
 
   @Test
@@ -243,5 +243,35 @@ class LogLineTest {
   fun aStoredLineKeepsItsContainer() {
     val stored = StoredLine(Instant.parse("2026-12-10T08:00:00Z"), "ready", pod = "web-1", container = "app")
     assertEquals("app", LogLine.stored(stored, tagged = true).container)
+  }
+
+  @Test
+  fun aFilterPastedFromALogFindsIt() {
+    val lines = listOf("GET /api/v1?limit=50 200", "map[string]interface {}", "sync(web) done", "ok").map { LogLine(null, it) }
+    for ((filter, at) in listOf("/api/v1?limit=50" to 0, "map[string]" to 1, "sync(web)" to 2)) {
+      assertEquals(filter, listOf(lines[at]), LogLine.filter(lines, filter))
+      assertEquals(filter, listOf(filter), Match(filter).all(lines[at].text).map { lines[at].text.substring(it) })
+    }
+    // It is still an expression when it is one.
+    assertEquals(lines.take(1) + lines[2], LogLine.filter(lines, "^(GET|sync)"))
+    assertEquals(listOf("a.c", "abc"), Match("a.c").all("a.c abc").map { "a.c abc".substring(it) })
+  }
+
+  @Test
+  fun aProgressBarIsOneLineWithWhatATerminalLeaves() {
+    val log = "2026-12-04T10:00:05Z 10%\r20%\r100%\n2026-12-04T10:00:06Z done\r\n\n"
+    assertEquals(listOf("100%", "done"), LogLine.split(log).map { LogLine.parse(it).text })
+    assertEquals(java.time.Instant.parse("2026-12-04T10:00:05Z"), LogLine.parse(LogLine.split(log).first()).instant)
+    assertEquals("a line without a time", "b", LogLine.parse("a\rb").text)
+    assertEquals("2026-12-04T10:00:06Z done\r", LogLine.written("2026-12-04T10:00:06Z done\r"))
+  }
+
+  @Test
+  fun anOlderPageOfAHistoryMakesItsOwnLinesOnly() {
+    fun stored(s: Long) = casa.nerds.lookout.integrations.StoredLine(java.time.Instant.ofEpochSecond(s), "line $s")
+    val newest = listOf(stored(9), stored(8))
+    val shown = olderOf(newest, 0, tagged = false)
+    assertEquals(listOf("line 8", "line 9"), shown.map { it.text })
+    assertEquals(listOf("line 6", "line 7"), olderOf(newest + listOf(stored(7), stored(6)), newest.size, tagged = false).map { it.text })
   }
 }

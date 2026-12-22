@@ -1,0 +1,58 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.WorkloadRef
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class ForwardReadsTest {
+  private val server = MockWebServer()
+  private val answers = mutableMapOf<String, String>()
+
+  @Before
+  fun start() {
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse = answers[request.target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = "{}")
+      }
+    server.start()
+  }
+
+  @After fun stop() = server.close()
+
+  private fun kube() = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()) { emptyList() }
+
+  private fun pods(vararg ready: Pair<String, Boolean>) =
+    ready.joinToString(",", """{"items":[""", "]}") { (name, ok) ->
+      """{"metadata":{"name":"$name"},"spec":{"containers":[{"ports":[{"name":"web","containerPort":8080}]}]},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"${if (ok) "True" else "False"}"}]}}"""
+    }
+
+  @Test
+  fun aServiceLeadsToItsFirstReadyPodAndThePortItHasThere() = runTest {
+    answers["/api/v1/namespaces/media/services/web"] = """{"spec":{"selector":{"app":"web"},"ports":[{"port":80,"targetPort":"web"},{"port":9090}]}}"""
+    answers["/api/v1/namespaces/media/pods?labelSelector=app%3Dweb"] = pods("web-1" to false, "web-3" to true, "web-2" to true)
+    val target = ForwardTarget("media", "web-0", 8000, service = "web", servicePort = 80, scheme = "http")
+    assertEquals(target.copy(pod = "web-2", port = 8080), ForwardReads.again(kube(), target))
+    assertNull("the Service has that port no more", ForwardReads.again(kube(), target.copy(servicePort = 81)))
+  }
+
+  @Test
+  fun aWorkloadLeadsToItsFirstReadyPodOnTheSamePort() = runTest {
+    answers["/apis/apps/v1/namespaces/media/deployments/web"] = """{"spec":{"selector":{"matchLabels":{"app":"web"}}}}"""
+    answers["/api/v1/namespaces/media/pods?labelSelector=app%3Dweb"] = pods("web-1" to false, "web-2" to true)
+    val target = ForwardTarget("media", "web-0", 9000, workload = WorkloadRef("Deployment", "media", "web"))
+    assertEquals(target.copy(pod = "web-2"), ForwardReads.again(kube(), target))
+    answers["/api/v1/namespaces/media/pods?labelSelector=app%3Dweb"] = pods("web-1" to false)
+    assertNull(ForwardReads.again(kube(), target))
+    assertNull("a pod asked by its name is that pod", ForwardReads.again(kube(), target.copy(workload = null)))
+  }
+}

@@ -45,7 +45,7 @@ class DemoData(private val root: JsonObject) {
   private val kubelets: JsonObject = root.obj("kubelets")
 
   /** The objects of `group/version/plural`, or null when the cluster did not serve that list. */
-  fun list(key: String): List<JsonObject>? = (lists[key] as? JsonArray)?.mapNotNull { it as? JsonObject }
+  fun list(key: String): List<JsonObject>? = DemoAdmission.list(key, (lists[key] as? JsonArray)?.mapNotNull { it as? JsonObject })
 
   /** The keys of every list held, `v1/pods` and `apps/v1/deployments` alike. */
   val listKeys: Set<String>
@@ -126,12 +126,66 @@ class DemoData(private val root: JsonObject) {
       return JsonObject(fields + ("release" to JsonPrimitive(Base64.getEncoder().encodeToString(Base64.getEncoder().encode(zipped)))))
     }
 
-    /** Log lines whose first word is a time, as `timestamps=true` writes them, each moved [by] later. */
+    /**
+     * Log lines whose first word is a time, as `timestamps=true` writes them, each moved [by]
+     * later, with the times the app printed in its own words moved too ([printedShifted]): the
+     * line reads as written when the store says it was.
+     */
     fun shiftedLines(text: String, by: Duration): String =
       text.lineSequence().joinToString("\n") { line ->
         val time = line.substringBefore(' ')
-        if (TIME.matches(time)) shift(time, by) + line.substring(time.length) else line
+        if (TIME.matches(time)) shift(time, by) + printedShifted(line.substring(time.length), Instant.parse(time), by) else line
       }
+
+    /**
+     * [text] with each time printed in it moved [by] later, in the shape it was printed in: ISO
+     * (`2026-12-07T16:30:52`, `2026-12-07 16:30:52`), `2026/12/07 16:30:52`, `12/07/26 16:30:52`
+     * and klog's `I1207 16:30:52`, read as UTC. Only a time within a day of [at], when the line was
+     * written, is the line's own: a build date or an expiry stays as written. A fraction after the
+     * seconds stays as written.
+     */
+    internal fun printedShifted(text: String, at: Instant, by: Duration): String =
+      PRINTED.replace(text) { m ->
+        val g = m.groups
+        val local =
+          runCatching {
+              when {
+                g["iso"] != null -> java.time.LocalDateTime.parse("${g["iso"]!!.value}T${g["isoTime"]!!.value}")
+                g["ymd"] != null -> java.time.LocalDateTime.parse("${g["ymd"]!!.value.replace('/', '-')}T${g["ymdTime"]!!.value}")
+                g["us"] != null -> java.time.LocalDateTime.parse("20${g["usY"]!!.value}-${g["usM"]!!.value}-${g["usD"]!!.value}T${g["usTime"]!!.value}")
+                // klog prints no year: the one that puts the stamp nearest [at], so a line of 31 December read on 1 January is of the year before.
+                else -> {
+                  val year = at.atZone(ZoneOffset.UTC).year
+                  (year - 1..year + 1)
+                    .mapNotNull { y -> runCatching { java.time.LocalDateTime.parse("$y-${g["kM"]!!.value}-${g["kD"]!!.value}T${g["kTime"]!!.value}") }.getOrNull() }
+                    .minByOrNull { Duration.between(it.toInstant(ZoneOffset.UTC), at).abs() }
+                }
+              }
+            }
+            .getOrNull() ?: return@replace m.value
+        val printed = local.toInstant(ZoneOffset.UTC)
+        if (Duration.between(printed, at).abs() > Duration.ofDays(1)) return@replace m.value
+        val moved = local.plusSeconds(by.seconds)
+        fun two(n: Int) = n.toString().padStart(2, '0')
+        val clock = "${two(moved.hour)}:${two(moved.minute)}:${two(moved.second)}"
+        when {
+          g["iso"] != null -> "${moved.toLocalDate()}${g["isoSep"]!!.value}$clock"
+          g["ymd"] != null -> "${moved.year}/${two(moved.monthValue)}/${two(moved.dayOfMonth)} $clock"
+          g["us"] != null -> "${two(moved.monthValue)}/${two(moved.dayOfMonth)}/${two(moved.year % 100)} $clock"
+          else -> "${g["kLevel"]!!.value}${two(moved.monthValue)}${two(moved.dayOfMonth)} $clock"
+        }
+      }
+
+    private val PRINTED =
+      Regex(
+        listOf(
+            """(?<![\d/-])(?<iso>\d{4}-\d\d-\d\d)(?<isoSep>[T ])(?<isoTime>\d\d:\d\d:\d\d)""",
+            """(?<![\d/-])(?<ymd>\d{4}/\d\d/\d\d) (?<ymdTime>\d\d:\d\d:\d\d)""",
+            """(?<![\d/-])(?<us>(?<usM>\d\d)/(?<usD>\d\d)/(?<usY>\d\d)) (?<usTime>\d\d:\d\d:\d\d)""",
+            """(?<![\w])(?<kLevel>[IWEF])(?<kM>\d\d)(?<kD>\d\d) (?<kTime>\d\d:\d\d:\d\d)""",
+          )
+          .joinToString("|")
+      )
 
     /** [time] moved [by], whole seconds: its fraction and the number of its digits stay as written. */
     private fun shift(time: String, by: Duration): String = SECONDS.format(Instant.parse(time).plusSeconds(by.seconds)) + time.substring(SECONDS_LENGTH)

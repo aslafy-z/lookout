@@ -1,8 +1,12 @@
 package casa.nerds.lookout.integrations
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 // Alertmanager API v2 (also served by vmalertmanager).
+
+/** The severities that ask for someone now. */
+private val CRITICAL = setOf("critical", "page")
 
 @Serializable
 data class AmAlert(
@@ -12,6 +16,8 @@ data class AmAlert(
   val generatorURL: String? = null,
   val fingerprint: String = "",
   val status: AmStatus = AmStatus(),
+  /** The other cluster this one is about, when several send to the Alertmanager ([AlertClusters]); it counts for nothing here. */
+  @Transient val elsewhere: String? = null,
 ) {
   val name: String
     get() = labels["alertname"] ?: "alert"
@@ -21,6 +27,14 @@ data class AmAlert(
 
   val silenced: Boolean
     get() = status.silencedBy.isNotEmpty()
+
+  /** The host of its `instance` when that is what it is about: it names nothing else, or only the node exporter's own pod. */
+  val machine: String?
+    get() {
+      val exporter = labels["job"].orEmpty().contains(NODE_EXPORTER) || labels["container"].orEmpty().contains(NODE_EXPORTER)
+      if (targetLabel != "instance" && !exporter) return null
+      return subject("instance")?.replace(PORT, "")?.removeSurrounding("[", "]")
+    }
 
   /** Held back by another alert that fires, under an inhibit rule of Alertmanager. */
   val inhibited: Boolean
@@ -36,7 +50,11 @@ data class AmAlert(
    * InfoInhibitor, which serves inhibit rules.
    */
   val counted: Boolean
-    get() = firing && severity != "none"
+    get() = firing && elsewhere == null && severity != "none"
+
+  /** Firing and of a severity that asks for someone now: what red stands for wherever alerts are summed up. */
+  val critical: Boolean
+    get() = firing && elsewhere == null && status.state != "suppressed" && severity?.lowercase() in CRITICAL
 
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
@@ -59,6 +77,8 @@ data class AmAlert(
   fun subject(label: String): String? = labels["exported_$label"] ?: labels[label]
 }
 
+private const val NODE_EXPORTER = "node-exporter"
+private val PORT = Regex(""":\d+$""")
 private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
 
 /** [silencedBy] holds the ids of silences, [inhibitedBy] the fingerprints of the alerts that inhibit this one. */
@@ -171,11 +191,7 @@ data class ArgoStatus(
   val operationState: ArgoOperation? = null,
   /** When the controller last compared the app with its source, to the second. */
   val reconciledAt: String? = null,
-  val summary: ArgoSummary = ArgoSummary(),
 )
-
-/** The [images] the controller found in the app's live manifests, as they are written there. */
-@Serializable data class ArgoSummary(val images: List<String> = emptyList())
 
 /** The revision the live state was compared with; an app with several sources has one of [revisions] per source. */
 @Serializable data class ArgoSync(val status: String? = null, val revision: String? = null, val revisions: List<String> = emptyList())
@@ -296,7 +312,7 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 
 @Serializable data class ServiceMeta(val name: String = "", val namespace: String = "", val labels: Map<String, String> = emptyMap())
 
-@Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList())
+@Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList(), val selector: Map<String, String>? = null)
 
 @Serializable data class ServicePort(val port: Int = 0)
 

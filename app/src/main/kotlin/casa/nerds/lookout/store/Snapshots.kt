@@ -4,6 +4,7 @@ import android.content.Context
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Saved
 import casa.nerds.lookout.integrations.HelmSummary
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.WorkloadRef
@@ -29,10 +30,14 @@ data class NowSummary(
   val nodesReady: Int? = null,
   val nodes: Int? = null,
   val podsRunning: Int? = null,
+  /** The pods Search finds as failing: one with a problem, or that no node can take. */
+  val podsFailing: Int? = null,
   val pods: Int? = null,
   val warningsLastHour: Int? = null,
   /** Null when no Alertmanager is found or it is turned off, or until it answers. */
   val firingAlerts: Int? = null,
+  /** How many of [firingAlerts] are critical. */
+  val criticalAlerts: Int = 0,
   /** Argo CD applications, and whether one has an item on Now; null until read. */
   val appsSynced: Int? = null,
   val apps: Int? = null,
@@ -68,11 +73,12 @@ data class NowSummary(
 
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
-   * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.
+   * Succeeded, "Completed") is in neither number, nor is one that was replaced
+   * ([KubePod.replaced]) or whose Job is over ([jobsOver]), so "pods running" counts only what runs.
    */
-  fun withPods(pods: List<KubePod>): NowSummary {
-    val toRun = pods.filter { it.status.phase != "Succeeded" }
-    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, pods = toRun.size)
+  fun withPods(pods: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): NowSummary {
+    val toRun = pods.filter { it.status.phase != "Succeeded" && !it.replaced && !Attention.ofJobOver(it, jobsOver) }
+    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, podsFailing = toRun.count { it.problem != null || it.isUnschedulable }, pods = toRun.size)
   }
 }
 
@@ -97,10 +103,16 @@ data class NowSnapshot(
   val helm: List<AttentionItem> = emptyList(),
   val velero: List<AttentionItem> = emptyList(),
   val kopiur: List<AttentionItem> = emptyList(),
+  val crossplane: List<AttentionItem> = emptyList(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),
   val scrapes: List<AttentionItem> = emptyList(),
+  /** The admission webhook configurations down past their grace, and when each one down was first read so, by `kind|name`. */
+  val webhooks: List<AttentionItem> = emptyList(),
+  val webhooksSince: Map<String, Long> = emptyMap(),
+  /** When the admission read that left [webhooksSince] was made (epoch milliseconds); null before any. */
+  val webhooksAt: Long? = null,
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),
@@ -121,8 +133,15 @@ data class NowSnapshot(
  */
 @Serializable data class HelmSnapshot(val charts: Map<String, HelmSummary>)
 
+/** What is kept of each cluster across a restart of the app: its last value, by the cluster's key. */
+interface Kept<T> {
+  suspend fun read(cluster: String): T?
+
+  suspend fun keep(cluster: String, value: T)
+}
+
 /** One encrypted file per cluster in the app's private storage: what a screen last showed. */
-class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {
+class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) : Kept<T> {
   private val dir = File(context.filesDir, name).apply { mkdirs() }
   private val json = Json { ignoreUnknownKeys = true }
   private val _changes = MutableStateFlow(0)
@@ -130,7 +149,11 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   /** Moves on every write and every [forget], so a reader on the side (the home-screen widget) knows to read again. */
   val changes: StateFlow<Int> = _changes.asStateFlow()
 
-  suspend fun read(cluster: String): T? =
+  override suspend fun keep(cluster: String, value: T) {
+    val _ = write(cluster, value)
+  }
+
+  override suspend fun read(cluster: String): T? =
     withContext(Dispatchers.IO) {
       // A snapshot from an older build that no longer decodes is just ignored.
       runCatching { json.decodeFromString(serializer, box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()
@@ -144,8 +167,7 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   fun epoch(cluster: String): Int = synchronized(dir) { epochs[cluster] ?: 0 }
 
   /**
-   * Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a
-   * crash never meets half a file. With [epoch], nothing is written once [cluster] was forgotten
+   * Writes [value] whole or not at all ([writeWhole]). With [epoch], nothing is written once [cluster] was forgotten
    * after that epoch was taken.
    */
   suspend fun write(cluster: String, value: T, epoch: Int? = null) =
@@ -154,10 +176,7 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
         val sealed = box.seal(json.encodeToString(serializer, value).toByteArray())
         synchronized(dir) {
           if (epoch != null && epoch != (epochs[cluster] ?: 0)) return@synchronized
-          val target = file(cluster)
-          val next = File(dir, target.name + NEXT)
-          next.writeBytes(sealed)
-          if (!next.renameTo(target)) error("not moved over ${target.name}")
+          file(cluster).writeWhole(sealed)
         }
       }.also { _changes.update { it + 1 } }
     }
@@ -166,17 +185,10 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
     synchronized(dir) {
       clusters.forEach {
         epochs[it] = (epochs[it] ?: 0) + 1
-        val target = file(it)
-        target.delete()
-        // A write a crash cut off leaves its file beside the snapshot.
-        File(dir, target.name + NEXT).delete()
+        file(it).deleteWhole()
       }
     }
     _changes.update { it + 1 }
-  }
-
-  private companion object {
-    const val NEXT = ".new"
   }
 
   private fun file(cluster: String): File {

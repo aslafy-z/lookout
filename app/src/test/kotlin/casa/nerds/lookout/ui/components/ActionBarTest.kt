@@ -21,6 +21,14 @@ class ActionBarTest {
   }
 
   @Test
+  fun aFoldedActionIsInTheMenuWhateverTheRoom() {
+    fun keeps(max: Int) = buttonsThatFit(listOf(120, 60, 100), listOf(true, false, true), gap = 10, more = 50, max = max, folded = listOf(true, false, false))
+    assertEquals(listOf(false, true, true), keeps(1000))
+    // The menu is there for it, so the others leave it its room: 60 + 100 and a gap fit in 200, not next to the menu.
+    assertEquals(listOf(false, true, false), keeps(200))
+  }
+
+  @Test
   fun keepsRoomForTheMenuWhenSomeDoNotFit() {
     // Three fit on their own, but not next to the menu the fourth needs.
     assertEquals(listOf(0, 1), fit(listOf(100, 100, 100, 100), max = 330))

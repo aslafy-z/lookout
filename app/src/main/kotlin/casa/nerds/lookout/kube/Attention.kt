@@ -11,6 +11,7 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.CrossplaneLists
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -196,7 +197,7 @@ sealed interface AttentionItem {
       get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
   }
 
-  /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
+  /** A Flux Kustomization, HelmRelease or source ([kind]) whose reconciliation failed, or that has stayed suspended. */
   @Serializable
   data class Flux(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
     override val severity: Severity
@@ -211,6 +212,16 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class Velero(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /**
+   * A Crossplane composite of any kind that is not synced, not ready or paused for long, or a
+   * package (a provider, a function) that is not healthy, in the trouble [Reason] names.
+   */
+  @Serializable
+  data class Crossplane(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -287,7 +298,7 @@ sealed interface AttentionItem {
 
   /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
   @Serializable
-  data class Storage(val health: String, val message: String?) : AttentionItem {
+  data class Storage(val health: String, val message: String?, val namespace: String = "", val name: String = "") : AttentionItem {
     override val severity: Severity
       get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
@@ -387,13 +398,27 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
+
+  /**
+   * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
+   * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
+   * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
+   * stalls: [services] are the Services of those, and [skipped] the Services of the ones down
+   * that fail open. Otherwise [services] are those of the ones down, whose writes go through
+   * unchecked, and [skipped] is empty.
+   */
+  @Serializable
+  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList()) : AttentionItem {
+    override val severity: Severity
+      get() = if (failClosed) Severity.FAIL else Severity.WARN
+  }
 }
 
 /** A node a node autoscaler is taking away ([by]: Karpenter, Cluster Autoscaler), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
 
-/** One firing instance of an alert: the fingerprint its page goes by, what it says, and the object it names. */
-@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null)
+/** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, and the host of the [machine] it measured. */
+@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null, val machine: String? = null)
 
 /** An object as an alert or an item names it; [namespace] is empty for a cluster-wide one. */
 @Serializable data class Subject(val kind: String, val namespace: String, val name: String)
@@ -405,7 +430,7 @@ enum class Severity {
   FAIL,
   WARN,
 
-  /** Under way and as expected: listed after every trouble, with a gray ring, and counted in no headline. */
+  /** Under way and as expected: listed after every trouble, with a blue ring, and counted in no headline. */
   UNDER_WAY,
 }
 
@@ -447,9 +472,6 @@ object Attention {
   /** Argo CD assesses a new app within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
-  /** The severities that page a person; the others stay behind the alerts tile. */
-  val PAGING = setOf("critical", "page")
-
   /** The alert labels that name an object an item can be about, with its kind. */
   private val ALERT_KINDS =
     mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node", "service" to "Service")
@@ -464,6 +486,7 @@ object Attention {
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
    * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
+   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]).
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
    * told on a pod the scheduler cannot place. A pod in trouble on a node a node autoscaler is
    * taking away ([NodeRemovals]) says so on its item.
@@ -477,11 +500,12 @@ object Attention {
     replicas: List<ReplicaCount> = emptyList(),
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     scaleUps: Map<Pair<String, String>, String> = emptyMap(),
+    jobsOver: Set<Pair<String, String>> = emptySet(),
   ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val removing = NodeRemovals.of(nodes)
     val removalOf: (List<KubePod>) -> NodeRemoval? = { group -> if (removing.isEmpty()) null else group.firstNotNullOfOrNull { p -> p.spec.nodeName?.let { removing[it] } } }
-    val (runs, others) = pods.filter { it.problem != null }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
+    val (runs, others) = pods.filter { it.problem != null && !ofJobOver(it, jobsOver) }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
     val failing =
       others
         .map { (workload, group) ->
@@ -639,10 +663,6 @@ object Attention {
       }
       .sortedWith(compareBy<AttentionItem.VolumeFilling>({ it.severity }, { -maxOf(it.percent, it.inodePercent ?: 0) }, { it.namespace }, { it.name }))
 
-  /**
-   * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
-   * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
-   */
   /** The alerting rules of [groups] that failed their last evaluation, as one item; null when none did. */
   fun alertRules(engine: String, groups: List<RuleGroup>): AttentionItem.AlertRules? {
     val rules = groups.flatMap { it.rules }.filter { it.type == "alerting" }
@@ -651,12 +671,13 @@ object Attention {
     return AttentionItem.AlertRules(engine, failing.size, rules.size, failing.firstNotNullOfOrNull { it.lastError.trim().ifEmpty { null } })
   }
 
+  /** The [AmAlert.critical] ones of [alerts], one item per alert name, by name, its instances the oldest first. The others stay behind the alerts tile. */
   fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
     alerts
-      .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
+      .filter { it.critical }
       .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
       .groupBy { it.name }
-      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it)) }) }
+      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine) }) }
       .sortedBy { it.name }
 
   /** The object [alert] names, when it is of a kind an item can be about; a namespaced one needs the alert's namespace. */
@@ -688,7 +709,7 @@ object Attention {
   }
 
   /** The objects an item is about, as an alert would name them: a workload and its pods, a node, a claim. */
-  private val AttentionItem.subjects: List<Subject>
+  val AttentionItem.subjects: List<Subject>
     get() =
       when (this) {
         is AttentionItem.FailingWorkload -> subjects(workload, pods.map { it.metadata.name })
@@ -713,8 +734,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, NodePools only while pods wait, worst first. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }
+  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, NodePools only while pods wait, worst first, the worst alone of two with one [ItemId]. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
 
   /**
    * [items] with each NodePool that launches nothing counting the pods that wait for a node, and
@@ -762,25 +783,41 @@ object Attention {
   /**
    * The pods of [lines] worth reading whole, at most [DETAILED]: the failing and unschedulable
    * ones (container names, the scheduler's message), then the running ones not ready, whose
-   * table line carries no time.
+   * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
+   * places are theirs whatever fails; and one pod of each workload goes before a second of any.
    */
-  fun troubled(lines: List<KubePod>): List<KubePod> =
-    (lines.filter { it.problem != null || it.isUnschedulable } + lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
+  fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
+    val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
+    val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
+    val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
+    return first + notReady.take(DETAILED - first.size)
+  }
+
+  /** Whether [pod] is one of a Job of [jobsOver] ([JobHistory.over]): that it failed is no trouble any more. */
+  fun ofJobOver(pod: KubePod, jobsOver: Set<Pair<String, String>>): Boolean = jobsOver.isNotEmpty() && pod.workload.let { it.kind == "Job" && (it.namespace to it.name) in jobsOver }
+
+  /** [pods] with the first of each workload, then the second of each, and so on. */
+  private fun eachWorkloadFirst(pods: List<KubePod>): List<KubePod> =
+    pods.groupBy { it.workload }.values.flatMap { group -> group.mapIndexed { i, pod -> i to pod } }.sortedBy { it.first }.map { it.second }
 
   /** At most this many troubled pods are read whole each poll. */
   const val DETAILED = 20
+
+  /** Of [DETAILED], how many are kept for running pods that are not ready. */
+  private const val NOT_READY_KEPT = 8
 
   /**
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
    * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
    * while its container runs for a moment is still a crash loop, as its line worked out.
+   * Unless it was replaced since: then it is no trouble.
    */
   fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
-    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null } ?: line }
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced } ?: line }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
-    pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
+    (pod.status.containerStatuses + pod.status.initContainerStatuses).mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
 
   /**
    * The Argo CD applications that need a person, the degraded and missing first, then by name:
@@ -849,9 +886,55 @@ object Attention {
   fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
 
-  /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
-  fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
-    troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+  /**
+   * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
+   * `items`) that need a person, failing first. One that [before], the last read, listed as
+   * failing stays as it was while it tries again: it neither healed nor failed since.
+   */
+  fun flux(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem> = emptyList()): List<AttentionItem.Flux> {
+    val failed = before.filterIsInstance<AttentionItem.Flux>().filter { it.kind == kind && it.failing }.associateBy { it.namespace to it.name }
+    val trying = if (failed.isEmpty()) emptyList() else items.filter(IntegrationPages::fluxReconciling).mapNotNull { failed[named(it)] }
+    val held = trying.mapTo(HashSet()) { it.namespace to it.name }
+    val found = troubled(items.filter { named(it) !in held }) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+    return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
+  }
+
+  /**
+   * The Flux [sources], by kind, that need a person: what they feed stays Ready at the revision
+   * it has, so nothing else tells that no change is deployed any more. A HelmRepository of type
+   * `oci` has no state of its own, and a HelmChart is left out when its HelmRelease, in
+   * [deployed], or the source it is read from says why already.
+   */
+  fun fluxSources(sources: List<Pair<String, List<JsonObject>>>, deployed: List<AttentionItem.Flux>, now: Instant, before: List<AttentionItem> = emptyList()): List<AttentionItem.Flux> {
+    val (charts, others) = sources.partition { it.first == HELM_CHART }
+    val listed = others.flatMap { (kind, items) -> flux(kind, items.filter { ((it["spec"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull != "oci" }, now, before) }
+    val told = listed.filter { it.failing }.mapTo(HashSet()) { Triple(it.kind, it.namespace, it.name) }
+    // The helm-controller names the chart it makes after the namespace and the name of its release.
+    val releases = deployed.filter { it.kind == "HelmRelease" }.mapTo(HashSet()) { "${it.namespace}-${it.name}" }
+    val own =
+      charts.flatMap { it.second }.filter { chart ->
+        val (namespace, name) = named(chart)
+        name !in releases && IntegrationPages.chartSource(chart)?.let { (kind, source) -> Triple(kind, namespace, source) in told } != true
+      }
+    return listed + flux(HELM_CHART, own, now, before)
+  }
+
+  private const val HELM_CHART = "HelmChart"
+
+  /** The namespace and the name of [obj]. */
+  private fun named(obj: JsonObject): Pair<String, String> {
+    val meta = obj["metadata"] as? JsonObject
+    fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    return field("namespace") to field("name")
+  }
+
+  /** What of Crossplane needs a person, failing first: the packages, which every composite needs, then the composites. */
+  fun crossplane(read: CrossplaneLists, now: Instant): List<AttentionItem> =
+    (read.packages.flatMap { (kind, items) -> troubled(items) { CrossplanePages.packageTrouble(it, now) }.map { (_, name, t) -> AttentionItem.Crossplane(kind, CrossplanePages.PACKAGES, "", name, t.message, t.failing, Reason.PACKAGE) } } +
+        read.composites.flatMap { (type, items) ->
+          troubled(items) { CrossplanePages.compositeTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Crossplane(type.kind, type.group, namespace, name, t.message, t.failing, if (t.failing) Reason.FAILING else Reason.DEGRADED) }
+        })
+      .sortedBy { it.severity }
 
   /**
    * What of Velero needs a person, from the list answers (their `items`) of its Schedules,
@@ -918,9 +1001,8 @@ object Attention {
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items
       .mapNotNull { o ->
-        val meta = o["metadata"] as? JsonObject
-        fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
-        trouble(o)?.let { Triple(field("namespace"), field("name"), it) }
+        val (namespace, name) = named(o)
+        trouble(o)?.let { Triple(namespace, name, it) }
       }
       .sortedWith(compareBy({ !it.third.failing }, { it.first }, { it.second }))
 }

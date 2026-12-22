@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -77,8 +78,11 @@ data class ClusterReport(
 
 /** What a widget shows. */
 sealed interface NowWidgetModel {
-  /** No cluster: none is stored, or none the widget was set to is left. */
+  /** No cluster is stored. */
   data object NoCluster : NowWidgetModel
+
+  /** The clusters the widget was set to were all removed from the phone, which has others. */
+  data object ChosenGone : NowWidgetModel
 
   /**
    * The [clusters] the widget reports on, in the order it names them. With several, their
@@ -144,9 +148,10 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, certificate, velero, kopiur) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, certificate, velero, kopiur, crossplane) }
+    val folded = Attention.foldAlerts(listed)
     val shown =
-      Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
+      Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
         when (it) {
           is AttentionEntry.One -> listOf(it.item)
           is AttentionEntry.Group -> it.items
@@ -157,9 +162,9 @@ object NowWidgetModels {
     return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking)
   }
 
-  /** The widget of [reports]. One of several clusters opens Now on the cluster in use. */
-  fun of(reports: List<ClusterReport>, namesHidden: Boolean): NowWidgetModel =
-    if (reports.isEmpty()) NowWidgetModel.NoCluster else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
+  /** The widget of [reports], none with [chosenGone] when the ones it was set to are gone. One of several clusters opens Now on the cluster in use. */
+  fun of(reports: List<ClusterReport>, namesHidden: Boolean, chosenGone: Boolean = false): NowWidgetModel =
+    if (reports.isEmpty()) (if (chosenGone) NowWidgetModel.ChosenGone else NowWidgetModel.NoCluster) else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
 
   /**
    * The items of several clusters as one list, worst first. Within a severity the clusters take
@@ -206,13 +211,14 @@ object NowWidgetModels {
       is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
-      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE)
+      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, IntegrationPages.fluxGroup(item.kind))
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       is AttentionItem.Velero -> obj(item.kind, item.namespace, item.name, VeleroPages.GROUP)
+      is AttentionItem.Crossplane -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group)
       is AttentionItem.Kopiur -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, KopiurPages.GROUP)
       is AttentionItem.NodePool -> LinkTarget.Object("NodePool", null, item.name, Karpenter.GROUP)
       is AttentionItem.NodeClaim -> LinkTarget.Object("NodeClaim", null, item.name, Karpenter.GROUP)
@@ -220,6 +226,7 @@ object NowWidgetModels {
       is AttentionItem.NodeGroupBackoff -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
       is AttentionItem.OomBelowTarget -> obj(Vpas.KIND, item.namespace, item.vpa, Vpas.GROUP)
       is AttentionItem.Scrape -> obj(item.kind, item.namespace, item.name, item.group)
+      is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
       // Ceph, etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.
       is AttentionItem.KubeconfigCertificate,

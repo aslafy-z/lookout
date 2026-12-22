@@ -71,6 +71,24 @@ class ScaleCluster(val size: ScaleSize) {
       )
     }
 
+  /** How many Argo CD Applications [argoAppsJson] lists. */
+  val argoApps: Int = size.pods / 10
+
+  /** The list of Argo CD Applications as the API server sends it: each with the 40 resources it manages, ten past syncs, the result of the last one and who wrote each field. */
+  val argoAppsJson: String by lazy {
+    val resources = (1..40).joinToString(",") { """{"group":"apps","version":"v1","kind":"Deployment","namespace":"team-${it % 9}","name":"component-$it","status":"Synced","health":{"status":"Healthy"}}""" }
+    val results = (1..40).joinToString(",") { """{"group":"apps","version":"v1","kind":"Deployment","namespace":"team-${it % 9}","name":"component-$it","status":"Synced","message":"deployment.apps/component-$it configured","hookPhase":"Running","syncPhase":"Sync"}""" }
+    val fields = (1..120).joinToString(",") { """"f:field$it":{"f:nested":{},"f:other":{}}""" }
+    val source = """{"repoURL":"https://git.example.com/platform/apps.git","path":"apps/x","targetRevision":"main"}"""
+    val history = (1..10).joinToString(",") { """{"id":$it,"revision":"${"%040x".format(it)}","deployedAt":"2026-12-0${it % 6 + 1}T10:00:00Z","source":$source}""" }
+    (0 until argoApps).joinToString(",", """{"apiVersion":"argoproj.io/v1alpha1","kind":"ApplicationList","metadata":{"resourceVersion":"1"},"items":[""", "]}") { i ->
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"name":"app-$i","namespace":"argocd","uid":"a-$i","managedFields":[{"manager":"argocd-controller","operation":"Update","fieldsType":"FieldsV1","fieldsV1":{$fields}}]},""" +
+        """"spec":{"project":"default","source":$source,"destination":{"server":"https://kubernetes.default.svc","namespace":"team-${i % 9}"}},""" +
+        """"status":{"sync":{"status":"Synced","revision":"${"%040x".format(i)}"},"health":{"status":"Healthy"},"reconciledAt":"2026-12-06T11:58:00Z","resources":[$resources],"history":[$history],""" +
+        """"operationState":{"phase":"Succeeded","startedAt":"2026-12-06T10:00:00Z","finishedAt":"2026-12-06T10:00:09Z","syncResult":{"revision":"${"%040x".format(i)}","resources":[$results]}}}}"""
+    }
+  }
+
   /** A workload and the kind of ReplicaSet-like owner its pods name. */
   private class Workload(val kind: String, val namespace: String, val name: String) {
     val uid = "w-$kind-$namespace-$name"
@@ -86,7 +104,7 @@ class ScaleCluster(val size: ScaleSize) {
     repeat((this@ScaleCluster.size.deployments * 3 / 4).coerceAtLeast(1)) { i -> add(Workload("Job", namespaces[(i * 5) % namespaces.size], "backup-${i / 5}-29${(400000 + i).toString()}")) }
   }
 
-  /** The CronJob of each Job, as `ClusterData.cronJobsOfJobs` reads it. */
+  /** The CronJob of each Job, as `ClusterData.jobRuns` reads it. */
   val cronJobs: Map<Pair<String, String>, String> = workloads.filter { it.kind == "Job" }.associate { (it.namespace to it.name) to it.name.substringBeforeLast('-') }
 
   private class PodLine(val namespace: String, val name: String, val node: String?, val status: String, val ready: String, val restarts: String, val ip: String?, val uid: String, val owner: Workload, val hash: String?)

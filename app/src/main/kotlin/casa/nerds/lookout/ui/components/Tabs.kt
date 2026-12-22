@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,15 +37,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/** One tab of a page: its words, and whether it takes a tap (an empty count does not). */
-data class PageTabItem(val label: String, val enabled: Boolean = true)
+/**
+ * One tab of a page: its words, and whether it takes a tap (an empty count does not). [alert]
+ * follows the words, selected or not ("Admission 3 · 1 down"): in the failing color when
+ * [alertFails], for what is broken, else in the color of a look (docs/ui.md, rule 3).
+ */
+data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: String? = null, val alertFails: Boolean = true) {
+  val text: String
+    get() = label + alert.orEmpty()
+}
 
 /**
  * The row of tabs of a page (docs/ui.md "Tabs"): the tabs fit it when they can ([TabFit.fit]),
@@ -62,11 +73,11 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
   val labels =
     remember(tabs, style, density, rtl) {
       tabs.map { tab ->
-        val layout = measurer.measure(tab.label, style, maxLines = 1, softWrap = false)
+        val layout = measurer.measure(tab.text, style, maxLines = 1, softWrap = false)
         val width = layout.size.width / density.density
         // Each word's extent from the label's start, the side the row starts from.
         val words =
-          WORD.findAll(tab.label).map { m ->
+          WORD.findAll(tab.text).map { m ->
             val a = layout.getHorizontalPosition(m.range.first, true) / density.density
             val b = layout.getHorizontalPosition(m.range.last + 1, true) / density.density
             if (rtl) (width - maxOf(a, b))..(width - minOf(a, b)) else minOf(a, b)..maxOf(a, b)
@@ -103,7 +114,9 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
               selectedContentColor = MaterialTheme.colorScheme.primary,
               unselectedContentColor = if (tab.enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textDisabled,
             ) {
-              Text(tab.label, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
+              val tone = if (tab.alertFails) MaterialTheme.colorScheme.error else LookoutTheme.colors.healthWarn
+              val text = remember(tab, tone) { buildAnnotatedString { append(tab.label); tab.alert?.let { withStyle(SpanStyle(color = tone)) { append(it) } } } }
+              Text(text, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
             }
           }
         }
@@ -141,7 +154,8 @@ class TabPages<K>(val keys: List<K>, enabled: List<Boolean>, held: K?) {
  * once events arrive). The row shows when there is more than one tab. [tab] is the screen's to
  * keep, told by [onTab]: back on the page it may come later (Metrics, System), and until it is
  * there, or the person picks another, the page position does not replace it. A tab kept that no
- * longer takes a tap opens the first.
+ * longer takes a tap opens the first. A [tab] the screen sets itself scrolls the pager to it, at
+ * rest only ([TabFollow]).
  */
 @Composable
 fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab: K, onTab: (K) -> Unit, page: @Composable (K) -> Unit) {
@@ -169,21 +183,66 @@ fun <K : Any> ColumnScope.TabPager(keys: List<K>, items: List<PageTabItem>, tab:
     }
   }
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-  // By index alone: a list that just changed is read once the pager has placed its pages again.
-  LaunchedEffect(pager.currentPage, restoring) { if (!restoring) current.pages.getOrNull(pager.currentPage)?.let(onTab) }
-  LaunchedEffect(pager.settledPage) { held = current.pages.getOrNull(pager.settledPage) }
-  if (keys.size > 1) {
-    PageTabRow(items, pages.tabOf(pager.currentPage)) { i ->
-      val to = pages.pageOf(i)
-      if (to >= 0) {
-        restoring = false
-        scope.launch { pager.animateScrollToPage(to) }
+  val follow = remember { TabFollow(tab) }
+  // Counts the scrolls the pager started that ended: the page it rests on is told then.
+  var ended by remember { mutableIntStateOf(0) }
+  // In the screen's scope, so a change of [tab] does not cancel it.
+  val go = { to: Int ->
+    restoring = false
+    val run = follow.start()
+    scope.launch {
+      try {
+        pager.animateScrollToPage(to)
+      } finally {
+        follow.end(run)
+        ended++
       }
     }
+  }
+  // A tab the screen picks itself (a row of the Overview that opens the Resources tab) moves the pager there.
+  LaunchedEffect(tab) { follow.pick(tab, current.pages, pager.currentPage, pager.isScrollInProgress)?.let { val _ = go(it) } }
+  // By index alone: a list that just changed is read once the pager has placed its pages again.
+  LaunchedEffect(pager.currentPage, restoring, ended) { if (!restoring) follow.report(current.pages.getOrNull(pager.currentPage))?.let(onTab) }
+  LaunchedEffect(pager.settledPage) { held = current.pages.getOrNull(pager.settledPage) }
+  if (keys.size > 1) {
+    PageTabRow(items, pages.tabOf(pager.currentPage)) { i -> pages.pageOf(i).takeIf { it >= 0 }?.let { val _ = go(it) } }
   }
   // The pager draws the tab next to the one shown.
   HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top, key = { current.pages.getOrElse(it) { it } }) { i ->
     current.pages.getOrNull(i)?.let { page(it) }
+  }
+}
+
+/**
+ * How a [TabPager] tells a tab the screen picks from the pages it reports itself: [pick] gives
+ * the page to scroll to for a tab the screen set, never for one the pager just told it, nor while
+ * the pager moves (a swipe, a tab tapped); [report] gives what to tell the screen of the page
+ * shown, nothing while a scroll the pager started ([start], [end]) runs, so the pages it crosses
+ * do not cancel it.
+ */
+internal class TabFollow<K>(tab: K) {
+  private var told: K = tab
+  private var runs = 0
+  private var going: Int? = null
+
+  fun pick(tab: K, pages: List<K>, current: Int, scrolling: Boolean): Int? {
+    if (tab == told || scrolling) return null
+    val i = pages.indexOf(tab)
+    if (i < 0) return null
+    told = tab
+    return i.takeIf { it != current }
+  }
+
+  fun start(): Int = (++runs).also { going = it }
+
+  fun end(run: Int) {
+    if (going == run) going = null
+  }
+
+  fun report(page: K?): K? {
+    if (going != null || page == null) return null
+    told = page
+    return page
   }
 }
 

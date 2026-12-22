@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.foundation.BorderStroke
@@ -64,16 +65,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import casa.nerds.lookout.ui.components.KeepSideways
+import casa.nerds.lookout.ui.search.SearchAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -117,9 +116,11 @@ import casa.nerds.lookout.data.Cause
 fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val page = LocalPageReads.current
-  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page) }
+  var kept by rememberSaveable(stateSaver = EventFilters.Saver) { mutableStateOf(EventFilters()) }
+  val viewModel: EventsViewModel = viewModel { EventsViewModel(app, page, kept) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
+  LaunchedEffect(filters) { kept = filters }
   // Typed here and handed to the model, so the field never waits for the list.
   var text by rememberSaveable { mutableStateOf(filters.query.text) }
   var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
@@ -137,9 +138,12 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val of = live?.key ?: (state as? EventsUiState.Failed)?.key
   OfferRest(of, settled = live != null || state is EventsUiState.Failed, live?.rows) { live?.rows.orEmpty().let { rows -> rows.filter { it.isWarning }.mapNotNull(::target) + rows.filterNot { it.isWarning }.mapNotNull(::target) } }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-      Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
-      if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row {
+      Column(Modifier.weight(1f).padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+        Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+        if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      if (!compact && !LocalPane.current.clusterInRail) SearchAction(Modifier.padding(top = 12.dp, end = 8.dp))
     }
     // A compact list is its rows: the filters belong to the full width.
     if (state != EventsUiState.NoCluster && !compact) {
@@ -181,14 +185,6 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     }
   }
 }
-
-/** Keeps what the chip row has left of a sideways drag or fling, which would otherwise turn the page to the next tab. */
-private val KeepSideways =
-  object : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available.copy(y = 0f)
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available.copy(y = 0f)
-  }
 
 private fun selectedOf(query: EventQuery, facet: EventFacet): Set<String> =
   when (facet) {
@@ -361,18 +357,18 @@ internal fun markedRow(rows: List<EventRow>, shown: List<String>, tapped: String
   return (rows.firstOrNull { it.key == tapped && about(it) } ?: rows.firstOrNull(about))?.key
 }
 
-/** The page an event opens: the object it is about, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
-private fun target(row: EventRow): NavKey? {
+/** The page an event opens: the object it is about, in its API group, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
+internal fun target(row: EventRow): NavKey? {
   val name = row.objectName ?: return null
   val kind = row.objectKind ?: return null
-  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED && row.objectGroup.let { it == null || it.endsWith(".k8s.io") } }, name, row.objectGroup)
 }
 
 @Composable
 private fun EventCard(row: EventRow, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
   val target = target(row)
   if (LocalPane.current.compact) {
-    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
+    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else GlyphRoom() }) {
       Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
@@ -409,7 +405,7 @@ private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () 
   val tint = { c: Color -> if (marked) on else c }
   CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Spacer(Modifier.width(12.dp))
+      if (row.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom()
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(row.reason, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

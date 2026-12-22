@@ -34,8 +34,10 @@ import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Selectable
@@ -46,14 +48,16 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.store.TalosImport
 
 /**
  * The config that came from another app or a scan and waits, shown to its owner once the app is
- * [open] to them: what it holds, then Add. Closing the sheet forgets it.
+ * [open] to them: what it holds, then Add. Closing the sheet forgets it. The [firstRun] shows a
+ * kubeconfig on a page of its own.
  */
 @Composable
-fun IncomingConfig(open: Boolean) {
+fun IncomingConfig(open: Boolean, firstRun: Boolean) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val incoming by app.intake.pending.collectAsStateWithLifecycle()
   val waiting = incoming ?: return
@@ -62,7 +66,7 @@ fun IncomingConfig(open: Boolean) {
   }
   val shown = preview ?: return
   // Keyed by what came in: a config that comes while the sheet of the last one is open gets a sheet of its own.
-  if (open) key(waiting) { ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) } }
+  if (open && !(firstRun && shown is ConfigPreview.Kube)) key(waiting) { ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,12 +122,19 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           MainButton(stringResource(R.string.drain_close), onClick = onClose)
         }
         preview is ConfigPreview.Kube -> {
-          val replaces = clusters.groupBy { it.fileId }.values.any { stored -> stored.map { it.context to it.server }.toSet() == preview.contexts.map { it.name to it.where }.toSet() }
+          val plan = remember(clusters, preview) { KubeImport.plan(clusters, preview.servers) }
           Text(stringResource(R.string.import_title_kube), style = MaterialTheme.typography.headlineSmall)
-          Consequence(stringResource(if (replaces) R.string.import_replaces_kube else R.string.settings_add_text))
+          Consequence(
+            when {
+              plan.known.isEmpty() -> stringResource(R.string.settings_add_text)
+              plan.added.isEmpty() -> stringResource(R.string.import_replaces_kube)
+              else -> stringResource(R.string.import_replaces_some_kube, plan.known.joinToString(", "))
+            }
+          )
           preview.note?.let { Consequence(it.text()) }
           preview.routes?.let { Consequence(it.text()) }
-          Contexts(preview.contexts)
+          // Held as they were when the sheet came: once added, the stored ones are the same as these.
+          Contexts(preview.contexts, remember(preview) { preview.changes(clusters) })
           failure?.let { Failure(it) }
           MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importKubeconfig(preview.text) } }
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
@@ -135,7 +146,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           Consequence(listOfNotNull(stringResource(if (replaces) R.string.import_replaces_talos else R.string.settings_add_text), paired?.let { stringResource(R.string.import_pairs, it) }).joinToString(" "))
           Contexts(preview.contexts)
           failure?.let { Failure(it) }
-          MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.talos.import(preview.text, pairWith) } }
+          MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importTalosconfig(preview.text, pairWith) } }
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         preview is ConfigPreview.Aws -> {
@@ -172,17 +183,21 @@ private fun Consequence(text: String) {
 }
 
 /**
- * The contexts of the config, each with where it leads or what keeps it from working and the fix;
- * they scroll so the buttons stay in view.
+ * The contexts of the config, each with where it leads or what keeps it from working and the fix,
+ * what to know of the way there, and what of it is not as stored ([changes], by name); they
+ * scroll so the buttons stay in view.
  */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<ConfigPreview.Line>) {
+private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<ConfigPreview.Line>, changes: Map<String, List<Txt>> = emptyMap()) {
   Selectable(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
     FlatRows(lines) { line ->
       Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(line.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
         (line.route ?: line.about)?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
         line.where?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        changes[line.name]?.let { Caution(txt(R.string.way_changes, it.joined(", "))) }
+        line.way?.cautions?.forEach { Caution(it) }
+        line.way?.told?.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         line.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }

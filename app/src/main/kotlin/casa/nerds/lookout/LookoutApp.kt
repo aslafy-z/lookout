@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.settings.MovedToast
 import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -113,6 +115,7 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.ui.search.LocalOpenSearch
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.SilenceKey
@@ -120,6 +123,10 @@ import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.navigation.KindKey
+import casa.nerds.lookout.navigation.ExplainKey
+import casa.nerds.lookout.ui.objects.KindScreen
+import casa.nerds.lookout.ui.objects.ExplainScreen
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -332,26 +339,33 @@ fun LookoutApp() {
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
-    CompositionLocalProvider(LocalClusterSwitch provides switchCluster) {
+    val onTab: (TopLevel) -> Unit = { tab ->
+      // A dock that took the window gives it back: what the tab changes shows.
+      panes.dockExpanded = false
+      when {
+        // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
+        screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
+        tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
+        else -> openTab(tab)
+      }
+    }
+    // The magnifier of any tab: Browse, ready to type.
+    var searchAsked by remember { mutableStateOf(false) }
+    val openSearch = {
+      searchAsked = true
+      onTab(TopLevel.SEARCH)
+    }
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch) {
     Navigation(
       screen,
       current,
-      onTab = { tab ->
-        // A dock that took the window gives it back: what the tab changes shows.
-        panes.dockExpanded = false
-        when {
-          // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
-          screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
-          tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-          else -> openTab(tab)
-        }
-      },
+      onTab = onTab,
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
-      onSettings = {
-        askingShell({ underDock(docked) { openFrom(Tabs, SettingsKey) } }) {
+      navigate = { key ->
+        askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
           panes.dockExpanded = false
-          backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
+          backStack.underDock(docked) { openFrom(Tabs, key) }
         }
       },
       label = { TabLabel(it) },
@@ -422,7 +436,7 @@ fun LookoutApp() {
                     TopLevel.NOW -> NowScreen(openTab = openTab, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
-                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page, raise = searchAsked, onRaised = { searchAsked = false })
                   }
                 }
                 }
@@ -470,6 +484,8 @@ fun LookoutApp() {
             entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetTypesKey> { key -> TalosFleetTypesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<KindKey> { key -> KindScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<ExplainKey> { key -> ExplainScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
           }
         // The page a list shows beside it at rest is no entry of the back stack: it keeps its view
         // models in a store of its own, emptied when another page takes its place.
@@ -511,7 +527,10 @@ fun LookoutApp() {
         )
         // Above the tab bar, so it covers no header and no action. Settings says the same in its
         // Updates section, so the toast leaves it alone there.
-        if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        if (backStack.lastOrNull() != SettingsKey) {
+          UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+          MovedToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        }
         BackHandler(enabled = dockTookWindow) { panes.dockExpanded = false }
       }
       }
@@ -538,7 +557,7 @@ fun LookoutApp() {
   // Over the pane that asked for the import, or the middle of the window for a config from another app.
   CompositionLocalProvider(LocalPane provides sheetPane) {
     // A config from another app or a scan waits behind the lock; the first-run steps take one too.
-    IncomingConfig(open = !locked && onboarding != null)
+    IncomingConfig(open = !locked && onboarding != null, firstRun = onboarding == true)
     // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
     val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
     val stored by app.clusters.clusters.collectAsStateWithLifecycle()
@@ -586,6 +605,18 @@ fun LookoutApp() {
       },
       dismissButton = { TextButton(onClick = { linkAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
     )
+    }
+  }
+  // An etcd snapshot the last process died writing: removed at the start, told once, past the lock and the first-run steps.
+  val leftover by app.snapshotLeftover.collectAsStateWithLifecycle()
+  leftover?.takeIf { !locked && onboarding == false }?.let { told ->
+    CompositionLocalProvider(LocalPane provides sheetPane) {
+      PaneDialog(
+        onDismissRequest = { app.leftoverShown() },
+        title = { Text(stringResource(R.string.etcd_snapshot_leftover_title)) },
+        text = { Text(told.text()) },
+        confirmButton = { TextButton(onClick = { app.leftoverShown() }) { Text(stringResource(R.string.drain_close)) } },
+      )
     }
   }
 }

@@ -31,3 +31,23 @@ fun highlightYaml(yaml: String, scheme: ColorScheme): AnnotatedString =
       addStyle(SpanStyle(color = color), span.start, span.end)
     }
   }
+
+/**
+ * The characters [from] to [to] of [yaml] as the YAML editor colors them: keys, markers and
+ * comments in the second text color, and nothing else, the values taking the first one the field
+ * draws in. Android looks through every span of a text for each line it lays out or draws: the
+ * editor holds a part of a long text, with as few spans as the colors need. The whole text is
+ * read, so a part that starts inside a block scalar reads it as one.
+ */
+fun highlightYamlRange(yaml: String, scheme: ColorScheme, from: Int, to: Int): AnnotatedString =
+  buildAnnotatedString {
+    append(yaml, from, to)
+    for (span in YamlTokens.of(yaml)) {
+      if (span.end <= from) continue
+      if (span.start >= to) break
+      when (span.token) {
+        YamlToken.KEY, YamlToken.PUNCT, YamlToken.COMMENT, YamlToken.HIDDEN -> addStyle(SpanStyle(color = scheme.onSurfaceVariant), maxOf(span.start, from) - from, minOf(span.end, to) - from)
+        YamlToken.STRING, YamlToken.NUMBER, YamlToken.LITERAL -> Unit
+      }
+    }
+  }

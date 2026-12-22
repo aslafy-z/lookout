@@ -38,6 +38,17 @@ class FleetTest {
   }
 
   @Test
+  fun aMachineIsReachedAtItsInternalAddressElseAtItsExternalOne() {
+    val inside = NodeAddress("InternalIP", "10.0.0.5")
+    val outside = NodeAddress("ExternalIP", "203.0.113.5")
+    val name = NodeAddress("Hostname", "wasabi")
+    fun address(vararg told: NodeAddress) = KubeNode(status = NodeStatus(addresses = told.toList())).address
+    assertEquals("10.0.0.5", address(name, outside, inside))
+    assertEquals("203.0.113.5", address(name, outside))
+    assertEquals(null, address(name))
+  }
+
+  @Test
   fun aMachineWithMoreLoadThanCpusIsInTroubleAndComesFirst() {
     val calm = Fleet.machine(node("alpha", "space"), now).copy(load1 = 3.0, cpus = 32)
     val busy = Fleet.machine(node("jupiter", "space"), now).copy(load1 = 149.0, cpus = 32)
@@ -58,6 +69,27 @@ class FleetTest {
     assertEquals(3, m.pods)
     assertEquals(1, m.failing)
     assertEquals(1, m.pending)
+  }
+
+  @Test
+  fun aDaemonSetOrAStaticPodBreakingOnAMachineIsTheMachines() {
+    val up = Fleet.machine(node("jupiter", "space"), now)
+    fun owned(name: String, status: String, kind: String, owner: String) = pod(name, "jupiter", status).copy(meta = PodMeta(ownerReferences = listOf(OwnerReference(kind = kind, name = owner))))
+    val m =
+      Fleet.withPods(
+        up,
+        listOf(
+          owned("cilium-x7", "CrashLoopBackOff", "DaemonSet", "cilium"),
+          owned("kube-apiserver-jupiter", "Error", "Node", "jupiter"),
+          owned("web-1", "CrashLoopBackOff", "ReplicaSet", "web-5f"),
+          owned("csi-node-q2", "Running", "DaemonSet", "csi-node"),
+        ),
+      )
+    assertEquals(listOf("cilium", "kube-apiserver-jupiter"), m.nodePods)
+    assertEquals(MachineRank.LOOK, m.rank)
+    assertTrue(m.down)
+    // A Deployment's pod failing there alone leaves the machine fine.
+    assertEquals(MachineRank.FINE, Fleet.withPods(up, listOf(owned("web-1", "CrashLoopBackOff", "ReplicaSet", "web-5f"))).rank)
   }
 
   @Test
@@ -109,7 +141,22 @@ class FleetTest {
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
     // Its Node may still say Ready while its Talos API is silent.
     assertEquals(MachineRank.DOWN, up.copy(talosError = raw("no answer in 10 s")).rank)
-    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED, failing = 4, degraded = 2, pending = 1))
+    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, critical = true, flagged = true, load = LoadLevel.OVERLOADED))
+  }
+
+  @Test
+  fun aCriticalAlertIsWorseThanALookAndLessThanDown() {
+    val up = Fleet.machine(node("alerted", "space"), now)
+    val alerted = up.copy(criticalAlerts = listOf("NodeFilesystemAlmostOutOfSpace"))
+    assertEquals(MachineRank.ALERT, alerted.rank)
+    assertEquals(MachineRank.ALERT, alerted.copy(cordoned = true, load1 = 96.7, cpus = 24).rank)
+    assertEquals(MachineRank.DOWN, alerted.copy(ready = false).rank)
+    assertTrue(alerted.trouble)
+    val look = up.copy(name = "a-look", cordoned = true)
+    val down = up.copy(name = "z-down", ready = false)
+    assertEquals(listOf("z-down", "alerted", "a-look"), Fleet.worstFirst(listOf(look, alerted, down)).map { it.name })
+    // A site with an alert stands before one with a look, whatever their names.
+    assertEquals(listOf("b", "a"), Fleet.sites(listOf(look.copy(zone = "a"), alerted.copy(zone = "b"))).map { it.name })
   }
 
   @Test
@@ -117,18 +164,26 @@ class FleetTest {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24).rank)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 30.0, cpus = 24).rank)
-    assertEquals(MachineRank.LOOK, up.copy(failing = 200).rank)
-    assertEquals(MachineRank.LOOK, up.copy(degraded = 1).rank)
     assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24, failing = 2, degraded = 2).rank)
     assertEquals(MachineRank.LOOK, up.copy(cordoned = true).rank)
     assertEquals(MachineRank.LOOK, up.copy(unhealthyServices = listOf("etcd")).rank)
     assertEquals(MachineRank.LOOK, up.copy(link = "down").rank)
+    // What the metrics store says the machine runs short of is a look; below its thresholds it is fine.
+    assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 12.0)).rank)
+    assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, fullest = 88.0)).rank)
+    assertEquals(MachineRank.FINE, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 3.0, fullest = 60.0)).rank)
   }
 
   @Test
-  fun pendingPodsAloneWaitAndNothingIsFine() {
+  fun podsInTroubleOnASoundMachineLeaveItFine() {
     val up = Fleet.machine(node("jupiter", "space"), now)
-    assertEquals(MachineRank.WAITING, up.copy(pending = 3).rank)
+    // A pod that fails, is degraded or waits is the pod's trouble, not the machine's.
+    assertEquals(MachineRank.FINE, up.copy(failing = 200).rank)
+    assertEquals(MachineRank.FINE, up.copy(degraded = 1).rank)
+    assertEquals(MachineRank.FINE, up.copy(pending = 3).rank)
+    assertEquals(false, up.copy(failing = 2, pending = 3).trouble)
+    // Its own trouble still shows, whatever its pods.
+    assertEquals(MachineRank.LOOK, up.copy(failing = 2, cordoned = true).rank)
     assertEquals(MachineRank.FINE, up.rank)
     assertEquals(MachineRank.FINE, up.copy(load1 = 3.0, cpus = 24, link = "up").rank)
   }

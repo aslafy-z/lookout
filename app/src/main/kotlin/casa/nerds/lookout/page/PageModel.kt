@@ -24,6 +24,8 @@ data class KeyValue(
   val yaml: Boolean = false,
   /** The value is compressed: the row says how in place of drawing it. */
   val packing: Packing? = null,
+  /** The gzip bytes of a compressed value as base64, when the row can show what they hold ([Packing.gunzip]). */
+  val gzip: String? = null,
 ) {
   /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
   val text: String?
@@ -82,11 +84,11 @@ sealed interface PageSection {
   data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null, val masked: Txt? = null) : PageSection
 
   /** What the object reports of its state, condition by condition. */
-  data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection
+  data class Conditions(override val title: Txt, val conditions: List<Condition>, val told: Set<String> = emptySet()) : PageSection
 }
 
-/** One of the copies the header offers: the name, the id, a link. */
-data class PageCopy(val label: Txt, val text: String)
+/** One copy of a thing, named by [what] it copies ("name", "image with digest"): its menu says "Copy name", its confirmation "Copied name". */
+data class PageCopy(val what: Txt, val text: String)
 
 /**
  * What the page of one object shows, whether the object is a Kubernetes object or a resource of
@@ -98,11 +100,11 @@ data class PageModel(
   val subtitle: String,
   val copies: List<PageCopy>,
   val headline: Txt? = null,
-  /** What is wrong, in the source's own words, under the headline: a short sentence that stands alone. */
+  /** What an object under way waits for, a gray line under the headline. */
   val problem: Txt? = null,
-  /** The state of the headline when it is not as expected; null when it is. */
+  /** The state of the object when it is not as expected, a glyph beside its name; null when it is. */
   val health: PageHealth? = null,
-  /** A failure in the source's own words, too long for a line: a notice under the headline, in place of [problem]. */
+  /** The state of an object in trouble and what is wrong with it, one card in place of [headline] and [problem] ([PageProblem.card]). */
   val failure: Notice? = null,
   val sections: List<PageSection> = emptyList(),
   val yaml: String,
@@ -112,11 +114,7 @@ data class PageModel(
   val events: List<EventRow>? = null,
   /** Why [events] could not be read; they are then empty, and the Events tab says so rather than count them. */
   val eventsFailure: ReadFailure? = null,
-) {
-  /** The glyph before the headline: its [health], unless the [failure] under it already tells it. */
-  val glyph: PageHealth?
-    get() = health.takeIf { failure == null }
-}
+)
 
 /** What stands for a value that is hidden until shown. */
 const val MASK = "••••••••"

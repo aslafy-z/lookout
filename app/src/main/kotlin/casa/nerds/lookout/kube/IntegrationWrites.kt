@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.SyncWindow
+import casa.nerds.lookout.integrations.SyncWindows
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
@@ -11,6 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +37,10 @@ object IntegrationWrites {
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<WriteAction> {
     // Kopiur has a kind of the cluster's scope, the ClusterRepository.
     if (group == KopiurPages.GROUP) return KopiurWrites.actions(kind, obj, path)
+    // Crossplane's composites and managed resources are told by their shape, and some are of the cluster's scope.
+    if (Crossplane.isComposite(obj) || Crossplane.isManaged(obj)) {
+      return listOfNotNull(obj.text("metadata", "name")?.let { WriteAction.CrossplanePause(path, obj.text("metadata", "namespace").orEmpty(), it, pause = !Crossplane.paused(obj)) })
+    }
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
     val name = obj.text("metadata", "name") ?: return emptyList()
     return when (group to kind) {
@@ -132,6 +140,20 @@ object IntegrationWrites {
     }.toString()
   }
 
+  /**
+   * Refuses a sync or a rollback of [current], the Application as it is now, while the sync windows of its [project]
+   * let no manual sync through, as the Argo CD server does. The controller, which reads the operation written here,
+   * would keep it running instead and apply it by itself once the windows allow it.
+   */
+  fun argoWindow(current: JsonObject, project: JsonObject, now: Instant) {
+    val app = KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), current)
+    val block = SyncWindows.block(SyncWindow.of(project), app, now) ?: return
+    checkTxt(block.manual) { txt(if (block.byDeny) R.string.write_argo_window_deny else R.string.write_argo_window_outside, project.text("metadata", "name").orEmpty()) }
+  }
+
+  /** The project of [current], an Application: an app that names none is in Argo CD's own, `default`. */
+  fun argoProject(current: JsonObject): String = current.text("spec", "project")?.ifEmpty { null } ?: "default"
+
   /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
   fun argoTerminate(current: JsonObject): String {
     checkTxt(current["operation"] != null && current.at("status", "operationState") != null) { txt(R.string.write_argo_no_operation) }
@@ -144,6 +166,10 @@ object IntegrationWrites {
   /** What `flux reconcile` sends; [force] adds the HelmRelease force request, which must carry the same time. */
   fun fluxReconcile(force: Boolean, now: Instant): String =
     annotations(*listOfNotNull("reconcile.fluxcd.io/requestedAt" to now.toString(), if (force) "reconcile.fluxcd.io/forceAt" to now.toString() else null).toTypedArray())
+
+  /** The annotation Crossplane reads before it acts on an object; a merge patch removes it with a null. */
+  fun crossplanePause(pause: Boolean): String =
+    buildJsonObject { putJsonObject("metadata") { putJsonObject("annotations") { put(Crossplane.PAUSED, if (pause) JsonPrimitive("true") else JsonNull) } } }.toString()
 
   /** What `flux suspend` and `flux resume` change. */
   fun fluxSuspend(suspend: Boolean): String = buildJsonObject { putJsonObject("spec") { put("suspend", suspend) } }.toString()

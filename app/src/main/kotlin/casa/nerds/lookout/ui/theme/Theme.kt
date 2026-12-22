@@ -23,8 +23,10 @@ data class LookoutColors(
   /** The warn and fail shapes of [casa.nerds.lookout.ui.components.HealthGlyph]. */
   val glyphWarn: Color,
   val glyphFail: Color,
-  /** The dot of a healthy row: gray, so only what needs a person carries a hue. */
+  /** The circle of a healthy row, green, its check drawn in [glyphMark]. */
   val glyphOk: Color,
+  /** The mark inside a filled state circle (check, "!", "×"): the page's lightest surface in light, the page in dark. */
+  val glyphMark: Color,
   /** The fill of a usage bar and the line of a chart; [usageSoft] is the second line of a chart. */
   val usage: Color,
   val usageSoft: Color,
@@ -65,15 +67,28 @@ data class LookoutColors(
 }
 
 /**
- * A notice of one tone: its icon in [glyph], on [wash], a faint tint of the glyph over the
- * container gray, edged by [edge], a stronger tint. The words stay in the neutral text colors.
+ * A notice of one tone: a card filled with [container], its title and icon in [content] and
+ * its reason in [secondary]; [glyph] is the tone's icon where a notice has no container of its
+ * own (inline, a part of a partial result).
  */
 @Immutable
-data class NoticeColors(val glyph: Color, val wash: Color, val edge: Color)
+data class NoticeColors(val container: Color, val content: Color, val secondary: Color, val glyph: Color)
 
-/** A notice tinted by [glyph]: 8 % of it in light, 12 % in dark, over the container gray; the edge is 22 % over the wash. */
-private fun noticeColors(p: Palette, glyph: Color) =
-  lerp(p.surfaceLow, glyph, if (p.dark) 0.12f else 0.08f).let { wash -> NoticeColors(glyph, wash, lerp(wash, glyph, 0.22f)) }
+/**
+ * The amber container of a caution notice. In light, the warn container of the palette; in
+ * dark, the palette's reads as olive brown beside the red one, so a caution takes a calmer
+ * tint: 14 % of the warn glyph over the raised container gray.
+ */
+private fun cautionContainer(p: Palette): Color = if (p.dark) lerp(p.surfaceMid, p.glyphWarn, CAUTION_DARK) else p.healthWarnContainer
+
+/** The faint wash of an error line of a log: 8 % of the fail glyph over the container gray in light, 12 % in dark, a fifth of the way to a stronger tint there. */
+private fun logError(p: Palette): Color {
+  val wash = lerp(p.surfaceLow, p.glyphFail, if (p.dark) 0.12f else 0.08f)
+  return if (p.dark) lerp(wash, lerp(wash, p.glyphFail, 0.22f), ERROR_WASH_DARK) else wash
+}
+
+/** How much of the warn glyph tints a caution notice's container in dark. */
+private const val CAUTION_DARK = 0.14f
 
 /**
  * The ANSI colors of a log from the theme, readable on the log in light and dark: the hues are
@@ -102,10 +117,11 @@ private fun lookoutColors(p: Palette) =
     healthOk = p.healthOk,
     healthWarn = p.healthWarn,
     healthFail = p.healthFail,
-    healthPending = p.textSecondary,
+    healthPending = p.kube,
     glyphWarn = p.glyphWarn,
     glyphFail = p.glyphFail,
     glyphOk = p.glyphOk,
+    glyphMark = if (p.dark) p.background else p.surfaceLowest,
     usage = p.usage,
     usageSoft = p.usageSoft,
     healthOkContainer = p.healthOkContainer,
@@ -116,12 +132,12 @@ private fun lookoutColors(p: Palette) =
     textTertiary = p.textTertiary,
     textDisabled = p.textPrimary.copy(alpha = DISABLED).compositeOver(p.background),
     series = p.series,
-    // A fact takes no tint: the container gray, the hairline and the second text color.
-    noticeNeutral = NoticeColors(p.textSecondary, p.surfaceLow, p.hairline),
-    noticePositive = noticeColors(p, p.healthOk),
-    noticeCaution = noticeColors(p, p.glyphWarn),
-    noticeCritical = noticeColors(p, p.glyphFail),
-    logErrorWash = noticeColors(p, p.glyphFail).let { if (p.dark) lerp(it.wash, it.edge, ERROR_WASH_DARK) else it.wash },
+    // A fact takes no tint: the raised container gray, the two text colors, a gray icon.
+    noticeNeutral = NoticeColors(p.surfaceMid, p.textPrimary, p.textSecondary, p.textSecondary),
+    noticePositive = NoticeColors(p.healthOkContainer, p.onHealthOkContainer, p.onHealthOkContainer, p.healthOk),
+    noticeCaution = NoticeColors(cautionContainer(p), p.onHealthWarnContainer, p.onHealthWarnContainer, p.glyphWarn),
+    noticeCritical = NoticeColors(p.healthFailContainer, p.onHealthFailContainer, p.onHealthFailContainer, p.glyphFail),
+    logErrorWash = logError(p),
     ansi = ansiColors(p),
     ansiWash = ansiColors(p).map { lerp(p.surfaceLowest, it, ANSI_WASH) },
     clusterFills = p.clusterFills,

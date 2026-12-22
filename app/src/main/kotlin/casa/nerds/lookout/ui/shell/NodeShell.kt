@@ -133,7 +133,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
               Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
               Text(stringResource(R.string.node_shell_target), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            CopyButton(node) { node }
+            CopyButton(stringResource(R.string.copy_node_name)) { node }
           }
         }
         Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -163,7 +163,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
                     }
                   }
                 }
-                CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
+                CopyButton(stringResource(R.string.copy_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
               }
             }
           }

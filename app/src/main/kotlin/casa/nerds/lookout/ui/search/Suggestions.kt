@@ -1,10 +1,14 @@
 package casa.nerds.lookout.ui.search
 
-internal const val TALOS_TOKEN = "talos:"
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.ui.objects.CreateStart
+
+internal const val TALOS_TOKEN = Search.TALOS
+internal const val KUBERNETES_TOKEN = Search.KUBERNETES
 internal const val POOL_TOKEN = "pool:"
 
 /** Filters a query can start with, in the order the suggestion bar offers them. */
-internal val FILTERS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
+internal val FILTERS = listOf("kind:", TALOS_TOKEN, KUBERNETES_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
 
 /** The word of [query] being typed: its last, empty after a space. */
 private fun typedWord(query: String): String = if (query.isEmpty() || query.last().isWhitespace()) "" else query.takeLastWhile { !it.isWhitespace() }
@@ -12,12 +16,19 @@ private fun typedWord(query: String): String = if (query.isEmpty() || query.last
 /**
  * What the bar above the keyboard offers for [query]: the [completions] of the word being typed,
  * else the filters the query does not hold yet, the ones that word starts first (`n` puts `ns:`
- * first). Keyboards may capitalize the first letter.
+ * first). `is:talos` and `is:kubernetes` tell apart what a search found on both sides: they are
+ * offered while its results are [mixed], or once the word starts one, on a cluster with [talos].
+ * Keyboards may capitalize the first letter.
  */
-internal fun suggestions(query: String, completions: List<String>, talos: Boolean, pools: Boolean): List<String> {
+internal fun suggestions(query: String, completions: List<String>, talos: Boolean, pools: Boolean, mixed: Boolean = false): List<String> {
   if (completions.isNotEmpty()) return completions
-  val offered = FILTERS.filter { !query.contains(it, ignoreCase = true) && (it != TALOS_TOKEN || talos) && (it != POOL_TOKEN || pools) }
+  // A Talos type has no namespace, machine or pool to filter by: only its name is left to say.
+  if (query.contains(TALOS_TOKEN, ignoreCase = true)) return listOf("kind:").filter { !query.contains(it, ignoreCase = true) }
   val word = typedWord(query)
+  val sides = listOf(TALOS_TOKEN, KUBERNETES_TOKEN)
+  val told = sides.any { query.contains(it, ignoreCase = true) }
+  fun side(token: String) = talos && !told && (mixed || (word.isNotEmpty() && token.startsWith(word, ignoreCase = true)))
+  val offered = FILTERS.filter { !query.contains(it, ignoreCase = true) && (it !in sides || side(it)) && (it != POOL_TOKEN || pools) }
   if (word.isEmpty()) return offered
   val (started, others) = offered.partition { it.startsWith(word, ignoreCase = true) }
   return started + others
@@ -35,4 +46,16 @@ internal fun pick(query: String, token: String): String {
   val before = if (replaces) query.dropLast(word.length) else if (query.isEmpty() || query.last().isWhitespace()) query else "$query "
   val gap = if (token.endsWith(':') || token.endsWith('=')) "" else " "
   return before + token + gap
+}
+
+/**
+ * What Create starts from over the list of [query]: nothing named on the browse page, else the one
+ * kind, the one namespace, or both that the list is of. Null for any other list: what fails, runs
+ * on a machine, is owned or is found by its name is not where an object is made.
+ */
+internal fun createStart(query: String): CreateStart? {
+  if (query.isBlank()) return CreateStart("search", null)
+  val q = Search.parse(query)
+  if (q.kind == null && q.namespace == null) return null
+  return CreateStart("search ${q.kind} ${q.namespace}", q.namespace, q.kind).takeIf { q == Search.parse("").copy(kind = q.kind, namespace = q.namespace) }
 }
