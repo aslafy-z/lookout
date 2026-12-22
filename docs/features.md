@@ -138,7 +138,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Warnings and the other severities stay behind the alerts tile, which
   counts every firing alert but those of severity `none`: the Watchdog of
   kube-prometheus-stack always fires, by design, and its InfoInhibitor
-  serves inhibit rules.
+  serves inhibit rules. An alert another cluster sends to the same
+  Alertmanager counts for nothing here (see Alerts).
   With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
@@ -994,7 +995,15 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   under an inhibit rule: they are listed there, each with the alert that
   inhibits it, and count neither as firing (the Now tile, a view's line, an
   object's "alerts N" chip) nor as silenced; an alert both silenced and
-  inhibited is filed under silenced. An alert opens on a page of its own: severity and state, summary
+  inhibited is filed under silenced. An "Other clusters N" chip shows while
+  other clusters send alerts to the same Alertmanager: each is listed there
+  with its cluster, links to no object, and counts nowhere else, since an
+  object of the same name may be here too (`integrations/AlertClusters.kt`).
+  The name of this cluster comes from the metrics store it shares, by its
+  nodes or as picked on its page, and from the `externalLabels` of its
+  Prometheus or VMAlert; those of the others from the same store and from the
+  Watchdog alert each sends. `cluster` names a database too: an alert whose
+  value is not known for a cluster stays with this one. An alert opens on a page of its own: severity and state, summary
   and description, since when (age and time), the objects it names
   (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
   them, the silences that hold it back (comment, author, end, matchers),

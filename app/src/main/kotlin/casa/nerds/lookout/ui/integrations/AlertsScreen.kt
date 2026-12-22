@@ -128,6 +128,10 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 if (byDesign > 0 || state == AlertState.BY_DESIGN) {
                   item { FilterChip(selected = state == AlertState.BY_DESIGN, onClick = { state = AlertState.BY_DESIGN }, label = { Text(stringResource(R.string.alerts_by_design, byDesign)) }, modifier = Modifier.heightIn(min = 48.dp)) }
                 }
+                val elsewhere = counts[AlertState.ELSEWHERE] ?: 0
+                if (elsewhere > 0 || state == AlertState.ELSEWHERE) {
+                  item { FilterChip(selected = state == AlertState.ELSEWHERE, onClick = { state = AlertState.ELSEWHERE }, label = { Text(stringResource(R.string.alerts_elsewhere, elsewhere)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
                 items(present) { severity ->
                   FilterChip(
                     selected = severity in chosen,
@@ -143,6 +147,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (state == AlertState.ELSEWHERE) item(key = "elsewhere") { Text(stringResource(R.string.alerts_elsewhere_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (groups.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
                 items(groups, key = { it.name }) { group ->
                   GroupCard(
@@ -153,7 +158,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                     // A silenced group has its silences on each alert's page; an inhibited one is quiet already.
                     onSilence = if (state == AlertState.FIRING) ({ silencing = group }) else null,
                     canSilence = !readOnly,
-                    note = { a -> inhibitedBy(a, alerts) },
+                    note = { a -> a.elsewhere?.let { stringResource(R.string.alerts_of_cluster, it) } ?: inhibitedBy(a, alerts) },
                     onOpen = { navigate(AlertKey(it.fingerprint)) },
                   )
                 }

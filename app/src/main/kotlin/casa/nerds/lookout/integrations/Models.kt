@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 // Alertmanager API v2 (also served by vmalertmanager).
 
@@ -15,6 +16,8 @@ data class AmAlert(
   val generatorURL: String? = null,
   val fingerprint: String = "",
   val status: AmStatus = AmStatus(),
+  /** The other cluster this one is about, when several send to the Alertmanager ([AlertClusters]); it counts for nothing here. */
+  @Transient val elsewhere: String? = null,
 ) {
   val name: String
     get() = labels["alertname"] ?: "alert"
@@ -47,11 +50,11 @@ data class AmAlert(
    * InfoInhibitor, which serves inhibit rules.
    */
   val counted: Boolean
-    get() = firing && severity != "none"
+    get() = firing && elsewhere == null && severity != "none"
 
   /** Firing and of a severity that asks for someone now: what red stands for wherever alerts are summed up. */
   val critical: Boolean
-    get() = firing && status.state != "suppressed" && severity?.lowercase() in CRITICAL
+    get() = firing && elsewhere == null && status.state != "suppressed" && severity?.lowercase() in CRITICAL
 
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]

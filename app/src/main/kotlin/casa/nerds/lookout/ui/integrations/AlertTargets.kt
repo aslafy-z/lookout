@@ -27,8 +27,9 @@ object AlertTargets {
       "node" to ("Node" to false),
     )
 
-  /** The page of the object [alert] names, or null when it names none that has one. */
+  /** The page of the object [alert] names, or null when it names none that has one here: another cluster may have an object of the same name. */
   fun keyOf(alert: AmAlert): ObjectKey? {
+    if (alert.elsewhere != null) return null
     val name = alert.target ?: return null
     val (kind, namespaced) = kinds[alert.targetLabel] ?: return null
     if (!namespaced) return ObjectKey(kind, null, name)
@@ -51,9 +52,9 @@ object AlertTargets {
 
   private val moreKinds = mapOf("namespace" to ("Namespace" to false), "cronjob" to ("CronJob" to true), "job_name" to ("Job" to true))
 
-  /** Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. */
+  /** Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. None for an alert of another cluster. */
   fun objects(alert: AmAlert): List<Link> =
-    named.mapNotNull { (label, word) ->
+    named.takeIf { alert.elsewhere == null }.orEmpty().mapNotNull { (label, word) ->
       val name = alert.subject(label) ?: return@mapNotNull null
       val (kind, namespaced) = kinds[label] ?: moreKinds.getValue(label)
       val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
